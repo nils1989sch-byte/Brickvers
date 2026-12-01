@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Tropfenweg</title>
+<style>
+  :root {
+    --ink: #f6f1e4;
+    --panel: rgba(12, 20, 38, 0.72);
+    --accent: #5fd3ff;
+    --warm: #ffcf6e;
+    --bg: #0d1626;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden;
+    font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif; user-select: none; touch-action: none; }
+  canvas { display: block; width: 100vw; height: 100dvh; cursor: crosshair; }
+  .hud { position: fixed; left: 0; right: 0; top: 0; padding: max(12px, env(safe-area-inset-top)) 16px 0;
+    display: flex; gap: 12px; align-items: center; pointer-events: none; }
+  .title { font-weight: 800; font-size: 17px; letter-spacing: .2px; }
+  .title small { display: block; font-weight: 600; font-size: 12px; opacity: .65; }
+  .meters { margin-left: auto; display: flex; gap: 14px; }
+  .meter { width: 120px; font-size: 11px; font-weight: 700; opacity: .9; }
+  .bar { height: 8px; border-radius: 6px; background: rgba(255,255,255,.12); overflow: hidden; margin-top: 4px; }
+  .bar > i { display: block; height: 100%; width: 0; border-radius: 6px; transition: width .15s; }
+  #inkBar { background: var(--ink); }
+  #fillBar { background: var(--accent); }
+  .hint { position: fixed; left: 50%; top: max(64px, calc(env(safe-area-inset-top) + 52px)); transform: translateX(-50%);
+    background: var(--panel); padding: 8px 14px; border-radius: 12px; font-size: 13px; font-weight: 600;
+    max-width: calc(100vw - 32px); text-align: center; pointer-events: none; transition: opacity .4s; backdrop-filter: blur(6px); }
+  .controls { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 16px max(14px, env(safe-area-inset-bottom));
+    display: flex; justify-content: center; gap: 10px; pointer-events: none; }
+  button { pointer-events: auto; font: inherit; font-weight: 800; font-size: 14px; color: var(--ink);
+    background: var(--panel); border: 1px solid rgba(255,255,255,.14); border-radius: 14px; padding: 11px 16px;
+    cursor: pointer; backdrop-filter: blur(6px); transition: transform .12s ease, background .2s; min-height: 44px; }
+  button:active { transform: scale(.95); }
+  button.primary { background: var(--accent); color: #062033; border-color: transparent; }
+  button:disabled { opacity: .4; }
+  .modal { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(5,10,20,.45);
+    opacity: 0; pointer-events: none; transition: opacity .3s; }
+  .modal.show { opacity: 1; pointer-events: auto; }
+  .card { background: #13213a; border: 1px solid rgba(255,255,255,.12); border-radius: 20px; padding: 24px 28px;
+    text-align: center; width: min(340px, calc(100vw - 32px)); transform: translateY(12px) scale(.96);
+    transition: transform .35s cubic-bezier(.2,.9,.3,1.3); }
+  .modal.show .card { transform: none; }
+  .card h2 { margin: 0 0 6px; font-size: 24px; }
+  .card p { margin: 0 0 16px; opacity: .75; font-size: 14px; }
+  .stars { font-size: 34px; letter-spacing: 6px; margin-bottom: 14px; color: var(--warm); }
+  .stars span.off { color: rgba(255,255,255,.18); }
+  .card .row { display: flex; gap: 10px; justify-content: center; }
+  @media (max-width: 560px) {
+    .meter { width: 78px; }
+    button { padding: 10px 12px; font-size: 13px; }
+    .title { font-size: 15px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud">
+  <div class="title"><span id="lvlName">…</span><small id="lvlNum"></small></div>
+  <div class="meters">
+    <div class="meter">Linie<div class="bar"><i id="inkBar"></i></div></div>
+    <div class="meter">Glas<div class="bar"><i id="fillBar"></i></div></div>
+  </div>
+</div>
+<div class="hint" id="hint"></div>
+<div class="controls">
+  <button id="undo" title="Letzte Linie entfernen">↶ Zurück</button>
+  <button id="clear" title="Alle Linien löschen">✕ Löschen</button>
+  <button id="go" class="primary">▶ Los!</button>
+  <button id="reset" title="Level neu starten">⟲ Neu</button>
+</div>
+<div class="modal" id="modal">
+  <div class="card">
+    <div class="stars" id="stars"></div>
+    <h2 id="mTitle">Geschafft!</h2>
+    <p id="mText"></p>
+    <div class="row">
+      <button id="mRetry">⟲ Nochmal</button>
+      <button id="mNext" class="primary">Weiter →</button>
+    </div>
+  </div>
+</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
