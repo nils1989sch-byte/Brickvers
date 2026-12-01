@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Beach } from './sim.js';
-import { SHAPES } from './pieces.js';
+import { createBuilder } from './build.js';
+import { createShells } from './shells.js';
 
 const beach = new Beach(160, 28);
 const { N, size, dx } = beach;
@@ -95,16 +96,16 @@ function makeSandMaterial() {
     sh.uniforms.uSunDir = { value: sun.position.clone().normalize() };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute float aMoist; attribute float aWater;
-        varying float vMoist; varying float vWater; varying vec3 vWPos; varying vec3 vWNormal;`)
+        attribute float aMoist; attribute float aWater; attribute float aFoamR;
+        varying float vMoist; varying float vWater; varying float vFoamR; varying vec3 vWPos; varying vec3 vWNormal;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vMoist = aMoist; vWater = aWater;
+        vMoist = aMoist; vWater = aWater; vFoamR = aFoamR;
         vWPos = (modelMatrix * vec4(position, 1.)).xyz;
         vWNormal = normalize(mat3(modelMatrix) * normal);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uTime, uLevel; uniform vec3 uSunDir;
-        varying float vMoist; varying float vWater; varying vec3 vWPos; varying vec3 vWNormal;
+        varying float vMoist; varying float vWater; varying float vFoamR; varying vec3 vWPos; varying vec3 vWNormal;
         ${GLSL_NOISE}
         vec3 toLin(vec3 c) { return pow(c, vec3(2.2)); }
         float rippleMask() { return clamp(smoothstep(0.02, 0.2, vWater) + smoothstep(0.55, 0.95, vMoist) * 0.7, 0., 1.); }
@@ -139,6 +140,13 @@ function makeSandMaterial() {
         // steep walls show compacted layers
         float steep = 1. - smoothstep(0.55, 0.85, vWNormal.y);
         col *= 1. - steep * (0.10 + 0.05 * sin(P.y * 22. + vnoise(P.xz * 3.) * 3.));
+        if (vFoamR > 0.01) {
+          vec2 fq = P.xz + (vec2(vnoise(P.xz * 1.7), vnoise(P.xz * 1.7 + 5.3)) - 0.5) * 0.8;
+          vec2 fv = voro(fq * 6.0, 0.);
+          float lace = 1. - smoothstep(0.02, 0.07 + 0.06 * vFoamR, fv.y - fv.x);
+          float bub = step(0.86, h21(floor(P.xz * 38.))) * 0.6;
+          col = mix(col, vec3(0.97, 0.96, 0.93), clamp(max(lace, bub) * smoothstep(0.03, 0.5, vFoamR), 0., 1.) * 0.85);
+        }
         diffuseColor.rgb = toLin(col);`)
       .replace('#include <roughnessmap_fragment>', `
         float glossy = smoothstep(0.6, 1.0, vMoist) * (1. - smoothstep(0.0, 0.04, vWater));
@@ -193,6 +201,7 @@ const dyn1 = () => new THREE.BufferAttribute(new Float32Array(N * N), 1).setUsag
 const terrainGeo = gridGeometry();
 terrainGeo.setAttribute('aMoist', dyn1());
 terrainGeo.setAttribute('aWater', dyn1());
+terrainGeo.setAttribute('aFoamR', dyn1());
 const sandMat = makeSandMaterial();
 const terrain = new THREE.Mesh(terrainGeo, sandMat);
 terrain.castShadow = true; terrain.receiveShadow = true;
@@ -412,14 +421,15 @@ scene.add(water);
 
 // ---------- update grid meshes from simulation ----------
 let frameNo = 0;
-function syncMeshes() {
+function syncMeshes(fdt) {
   const { H, W, M, u, v } = beach;
   const tp = terrainGeo.attributes.position.array, tn = terrainGeo.attributes.normal.array;
-  const tm = terrainGeo.attributes.aMoist.array, tw = terrainGeo.attributes.aWater.array;
+  const tm = terrainGeo.attributes.aMoist.array, tw = terrainGeo.attributes.aWater.array, tf = terrainGeo.attributes.aFoamR.array;
   const wp = waterGeo.attributes.position.array, wn = waterGeo.attributes.normal.array;
   const wg = waterGeo.attributes.aGround.array, wf = waterGeo.attributes.aFoam.array;
   const level = beach.sea + beach.tide;
-  for (let k = 0; k < N * N; k++) { const o = owner[k]; Hd[k] = o >= 0 ? Math.min(H[k], pieces[o].base) - 0.02 : H[k]; }
+  const own = builder.owner, gr = builder.ground;
+  for (let k = 0; k < N * N; k++) Hd[k] = own[k] >= 0 ? gr[k] - 0.02 : H[k];
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const k = j * N + i, k3 = k * 3;
     const h = Hd[k], w = W[k];
@@ -439,9 +449,14 @@ function syncMeshes() {
     s = 1 / Math.hypot(nx, ny, nz);
     wn[k3] = nx * s; wn[k3 + 1] = ny * s; wn[k3 + 2] = nz * s;
     const sp = Math.hypot(u[k], v[k]);
-    wf[k] = wet ? Math.min(1, Math.max(0, sp * 0.45 - 0.25) + (w < 0.12 && sp > 0.4 ? 0.35 : 0)) : 0;
+    const rise = (w - prevW[k]) / Math.max(fdt, 1e-3);
+    const fresh = wet ? Math.min(1, Math.max(0, sp * 0.45 - 0.25) + (w < 0.12 && sp > 0.4 ? 0.35 : 0) + (w < 0.4 ? Math.max(0, rise * 0.7 - 0.08) : 0)) : 0;
+    foamF[k] = Math.max(fresh, foamF[k] - fdt * (wet ? 0.45 : 0.25));
+    prevW[k] = w;
+    wf[k] = wet ? foamF[k] : 0;
+    tf[k] = wet ? 0 : foamF[k];
   }
-  for (const a of ['position', 'normal', 'aMoist', 'aWater']) terrainGeo.attributes[a].needsUpdate = true;
+  for (const a of ['position', 'normal', 'aMoist', 'aWater', 'aFoamR']) terrainGeo.attributes[a].needsUpdate = true;
   for (const a of ['position', 'normal', 'aGround', 'aFoam']) waterGeo.attributes[a].needsUpdate = true;
   // diorama sides
   for (const s of sandSides) {
@@ -458,7 +473,7 @@ function syncMeshes() {
     s.g.attributes.position.needsUpdate = true; s.g.attributes.aSurf.needsUpdate = true;
   }
 }
-const Hd = new Float32Array(N * N);
+const Hd = new Float32Array(N * N), foamF = new Float32Array(N * N), prevW = new Float32Array(N * N);
 
 // ---------- decoration: pebbles ----------
 const pebbleGeo = new THREE.DodecahedronGeometry(0.07, 0);
@@ -545,7 +560,8 @@ function updateShells(dt) {
       s.mesh = new THREE.Mesh(shellGeo, new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(0.02 + Math.random() * 0.1, 0.6, 0.78), roughness: 0.4 }));
       s.mesh.castShadow = true;
       scene.add(s.mesh);
-      toast(`🐚 Muschel gefunden!`, `${shellsFound} von ${shells.length}`);
+      shellsApi.addFound();
+      toast('🐚 Muschel ausgegraben!', `${shellsFound} von ${shells.length} vergrabenen gefunden`);
     }
     if (s.state === 'found') {
       s.t += dt;
@@ -556,98 +572,6 @@ function updateShells(dt) {
       s.mesh.scale.setScalar(Math.min(1, s.t * 4) * (s.t > 1.6 ? Math.max(0, 1 - (s.t - 1.6) * 3) : 1));
       if (s.t > 2) { scene.remove(s.mesh); s.state = 'done'; }
     }
-  }
-  $('shells').textContent = `🐚 ${shellsFound} / ${shells.length}`;
-}
-
-// ---------- moulded sand pieces ----------
-const owner = new Int32Array(N * N).fill(-1);
-const pieces = [];
-const geoCache = {};
-function pieceGeo(type) {
-  const list = geoCache[type] || (geoCache[type] = []);
-  if (list.length < 3) { const g = SHAPES[type].geo(); list.push(g); return g; }
-  return list[(Math.random() * list.length) | 0];
-}
-// cells covered by a piece: flat [k, height, k, height, ...]; null if it would poke into the locked border
-function footprint(type, x, z, yaw) {
-  const sh = SHAPES[type], c = Math.cos(yaw), s = Math.sin(yaw);
-  const [ci, cj] = beach.idx(x, z), rr = Math.ceil(sh.R / dx) + 1;
-  const out = [];
-  for (let j = Math.floor(cj - rr); j <= Math.ceil(cj + rr); j++) for (let i = Math.floor(ci - rr); i <= Math.ceil(ci + rr); i++) {
-    const wx = -half + (i + 0.5) * dx - x, wz = -half + (j + 0.5) * dx - z;
-    const h = sh.sil(wx * c - wz * s, wx * s + wz * c);
-    if (h < 0) continue;
-    if (i < 0 || j < 0 || i >= N || j >= N || beach.lock[j * N + i]) return null;
-    out.push(j * N + i, h);
-  }
-  return out.length ? out : null;
-}
-function baseFor(fp, snap) {
-  let sum = 0, mn = 1e9;
-  for (let n = 0; n < fp.length; n += 2) { const h = snap[fp[n]]; sum += h; mn = Math.min(mn, h); }
-  return mn * 0.6 + (sum / (fp.length / 2)) * 0.4;
-}
-function placePiece(type, x, z, yaw, snap = beach.H, stroke = -1) {
-  const fp = footprint(type, x, z, yaw);
-  if (!fp) return null;
-  const base = baseFor(fp, snap);
-  const id = pieces.length;
-  const mesh = new THREE.Mesh(pieceGeo(type), sandMat);
-  mesh.position.set(x, base - 0.04, z); mesh.rotation.y = yaw;
-  mesh.castShadow = true; mesh.receiveShadow = true;
-  mesh.scale.set(1, 0.02, 1);
-  scene.add(mesh);
-  const cells = [], targets = [], count = new Map();
-  for (let n = 0; n < fp.length; n += 2) {
-    const k = fp[n], t = base + fp[n + 1], o = owner[k];
-    if (o >= 0 && pieces[o].alive && pieces[o].stroke !== stroke || (o >= 0 && stroke < 0)) count.set(o, (count.get(o) || 0) + 1);
-    if (beach.H[k] < t) beach.H[k] = t;
-    beach.M[k] = 1; beach.K[k] = 0; beach.W[k] = 0; beach.prot[k] = 1; owner[k] = id;
-    cells.push(k); targets.push(t);
-  }
-  const supports = new Set([...count].filter(([o, c]) => c / cells.length > 0.25).map(([o]) => o));
-  const p = { id, type, mesh, cells, targets, base, x, z, R: SHAPES[type].R, damage: 0, alive: true, t: 0, supports, stroke };
-  pieces.push(p);
-  puff(x, base + 0.1, z, 10, 0.6);
-  return p;
-}
-function crumble(p) {
-  if (!p.alive) return;
-  p.alive = false;
-  scene.remove(p.mesh);
-  for (const k of p.cells) if (owner[k] === p.id) { owner[k] = -1; beach.prot[k] = 0; beach.K[k] = Math.max(beach.K[k], 0.75); }
-  for (let n = 0; n < 45; n++) {
-    const idx = (Math.random() * p.cells.length) | 0, k = p.cells[idx];
-    const x = -half + ((k % N) + 0.5) * dx, z = -half + (((k / N) | 0) + 0.5) * dx;
-    spawnGrain(x, p.base + Math.random() * (p.targets[idx] - p.base), z, (Math.random() - 0.5) * 1.5, Math.random() * 1.5, (Math.random() - 0.5) * 1.5);
-  }
-  for (const q of pieces) if (q.alive && q.supports.has(p.id)) q.damage = Math.max(q.damage, 0.97);
-}
-let strokeId = 0;
-function updatePieces(dt) {
-  const { W, H } = beach;
-  for (const p of pieces) {
-    if (!p.alive) continue;
-    p.t += dt;
-    const g = Math.min(1, p.t * 5), e = 1 + 2.2 * Math.pow(g - 1, 3) + 1.2 * Math.pow(g - 1, 2); // ease-out-back
-    p.mesh.scale.y = Math.max(0.02, e);
-    let wet = 0, own = 0, dug = false;
-    for (let n = 0; n < p.cells.length; n++) {
-      const k = p.cells[n];
-      if (owner[k] !== p.id) continue;
-      own++;
-      if (W[k - 1] > 0.03 || W[k + 1] > 0.03 || W[k - N] > 0.03 || W[k + N] > 0.03) wet++;
-      if (H[k] < p.targets[n] - 0.2) dug = true;
-    }
-    const frac = own ? wet / own : 0;
-    p.damage = frac > 0 ? p.damage + dt * (0.12 + frac * 0.8) : Math.max(0, p.damage - dt * 0.01);
-    if (p.damage > 0.55) {
-      const s = (p.damage - 0.55) * 0.05;
-      p.mesh.position.x = p.x + Math.sin(p.t * 47) * s; p.mesh.position.z = p.z + Math.cos(p.t * 53) * s;
-      if (Math.random() < p.damage * 0.3) spawnGrain(p.x + (Math.random() - 0.5) * p.R * 2, p.base + 0.3 + Math.random() * 0.8, p.z + (Math.random() - 0.5) * p.R * 2, 0, 0, 0);
-    }
-    if (p.damage >= 1 || dug) crumble(p);
   }
 }
 
@@ -685,25 +609,54 @@ function updateGrains(dt) {
   if (any) grainMesh.instanceMatrix.needsUpdate = true;
 }
 
-// translucent preview of the piece under the cursor
-const ghostMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.38, depthWrite: false });
-const ghostGeo = {};
-const ghost = new THREE.Mesh(undefined, ghostMat);
-ghost.renderOrder = 9; ghost.visible = false;
-scene.add(ghost);
-const PIECE_TOOLS = ['bucket', 'spire', 'keep', 'wall'];
+// ---------- building system & shells ----------
 const viewYaw = () => Math.round(controls.getAzimuthalAngle() / (Math.PI / 12)) * (Math.PI / 12);
+const builder = createBuilder({ scene, beach, sandMat, spawnGrain, toast: (...a) => toast(...a), viewYaw });
+const shellsApi = createShells({ scene, beach, toast: (...a) => toast(...a), onCount: (n) => { $('shells').textContent = `🐚 ${n}`; } });
 
 // ---------- UI ----------
 const $ = (id) => document.getElementById(id);
-let tool = 'bucket';
-document.querySelectorAll('#tools button').forEach((b) => {
-  b.onclick = () => {
-    tool = b.dataset.tool;
-    document.querySelectorAll('#tools button').forEach((x) => x.classList.toggle('on', x === b));
-    cursorMat.color.set(TOOL_COLORS[tool]);
+let tool = 'wall', wallLevel = 1;
+function selectTool(t) {
+  tool = t;
+  document.querySelectorAll('#tools button').forEach((x) => x.classList.toggle('on', x.dataset.tool === t));
+  if (TOOL_COLORS[t]) cursorMat.color.set(TOOL_COLORS[t]);
+  $('levels').style.display = t === 'wall' ? 'flex' : 'none';
+  const tips = {
+    wall: 'Ziehe eine Linie: daraus wird eine Mauer. An Türmen rastet sie ein.',
+    round: 'Klick: Rundturm. Klick auf einen Turm: noch ein Stockwerk.',
+    square: 'Klick: Bergfried. Klick auf einen Bergfried: noch ein Stockwerk.',
+    roof: 'Klick auf einen Turm setzt oder entfernt die Spitze.',
+    gate: 'Klick auf eine Mauer setzt ein Tor ein. Wasser fließt hindurch!',
+    window: 'Klick auf eine Mauer setzt ein Fenster ein.',
+    demolish: 'Klick auf ein Bauteil reißt es ein.',
+    shell: 'Setze gesammelte Muscheln auf deine Burg.',
   };
+  if (tips[t]) showTip(tips[t]);
+}
+function selectCat(c) {
+  document.querySelectorAll('#cats button[data-cat]').forEach((x) => x.classList.toggle('on', x.dataset.cat === c));
+  let first = null;
+  document.querySelectorAll('#tools button').forEach((x) => {
+    const show = x.dataset.cat === c;
+    x.style.display = show ? '' : 'none';
+    if (show && !first) first = x.dataset.tool;
+  });
+  selectTool(first);
+}
+let tipTimer;
+function showTip(t) {
+  const el = $('hint'); el.textContent = t; el.style.opacity = 1;
+  clearTimeout(tipTimer); tipTimer = setTimeout(() => { el.style.opacity = 0; }, 3800);
+}
+document.querySelectorAll('#tools button').forEach((b) => { b.onclick = () => selectTool(b.dataset.tool); });
+document.querySelectorAll('#cats button[data-cat]').forEach((b) => { b.onclick = () => selectCat(b.dataset.cat); });
+document.querySelectorAll('#levels button').forEach((b) => {
+  b.onclick = () => { wallLevel = +b.dataset.level; document.querySelectorAll('#levels button').forEach((x) => x.classList.toggle('on', x === b)); };
 });
+$('undo').onclick = () => builder.undo();
+addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); builder.undo(); } });
+
 let toastTimer;
 function toast(text, sub = '') {
   const el = $('toast');
@@ -744,9 +697,10 @@ function updateFlood(dt) {
 }
 
 // ---------- pointer / tools ----------
-const TOOL_COLORS = { bucket: '#e8735a', spire: '#e8735a', keep: '#e8735a', wall: '#e8735a', dig: '#6b4a32', raise: '#f2b544', smooth: '#ffffff', pour: '#3aa6a0', flag: '#9b7fd1' };
-const TOOL_R = { bucket: 1, spire: 0.65, keep: 1, wall: 0.4, dig: 0.7, raise: 0.7, smooth: 0.9, pour: 0.5, flag: 0.3 };
-const cursorMat = new THREE.MeshBasicMaterial({ color: TOOL_COLORS.bucket, transparent: true, opacity: 0.85, depthTest: false });
+const TOOL_COLORS = { wall: '#ffffff', dig: '#6b4a32', raise: '#f2b544', smooth: '#ffffff', pour: '#3aa6a0', flag: '#9b7fd1', shell: '#f6b8a8', demolish: '#e8735a' };
+const TOOL_R = { wall: 0.25, dig: 0.7, raise: 0.7, smooth: 0.9, pour: 0.5, flag: 0.3, shell: 0.25, demolish: 0.6 };
+const PREVIEW_TOOLS = ['round', 'square', 'roof', 'gate', 'window'];
+const cursorMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthTest: false });
 const cursor = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2), cursorMat);
 cursor.renderOrder = 10; cursor.visible = false;
 scene.add(cursor);
@@ -759,7 +713,7 @@ function pick(e) {
   ray.setFromCamera(ndc, camera);
   const o = ray.ray.origin, d = ray.ray.direction;
   let prev = null;
-  for (let t = 0; t < 120; t += 0.08) {
+  for (let t = 0; t < 160; t += 0.06) {
     const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
     if (Math.abs(x) > half || Math.abs(z) > half) { if (prev) break; continue; }
     if (y <= beach.heightAt(x, z)) return { x, z };
@@ -769,7 +723,7 @@ function pick(e) {
 }
 
 const pointers = new Map();
-let painting = null, pendingTimer = null;
+let painting = null, pendingTimer = null, hover = null, previewDirty = false;
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
   pointers.set(e.pointerId, e);
@@ -778,40 +732,60 @@ canvas.addEventListener('pointerdown', (e) => {
   const start = () => {
     const p = pick(e);
     if (!p) return;
-    painting = { id: e.pointerId, p, last: p, placed: 0 };
-    $('hint').style.opacity = 0;
-    if (tool === 'bucket' || tool === 'spire' || tool === 'keep') {
-      if (!placePiece(tool, p.x, p.z, tool === 'keep' ? viewYaw() : Math.random() * 6.28)) toast('Hier ist kein Platz', 'Zu nah am Rand');
-      painting.once = true;
-    } else if (tool === 'flag') { addFlag(p.x, p.z); painting.once = true; }
-    else if (tool === 'wall') { beach.beginStroke(); painting.stroke = ++strokeId; }
+    if (shellsApi.tryCollect(p.x, p.z)) return; // tapping a shell always collects it
+    painting = { id: e.pointerId, p, raw: [p] };
+    switch (tool) {
+      case 'round': case 'square': {
+        const t = builder.pieceAt(p.x, p.z, 'tower');
+        if (t && (t.shape === tool || t.pillar)) builder.raiseTower(t);
+        else builder.addTower({ shape: tool, x: p.x, z: p.z, yaw: tool === 'square' ? viewYaw() : 0 });
+        painting.once = true; break;
+      }
+      case 'roof': {
+        const t = builder.pieceAt(p.x, p.z, 'tower');
+        if (t && !t.pillar) builder.toggleRoof(t); else showTip('Klick auf einen Turm, um ihm eine Spitze zu geben.');
+        painting.once = true; break;
+      }
+      case 'gate': case 'window': {
+        const w = builder.wallHit(p.x, p.z);
+        if (w) builder.addOpening(w.path, w.s, tool); else showTip('Klick direkt auf eine Mauer.');
+        painting.once = true; break;
+      }
+      case 'demolish': builder.demolish(p.x, p.z); painting.once = true; break;
+      case 'flag': addFlag(p.x, p.z); painting.once = true; break;
+      case 'shell': shellsApi.placeDeco(p.x, p.z); painting.once = true; break;
+      default: break;
+    }
   };
   if (e.pointerType === 'touch') pendingTimer = setTimeout(start, 70); else start();
 });
-function cancelPaint() { clearTimeout(pendingTimer); painting = null; }
+function cancelPaint() { clearTimeout(pendingTimer); painting = null; builder.ghost.visible = false; }
 canvas.addEventListener('pointermove', (e) => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, e);
   const p = pick(e);
   hover = p;
   if (!painting || painting.id !== e.pointerId || !p) return;
   if (tool === 'wall') {
-    const st = SHAPES.wall.step;
-    let dxs = p.x - painting.last.x, dzs = p.z - painting.last.z, d = Math.hypot(dxs, dzs);
-    while (d >= st) {
-      const ux = dxs / d, uz = dzs / d;
-      const nx = painting.last.x + ux * st, nz = painting.last.z + uz * st;
-      placePiece('wall', (painting.last.x + nx) / 2, (painting.last.z + nz) / 2, Math.atan2(-uz, ux), beach.Hsnap, painting.stroke);
-      painting.placed++;
-      painting.last = { x: nx, z: nz };
-      dxs = p.x - nx; dzs = p.z - nz; d = Math.hypot(dxs, dzs);
-    }
+    const l = painting.raw[painting.raw.length - 1];
+    if (Math.hypot(p.x - l.x, p.z - l.z) > 0.25) { painting.raw.push(p); previewDirty = true; }
   }
   painting.p = p;
 });
 const endPointer = (e) => {
   pointers.delete(e.pointerId);
   if (painting && painting.id === e.pointerId) {
-    if (tool === 'wall' && painting.placed === 0) placePiece('wall', painting.p.x, painting.p.z, viewYaw(), beach.Hsnap, painting.stroke);
+    if (tool === 'wall') {
+      let raw = [...painting.raw];
+      const lp = raw[raw.length - 1];
+      if (Math.hypot(painting.p.x - lp.x, painting.p.z - lp.z) > 0.05) raw.push(painting.p);
+      const L = raw.reduce((s, q, i) => (i ? s + Math.hypot(q.x - raw[i - 1].x, q.z - raw[i - 1].z) : 0), 0);
+      if (L < 0.5) { // a click: short straight wall across the view
+        const a = controls.getAzimuthalAngle(), c = raw[0];
+        raw = [{ x: c.x - Math.cos(a) * 0.7, z: c.z + Math.sin(a) * 0.7 }, { x: c.x + Math.cos(a) * 0.7, z: c.z - Math.sin(a) * 0.7 }];
+      }
+      builder.addWall(raw, wallLevel);
+      builder.ghost.visible = false;
+    }
     painting = null;
   }
   clearTimeout(pendingTimer);
@@ -819,12 +793,11 @@ const endPointer = (e) => {
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('pointerleave', () => { hover = null; });
-let hover = null;
 
 function applyTool(dt) {
-  if (!painting || painting.once) return;
+  if (!painting || painting.once || tool === 'wall') return;
   const { x, z } = painting.p;
-  if (tool === 'dig' || tool === 'smooth') for (const p of pieces) if (p.alive && Math.hypot(p.x - x, p.z - z) < p.R * 0.8 + 0.5) crumble(p);
+  if (tool === 'dig' || tool === 'smooth') builder.crumbleNear(x, z, 0.4);
   if (tool === 'dig') beach.dig(x, z, dt);
   else if (tool === 'raise') beach.raise(x, z, dt);
   else if (tool === 'smooth') beach.smoothAt(x, z, dt);
@@ -854,35 +827,36 @@ function frame(now) {
   let n = 0;
   while (acc >= SIM_DT && n < 3) { applyTool(SIM_DT); beach.step(SIM_DT); acc -= SIM_DT; n++; }
   if (n === 3) acc = 0;
-  syncMeshes();
+  syncMeshes(dt);
   if (frameNo++ % 6 === 0) syncPebbles();
-  updatePieces(dt);
+  builder.update(dt);
+  shellsApi.update(dt, time);
   updateGrains(dt);
   updateFlags(dt, time);
   updateShells(dt);
 
   const target = painting ? painting.p : hover;
-  const isPiece = PIECE_TOOLS.includes(tool);
-  cursor.visible = !isPiece && !!target && !('ontouchstart' in window && !painting);
-  ghost.visible = isPiece && !!hover && !painting && !('ontouchstart' in window);
-  if (ghost.visible) {
-    const yaw = tool === 'keep' || tool === 'wall' ? viewYaw() : 0;
-    const fp = footprint(tool, hover.x, hover.z, yaw);
-    ghost.geometry = ghostGeo[tool] || (ghostGeo[tool] = SHAPES[tool].geo());
-    ghost.position.set(hover.x, fp ? baseFor(fp, beach.H) - 0.04 : beach.heightAt(hover.x, hover.z), hover.z);
-    ghost.rotation.y = yaw;
-    ghostMat.color.set(fp ? '#ffffff' : '#ff6a5a');
+  const touch = 'ontouchstart' in window;
+  builder.ghost.visible = false;
+  if (tool === 'wall' && painting && painting.raw.length > 1) {
+    if (previewDirty || frameNo % 4 === 0) { builder.previewWall([...painting.raw, painting.p], wallLevel); previewDirty = false; }
+    builder.ghost.visible = true;
+  } else if (PREVIEW_TOOLS.includes(tool) && hover && !painting && !touch) {
+    if (tool === 'gate' || tool === 'window') builder.previewOpening(tool, hover);
+    else builder.previewTower(tool, hover);
+    builder.ghost.visible = true;
   }
+  cursor.visible = !PREVIEW_TOOLS.includes(tool) && !!target && !(touch && !painting) && !(tool === 'wall' && painting && painting.raw.length > 1);
   if (target) {
     cursor.position.set(target.x, beach.heightAt(target.x, target.z, true) + 0.06, target.z);
-    cursor.scale.setScalar(TOOL_R[tool]);
+    cursor.scale.setScalar(TOOL_R[tool] || 0.3);
   }
   shared.uTime.value = time;
   shared.uLevel.value = beach.sea + beach.tide;
   waterUniforms.uWaveAmp.value = beach.waveAmp;
   controls.update();
   renderer.shadowMap.needsUpdate = true;
-  const hide = [water, cursor, ghost, ...waterSides.map((s) => s.mesh)];
+  const hide = [water, cursor, builder.ghost, ...waterSides.map((s) => s.mesh)];
   const vis = hide.map((o) => o.visible);
   hide.forEach((o) => { o.visible = false; });
   renderer.setRenderTarget(sceneRT);
@@ -894,22 +868,30 @@ function frame(now) {
 }
 
 // a little starter castle so the beach is not empty
-function wallLine(x0, z0, x1, z1) {
-  beach.beginStroke(); const sid = ++strokeId;
-  const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / SHAPES.wall.step)), yaw = Math.atan2(-(z1 - z0), x1 - x0);
-  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; placePiece('wall', x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, yaw, beach.Hsnap, sid); }
+{
+  const B = builder;
+  B.addTower({ shape: 'square', x: 0, z: -5.0, levels: 3, roof: true }, false);
+  B.addTower({ shape: 'round', x: -3.4, z: -2.3, levels: 2 }, false);
+  B.addTower({ shape: 'round', x: 3.4, z: -2.3, levels: 2, roof: true }, false);
+  const front = B.addWall([{ x: -3.4, z: -2.3 }, { x: 0, z: -1.7 }, { x: 3.4, z: -2.3 }], 2, false);
+  if (front) {
+    B.addOpening(front, front.L / 2, 'gate', false);
+    B.addOpening(front, front.L * 0.27, 'window', false);
+    B.addOpening(front, front.L * 0.73, 'window', false);
+  }
+  B.addWall([{ x: -3.4, z: -2.3 }, { x: -2.6, z: -4.3 }, { x: 0, z: -5.0 }], 1, false);
+  B.addWall([{ x: 3.4, z: -2.3 }, { x: 2.6, z: -4.3 }, { x: 0, z: -5.0 }], 1, false);
+  for (const p of B.pieces) p.t = 1;
+  addFlag(-3.4, -2.3);
 }
-placePiece('keep', 0, -4.6, 0);
-placePiece('spire', 0, -4.6, 0);
-placePiece('bucket', -2.9, -2.6, 0.4);
-placePiece('bucket', 2.9, -2.6, 1.3);
-wallLine(-2.0, -2.6, 2.0, -2.6);
-wallLine(-2.9, -3.6, -1.0, -4.6);
-wallLine(2.9, -3.6, 1.0, -4.6);
-addFlag(-2.9, -2.6); addFlag(2.9, -2.6); addFlag(0, -4.6);
-for (const p of pieces) p.t = 1;
 syncPebbles();
+selectCat('build');
+$('hint').textContent = 'Bauen: linke Maustaste oder ein Finger · Drehen: rechte Maustaste oder zwei Finger · Zoom: Mausrad';
 requestAnimationFrame(frame);
 
-window.__beach = { beach, flags, shells, camera, controls, setTool: (t) => document.querySelector(`[data-tool="${t}"]`).click(),
-  flood: () => $("flood").click(), pieces, stepAll: (dt) => { beach.step(dt); updatePieces(dt); }, toScreen: (x, z) => { const v = new THREE.Vector3(x, beach.heightAt(x, z), z).project(camera); const r = canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
+window.__beach = {
+  beach, builder, shellsApi, flags, camera, controls,
+  setTool: (t) => { const b = document.querySelector(`[data-tool="${t}"]`); selectCat(b.dataset.cat); selectTool(t); },
+  stepAll: (dt) => { beach.step(dt); builder.update(dt); },
+  toScreen: (x, z) => { const v = new THREE.Vector3(x, beach.heightAt(x, z), z).project(camera); const r = canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; },
+};

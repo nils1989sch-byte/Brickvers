@@ -10,15 +10,20 @@ Inspiriert vom Genre (Strand-Sandbox mit Wasser- und Sandphysik), mit eigenem Na
 - **Durchnässung:** Sand mit Wasserkontakt saugt sich voll, das breitet sich langsam ins Bauwerk aus und lässt es zusammensacken.
 - **Erosion:** Fließendes Wasser nimmt Sand auf, transportiert ihn und lagert ihn wieder ab.
 
-## Bauteile (`pieces.js`)
-Eimerturm, Spitzturm, Bergfried und Mauerstücke sind echte 3D-Formen (wie aus Sandförmchen gedrückt).
-Zusätzlich schreibt jedes Teil seine Silhouette ins Höhenfeld, damit das Wasser um die Burg herumfließt.
-Solange ein Teil intakt ist, hält es seine Form. Durchnässt es das Wasser zu lange, zerfällt es mit rieselnden
-Körnern zu losem Sand, und ab dann übernimmt die Sandphysik. Was auf einem Teil steht, stürzt mit ein.
+## Bauen (`build.js`)
+- **Mauern zeichnen:** Eine gezogene Linie wird zu einer geschwungenen Mauer mit Zinnen, die dem Gelände folgt.
+  Sie rastet an Türmen und Mauerenden ein, freie Enden bekommen Pfeiler. Drei Höhen.
+- **Tore und Fenster:** echte Öffnungen mit Bogen, durch Tore fließt das Wasser.
+- **Türme:** Rundturm und Bergfried, per Klick Stockwerk für Stockwerk höher (bis 6), mit Fenstern, Türen und Dach.
+- **Baustatik:** Teile halten ihre Form, bis das Wasser sie durchnässt; ein tiefer Graben direkt daneben unterspült sie.
+  Mauern zerfallen abschnittsweise. Rückgängig mit dem Knopf oder Strg+Z.
+
+## Muscheln (`shells.js`)
+Die Brandung spült Muscheln und Seesterne an. Antippen sammelt sie ein, mit dem Deko-Werkzeug schmückst du deine Burg.
 
 ## Spiel (`main.js`)
 - Diorama-Look: schwebender Block mit Sandschichten an den Seiten und Meer im Querschnitt
-- Werkzeuge: Eimerturm, Spitzturm, Bergfried, Mauer, Graben, Häufeln, Glätten, Wasser, Fahne
+- Werkzeuge in drei Gruppen: Bauen, Gelände, Deko
 - "Flut kommen lassen": Der Wasserstand steigt, die Wellen werden größer. Welche Fahnen bleiben stehen?
 - 8 vergrabene Muscheln zum Ausgraben
 - Nasser Sand wird dunkel, Schaum an der Brandung, Lichtbrechung im flachen Wasser, Schatten

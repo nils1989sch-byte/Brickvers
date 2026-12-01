@@ -26,18 +26,26 @@
     font-weight: 800; font-size: 13px; backdrop-filter: blur(8px); white-space: nowrap; }
   #flood { pointer-events: auto; background: var(--sea); color: #fff; border-color: transparent; cursor: pointer; font: inherit; font-weight: 800; font-size: 13px; }
   #flood:disabled { opacity: .75; cursor: default; }
-  .tools { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%);
-    display: flex; gap: 6px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px;
-    backdrop-filter: blur(8px); max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; }
+  .dock { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: calc(100vw - 16px); }
+  .tools, .cats, .levels { display: flex; gap: 4px; padding: 5px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 18px; backdrop-filter: blur(8px); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .tools button { font: inherit; border: 0; background: transparent; color: var(--ink); border-radius: 13px;
-    width: 62px; height: 58px; flex: 0 0 auto; display: grid; place-items: center; cursor: pointer; padding: 4px 0 2px;
+    width: 64px; height: 58px; flex: 0 0 auto; display: grid; place-items: center; cursor: pointer; padding: 4px 0 2px;
     transition: background .15s, transform .12s; }
-  .tools button:active { transform: scale(.93); }
+  .tools button:active, .cats button:active, .levels button:active { transform: scale(.93); }
   .tools button span { font-size: 23px; line-height: 1; }
   .tools button b { font-size: 10.5px; font-weight: 800; opacity: .75; }
   .tools button.on { background: #fff; box-shadow: 0 2px 0 rgba(80,50,30,.18); }
   .tools button.on b { opacity: 1; color: var(--accent); }
-  .hint { position: fixed; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 84px); transform: translateX(-50%);
+  .cats { padding: 4px; border-radius: 14px; }
+  .cats button, .levels button { font: inherit; font-weight: 800; font-size: 12.5px; border: 0; background: transparent; color: var(--ink);
+    border-radius: 10px; padding: 7px 12px; cursor: pointer; opacity: .7; flex: 0 0 auto; transition: background .15s, transform .12s; }
+  .cats button.on, .levels button.on { background: #fff; opacity: 1; color: var(--accent); box-shadow: 0 2px 0 rgba(80,50,30,.15); }
+  #undo { margin-left: 6px; opacity: .9; }
+  .levels { align-items: center; font-weight: 800; font-size: 12px; padding: 3px 4px 3px 12px; border-radius: 14px; }
+  .levels button { padding: 5px 10px; font-size: 14px; }
+  .hint { position: fixed; left: 50%; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 160px); transform: translateX(-50%);
     background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; font-size: 13px;
     font-weight: 700; text-align: center; max-width: calc(100vw - 32px); pointer-events: none; transition: opacity .5s; backdrop-filter: blur(8px); }
   .toast { position: fixed; left: 50%; top: 28%; transform: translate(-50%, -8px) scale(.96); background: #fff8ee;
@@ -47,10 +55,10 @@
   .toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
   .toast small { display: block; font-size: 13px; font-weight: 700; opacity: .65; margin-top: 4px; }
   @media (max-width: 560px) {
-    .tools { gap: 2px; padding: 4px; }
-    .tools button { width: 46px; height: 52px; }
+    .tools button { width: 52px; height: 52px; }
     .tools button span { font-size: 20px; }
     .tools button b { font-size: 9px; }
+    .cats button { padding: 6px 9px; font-size: 11.5px; }
     .brand { font-size: 17px; }
     .chip { padding: 6px 10px; font-size: 12px; }
   }
@@ -68,21 +76,36 @@
   <div class="brand">Gezeitenburg<small>Bau eine Burg, bevor die Flut kommt</small></div>
   <div class="stats">
     <div class="chip" id="flags">🚩 0</div>
-    <div class="chip" id="shells">🐚 0 / 8</div>
+    <div class="chip" id="shells">🐚 0</div>
     <button class="chip" id="flood">🌊 Flut kommen lassen</button>
   </div>
 </div>
 <div class="hint" id="hint">Bauen: linke Maustaste oder ein Finger · Drehen: rechte Maustaste oder zwei Finger · Zoom: Mausrad</div>
-<div class="tools" id="tools">
-  <button data-tool="bucket" class="on"><span>🪣</span><b>Eimerturm</b></button>
-  <button data-tool="spire"><span>🔺</span><b>Spitzturm</b></button>
-  <button data-tool="keep"><span>🏰</span><b>Bergfried</b></button>
-  <button data-tool="wall"><span>🧱</span><b>Mauer</b></button>
-  <button data-tool="dig"><span>⛏️</span><b>Graben</b></button>
-  <button data-tool="raise"><span>⛰️</span><b>Häufeln</b></button>
-  <button data-tool="smooth"><span>🖐️</span><b>Glätten</b></button>
-  <button data-tool="pour"><span>💧</span><b>Wasser</b></button>
-  <button data-tool="flag"><span>🚩</span><b>Fahne</b></button>
+<div class="dock">
+  <div class="levels" id="levels">Höhe
+    <button data-level="1" class="on">▂</button><button data-level="2">▄</button><button data-level="3">█</button>
+  </div>
+  <div class="tools" id="tools">
+    <button data-cat="build" data-tool="wall"><span>🧱</span><b>Mauer</b></button>
+    <button data-cat="build" data-tool="round"><span>🪣</span><b>Rundturm</b></button>
+    <button data-cat="build" data-tool="square"><span>🏰</span><b>Bergfried</b></button>
+    <button data-cat="build" data-tool="roof"><span>🔺</span><b>Dach</b></button>
+    <button data-cat="build" data-tool="gate"><span>🚪</span><b>Tor</b></button>
+    <button data-cat="build" data-tool="window"><span>🪟</span><b>Fenster</b></button>
+    <button data-cat="build" data-tool="demolish"><span>💥</span><b>Abreißen</b></button>
+    <button data-cat="terrain" data-tool="dig"><span>⛏️</span><b>Graben</b></button>
+    <button data-cat="terrain" data-tool="raise"><span>⛰️</span><b>Häufeln</b></button>
+    <button data-cat="terrain" data-tool="smooth"><span>🖐️</span><b>Glätten</b></button>
+    <button data-cat="terrain" data-tool="pour"><span>💧</span><b>Wasser</b></button>
+    <button data-cat="deco" data-tool="shell"><span>🐚</span><b>Muschel</b></button>
+    <button data-cat="deco" data-tool="flag"><span>🚩</span><b>Fahne</b></button>
+  </div>
+  <div class="cats" id="cats">
+    <button data-cat="build" class="on">Bauen</button>
+    <button data-cat="terrain">Gelände</button>
+    <button data-cat="deco">Deko</button>
+    <button id="undo" title="Rückgängig (Strg+Z)">↶ Zurück</button>
+  </div>
 </div>
 <div class="toast" id="toast"></div>
 <script type="module" src="./main.js"></script>
