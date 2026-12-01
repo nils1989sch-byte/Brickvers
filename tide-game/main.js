@@ -12,6 +12,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 
@@ -42,16 +43,124 @@ sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.03;
 scene.add(sun);
 
-// ---------- sand colors ----------
-const C_DRY = new THREE.Color('#f2cf98');
-const C_WET = new THREE.Color('#b0855a');
-const C_DEEP = new THREE.Color('#c2a07a');
-const tmpC = new THREE.Color();
-function sandColor(out, moist, underwater, grain) {
-  out.copy(C_DRY).lerp(C_WET, Math.min(1, moist * 0.95));
-  if (underwater > 0) out.lerp(C_DEEP, Math.min(1, underwater * 1.2) * 0.6);
-  out.multiplyScalar(0.94 + grain * 0.1);
-  return out;
+// ---------- shared GLSL helpers ----------
+const GLSL_NOISE = /* glsl */`
+  float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  vec2 h22(vec2 p) { float n = h21(p); return vec2(n, h21(p + n)); }
+  float h31(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+  float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+    return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+  float vnoise3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+    return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y),
+               mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z); }
+  float fbm(vec2 p) { float s = 0., a = 0.5; for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+  // tileable caustic pattern (iterative distortion)
+  float caustic(vec2 uv, float t) {
+    vec2 p = mod(uv * 6.2831, 6.2831) - 250.;
+    vec2 i = p; float c = 1.; const float inten = .005;
+    for (int n = 0; n < 4; n++) {
+      float tt = t * (1. - (3.5 / float(n + 1)));
+      i = p + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
+      c += 1. / length(vec2(p.x / (sin(i.x + tt) / inten), p.y / (cos(i.y + tt) / inten)));
+    }
+    c /= 4.; c = 1.17 - pow(c, 1.4);
+    return clamp(pow(abs(c), 8.), 0., 2.);
+  }
+  // voronoi: returns F1, F2 distances (animated cells)
+  vec2 voro(vec2 x, float t) {
+    vec2 n = floor(x), f = fract(x); float F1 = 8., F2 = 8.;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j)), o = h22(n + g);
+      o = 0.5 + 0.45 * sin(t + 6.2831 * o);
+      vec2 r = g + o - f; float d = dot(r, r);
+      if (d < F1) { F2 = F1; F1 = d; } else if (d < F2) F2 = d;
+    }
+    return vec2(sqrt(F1), sqrt(F2));
+  }
+`;
+const shared = { uTime: { value: 0 }, uLevel: { value: 0 } };
+
+// ---------- realistic sand material (procedural grains, ripples, wetness, caustics) ----------
+function makeSandMaterial() {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = shared.uTime;
+    sh.uniforms.uLevel = shared.uLevel;
+    sh.uniforms.uSunDir = { value: sun.position.clone().normalize() };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute float aMoist; attribute float aWater;
+        varying float vMoist; varying float vWater; varying vec3 vWPos; varying vec3 vWNormal;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vMoist = aMoist; vWater = aWater;
+        vWPos = (modelMatrix * vec4(position, 1.)).xyz;
+        vWNormal = normalize(mat3(modelMatrix) * normal);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uTime, uLevel; uniform vec3 uSunDir;
+        varying float vMoist; varying float vWater; varying vec3 vWPos; varying vec3 vWNormal;
+        ${GLSL_NOISE}
+        vec3 toLin(vec3 c) { return pow(c, vec3(2.2)); }
+        float rippleMask() { return clamp(smoothstep(0.02, 0.2, vWater) + smoothstep(0.55, 0.95, vMoist) * 0.7, 0., 1.); }
+        float sandHeight(vec3 P) {
+          float g = vnoise(P.xz * 70.) * 0.0022 + vnoise(P.xz * 23.) * 0.002;
+          // ripples: wavy lines perpendicular to the shore, broken up by noise
+          float warp = fbm(P.xz * 0.6) * 4.;
+          float rip = sin(P.z * 9. + P.x * 1.3 + warp) * 0.5 + 0.5;
+          rip = pow(rip, 1.6) * 0.014 * rippleMask();
+          // gentle wind ripples on the dry sand
+          float wind = (sin(P.x * 3.1 + P.z * 1.7 + fbm(P.xz * 0.4) * 6.) * 0.5 + 0.5) * 0.006 * (1. - vMoist);
+          return g + rip + wind;
+        }`)
+      .replace('#include <color_fragment>', `
+        vec3 P = vWPos;
+        float macro = fbm(P.xz * 0.22);
+        float fine = vnoise(P.xz * 9.);
+        vec3 dry = mix(vec3(0.90, 0.76, 0.56), vec3(0.98, 0.88, 0.70), macro);
+        dry *= 0.95 + 0.08 * fine;
+        vec3 wet = mix(vec3(0.68, 0.55, 0.40), vec3(0.75, 0.62, 0.46), macro);
+        float m = smoothstep(0., 1., vMoist) * 0.9;
+        vec3 col = mix(dry, wet, m);
+        // under water: sand looks cleaner and a bit lighter (the water shader adds the tint)
+        col = mix(col, vec3(0.80, 0.70, 0.52), smoothstep(0.03, 0.6, vWater) * 0.45);
+        // grain specks: dark minerals, white shell bits
+        float dist = length(cameraPosition - P);
+        float speckFade = 1. - smoothstep(6., 16., dist);
+        float r = h31(floor(P * 75.));
+        col = mix(col, vec3(0.36, 0.29, 0.24), step(0.975, r) * 0.45 * speckFade);
+        col = mix(col, vec3(1.0, 0.97, 0.92), step(0.955, r) * step(r, 0.975) * 0.22 * speckFade);
+        col *= 0.97 + 0.06 * vnoise3(P * 40.);
+        // steep walls show compacted layers
+        float steep = 1. - smoothstep(0.55, 0.85, vWNormal.y);
+        col *= 1. - steep * (0.10 + 0.05 * sin(P.y * 22. + vnoise(P.xz * 3.) * 3.));
+        diffuseColor.rgb = toLin(col);`)
+      .replace('#include <roughnessmap_fragment>', `
+        float glossy = smoothstep(0.6, 1.0, vMoist) * (1. - smoothstep(0.0, 0.04, vWater));
+        float roughnessFactor = mix(0.96, 0.32, glossy);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          const float e = 0.015;
+          float h0 = sandHeight(P), hx = sandHeight(P + vec3(e, 0, 0)), hz = sandHeight(P + vec3(0, 0, e));
+          vec3 dW = vec3(-(hx - h0) / e, 0., -(hz - h0) / e);
+          normal = normalize(normal + (viewMatrix * vec4(dW, 0.)).xyz);
+        }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          // caustics on the sea floor
+          float under = smoothstep(0.015, 0.2, vWater) * exp(-vWater * 0.9);
+          if (under > 0.001) {
+            vec2 cuv = P.xz * 0.55;
+            float c = caustic(cuv, uTime * 0.5) * 0.65 + caustic(cuv * 1.6 + 3.1, uTime * 0.4) * 0.45;
+            totalEmissiveRadiance += vec3(1.0, 0.98, 0.88) * c * under * 1.1;
+          }
+          // tiny sun glints on dry grains
+          float gl = step(0.988, h31(floor(P * 110.) + 7.)) * (1. - smoothstep(5., 14., length(cameraPosition - P)));
+          vec3 V = normalize(cameraPosition - P);
+          float sp = pow(max(dot(reflect(-uSunDir, vWNormal), V), 0.), 6.);
+          totalEmissiveRadiance += vec3(1., 0.95, 0.85) * gl * sp * (1. - vMoist) * 1.4;
+        }`);
+  };
+  return m;
 }
 
 // ---------- terrain mesh (simulation grid) ----------
@@ -74,10 +183,12 @@ function gridGeometry() {
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), size);
   return g;
 }
-const grain = new Float32Array(N * N).map(() => Math.random());
+const dyn1 = () => new THREE.BufferAttribute(new Float32Array(N * N), 1).setUsage(THREE.DynamicDrawUsage);
 const terrainGeo = gridGeometry();
-terrainGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * N * 3), 3).setUsage(THREE.DynamicDrawUsage));
-const terrain = new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 }));
+terrainGeo.setAttribute('aMoist', dyn1());
+terrainGeo.setAttribute('aWater', dyn1());
+const sandMat = makeSandMaterial();
+const terrain = new THREE.Mesh(terrainGeo, sandMat);
 terrain.castShadow = true; terrain.receiveShadow = true;
 scene.add(terrain);
 
@@ -85,38 +196,49 @@ scene.add(terrain);
 const OUT = 240, OSEG = 120;
 const outerGeo = new THREE.PlaneGeometry(OUT, OUT, OSEG, OSEG).rotateX(-Math.PI / 2);
 {
-  const pos = outerGeo.attributes.position, col = new Float32Array(pos.count * 3), ground = new Float32Array(pos.count);
-  for (let v = 0; v < pos.count; v++) {
+  const pos = outerGeo.attributes.position, cnt = pos.count;
+  const ground = new Float32Array(cnt), moist = new Float32Array(cnt), wat = new Float32Array(cnt);
+  for (let v = 0; v < cnt; v++) {
     const x = pos.getX(v), z = pos.getZ(v);
     let h = beach.profile(x, z) - 0.03;
     ground[v] = h;
-    const inside = Math.abs(x) < half - 2.2 && Math.abs(z) < half - 2.2;
-    if (inside) h -= 4;
-    pos.setY(v, h);
     const sm = Math.min(1, Math.max(0, (0.5 - h) / 0.42));
-    sandColor(tmpC, 0.7 * sm * sm * (3 - 2 * sm), h < -0.05 ? Math.min(1, -h) : 0, 0.5);
-    if (h < -0.05) tmpC.lerp(C_DEEP, 0.3);
-    col.set([tmpC.r, tmpC.g, tmpC.b], v * 3);
+    moist[v] = 0.7 * sm * sm * (3 - 2 * sm);
+    wat[v] = Math.max(0, -h);
+    if (Math.abs(x) < half - 2.2 && Math.abs(z) < half - 2.2) h -= 4;
+    pos.setY(v, h);
   }
-  outerGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   outerGeo.setAttribute('aGround', new THREE.BufferAttribute(ground, 1));
+  outerGeo.setAttribute('aMoist', new THREE.BufferAttribute(moist, 1));
+  outerGeo.setAttribute('aWater', new THREE.BufferAttribute(wat, 1));
   outerGeo.computeVertexNormals();
 }
-const outer = new THREE.Mesh(outerGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97 }));
+const outer = new THREE.Mesh(outerGeo, sandMat);
 outer.receiveShadow = true;
 scene.add(outer);
 
-// ---------- water shader ----------
+// ---------- water: refraction, absorption, sky reflection, sparkle, lace foam ----------
+const sceneRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
 const waterUniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-  uTime: { value: 0 }, uSun: { value: sun.position.clone().normalize() },
-  uLevel: { value: 0 }, uRect: { value: half - 0.15 }, uWaveAmp: { value: 0.3 }, uPeriod: { value: 6.5 },
-  uSky: { value: new THREE.Color('#ffe7cf') },
+  uSun: { value: sun.position.clone().normalize() },
+  uRect: { value: half - 0.15 }, uWaveAmp: { value: 0.3 }, uPeriod: { value: 6.5 },
+  uScene: { value: null }, uRes: { value: new THREE.Vector2(1, 1) },
+  uSkyTop: { value: new THREE.Color('#7fb8d8') }, uSkyHor: { value: new THREE.Color('#ffe2c6') },
 }]);
+waterUniforms.uTime = shared.uTime;
+waterUniforms.uLevel = shared.uLevel;
+waterUniforms.uScene.value = sceneRT.texture;
 const waterVert = /* glsl */`
   attribute float aGround; attribute float aFoam;
   uniform float uTime, uLevel, uWaveAmp, uPeriod;
-  varying float vDepth, vFoam; varying vec3 vWorld, vNormal;
+  varying float vDepth, vFoam, vCrest; varying vec3 vWorld, vNormal;
   #include <fog_pars_vertex>
+  // small travelling swell (only where the water is deep enough)
+  float swell(vec2 p, float t) {
+    return sin(dot(p, vec2(0.12, 0.99)) * 1.9 - t * 1.6) * 0.5
+         + sin(dot(p, vec2(-0.55, 0.83)) * 2.7 - t * 2.1 + 1.3) * 0.3
+         + sin(dot(p, vec2(0.7, 0.71)) * 3.9 - t * 2.9 + 4.0) * 0.2;
+  }
   void main() {
     vec3 p = position;
     #ifdef OUTER
@@ -126,6 +248,11 @@ const waterVert = /* glsl */`
     #else
       vFoam = aFoam;
     #endif
+    float depth = p.y - aGround;
+    float deepK = smoothstep(0.25, 1.6, depth);
+    float s = swell(p.xz, uTime);
+    p.y += s * 0.07 * deepK;
+    vCrest = s * deepK;
     vDepth = p.y - aGround;
     vNormal = normal;
     vec4 wp = modelMatrix * vec4(p, 1.);
@@ -135,39 +262,80 @@ const waterVert = /* glsl */`
     #include <fog_vertex>
   }`;
 const waterFrag = /* glsl */`
-  uniform float uTime, uRect; uniform vec3 uSun, uSky;
-  varying float vDepth, vFoam; varying vec3 vWorld, vNormal;
+  uniform float uTime, uRect; uniform vec3 uSun, uSkyTop, uSkyHor;
+  uniform sampler2D uScene; uniform vec2 uRes;
+  varying float vDepth, vFoam, vCrest; varying vec3 vWorld, vNormal;
   #include <fog_pars_fragment>
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
-    return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+  ${GLSL_NOISE}
+  vec2 waveGrad(vec2 p, vec2 dir, float k, float a, float sp, float t) {
+    float ph = dot(p, dir) * k - t * sp;
+    return dir * (a * k * cos(ph));
+  }
   void main() {
     #ifdef OUTER
       if (abs(vWorld.x) < uRect && abs(vWorld.z) < uRect) discard;
     #endif
     float d = max(vDepth, 0.);
-    if (d < 0.003) discard;
+    if (d < 0.002) discard;
     vec2 q = vWorld.xz;
-    float n1 = noise(q * 1.7 + vec2(uTime * 0.35, uTime * 0.2));
-    float n2 = noise(q * 3.1 - vec2(uTime * 0.25, -uTime * 0.4));
-    vec3 N = normalize(normalize(vNormal) + vec3(n1 - 0.5, 0., n2 - 0.5) * 0.22);
+    float t = uTime;
+
+    // ---- surface normal: simulation normal + analytic ripples + noise detail
+    float calm = smoothstep(0.0, 0.35, d);
+    vec2 g = vec2(0.);
+    g += waveGrad(q, normalize(vec2(0.2, 1.0)), 2.3, 0.030, 1.9, t);
+    g += waveGrad(q, normalize(vec2(-0.7, 0.8)), 3.7, 0.018, 2.6, t);
+    g += waveGrad(q, normalize(vec2(0.9, 0.4)), 5.9, 0.010, 3.3, t);
+    g += waveGrad(q, normalize(vec2(-0.2, -1.0)), 8.3, 0.006, 4.1, t);
+    float e = 0.04;
+    float n0 = fbm(q * 2.2 + vec2(t * 0.25, t * 0.31));
+    vec2 gn = vec2(fbm(q * 2.2 + vec2(e, 0.) + vec2(t * 0.25, t * 0.31)) - n0, fbm(q * 2.2 + vec2(0., e) + vec2(t * 0.25, t * 0.31)) - n0) / e;
+    g = g * (0.35 + 0.65 * calm) + gn * 0.05;
+    vec3 N = normalize(normalize(vNormal) + vec3(-g.x, 0., -g.y));
+
     vec3 V = normalize(cameraPosition - vWorld);
-    vec3 shallow = vec3(0.12, 0.60, 0.62), deep = vec3(0.01, 0.16, 0.30);
-    vec3 col = mix(shallow, deep, smoothstep(0.0, 1.8, d));
-    col *= 0.85 + 0.3 * max(dot(N, uSun), 0.);
-    float fres = pow(1. - max(dot(N, V), 0.), 4.);
-    col = mix(col, uSky, fres * 0.55);
-    col += pow(max(dot(reflect(-uSun, N), V), 0.), 140.) * vec3(1.6, 1.45, 1.2);
-    // caustic shimmer in shallow water
-    float ca = smoothstep(0.55, 0.9, noise(q * 4. + uTime * 0.6) * noise(q * 2.3 - uTime * 0.4) * 2.);
-    col += ca * 0.25 * (1. - smoothstep(0.1, 0.8, d));
-    float alpha = smoothstep(0.0, 0.05, d) * mix(0.62, 0.95, smoothstep(0.0, 1.0, d));
-    // foam: fast water and the thin shore edge
-    float edge = 1. - smoothstep(0.0, 0.07, d);
-    float pattern = smoothstep(0.35, 0.65, noise(q * 7. + vec2(0., uTime * 1.5)));
-    float foam = clamp(vFoam * (0.5 + pattern) + edge * (0.35 + 0.65 * pattern), 0., 1.);
-    col = mix(col, vec3(1.0, 0.98, 0.94), foam * 0.85);
-    alpha = max(alpha, foam * 0.85 * smoothstep(0., 0.01, d));
+    float NdV = max(dot(N, V), 0.);
+
+    // ---- refraction: what is under the surface, bent by the normal
+    vec2 suv = gl_FragCoord.xy / uRes;
+    vec2 off = N.xz * 0.045 * min(d, 1.2) / (1. + length(cameraPosition - vWorld) * 0.04);
+    vec3 under = texture2D(uScene, suv + off).rgb;
+
+    // ---- absorption + in-scattering (Beer-Lambert): red disappears first, then green
+    float path = d * (1. + (1. - NdV) * 1.5);
+    vec3 absorb = exp(-path * vec3(2.8, 0.75, 0.42));
+    vec3 scatter = mix(vec3(0.0, 0.50, 0.56), vec3(0.0, 0.12, 0.30), smoothstep(0.3, 2.4, d));
+    vec3 col = under * absorb + scatter * (1. - absorb) * 0.9;
+
+    // ---- crest brightening (light passing through thin wave tops)
+    col += vec3(0.08, 0.32, 0.30) * clamp(vCrest, 0., 1.) * 0.35;
+
+    // ---- reflection: sky gradient + sun
+    vec3 R = reflect(-V, N);
+    vec3 sky = mix(uSkyHor, uSkyTop, smoothstep(0.0, 0.6, R.y));
+    float fres = 0.02 + 0.98 * pow(1. - NdV, 5.);
+    col = mix(col, sky, clamp(fres, 0., 1.) * 0.6);
+    float sunDot = max(dot(R, uSun), 0.);
+    col += vec3(1.6, 1.45, 1.2) * (pow(sunDot, 600.) * 6. + pow(sunDot, 60.) * 0.25);
+    // glitter: tiny facets catching the sun
+    float sparkle = step(0.93, vnoise(q * 18. + vec2(t * 1.3, -t))) * pow(sunDot, 12.);
+    col += vec3(1.5, 1.4, 1.2) * sparkle * 1.2;
+
+    // ---- foam: lace pattern at the shore, around objects and on fast water
+    float shore = 1. - smoothstep(0.0, 0.14, d);
+    float patchy = smoothstep(0.35, 0.75, fbm(q * 0.9 + vec2(t * 0.05, -t * 0.08)));
+    float amt = clamp(shore * (0.45 + 0.55 * patchy) + vFoam * (0.4 + 0.6 * patchy), 0., 1.);
+    vec2 qw = q + (vec2(fbm(q * 1.3 + t * 0.07), fbm(q * 1.3 + 9.2 - t * 0.06)) - 0.5) * 0.9;
+    vec2 fv = voro(qw * 3.2 + vec2(0., t * 0.15), t * 0.7);
+    float edge = fv.y - fv.x;
+    float lace = (1. - smoothstep(0.015, 0.02 + 0.12 * amt, edge)) * smoothstep(0.1, 0.5, amt);
+    vec2 fv2 = voro(qw * 7.5 - vec2(t * 0.1, 0.), t * 0.9 + 2.);
+    float lace2 = (1. - smoothstep(0.01, 0.015 + 0.1 * amt, fv2.y - fv2.x)) * smoothstep(0.3, 0.8, amt);
+    float foam = clamp(max(lace, lace2 * 0.8) * (0.4 + amt), 0., 1.) + smoothstep(0.75, 1.0, amt) * 0.5;
+    foam = max(foam, 1. - smoothstep(0.0, 0.025, d));   // thin bright line where water meets sand
+    col = mix(col, vec3(1.0, 0.99, 0.96), clamp(foam, 0., 1.) * 0.85);
+
+    float alpha = smoothstep(0.0, 0.012, d);
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -178,8 +346,8 @@ const mkWater = (outerFlag) => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, fog: true, defines: outerFlag ? { OUTER: '' } : {},
 });
 const waterGeo = gridGeometry();
-waterGeo.setAttribute('aGround', new THREE.BufferAttribute(new Float32Array(N * N), 1).setUsage(THREE.DynamicDrawUsage));
-waterGeo.setAttribute('aFoam', new THREE.BufferAttribute(new Float32Array(N * N), 1).setUsage(THREE.DynamicDrawUsage));
+waterGeo.setAttribute('aGround', dyn1());
+waterGeo.setAttribute('aFoam', dyn1());
 const water = new THREE.Mesh(waterGeo, mkWater(false));
 water.renderOrder = 2;
 scene.add(water);
@@ -195,7 +363,8 @@ scene.add(sea);
 let frameNo = 0;
 function syncMeshes() {
   const { H, W, M, u, v } = beach;
-  const tp = terrainGeo.attributes.position.array, tn = terrainGeo.attributes.normal.array, tc = terrainGeo.attributes.color.array;
+  const tp = terrainGeo.attributes.position.array, tn = terrainGeo.attributes.normal.array;
+  const tm = terrainGeo.attributes.aMoist.array, tw = terrainGeo.attributes.aWater.array;
   const wp = waterGeo.attributes.position.array, wn = waterGeo.attributes.normal.array;
   const wg = waterGeo.attributes.aGround.array, wf = waterGeo.attributes.aFoam.array;
   const level = beach.sea + beach.tide;
@@ -207,10 +376,8 @@ function syncMeshes() {
     let nx = H[l] - H[r], ny = 2 * dx, nz = H[t] - H[b];
     let s = 1 / Math.hypot(nx, ny, nz);
     tn[k3] = nx * s; tn[k3 + 1] = ny * s; tn[k3 + 2] = nz * s;
-    const md = (M[k] * 4 + M[l] + M[r] + M[t] + M[b]) / 8;
-    sandColor(tmpC, md, w > 0.02 ? Math.min(1, w) : 0, grain[k]);
-    if (h < level - 0.05) tmpC.lerp(C_DEEP, 0.3);
-    tc[k3] = tmpC.r; tc[k3 + 1] = tmpC.g; tc[k3 + 2] = tmpC.b;
+    tm[k] = (M[k] * 4 + M[l] + M[r] + M[t] + M[b]) / 8;
+    tw[k] = Math.max(w, level - h > 0 ? 0 : 0);
 
     wg[k] = h;
     const ws = (w * 4 + W[l] + W[r] + W[t] + W[b]) / 8;
@@ -222,19 +389,19 @@ function syncMeshes() {
     const sp = Math.hypot(u[k], v[k]);
     wf[k] = wet ? Math.min(1, Math.max(0, sp * 0.45 - 0.25) + (w < 0.12 && sp > 0.4 ? 0.35 : 0)) : 0;
   }
-  for (const a of ['position', 'normal', 'color']) terrainGeo.attributes[a].needsUpdate = true;
+  for (const a of ['position', 'normal', 'aMoist', 'aWater']) terrainGeo.attributes[a].needsUpdate = true;
   for (const a of ['position', 'normal', 'aGround', 'aFoam']) waterGeo.attributes[a].needsUpdate = true;
 }
 
 // ---------- decoration: pebbles ----------
 const pebbleGeo = new THREE.DodecahedronGeometry(0.07, 0);
-const pebbles = new THREE.InstancedMesh(pebbleGeo, new THREE.MeshStandardMaterial({ color: '#8a7564', roughness: 0.8 }), 170);
+const pebbles = new THREE.InstancedMesh(pebbleGeo, new THREE.MeshStandardMaterial({ color: '#8a7564', roughness: 0.8 }), 90);
 pebbles.castShadow = true;
 const pebbleData = [];
 for (let n = 0; n < pebbles.count; n++) {
   const x = (Math.random() - 0.5) * (size - 3), z = -half + 1.5 + Math.random() * (size * 0.62);
   const s = 0.5 + Math.random() * 1.3;
-  pebbleData.push({ x, z, s, ry: Math.random() * 6.28, c: new THREE.Color().setHSL(0.07 + Math.random() * 0.05, 0.18, 0.25 + Math.random() * 0.35) });
+  pebbleData.push({ x, z, s, ry: Math.random() * 6.28, c: new THREE.Color().setHSL(0.07 + Math.random() * 0.05, 0.14, 0.42 + Math.random() * 0.3) });
   pebbles.setColorAt(n, pebbleData[n].c);
 }
 scene.add(pebbles);
@@ -455,6 +622,9 @@ function applyTool(dt) {
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
+  const pw = renderer.domElement.width, ph = renderer.domElement.height;
+  sceneRT.setSize(pw, ph);
+  waterUniforms.uRes.value.set(pw, ph);
   camera.aspect = w / h;
   camera.fov = w < h ? 52 : 38;
   camera.updateProjectionMatrix();
@@ -482,10 +652,17 @@ function frame(now) {
     cursor.position.set(target.x, beach.heightAt(target.x, target.z, true) + 0.06, target.z);
     cursor.scale.setScalar(TOOL_R[tool]);
   }
-  waterUniforms.uTime.value = time;
-  waterUniforms.uLevel.value = beach.sea + beach.tide;
+  shared.uTime.value = time;
+  shared.uLevel.value = beach.sea + beach.tide;
   waterUniforms.uWaveAmp.value = beach.waveAmp;
   controls.update();
+  renderer.shadowMap.needsUpdate = true;
+  water.visible = sea.visible = false;
+  const cv = cursor.visible; cursor.visible = false;
+  renderer.setRenderTarget(sceneRT);
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+  water.visible = sea.visible = true; cursor.visible = cv;
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
