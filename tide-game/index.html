@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Gezeitenburg</title>
+<style>
+  :root {
+    --ink: #3b2a22;
+    --panel: rgba(255, 247, 236, 0.82);
+    --line: rgba(80, 50, 30, 0.14);
+    --accent: #e8735a;
+    --sea: #2f8f9a;
+    --bg: #f3d9bf;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif; user-select: none; touch-action: none; }
+  canvas { display: block; width: 100vw; height: 100dvh; }
+  .top { position: fixed; left: 0; right: 0; top: 0; padding: max(12px, env(safe-area-inset-top)) 16px 0;
+    display: flex; align-items: flex-start; gap: 10px; pointer-events: none; }
+  .brand { font-weight: 900; font-size: 20px; letter-spacing: .2px; line-height: 1.1; }
+  .brand small { display: block; font-size: 12px; font-weight: 700; opacity: .6; letter-spacing: 0; }
+  .stats { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+  .chip { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px;
+    font-weight: 800; font-size: 13px; backdrop-filter: blur(8px); white-space: nowrap; }
+  #flood { pointer-events: auto; background: var(--sea); color: #fff; border-color: transparent; cursor: pointer; font: inherit; font-weight: 800; font-size: 13px; }
+  #flood:disabled { opacity: .75; cursor: default; }
+  .tools { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    display: flex; gap: 6px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px;
+    backdrop-filter: blur(8px); max-width: calc(100vw - 16px); }
+  .tools button { font: inherit; border: 0; background: transparent; color: var(--ink); border-radius: 13px;
+    width: 58px; height: 58px; display: grid; place-items: center; cursor: pointer; padding: 4px 0 2px;
+    transition: background .15s, transform .12s; }
+  .tools button:active { transform: scale(.93); }
+  .tools button span { font-size: 23px; line-height: 1; }
+  .tools button b { font-size: 10.5px; font-weight: 800; opacity: .75; }
+  .tools button.on { background: #fff; box-shadow: 0 2px 0 rgba(80,50,30,.18); }
+  .tools button.on b { opacity: 1; color: var(--accent); }
+  .hint { position: fixed; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 84px); transform: translateX(-50%);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; font-size: 13px;
+    font-weight: 700; text-align: center; max-width: calc(100vw - 32px); pointer-events: none; transition: opacity .5s; backdrop-filter: blur(8px); }
+  .toast { position: fixed; left: 50%; top: 28%; transform: translate(-50%, -8px) scale(.96); background: #fff8ee;
+    border: 1px solid var(--line); border-radius: 18px; padding: 16px 22px; text-align: center; font-weight: 800;
+    font-size: 17px; opacity: 0; pointer-events: none; transition: opacity .3s, transform .35s cubic-bezier(.2,.9,.3,1.3);
+    box-shadow: 0 10px 30px rgba(80,50,30,.18); max-width: calc(100vw - 32px); }
+  .toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .toast small { display: block; font-size: 13px; font-weight: 700; opacity: .65; margin-top: 4px; }
+  @media (max-width: 560px) {
+    .tools { gap: 2px; padding: 4px; }
+    .tools button { width: 46px; height: 52px; }
+    .tools button span { font-size: 20px; }
+    .tools button b { font-size: 9px; }
+    .brand { font-size: 17px; }
+    .chip { padding: 6px 10px; font-size: 12px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="top">
+  <div class="brand">Gezeitenburg<small>Bau eine Burg, bevor die Flut kommt</small></div>
+  <div class="stats">
+    <div class="chip" id="flags">🚩 0</div>
+    <div class="chip" id="shells">🐚 0 / 8</div>
+    <button class="chip" id="flood">🌊 Flut kommen lassen</button>
+  </div>
+</div>
+<div class="hint" id="hint">Bauen: linke Maustaste oder ein Finger · Kamera: rechte Maustaste oder zwei Finger · Zoom: Mausrad</div>
+<div class="tools" id="tools">
+  <button data-tool="tower" class="on"><span>🏰</span><b>Turm</b></button>
+  <button data-tool="wall"><span>🧱</span><b>Mauer</b></button>
+  <button data-tool="dig"><span>⛏️</span><b>Graben</b></button>
+  <button data-tool="raise"><span>⛰️</span><b>Häufeln</b></button>
+  <button data-tool="smooth"><span>🖐️</span><b>Glätten</b></button>
+  <button data-tool="pour"><span>💧</span><b>Wasser</b></button>
+  <button data-tool="flag"><span>🚩</span><b>Fahne</b></button>
+</div>
+<div class="toast" id="toast"></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
