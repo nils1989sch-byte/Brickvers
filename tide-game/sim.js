@@ -14,6 +14,7 @@ export class Beach {
     this.fL = F(); this.fR = F(); this.fT = F(); this.fB = F();
     this.u = F(); this.v = F(); this.D = F(); this.H0 = F(); this.K = F(); this.K2 = F();
     this.lock = new Uint8Array(C);
+    this.prot = new Uint8Array(C); // cells held by an intact moulded piece
     this.g = 9.8;
     this.sea = 0;        // mean sea level
     this.tide = 0;       // extra level (flood event)
@@ -111,7 +112,7 @@ export class Beach {
       const w = W[k];
       if (w > 0.015) M[k] = 1;
       else M[k] = Math.max(0.7 * smooth(lvl + 0.5, lvl + 0.08, H[k]), M[k] - dt / 100);
-      if (lock[k]) { S[k] = 0; continue; }
+      if (lock[k] || this.prot[k]) { S[k] = 0; continue; }
       if (w < 0.004) { H[k] += S[k]; S[k] = 0; continue; }
       const sp = Math.min(4, Math.hypot(u[k], v[k]));
       const cap = 0.012 * sp * Math.min(1, w * 3);
@@ -153,7 +154,7 @@ export class Beach {
     delta.fill(0);
     for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
       const k = j * N + i;
-      if (lock[k]) continue;
+      if (lock[k] || this.prot[k]) continue;
       const ownSub = W[k] > 0.04;
       const tanDry = (0.95 + 5.5 * M[k] * M[k]) * (1 - K[k]) + 0.6 * K[k];
       const h = H[k];

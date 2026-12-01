@@ -28,9 +28,9 @@
   #flood:disabled { opacity: .75; cursor: default; }
   .tools { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%);
     display: flex; gap: 6px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px;
-    backdrop-filter: blur(8px); max-width: calc(100vw - 16px); }
+    backdrop-filter: blur(8px); max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; }
   .tools button { font: inherit; border: 0; background: transparent; color: var(--ink); border-radius: 13px;
-    width: 58px; height: 58px; display: grid; place-items: center; cursor: pointer; padding: 4px 0 2px;
+    width: 62px; height: 58px; flex: 0 0 auto; display: grid; place-items: center; cursor: pointer; padding: 4px 0 2px;
     transition: background .15s, transform .12s; }
   .tools button:active { transform: scale(.93); }
   .tools button span { font-size: 23px; line-height: 1; }
@@ -72,9 +72,11 @@
     <button class="chip" id="flood">🌊 Flut kommen lassen</button>
   </div>
 </div>
-<div class="hint" id="hint">Bauen: linke Maustaste oder ein Finger · Kamera: rechte Maustaste oder zwei Finger · Zoom: Mausrad</div>
+<div class="hint" id="hint">Bauen: linke Maustaste oder ein Finger · Drehen: rechte Maustaste oder zwei Finger · Zoom: Mausrad</div>
 <div class="tools" id="tools">
-  <button data-tool="tower" class="on"><span>🏰</span><b>Turm</b></button>
+  <button data-tool="bucket" class="on"><span>🪣</span><b>Eimerturm</b></button>
+  <button data-tool="spire"><span>🔺</span><b>Spitzturm</b></button>
+  <button data-tool="keep"><span>🏰</span><b>Bergfried</b></button>
   <button data-tool="wall"><span>🧱</span><b>Mauer</b></button>
   <button data-tool="dig"><span>⛏️</span><b>Graben</b></button>
   <button data-tool="raise"><span>⛰️</span><b>Häufeln</b></button>

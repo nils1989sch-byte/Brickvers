@@ -10,8 +10,15 @@ Inspiriert vom Genre (Strand-Sandbox mit Wasser- und Sandphysik), mit eigenem Na
 - **Durchnässung:** Sand mit Wasserkontakt saugt sich voll, das breitet sich langsam ins Bauwerk aus und lässt es zusammensacken.
 - **Erosion:** Fließendes Wasser nimmt Sand auf, transportiert ihn und lagert ihn wieder ab.
 
+## Bauteile (`pieces.js`)
+Eimerturm, Spitzturm, Bergfried und Mauerstücke sind echte 3D-Formen (wie aus Sandförmchen gedrückt).
+Zusätzlich schreibt jedes Teil seine Silhouette ins Höhenfeld, damit das Wasser um die Burg herumfließt.
+Solange ein Teil intakt ist, hält es seine Form. Durchnässt es das Wasser zu lange, zerfällt es mit rieselnden
+Körnern zu losem Sand, und ab dann übernimmt die Sandphysik. Was auf einem Teil steht, stürzt mit ein.
+
 ## Spiel (`main.js`)
-- Werkzeuge: Turm, Mauer, Graben, Häufeln, Glätten, Wasser, Fahne
+- Diorama-Look: schwebender Block mit Sandschichten an den Seiten und Meer im Querschnitt
+- Werkzeuge: Eimerturm, Spitzturm, Bergfried, Mauer, Graben, Häufeln, Glätten, Wasser, Fahne
 - "Flut kommen lassen": Der Wasserstand steigt, die Wellen werden größer. Welche Fahnen bleiben stehen?
 - 8 vergrabene Muscheln zum Ausgraben
 - Nasser Sand wird dunkel, Schaum an der Brandung, Lichtbrechung im flachen Wasser, Schatten

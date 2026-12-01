@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Beach } from './sim.js';
+import { SHAPES } from './pieces.js';
 
 const beach = new Beach(160, 28);
 const { N, size, dx } = beach;
@@ -16,19 +17,24 @@ renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 
-const SKY = new THREE.Color('#f3d9bf');
 const scene = new THREE.Scene();
-scene.background = SKY;
-scene.fog = new THREE.Fog(SKY, 30, 64);
+{
+  const c = document.createElement('canvas'); c.width = 4; c.height = 512;
+  const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 512);
+  gr.addColorStop(0, '#f6eadb'); gr.addColorStop(0.55, '#efdcc4'); gr.addColorStop(1, '#e2c6a6');
+  g.fillStyle = gr; g.fillRect(0, 0, 4, 512);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  scene.background = tex;
+}
 
-const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 200);
-camera.position.set(-4, 15, 17);
+const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 300);
+camera.position.set(-23, 24, 29);
 const controls = new OrbitControls(camera, canvas);
-controls.target.set(0, 0, 1.5);
+controls.target.set(0, -0.8, 0.5);
 controls.enablePan = false;
 controls.enableDamping = true;
-controls.minDistance = 8; controls.maxDistance = 32;
-controls.maxPolarAngle = 1.1; controls.minPolarAngle = 0.3;
+controls.minDistance = 12; controls.maxDistance = 60;
+controls.maxPolarAngle = 1.38; controls.minPolarAngle = 0.15;
 controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
 controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_ROTATE };
 controls.update();
@@ -37,8 +43,8 @@ scene.add(new THREE.HemisphereLight('#fff1e0', '#c79a74', 1.1));
 const sun = new THREE.DirectionalLight('#fff0d8', 2.6);
 sun.position.set(-11, 15, -9);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 60 });
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 90 });
 sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.03;
 scene.add(sun);
@@ -192,30 +198,81 @@ const terrain = new THREE.Mesh(terrainGeo, sandMat);
 terrain.castShadow = true; terrain.receiveShadow = true;
 scene.add(terrain);
 
-// ---------- outer world (static sand + sea around the grid) ----------
-const OUT = 240, OSEG = 120;
-const outerGeo = new THREE.PlaneGeometry(OUT, OUT, OSEG, OSEG).rotateX(-Math.PI / 2);
-{
-  const pos = outerGeo.attributes.position, cnt = pos.count;
-  const ground = new Float32Array(cnt), moist = new Float32Array(cnt), wat = new Float32Array(cnt);
-  for (let v = 0; v < cnt; v++) {
-    const x = pos.getX(v), z = pos.getZ(v);
-    let h = beach.profile(x, z) - 0.03;
-    ground[v] = h;
-    const sm = Math.min(1, Math.max(0, (0.5 - h) / 0.42));
-    moist[v] = 0.7 * sm * sm * (3 - 2 * sm);
-    wat[v] = Math.max(0, -h);
-    if (Math.abs(x) < half - 2.2 && Math.abs(z) < half - 2.2) h -= 4;
-    pos.setY(v, h);
+// ---------- diorama block: sand strata sides, water cross-section, plinth ----------
+const BOTTOM = -3.4;
+const EDGE = half - dx / 2;
+const EDGES = [
+  { cell: (n) => n, nx: 0, nz: -1 },                       // back  (j = 0)
+  { cell: (n) => (N - 1) * N + (N - 1 - n), nx: 0, nz: 1 }, // front (j = N-1)
+  { cell: (n) => (N - 1 - n) * N, nx: -1, nz: 0 },           // left  (i = 0)
+  { cell: (n) => n * N + (N - 1), nx: 1, nz: 0 },            // right (i = N-1)
+];
+function stripGeometry(edge, withSurf) {
+  const g = new THREE.BufferGeometry();
+  const pos = new Float32Array(N * 2 * 3), nor = new Float32Array(N * 2 * 3);
+  for (let n = 0; n < N; n++) {
+    const k = edge.cell(n), i = k % N, j = (k / N) | 0;
+    const x = -half + (i + 0.5) * dx, z = -half + (j + 0.5) * dx;
+    pos.set([x, 0, z, x, BOTTOM, z], n * 6);
+    nor.set([edge.nx, 0, edge.nz, edge.nx, 0, edge.nz], n * 6);
   }
-  outerGeo.setAttribute('aGround', new THREE.BufferAttribute(ground, 1));
-  outerGeo.setAttribute('aMoist', new THREE.BufferAttribute(moist, 1));
-  outerGeo.setAttribute('aWater', new THREE.BufferAttribute(wat, 1));
-  outerGeo.computeVertexNormals();
+  const idx = [];
+  for (let n = 0; n < N - 1; n++) { const a = n * 2, b = a + 1, c = a + 2, d = a + 3; idx.push(a, b, c, c, b, d); }
+  g.setIndex(idx);
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  if (withSurf) g.setAttribute('aSurf', new THREE.BufferAttribute(new Float32Array(N * 2), 1).setUsage(THREE.DynamicDrawUsage));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), size);
+  return g;
 }
-const outer = new THREE.Mesh(outerGeo, sandMat);
-outer.receiveShadow = true;
-scene.add(outer);
+const strataMat = new THREE.MeshStandardMaterial({ roughness: 0.97, side: THREE.DoubleSide });
+strataMat.onBeforeCompile = (sh) => {
+  sh.uniforms.uLevel = shared.uLevel;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(position, 1.)).xyz;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      uniform float uLevel; varying vec3 vWP;
+      ${GLSL_NOISE}`)
+    .replace('#include <color_fragment>', `
+      float y = vWP.y, s = vWP.x + vWP.z;
+      float wav = vnoise(vec2(s * 0.7, y * 2.)) * 0.9 + vnoise(vec2(s * 2.3, y * 5.)) * 0.3;
+      float layer = sin((y + wav * 0.35) * 6.5) * 0.5 + 0.5;
+      float thin = smoothstep(0.93, 1.0, sin((y + wav * 0.2) * 23.) * 0.5 + 0.5);
+      float depth = clamp((0.8 - y) / 4.4, 0., 1.);
+      vec3 col = mix(vec3(0.90, 0.77, 0.57), vec3(0.62, 0.46, 0.31), depth);
+      col *= 0.86 + 0.18 * layer;
+      col *= 1. - thin * 0.22;
+      col *= y < uLevel + 0.15 ? 0.86 : 1.;
+      col *= 0.95 + 0.1 * h31(floor(vWP * 60.));
+      diffuseColor.rgb = pow(col, vec3(2.2));`);
+};
+const sandSides = EDGES.map((e) => { const g = stripGeometry(e, false); const mesh = new THREE.Mesh(g, strataMat); mesh.receiveShadow = true; mesh.castShadow = true; scene.add(mesh); return { e, g }; });
+
+const waterSideMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  uniforms: { uTime: shared.uTime },
+  vertexShader: `attribute float aSurf; varying float vBelow; varying vec3 vWP;
+    void main() { vec4 w = modelMatrix * vec4(position, 1.); vWP = w.xyz; vBelow = aSurf - w.y; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: `uniform float uTime; varying float vBelow; varying vec3 vWP;
+    void main() {
+      float d = max(vBelow, 0.);
+      vec3 col = mix(vec3(0.16, 0.72, 0.74), vec3(0.02, 0.22, 0.42), smoothstep(0., 2.4, d));
+      col += vec3(0.12, 0.2, 0.18) * (0.5 + 0.5 * sin(vWP.x * 2.1 + vWP.z * 2.1 + d * 4. - uTime * 1.2)) * (1. - smoothstep(0., 1.2, d)) * 0.35;
+      float top = 1. - smoothstep(0.0, 0.05, d);
+      col = mix(col, vec3(0.95, 1., 0.98), top * 0.8);
+      gl_FragColor = vec4(col, mix(0.78, 0.9, smoothstep(0., 2., d)));
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+const waterSides = EDGES.map((e) => { const g = stripGeometry(e, true); const mesh = new THREE.Mesh(g, waterSideMat); mesh.renderOrder = 3; scene.add(mesh); return { e, g, mesh }; });
+
+const plinth = new THREE.Mesh(new THREE.BoxGeometry(2 * EDGE + 0.9, 0.35, 2 * EDGE + 0.9), new THREE.MeshStandardMaterial({ color: '#f3e7d6', roughness: 0.85 }));
+plinth.position.y = BOTTOM - 0.175; plinth.receiveShadow = true; plinth.castShadow = true;
+scene.add(plinth);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(300, 300).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.16 }));
+floor.position.y = BOTTOM - 0.35; floor.receiveShadow = true;
+scene.add(floor);
 
 // ---------- water: refraction, absorption, sky reflection, sparkle, lace foam ----------
 const sceneRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
@@ -343,7 +400,7 @@ const waterFrag = /* glsl */`
   }`;
 const mkWater = (outerFlag) => new THREE.ShaderMaterial({
   uniforms: waterUniforms, vertexShader: waterVert, fragmentShader: waterFrag,
-  transparent: true, depthWrite: false, fog: true, defines: outerFlag ? { OUTER: '' } : {},
+  transparent: true, depthWrite: false, defines: outerFlag ? { OUTER: '' } : {},
 });
 const waterGeo = gridGeometry();
 waterGeo.setAttribute('aGround', dyn1());
@@ -352,12 +409,6 @@ const water = new THREE.Mesh(waterGeo, mkWater(false));
 water.renderOrder = 2;
 scene.add(water);
 
-const seaGeo = new THREE.PlaneGeometry(OUT, OUT, OSEG, OSEG).rotateX(-Math.PI / 2);
-seaGeo.setAttribute('aGround', outerGeo.attributes.aGround);
-seaGeo.setAttribute('aFoam', new THREE.BufferAttribute(new Float32Array(seaGeo.attributes.position.count), 1));
-const sea = new THREE.Mesh(seaGeo, mkWater(true));
-sea.renderOrder = 1;
-scene.add(sea);
 
 // ---------- update grid meshes from simulation ----------
 let frameNo = 0;
@@ -368,12 +419,13 @@ function syncMeshes() {
   const wp = waterGeo.attributes.position.array, wn = waterGeo.attributes.normal.array;
   const wg = waterGeo.attributes.aGround.array, wf = waterGeo.attributes.aFoam.array;
   const level = beach.sea + beach.tide;
+  for (let k = 0; k < N * N; k++) { const o = owner[k]; Hd[k] = o >= 0 ? Math.min(H[k], pieces[o].base) - 0.02 : H[k]; }
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const k = j * N + i, k3 = k * 3;
-    const h = H[k], w = W[k];
+    const h = Hd[k], w = W[k];
     tp[k3 + 1] = h;
     const l = i > 0 ? k - 1 : k, r = i < N - 1 ? k + 1 : k, t = j > 0 ? k - N : k, b = j < N - 1 ? k + N : k;
-    let nx = H[l] - H[r], ny = 2 * dx, nz = H[t] - H[b];
+    let nx = Hd[l] - Hd[r], ny = 2 * dx, nz = Hd[t] - Hd[b];
     let s = 1 / Math.hypot(nx, ny, nz);
     tn[k3] = nx * s; tn[k3 + 1] = ny * s; tn[k3 + 2] = nz * s;
     tm[k] = (M[k] * 4 + M[l] + M[r] + M[t] + M[b]) / 8;
@@ -383,7 +435,7 @@ function syncMeshes() {
     const ws = (w * 4 + W[l] + W[r] + W[t] + W[b]) / 8;
     const wet = ws > 0.006;
     wp[k3 + 1] = wet ? h + ws : h - 0.03;
-    nx = (H[l] + W[l]) - (H[r] + W[r]); nz = (H[t] + W[t]) - (H[b] + W[b]);
+    nx = (Hd[l] + W[l]) - (Hd[r] + W[r]); nz = (Hd[t] + W[t]) - (Hd[b] + W[b]);
     s = 1 / Math.hypot(nx, ny, nz);
     wn[k3] = nx * s; wn[k3 + 1] = ny * s; wn[k3 + 2] = nz * s;
     const sp = Math.hypot(u[k], v[k]);
@@ -391,7 +443,22 @@ function syncMeshes() {
   }
   for (const a of ['position', 'normal', 'aMoist', 'aWater']) terrainGeo.attributes[a].needsUpdate = true;
   for (const a of ['position', 'normal', 'aGround', 'aFoam']) waterGeo.attributes[a].needsUpdate = true;
+  // diorama sides
+  for (const s of sandSides) {
+    const p = s.g.attributes.position.array;
+    for (let n = 0; n < N; n++) p[n * 6 + 1] = Hd[s.e.cell(n)];
+    s.g.attributes.position.needsUpdate = true;
+  }
+  for (const s of waterSides) {
+    const p = s.g.attributes.position.array, a = s.g.attributes.aSurf.array;
+    for (let n = 0; n < N; n++) {
+      const k = s.e.cell(n), g = Hd[k], sf = W[k] > 0.005 ? g + W[k] : g;
+      p[n * 6 + 1] = sf; p[n * 6 + 4] = g; a[n * 2] = a[n * 2 + 1] = sf;
+    }
+    s.g.attributes.position.needsUpdate = true; s.g.attributes.aSurf.needsUpdate = true;
+  }
 }
+const Hd = new Float32Array(N * N);
 
 // ---------- decoration: pebbles ----------
 const pebbleGeo = new THREE.DodecahedronGeometry(0.07, 0);
@@ -493,9 +560,143 @@ function updateShells(dt) {
   $('shells').textContent = `🐚 ${shellsFound} / ${shells.length}`;
 }
 
+// ---------- moulded sand pieces ----------
+const owner = new Int32Array(N * N).fill(-1);
+const pieces = [];
+const geoCache = {};
+function pieceGeo(type) {
+  const list = geoCache[type] || (geoCache[type] = []);
+  if (list.length < 3) { const g = SHAPES[type].geo(); list.push(g); return g; }
+  return list[(Math.random() * list.length) | 0];
+}
+// cells covered by a piece: flat [k, height, k, height, ...]; null if it would poke into the locked border
+function footprint(type, x, z, yaw) {
+  const sh = SHAPES[type], c = Math.cos(yaw), s = Math.sin(yaw);
+  const [ci, cj] = beach.idx(x, z), rr = Math.ceil(sh.R / dx) + 1;
+  const out = [];
+  for (let j = Math.floor(cj - rr); j <= Math.ceil(cj + rr); j++) for (let i = Math.floor(ci - rr); i <= Math.ceil(ci + rr); i++) {
+    const wx = -half + (i + 0.5) * dx - x, wz = -half + (j + 0.5) * dx - z;
+    const h = sh.sil(wx * c - wz * s, wx * s + wz * c);
+    if (h < 0) continue;
+    if (i < 0 || j < 0 || i >= N || j >= N || beach.lock[j * N + i]) return null;
+    out.push(j * N + i, h);
+  }
+  return out.length ? out : null;
+}
+function baseFor(fp, snap) {
+  let sum = 0, mn = 1e9;
+  for (let n = 0; n < fp.length; n += 2) { const h = snap[fp[n]]; sum += h; mn = Math.min(mn, h); }
+  return mn * 0.6 + (sum / (fp.length / 2)) * 0.4;
+}
+function placePiece(type, x, z, yaw, snap = beach.H, stroke = -1) {
+  const fp = footprint(type, x, z, yaw);
+  if (!fp) return null;
+  const base = baseFor(fp, snap);
+  const id = pieces.length;
+  const mesh = new THREE.Mesh(pieceGeo(type), sandMat);
+  mesh.position.set(x, base - 0.04, z); mesh.rotation.y = yaw;
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  mesh.scale.set(1, 0.02, 1);
+  scene.add(mesh);
+  const cells = [], targets = [], count = new Map();
+  for (let n = 0; n < fp.length; n += 2) {
+    const k = fp[n], t = base + fp[n + 1], o = owner[k];
+    if (o >= 0 && pieces[o].alive && pieces[o].stroke !== stroke || (o >= 0 && stroke < 0)) count.set(o, (count.get(o) || 0) + 1);
+    if (beach.H[k] < t) beach.H[k] = t;
+    beach.M[k] = 1; beach.K[k] = 0; beach.W[k] = 0; beach.prot[k] = 1; owner[k] = id;
+    cells.push(k); targets.push(t);
+  }
+  const supports = new Set([...count].filter(([o, c]) => c / cells.length > 0.25).map(([o]) => o));
+  const p = { id, type, mesh, cells, targets, base, x, z, R: SHAPES[type].R, damage: 0, alive: true, t: 0, supports, stroke };
+  pieces.push(p);
+  puff(x, base + 0.1, z, 10, 0.6);
+  return p;
+}
+function crumble(p) {
+  if (!p.alive) return;
+  p.alive = false;
+  scene.remove(p.mesh);
+  for (const k of p.cells) if (owner[k] === p.id) { owner[k] = -1; beach.prot[k] = 0; beach.K[k] = Math.max(beach.K[k], 0.75); }
+  for (let n = 0; n < 45; n++) {
+    const idx = (Math.random() * p.cells.length) | 0, k = p.cells[idx];
+    const x = -half + ((k % N) + 0.5) * dx, z = -half + (((k / N) | 0) + 0.5) * dx;
+    spawnGrain(x, p.base + Math.random() * (p.targets[idx] - p.base), z, (Math.random() - 0.5) * 1.5, Math.random() * 1.5, (Math.random() - 0.5) * 1.5);
+  }
+  for (const q of pieces) if (q.alive && q.supports.has(p.id)) q.damage = Math.max(q.damage, 0.97);
+}
+let strokeId = 0;
+function updatePieces(dt) {
+  const { W, H } = beach;
+  for (const p of pieces) {
+    if (!p.alive) continue;
+    p.t += dt;
+    const g = Math.min(1, p.t * 5), e = 1 + 2.2 * Math.pow(g - 1, 3) + 1.2 * Math.pow(g - 1, 2); // ease-out-back
+    p.mesh.scale.y = Math.max(0.02, e);
+    let wet = 0, own = 0, dug = false;
+    for (let n = 0; n < p.cells.length; n++) {
+      const k = p.cells[n];
+      if (owner[k] !== p.id) continue;
+      own++;
+      if (W[k - 1] > 0.03 || W[k + 1] > 0.03 || W[k - N] > 0.03 || W[k + N] > 0.03) wet++;
+      if (H[k] < p.targets[n] - 0.2) dug = true;
+    }
+    const frac = own ? wet / own : 0;
+    p.damage = frac > 0 ? p.damage + dt * (0.12 + frac * 0.8) : Math.max(0, p.damage - dt * 0.01);
+    if (p.damage > 0.55) {
+      const s = (p.damage - 0.55) * 0.05;
+      p.mesh.position.x = p.x + Math.sin(p.t * 47) * s; p.mesh.position.z = p.z + Math.cos(p.t * 53) * s;
+      if (Math.random() < p.damage * 0.3) spawnGrain(p.x + (Math.random() - 0.5) * p.R * 2, p.base + 0.3 + Math.random() * 0.8, p.z + (Math.random() - 0.5) * p.R * 2, 0, 0, 0);
+    }
+    if (p.damage >= 1 || dug) crumble(p);
+  }
+}
+
+// falling sand grains (crumbling and building juice)
+const GRAINS = 700;
+const grainMesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.045, 0), new THREE.MeshStandardMaterial({ color: '#dcc095', roughness: 1 }), GRAINS);
+grainMesh.castShadow = true; grainMesh.frustumCulled = false;
+scene.add(grainMesh);
+const grains = [];
+const zeroM = new THREE.Matrix4().makeScale(0, 0, 0);
+for (let n = 0; n < GRAINS; n++) grainMesh.setMatrixAt(n, zeroM);
+let grainNext = 0;
+function spawnGrain(x, y, z, vx, vy, vz) {
+  grains[grainNext] = { x, y, z, vx, vy, vz, life: 1.2 + Math.random() * 0.8, s: 0.6 + Math.random() * 0.9 };
+  grainNext = (grainNext + 1) % GRAINS;
+}
+function puff(x, y, z, n, spread) {
+  for (let i = 0; i < n; i++) spawnGrain(x + (Math.random() - 0.5) * spread, y, z + (Math.random() - 0.5) * spread, (Math.random() - 0.5) * 2, 1 + Math.random() * 1.5, (Math.random() - 0.5) * 2);
+}
+function updateGrains(dt) {
+  let any = false;
+  for (let n = 0; n < GRAINS; n++) {
+    const g = grains[n];
+    if (!g) continue;
+    any = true;
+    g.life -= dt;
+    if (g.life <= 0) { grains[n] = null; grainMesh.setMatrixAt(n, zeroM); continue; }
+    g.vy -= 9.8 * dt; g.x += g.vx * dt; g.y += g.vy * dt; g.z += g.vz * dt;
+    const gh = beach.heightAt(g.x, g.z);
+    if (g.y < gh) { g.y = gh; g.vx *= 0.4; g.vz *= 0.4; g.vy = Math.abs(g.vy) * 0.15; }
+    dummy.position.set(g.x, g.y, g.z); dummy.rotation.set(g.life * 5, g.life * 3, 0);
+    dummy.scale.setScalar(g.s * Math.min(1, g.life * 2)); dummy.updateMatrix();
+    grainMesh.setMatrixAt(n, dummy.matrix);
+  }
+  if (any) grainMesh.instanceMatrix.needsUpdate = true;
+}
+
+// translucent preview of the piece under the cursor
+const ghostMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.38, depthWrite: false });
+const ghostGeo = {};
+const ghost = new THREE.Mesh(undefined, ghostMat);
+ghost.renderOrder = 9; ghost.visible = false;
+scene.add(ghost);
+const PIECE_TOOLS = ['bucket', 'spire', 'keep', 'wall'];
+const viewYaw = () => Math.round(controls.getAzimuthalAngle() / (Math.PI / 12)) * (Math.PI / 12);
+
 // ---------- UI ----------
 const $ = (id) => document.getElementById(id);
-let tool = 'tower';
+let tool = 'bucket';
 document.querySelectorAll('#tools button').forEach((b) => {
   b.onclick = () => {
     tool = b.dataset.tool;
@@ -543,9 +744,9 @@ function updateFlood(dt) {
 }
 
 // ---------- pointer / tools ----------
-const TOOL_COLORS = { tower: '#e8735a', wall: '#e8735a', dig: '#6b4a32', raise: '#f2b544', smooth: '#ffffff', pour: '#3aa6a0', flag: '#9b7fd1' };
-const TOOL_R = { tower: 0.85, wall: 0.34, dig: 0.7, raise: 0.7, smooth: 0.9, pour: 0.5, flag: 0.3 };
-const cursorMat = new THREE.MeshBasicMaterial({ color: TOOL_COLORS.tower, transparent: true, opacity: 0.85, depthTest: false });
+const TOOL_COLORS = { bucket: '#e8735a', spire: '#e8735a', keep: '#e8735a', wall: '#e8735a', dig: '#6b4a32', raise: '#f2b544', smooth: '#ffffff', pour: '#3aa6a0', flag: '#9b7fd1' };
+const TOOL_R = { bucket: 1, spire: 0.65, keep: 1, wall: 0.4, dig: 0.7, raise: 0.7, smooth: 0.9, pour: 0.5, flag: 0.3 };
+const cursorMat = new THREE.MeshBasicMaterial({ color: TOOL_COLORS.bucket, transparent: true, opacity: 0.85, depthTest: false });
 const cursor = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2), cursorMat);
 cursor.renderOrder = 10; cursor.visible = false;
 scene.add(cursor);
@@ -577,11 +778,13 @@ canvas.addEventListener('pointerdown', (e) => {
   const start = () => {
     const p = pick(e);
     if (!p) return;
-    painting = { id: e.pointerId, p, last: p, along: 0 };
+    painting = { id: e.pointerId, p, last: p, placed: 0 };
     $('hint').style.opacity = 0;
-    if (tool === 'tower') { beach.tower(p.x, p.z); painting.once = true; }
-    else if (tool === 'flag') { addFlag(p.x, p.z); painting.once = true; }
-    else if (tool === 'wall') { beach.beginStroke(); beach.wall(p.x, p.z, 0); }
+    if (tool === 'bucket' || tool === 'spire' || tool === 'keep') {
+      if (!placePiece(tool, p.x, p.z, tool === 'keep' ? viewYaw() : Math.random() * 6.28)) toast('Hier ist kein Platz', 'Zu nah am Rand');
+      painting.once = true;
+    } else if (tool === 'flag') { addFlag(p.x, p.z); painting.once = true; }
+    else if (tool === 'wall') { beach.beginStroke(); painting.stroke = ++strokeId; }
   };
   if (e.pointerType === 'touch') pendingTimer = setTimeout(start, 70); else start();
 });
@@ -592,18 +795,27 @@ canvas.addEventListener('pointermove', (e) => {
   hover = p;
   if (!painting || painting.id !== e.pointerId || !p) return;
   if (tool === 'wall') {
-    const dxs = p.x - painting.last.x, dzs = p.z - painting.last.z, d = Math.hypot(dxs, dzs);
-    const steps = Math.floor(d / 0.1);
-    for (let s = 1; s <= steps; s++) {
-      const x = painting.last.x + (dxs / d) * 0.1 * s, z = painting.last.z + (dzs / d) * 0.1 * s;
-      painting.along += 0.1;
-      beach.wall(x, z, painting.along);
+    const st = SHAPES.wall.step;
+    let dxs = p.x - painting.last.x, dzs = p.z - painting.last.z, d = Math.hypot(dxs, dzs);
+    while (d >= st) {
+      const ux = dxs / d, uz = dzs / d;
+      const nx = painting.last.x + ux * st, nz = painting.last.z + uz * st;
+      placePiece('wall', (painting.last.x + nx) / 2, (painting.last.z + nz) / 2, Math.atan2(-uz, ux), beach.Hsnap, painting.stroke);
+      painting.placed++;
+      painting.last = { x: nx, z: nz };
+      dxs = p.x - nx; dzs = p.z - nz; d = Math.hypot(dxs, dzs);
     }
-    if (steps > 0) painting.last = { x: painting.last.x + (dxs / d) * 0.1 * steps, z: painting.last.z + (dzs / d) * 0.1 * steps };
   }
   painting.p = p;
 });
-const endPointer = (e) => { pointers.delete(e.pointerId); if (painting && painting.id === e.pointerId) painting = null; clearTimeout(pendingTimer); };
+const endPointer = (e) => {
+  pointers.delete(e.pointerId);
+  if (painting && painting.id === e.pointerId) {
+    if (tool === 'wall' && painting.placed === 0) placePiece('wall', painting.p.x, painting.p.z, viewYaw(), beach.Hsnap, painting.stroke);
+    painting = null;
+  }
+  clearTimeout(pendingTimer);
+};
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('pointerleave', () => { hover = null; });
@@ -612,6 +824,7 @@ let hover = null;
 function applyTool(dt) {
   if (!painting || painting.once) return;
   const { x, z } = painting.p;
+  if (tool === 'dig' || tool === 'smooth') for (const p of pieces) if (p.alive && Math.hypot(p.x - x, p.z - z) < p.R * 0.8 + 0.5) crumble(p);
   if (tool === 'dig') beach.dig(x, z, dt);
   else if (tool === 'raise') beach.raise(x, z, dt);
   else if (tool === 'smooth') beach.smoothAt(x, z, dt);
@@ -626,7 +839,7 @@ function resize() {
   sceneRT.setSize(pw, ph);
   waterUniforms.uRes.value.set(pw, ph);
   camera.aspect = w / h;
-  camera.fov = w < h ? 52 : 38;
+  camera.fov = w < h ? 50 : 32;
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
@@ -643,11 +856,23 @@ function frame(now) {
   if (n === 3) acc = 0;
   syncMeshes();
   if (frameNo++ % 6 === 0) syncPebbles();
+  updatePieces(dt);
+  updateGrains(dt);
   updateFlags(dt, time);
   updateShells(dt);
 
   const target = painting ? painting.p : hover;
-  cursor.visible = !!target && !('ontouchstart' in window && !painting);
+  const isPiece = PIECE_TOOLS.includes(tool);
+  cursor.visible = !isPiece && !!target && !('ontouchstart' in window && !painting);
+  ghost.visible = isPiece && !!hover && !painting && !('ontouchstart' in window);
+  if (ghost.visible) {
+    const yaw = tool === 'keep' || tool === 'wall' ? viewYaw() : 0;
+    const fp = footprint(tool, hover.x, hover.z, yaw);
+    ghost.geometry = ghostGeo[tool] || (ghostGeo[tool] = SHAPES[tool].geo());
+    ghost.position.set(hover.x, fp ? baseFor(fp, beach.H) - 0.04 : beach.heightAt(hover.x, hover.z), hover.z);
+    ghost.rotation.y = yaw;
+    ghostMat.color.set(fp ? '#ffffff' : '#ff6a5a');
+  }
   if (target) {
     cursor.position.set(target.x, beach.heightAt(target.x, target.z, true) + 0.06, target.z);
     cursor.scale.setScalar(TOOL_R[tool]);
@@ -657,22 +882,34 @@ function frame(now) {
   waterUniforms.uWaveAmp.value = beach.waveAmp;
   controls.update();
   renderer.shadowMap.needsUpdate = true;
-  water.visible = sea.visible = false;
-  const cv = cursor.visible; cursor.visible = false;
+  const hide = [water, cursor, ghost, ...waterSides.map((s) => s.mesh)];
+  const vis = hide.map((o) => o.visible);
+  hide.forEach((o) => { o.visible = false; });
   renderer.setRenderTarget(sceneRT);
   renderer.render(scene, camera);
   renderer.setRenderTarget(null);
-  water.visible = sea.visible = true; cursor.visible = cv;
+  hide.forEach((o, n) => { o.visible = vis[n]; });
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 
 // a little starter castle so the beach is not empty
-beach.tower(-2.2, -2.6); beach.tower(1.8, -3.0);
-beach.beginStroke(); for (let s = 0; s < 3.8; s += 0.1) beach.wall(-1.6 + s, -2.7 - s * 0.1, s);
-addFlag(-2.2, -2.6); addFlag(1.8, -3.0);
+function wallLine(x0, z0, x1, z1) {
+  beach.beginStroke(); const sid = ++strokeId;
+  const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / SHAPES.wall.step)), yaw = Math.atan2(-(z1 - z0), x1 - x0);
+  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; placePiece('wall', x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, yaw, beach.Hsnap, sid); }
+}
+placePiece('keep', 0, -4.6, 0);
+placePiece('spire', 0, -4.6, 0);
+placePiece('bucket', -2.9, -2.6, 0.4);
+placePiece('bucket', 2.9, -2.6, 1.3);
+wallLine(-2.0, -2.6, 2.0, -2.6);
+wallLine(-2.9, -3.6, -1.0, -4.6);
+wallLine(2.9, -3.6, 1.0, -4.6);
+addFlag(-2.9, -2.6); addFlag(2.9, -2.6); addFlag(0, -4.6);
+for (const p of pieces) p.t = 1;
 syncPebbles();
 requestAnimationFrame(frame);
 
 window.__beach = { beach, flags, shells, camera, controls, setTool: (t) => document.querySelector(`[data-tool="${t}"]`).click(),
-  flood: () => $('flood').click(), toScreen: (x, z) => { const v = new THREE.Vector3(x, beach.heightAt(x, z), z).project(camera); const r = canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
+  flood: () => $("flood").click(), pieces, stepAll: (dt) => { beach.step(dt); updatePieces(dt); }, toScreen: (x, z) => { const v = new THREE.Vector3(x, beach.heightAt(x, z), z).project(camera); const r = canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; } };
