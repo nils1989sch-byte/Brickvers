@@ -32,7 +32,7 @@ Die Brandung spült Muscheln und Seesterne an. Antippen sammelt sie ein, mit dem
 - Nasser Sand wird dunkel, Schaum an der Brandung, Lichtbrechung im flachen Wasser, Schatten
 
 ## Assets (`assets/`)
-- `starfish.glb`, `shell.glb`, `stone.glb`: aus den gelieferten Meshy-Modellen optimiert (von je ca. 25 MB und 600 000+ Dreiecken
+- `starfish.gltf.json`, `shell.gltf.json`, `stone.gltf.json` (glTF mit eingebetteten Daten): aus den gelieferten Meshy-Modellen optimiert (von je ca. 25 MB und 600 000+ Dreiecken
   auf ca. 0,2 MB und 4 000 bis 7 000 Dreiecke, Texturen 512 px)
 - `sand_detail.jpg`, `sand_normal.jpg`: aus „Dense Sand“ von Poly Haven (CC0), als Detail- und Normal-Map
 

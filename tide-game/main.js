@@ -691,7 +691,7 @@ const models = {};
 {
   const loader = new GLTFLoader();
   for (const name of ['starfish', 'shell', 'stone']) {
-    loader.load(`assets/${name}.glb`, (g) => {
+    loader.load(`assets/${name}.gltf.json`, (g) => {
       g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.material.metalness = 0; o.material.envMapIntensity = 0.6; } });
       models[name] = g.scene;
       shellsApi.setModels(models);
