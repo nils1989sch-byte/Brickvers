@@ -66,7 +66,18 @@ export function createShells(ctx) {
     return new THREE.CanvasTexture(c);
   })();
 
+  let models = null;
+  const MODEL_OF = ['shell', null, 'starfish'];
+  const MODEL_SCALE = { shell: 0.3, starfish: 0.36, stone: 0.34 };
+  function modelMesh(name, scale = 1) {
+    const m = models[name].clone(true);
+    m.scale.setScalar(MODEL_SCALE[name] * scale);
+    const g = new THREE.Group(); g.add(m);
+    return g;
+  }
   function makeMesh(kindIndex) {
+    const mn = models && MODEL_OF[kindIndex];
+    if (mn && models[mn]) return modelMesh(mn, 0.85 + Math.random() * 0.3);
     const k = KINDS[kindIndex];
     const mat = new THREE.MeshStandardMaterial({ color: k.colors[(Math.random() * k.colors.length) | 0], roughness: 0.45, metalness: 0.05 });
     const m = new THREE.Mesh(k.geo, mat);
@@ -119,7 +130,16 @@ export function createShells(ctx) {
       if (s.t > 70 || Math.abs(s.x) > half - 1 || s.z > half - 1) { scene.remove(s.g); items.splice(n, 1); }
     }
     // placed decoration follows whatever it sits on and falls when that crumbles
-    for (const d of deco) {
+    for (let n = deco.length - 1; n >= 0; n--) {
+      const d = deco[n];
+      if (d.wash !== undefined) {
+        d.wash += dt;
+        const w = Math.max(0, d.wash);
+        if (w > 0) { d.m.position.x += dt * 0.3; d.m.position.z += dt * 0.8; d.m.position.y += dt * 0.15; }
+        d.m.scale.setScalar(Math.max(0.001, d.s0 * (1 - w)));
+        if (d.wash >= 1) { scene.remove(d.m); deco.splice(n, 1); }
+        continue;
+      }
       const h = beach.heightAt(d.x, d.z);
       if (h < d.y - 0.05) { d.vy -= 9.8 * dt; d.y = Math.max(h, d.y + d.vy * dt); }
       else { d.vy = 0; if (h > d.y + 0.3) d.y = h; }
@@ -139,10 +159,16 @@ export function createShells(ctx) {
   }
   function addFound() { inventory++; onCount(inventory); }
 
-  function placeDeco(x, z) {
-    if (inventory <= 0) { toast('Keine Muscheln', 'Sammle angespülte Muscheln am Wasser'); return false; }
-    inventory--; onCount(inventory);
-    const m = makeMesh((Math.random() * KINDS.length) | 0);
+  function placeDeco(x, z, kind = 'shell') {
+    let m;
+    if (kind === 'stone') {
+      m = models && models.stone ? modelMesh('stone', 0.6 + Math.random() * 0.7) : new THREE.Mesh(new THREE.DodecahedronGeometry(0.12, 1), new THREE.MeshStandardMaterial({ color: '#8f8a84', roughness: 0.8 }));
+      m.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    } else {
+      if (inventory <= 0) { toast('Keine Muscheln', 'Sammle angespülte Muscheln am Wasser'); return false; }
+      inventory--; onCount(inventory);
+      m = makeMesh(Math.random() < 0.5 ? 0 : 2);
+    }
     const y = beach.heightAt(x, z);
     m.position.set(x, y, z); m.rotation.y = Math.random() * 6.28;
     m.scale.setScalar(1.1);
@@ -151,5 +177,10 @@ export function createShells(ctx) {
     return true;
   }
 
-  return { update, tryCollect, placeDeco, addFound, get inventory() { return inventory; }, items };
+  function washAway() {
+    for (const d of deco) if (d.wash === undefined) { d.wash = Math.random() * -0.5; d.s0 = d.m.scale.x; }
+    for (const s of items) if (s.state === 'drift') { s.state = 'collect'; s.t = 0.2; }
+  }
+  function setModels(m) { models = m; }
+  return { update, tryCollect, placeDeco, addFound, washAway, setModels, get inventory() { return inventory; }, items };
 }

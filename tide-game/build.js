@@ -54,7 +54,17 @@ function archDecal(w, h) {
 function placed(g, x, y, z, ry) { g.rotateY(ry); g.translate(x, y, z); return g; }
 
 // ---------- tower geometry ----------
-function roofHeight(p) { return p.shape === 'round' ? Math.max(0.95, p.rTop() * 1.8) : p.side() * 0.72; }
+function roofHeight(p) {
+  if (p.roof === 'dome') return (p.shape === 'round' ? p.rTop() + 0.08 : p.side() * 0.45) * 0.95 + 0.3;
+  return p.shape === 'round' ? Math.max(0.95, p.rTop() * 1.8) : p.side() * 0.72;
+}
+function domePts(r, base) {
+  const pts = [];
+  for (let i = 0; i <= 10; i++) { const a = (i / 10) * Math.PI / 2; pts.push([r * Math.cos(a), base + r * 0.95 * Math.sin(a)]); }
+  const top = base + r * 0.95;
+  pts.push([0.06, top + 0.02], [0.07, top + 0.1], [0.03, top + 0.26], [0, top + 0.3]);
+  return pts;
+}
 function towerGeometry(p) {
   const parts = [], wins = [];
   const H = p.height(), seed = p.seed;
@@ -67,7 +77,9 @@ function towerGeometry(p) {
       pts.push([rAt(y0), y0 + 0.05], [rAt(y0) - 0.02, y0 + 0.12], [rAt(y1) - 0.01, y1 - 0.1], [rAt(y1) + 0.035, y1 - 0.06], [rAt(y1) + 0.035, y1]);
     }
     const rt = rAt(H);
-    if (p.roof) {
+    if (p.roof === 'dome') {
+      pts.push([rt + 0.12, H], [rt + 0.13, H + 0.08], [rt + 0.06, H + 0.1], ...domePts(rt + 0.06, H + 0.1));
+    } else if (p.roof) {
       const rh = roofHeight(p);
       pts.push([rt + 0.15, H], [rt + 0.16, H + 0.07], [rt * 0.62, H + rh * 0.38], [rt * 0.25, H + rh * 0.8], [0.04, H + rh], [0, H + rh + 0.02]);
     } else {
@@ -115,7 +127,11 @@ function towerGeometry(p) {
     if (L === 0 && levels > 1) wins.push(placed(archDecal(0.32, 0.55), 0, 0, sL / 2 + 0.012, 0));
   }
   const sT = S * (1 - 0.03 * levels);
-  if (p.roof) {
+  if (p.roof === 'dome') {
+    parts.push(rbox(sT + 0.16, 0.08, sT + 0.16, 0, H + 0.04, 0, 0, 0.03));
+    parts.push(rbox(sT * 0.82, 0.22, sT * 0.82, 0, H + 0.19, 0, 0, 0.05));
+    parts.push(lathe([[0, H + 0.3], ...domePts(sT * 0.43, H + 0.3)], 36));
+  } else if (p.roof) {
     const rh = roofHeight(p);
     parts.push(rbox(sT + 0.16, 0.08, sT + 0.16, 0, H + 0.04, 0, 0, 0.03));
     const cone = new THREE.ConeGeometry(sT * 0.76, rh, 4, 3); cone.rotateY(Math.PI / 4); cone.translate(0, H + 0.08 + rh / 2, 0);
@@ -199,7 +215,7 @@ export function createBuilder(ctx) {
   // ---------- stamping into the heightfield ----------
   function stamp(p) {
     const fp = p.sil();
-    if (!fp || !fp.length) return false;
+    if (!fp || (!fp.length && !p.allowEmpty)) return false;
     for (let n = 0; n < fp.length; n += 2) if (beach.lock[fp[n]]) return false;
     p.cells = []; p.targets = [];
     const set = new Set();
@@ -217,7 +233,7 @@ export function createBuilder(ctx) {
       mg = Math.min(mg, ground[k]);
       for (const q of [k - 1, k + 1, k - N, k + N]) if (!set.has(q) && !rs.has(q)) { rs.add(q); p.rim.push(q); }
     }
-    p.minG = mg;
+    p.minG = mg === 1e9 ? 0 : mg;
     return true;
   }
   function restampNear(p) {
@@ -309,7 +325,8 @@ export function createBuilder(ctx) {
         else { const m = Math.max(Math.abs(lx), Math.abs(lz)); inside = m < p.R; edge = 1 - m / p.R; }
         if (!inside) return;
         let h = H + 0.1;
-        if (p.roof) h = H + Math.min(1, edge * 1.1) * roofHeight(p);
+        if (p.roof === 'dome') h = H + Math.sqrt(Math.max(0, 1 - (1 - Math.min(1, edge * 1.15)) ** 2)) * roofHeight(p);
+        else if (p.roof) h = H + Math.min(1, edge * 1.1) * roofHeight(p);
         out.push(k, p.base + h);
       });
       return out;
@@ -332,9 +349,10 @@ export function createBuilder(ctx) {
     history.push(() => { if (p.alive) { p.levels--; rebuild(p); } });
   }
   function toggleRoof(p) {
-    p.roof = !p.roof;
+    const old = p.roof;
+    p.roof = old === 'dome' ? false : old ? 'dome' : 'cone';
     rebuild(p, 0.9);
-    history.push(() => { if (p.alive) { p.roof = !p.roof; rebuild(p); } });
+    history.push(() => { if (p.alive) { p.roof = old; rebuild(p); } });
   }
 
   // ---------- walls ----------
@@ -349,6 +367,13 @@ export function createBuilder(ctx) {
   }
   const merlonOn = (s) => ((s / MERLON_P) % 1 + 1) % 1 < 0.5;
   function spansAt(path, s, withMerlons = true) {
+    if (path.kind === 'bridge' || path.kind === 'rail') {
+      const P = pathAt(path, s), deck = path.deck - P.g, u = s / path.L;
+      if (path.kind === 'rail') return (Math.floor(s / 0.16) % 3 === 2 && s > 0.2 && s < path.L - 0.2) ? [] : [[deck - 0.02, deck + 0.17]];
+      const foot = Math.min(s, path.L - s) < 0.32;
+      const arch = deck - 0.2 - path.archH * Math.pow(Math.sin(Math.PI * u), 0.7);
+      return [[foot ? WALL_BOTTOM : Math.max(WALL_BOTTOM, arch), deck]];
+    }
     const h = path.h, top = h + (withMerlons && merlonOn(s) ? MERLON_H : 0), L = path.level;
     for (const o of path.openings) {
       const u = (s - o.s) / o.hw;
@@ -379,7 +404,9 @@ export function createBuilder(ctx) {
   function wallGeometry(path, s0, s1, ox, oy, oz) {
     const list = [s0, s1];
     for (let s = Math.ceil(s0 / 0.09) * 0.09; s < s1; s += 0.09) list.push(s);
-    for (let s = Math.ceil(s0 / (MERLON_P / 2)) * (MERLON_P / 2); s < s1; s += MERLON_P / 2) list.push(s);
+    if (!path.kind) for (let s = Math.ceil(s0 / (MERLON_P / 2)) * (MERLON_P / 2); s < s1; s += MERLON_P / 2) list.push(s);
+    if (path.kind === 'rail') for (let s = Math.ceil(s0 / 0.16) * 0.16; s < s1; s += 0.16) list.push(s);
+    if (path.kind === 'bridge') list.push(0.32, path.L - 0.32);
     for (const o of path.openings) for (let u = -1; u <= 1.0001; u += 1 / 14) list.push(o.s + u * o.hw);
     const ss = [...new Set(list.filter((s) => s >= s0 && s <= s1).map((s) => Math.round(s * 1e5) / 1e5))].sort((a, b) => a - b);
     const pos = [], nor = [];
@@ -422,8 +449,8 @@ export function createBuilder(ctx) {
   }
   function makeChunk(path, s0, s1) {
     const mid = pathAt(path, (s0 + s1) / 2);
-    const p = { kind: 'wall', path, s0, s1, x: mid.x, z: mid.z, R: (s1 - s0) / 2 + path.w, weak: 1.0 };
-    p.topY = () => path.h + MERLON_H;
+    const p = { kind: 'wall', path, s0, s1, x: mid.x, z: mid.z, R: (s1 - s0) / 2 + path.w, weak: 1.0, allowEmpty: path.kind === 'bridge' };
+    p.topY = () => (path.kind === 'bridge' ? 0.6 : path.h + MERLON_H);
     p.sil = () => {
       const out = [], hw = path.w / 2 + 0.01;
       const segs = path.samples.filter((q) => q.s >= s0 - 0.12 && q.s <= s1 + 0.12);
@@ -438,8 +465,8 @@ export function createBuilder(ctx) {
         }
         if (best > hw || bs < s0 || bs >= s1 + (s1 >= path.L - 1e-4 ? 1 : 0)) return;
         const sp = spansAt(path, bs, false);
-        if (!sp.length || sp[0][0] > 0) return; // gate opening: leave it open for the water
-        out.push(k, pathAt(path, bs).g + path.h + 0.05);
+        if (!sp.length || sp[0][0] > 0) return; // gate opening or bridge arch: leave it open for the water
+        out.push(k, pathAt(path, bs).g + (path.kind === 'bridge' ? sp[0][1] : path.h + 0.05));
       });
       return out;
     };
@@ -447,14 +474,16 @@ export function createBuilder(ctx) {
       let minG = 1e9;
       for (const q of path.samples) if (q.s >= s0 - 0.1 && q.s <= s1 + 0.1) minG = Math.min(minG, q.g);
       const oy = minG + WALL_BOTTOM;
-      return finishGroup(p, wallGeometry(path, s0, s1, p.x, oy, p.z), null, p.x, oy, p.z, 0);
+      let geo = wallGeometry(path, s0, s1, p.x, oy, p.z);
+      if (path.kind === 'bridge') geo = mergeGeometries([geo, ...path.rails.map((r) => wallGeometry(r, s0, s1, p.x, oy, p.z))], false);
+      return finishGroup(p, geo, null, p.x, oy, p.z, 0);
     };
     return p;
   }
   function snapEnd(pt) {
     for (const q of pieces) if (q.alive && q.dying < 0 && q.kind === 'tower' && Math.hypot(q.x - pt.x, q.z - pt.z) < q.R + 0.4) return { x: q.x, z: q.z, snapped: true };
     for (const path of paths) {
-      if (!path.alive) continue;
+      if (!path.alive || path.kind) continue;
       for (const e of [path.samples[0], path.samples[path.samples.length - 1]]) if (Math.hypot(e.x - pt.x, e.z - pt.z) < 0.6) return { x: e.x, z: e.z, snapped: true };
     }
     return { x: pt.x, z: pt.z, snapped: false };
@@ -498,7 +527,7 @@ export function createBuilder(ctx) {
     // nearest live wall within reach
     let best = null, bd = 0.6;
     for (const path of paths) {
-      if (!path.alive) continue;
+      if (!path.alive || path.kind) continue;
       for (const q of path.samples) { const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; best = { path, s: q.s }; } }
     }
     return best;
@@ -520,6 +549,85 @@ export function createBuilder(ctx) {
     for (let n = 0; n < 14; n++) { const P = pathAt(path, s + (Math.random() - 0.5) * hw * 2); spawnGrain(P.x, P.g + 0.3 + Math.random() * 0.4, P.z, (Math.random() - 0.5), Math.random(), (Math.random() - 0.5)); }
     if (record) history.push(() => { path.openings.splice(path.openings.indexOf(o), 1); for (const c of path.chunks) if (c.alive && c.dying < 0) rebuild(c); });
     return true;
+  }
+
+  // ---------- bridges ----------
+  function addBridge(raw) {
+    const A = raw[0], B = raw[raw.length - 1];
+    const L = Math.hypot(B.x - A.x, B.z - A.z);
+    if (L < 1.2) { toast('Zieh die Brücke länger', 'Von einem Ufer zum anderen'); return null; }
+    if (L > 7.5) { toast('Die Brücke ist zu lang', 'Höchstens etwa 7 Schritte'); return null; }
+    if (!inBounds(A.x, A.z, 0.5) || !inBounds(B.x, B.z, 0.5)) { toast('Hier ist kein Platz', 'Zu nah am Rand'); return null; }
+    const samples = resample([{ x: A.x, z: A.z }, { x: B.x, z: B.z }], 0.1);
+    const gA = groundAt(A.x, A.z), gB = groundAt(B.x, B.z);
+    let low = 1e9;
+    for (const q of samples) { q.g = gA + (gB - gA) * (q.s / L); low = Math.min(low, groundAt(q.x, q.z)); }
+    const deck = Math.max(gA, gB) + 0.42;
+    const path = { kind: 'bridge', samples, L, level: 1, h: 0.42, w: 0.78, deck, archH: Math.max(0.15, Math.min(deck - 0.55 - low, L * 0.16, 1.4)), openings: [], chunks: [], pillars: [], alive: true };
+    path.rails = [1, -1].map((side) => {
+      const off = (path.w / 2 - 0.05) * side;
+      return { ...path, kind: 'rail', w: 0.1, samples: samples.map((q) => ({ ...q, x: q.x + q.nx * off, z: q.z + q.nz * off })) };
+    });
+    const n = Math.max(2, Math.round(L / 1.1));
+    for (let i = 0; i < n; i++) {
+      const c = addPiece(makeChunk(path, (L * i) / n, (L * (i + 1)) / n));
+      if (c) { c.t = -i * 0.05; c.weak = 0.8; path.chunks.push(c); }
+    }
+    paths.push(path);
+    history.push(() => { path.alive = false; path.chunks.forEach(removeQuiet); });
+    return path;
+  }
+
+  // ---------- stairs against a wall ----------
+  function addStairs(x, z, camPos) {
+    const w = wallHit(x, z);
+    if (!w || w.path.kind) { toast('Klick auf eine Mauer', 'Die Treppe führt dann hinauf'); return null; }
+    const P = pathAt(w.path, w.s);
+    const side = (camPos.x - P.x) * P.nx + (camPos.z - P.z) * P.nz > 0 ? 1 : -1;
+    const dxn = P.nx * side, dzn = P.nz * side;
+    const top = w.path.h, n = Math.max(3, Math.round(top / 0.17)), rise = top / n, depth = 0.2, width = 0.56;
+    const ox = P.x + dxn * (w.path.w / 2), oz = P.z + dzn * (w.path.w / 2);
+    const yaw = Math.atan2(dxn, dzn);
+    const p = { kind: 'stairs', x: ox + dxn * n * depth / 2, z: oz + dzn * n * depth / 2, R: Math.max(width, n * depth) / 2 + 0.1, weak: 0.9 };
+    p.base = P.g;
+    p.topY = () => top;
+    p.sil = () => {
+      const out = [];
+      cellsAround(p.x, p.z, p.R + 0.3, (k, ax, az) => {
+        const wx = ax + p.x - ox, wz = az + p.z - oz;
+        const along = wx * dxn + wz * dzn, across = -wx * dzn + wz * dxn;
+        if (along < 0 || along > n * depth || Math.abs(across) > width / 2) return;
+        const i = Math.min(n - 1, Math.floor(along / depth));
+        out.push(k, p.base + (n - i) * rise);
+      });
+      return out;
+    };
+    p.build = () => {
+      const parts = [];
+      for (let i = 0; i < n; i++) {
+        const hgt = (n - i) * rise - WALL_BOTTOM;
+        parts.push(rbox(width, hgt, depth + 0.02, 0, WALL_BOTTOM + hgt / 2, (i + 0.5) * depth, 0, 0.03));
+      }
+      const g = mergeGeometries(parts, false);
+      g.computeVertexNormals();
+      return finishGroup(p, sandify(g), null, ox, p.base - 0.02, oz, yaw);
+    };
+    const res = addPiece(p);
+    if (res) history.push(() => removeQuiet(res));
+    return res;
+  }
+
+  // ---------- flood helpers ----------
+  function crumbleOne() {
+    let best = null;
+    for (const p of pieces) if (p.alive && p.dying < 0 && (!best || p.z > best.z)) best = p;
+    if (best) crumble(best);
+    return !!best;
+  }
+  function clearAll() {
+    for (const p of pieces) if (p.alive) { scene.remove(p.group); p.alive = false; }
+    owner.fill(-1); beach.prot.fill(0);
+    paths.length = 0; history.length = 0;
   }
 
   // ---------- simulation of structural damage ----------
@@ -546,14 +654,18 @@ export function createBuilder(ctx) {
       p.t += dt;
       const g = Math.max(0, Math.min(1, p.t * 4)), back = 1 + 2.4 * Math.pow(g - 1, 3) + 1.4 * Math.pow(g - 1, 2);
       p.group.scale.y = Math.max(0.02, p.growFrom + (1 - p.growFrom) * back);
-      let wet = 0, own = 0;
+      let wet = 0, own = 0, flow = 0;
+      const { u, v } = beach;
       for (const k of p.cells) {
         if (owner[k] !== p.id) continue;
         own++;
-        if (W[k - 1] > 0.03 || W[k + 1] > 0.03 || W[k - N] > 0.03 || W[k + N] > 0.03) wet++;
+        for (const q of [k - 1, k + 1, k - N, k + N]) if (W[q] > 0.03) { wet++; flow += Math.hypot(u[q], v[q]); break; }
       }
       const frac = own ? wet / own : 0;
-      p.damage = frac > 0 ? p.damage + dt * (0.1 + frac * 0.75) * p.weak : Math.max(0, p.damage - dt * 0.01);
+      const impact = wet ? Math.min(2.5, (flow / wet) * 0.9) : 0; // fast, breaking water hits harder
+      p.damage = frac > 0 ? p.damage + dt * (0.08 + frac * 0.6) * (1 + impact) * p.weak : Math.max(0, p.damage - dt * 0.01);
+      // a bridge falls as one once a part of it goes
+      if (p.kind === 'wall' && p.path.kind === 'bridge' && p.path.chunks.some((c) => c.dying >= 0)) p.damage = 1;
       if (checkRim && p.rim.length) {
         let low = 0;
         for (const k of p.rim) if (owner[k] < 0 && H[k] < p.minG - 0.45) low++;
@@ -602,7 +714,7 @@ export function createBuilder(ctx) {
     }
     if (shape === 'roof') {
       if (t && !t.pillar) {
-        const fake = makeTower({ shape: t.shape, x: t.x, z: t.z, R: t.R, levels: t.levels, roof: !t.roof, yaw: t.yaw, seed: t.seed });
+        const fake = makeTower({ shape: t.shape, x: t.x, z: t.z, R: t.R, levels: t.levels, roof: t.roof === 'dome' ? false : t.roof ? 'dome' : 'cone', yaw: t.yaw, seed: t.seed });
         fake.base = t.base;
         setGhost(`roof${t.id}-${t.levels}-${t.roof}`, () => fake.build());
         ghostMat.color.set('#ffffff');
@@ -614,6 +726,18 @@ export function createBuilder(ctx) {
     ghost.children[0] && ghost.children[0].position.set(hit.x, fake.base - 0.04, hit.z);
     ghost.children[0] && (ghost.children[0].rotation.y = fake.yaw);
     ghostMat.color.set(inBounds(hit.x, hit.z, fake.R) ? '#ffffff' : '#ff6a5a');
+  }
+  function previewBridge(raw) {
+    const A = raw[0], B = raw[raw.length - 1], L = Math.hypot(B.x - A.x, B.z - A.z);
+    if (L < 0.4) { setGhost('', () => null); return; }
+    const samples = resample([{ x: A.x, z: A.z }, { x: B.x, z: B.z }], 0.1);
+    const gA = groundAt(A.x, A.z), gB = groundAt(B.x, B.z);
+    for (const q of samples) q.g = gA + (gB - gA) * (q.s / L);
+    const path = { kind: 'bridge', samples, L, h: 0.42, w: 0.78, deck: Math.max(gA, gB) + 0.42, archH: Math.min(L * 0.16, 1.2), openings: [] };
+    ghostKey = 'bridge'; ghost.clear();
+    const mesh = new THREE.Mesh(wallGeometry(path, 0, L, 0, 0, 0), ghostMat);
+    mesh.renderOrder = 9; ghost.add(mesh);
+    ghostMat.color.set(L >= 1.2 && L <= 7.5 ? '#ffffff' : '#ff6a5a');
   }
   function previewWall(raw, level) {
     const path = makePath(raw, level);
@@ -675,7 +799,8 @@ export function createBuilder(ctx) {
   return {
     owner, ground, pieces, paths, ghost, gH, groundAt,
     addTower, raiseTower, toggleRoof, addWall, addOpening, wallHit, pathAt, pieceAt,
-    demolish, undo, crumbleNear, update, previewTower, previewWall, previewOpening, hidePreview,
+    demolish, undo, crumbleNear, update, previewTower, previewWall, previewBridge, previewOpening, hidePreview,
+    addBridge, addStairs, crumbleOne, clearAll,
     get canUndo() { return history.length > 0; },
   };
 }

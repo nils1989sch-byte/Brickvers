@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Beach } from './sim.js';
 import { createBuilder } from './build.js';
 import { createShells } from './shells.js';
@@ -94,6 +95,8 @@ function makeSandMaterial() {
     sh.uniforms.uTime = shared.uTime;
     sh.uniforms.uLevel = shared.uLevel;
     sh.uniforms.uSunDir = { value: sun.position.clone().normalize() };
+    sh.uniforms.tDetail = { value: sandDetail };
+    sh.uniforms.tSandN = { value: sandNormal };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
         attribute float aMoist; attribute float aWater; attribute float aFoamR;
@@ -105,8 +108,22 @@ function makeSandMaterial() {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform float uTime, uLevel; uniform vec3 uSunDir;
+
         varying float vMoist; varying float vWater; varying float vFoamR; varying vec3 vWPos; varying vec3 vWNormal;
         ${GLSL_NOISE}
+        uniform sampler2D tDetail, tSandN;
+        vec3 triW() { vec3 w = pow(abs(vWNormal), vec3(4.)); return w / (w.x + w.y + w.z); }
+        float detailAt(vec3 P, float sc) {
+          vec3 w = triW();
+          return texture2D(tDetail, P.zy * sc).r * w.x + texture2D(tDetail, P.xz * sc).r * w.y + texture2D(tDetail, P.xy * sc).r * w.z;
+        }
+        vec3 sandNrm(vec3 P, float sc) {
+          vec3 w = triW();
+          vec3 nY = texture2D(tSandN, P.xz * sc).xyz * 2. - 1.;
+          vec3 nX = texture2D(tSandN, P.zy * sc).xyz * 2. - 1.;
+          vec3 nZ = texture2D(tSandN, P.xy * sc).xyz * 2. - 1.;
+          return vec3(nY.x, 0., -nY.y) * w.y + vec3(0., nX.y, nX.x) * w.x + vec3(nZ.x, nZ.y, 0.) * w.z;
+        }
         vec3 toLin(vec3 c) { return pow(c, vec3(2.2)); }
         float rippleMask() { return clamp(smoothstep(0.02, 0.2, vWater) + smoothstep(0.55, 0.95, vMoist) * 0.7, 0., 1.); }
         float sandHeight(vec3 P) {
@@ -127,6 +144,9 @@ function makeSandMaterial() {
         dry *= 0.95 + 0.08 * fine;
         vec3 wet = mix(vec3(0.68, 0.55, 0.40), vec3(0.75, 0.62, 0.46), macro);
         float m = smoothstep(0., 1., vMoist) * 0.9;
+        float det = detailAt(P, 0.42) * 0.6 + detailAt(P, 0.13) * 0.4;
+        dry *= 0.84 + 0.3 * det;
+        wet *= 0.88 + 0.22 * det;
         vec3 col = mix(dry, wet, m);
         // under water: sand looks cleaner and a bit lighter (the water shader adds the tint)
         col = mix(col, vec3(0.80, 0.70, 0.52), smoothstep(0.03, 0.6, vWater) * 0.45);
@@ -141,11 +161,11 @@ function makeSandMaterial() {
         float steep = 1. - smoothstep(0.55, 0.85, vWNormal.y);
         col *= 1. - steep * (0.10 + 0.05 * sin(P.y * 22. + vnoise(P.xz * 3.) * 3.));
         if (vFoamR > 0.01) {
-          vec2 fq = P.xz + (vec2(vnoise(P.xz * 1.7), vnoise(P.xz * 1.7 + 5.3)) - 0.5) * 0.8;
-          vec2 fv = voro(fq * 6.0, 0.);
-          float lace = 1. - smoothstep(0.02, 0.07 + 0.06 * vFoamR, fv.y - fv.x);
-          float bub = step(0.86, h21(floor(P.xz * 38.))) * 0.6;
-          col = mix(col, vec3(0.97, 0.96, 0.93), clamp(max(lace, bub) * smoothstep(0.03, 0.5, vFoamR), 0., 1.) * 0.85);
+          vec2 fq = P.xz + (vec2(vnoise(P.xz * 1.3), vnoise(P.xz * 1.3 + 5.3)) - 0.5) * 1.2;
+          float f = fbm(fq * 5.) * 0.6 + vnoise(fq * 17.) * 0.4;
+          float patchF = smoothstep(0.62 - vFoamR * 0.2, 0.75 - vFoamR * 0.2, f);
+          float bub = step(0.88, h21(floor(P.xz * 52.))) * 0.7;
+          col = mix(col, vec3(0.97, 0.96, 0.93), clamp(max(patchF * 0.8, bub) * smoothstep(0.03, 0.5, vFoamR), 0., 1.) * 0.8);
         }
         diffuseColor.rgb = toLin(col);`)
       .replace('#include <roughnessmap_fragment>', `
@@ -155,7 +175,7 @@ function makeSandMaterial() {
         {
           const float e = 0.015;
           float h0 = sandHeight(P), hx = sandHeight(P + vec3(e, 0, 0)), hz = sandHeight(P + vec3(0, 0, e));
-          vec3 dW = vec3(-(hx - h0) / e, 0., -(hz - h0) / e);
+          vec3 dW = vec3(-(hx - h0) / e, 0., -(hz - h0) / e) + sandNrm(P, 0.42) * 0.55 * (1. - smoothstep(9., 22., length(cameraPosition - P)));
           normal = normalize(normal + (viewMatrix * vec4(dW, 0.)).xyz);
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -202,6 +222,10 @@ const terrainGeo = gridGeometry();
 terrainGeo.setAttribute('aMoist', dyn1());
 terrainGeo.setAttribute('aWater', dyn1());
 terrainGeo.setAttribute('aFoamR', dyn1());
+const texLoader = new THREE.TextureLoader();
+const sandDetail = texLoader.load('assets/sand_detail.jpg');
+const sandNormal = texLoader.load('assets/sand_normal.jpg');
+for (const t of [sandDetail, sandNormal]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
 const sandMat = makeSandMaterial();
 const terrain = new THREE.Mesh(terrainGeo, sandMat);
 terrain.castShadow = true; terrain.receiveShadow = true;
@@ -341,8 +365,8 @@ const waterFrag = /* glsl */`
     #ifdef OUTER
       if (abs(vWorld.x) < uRect && abs(vWorld.z) < uRect) discard;
     #endif
-    float d = max(vDepth, 0.);
-    if (d < 0.002) discard;
+    if (vDepth < 0.) discard;
+    float d = vDepth;
     vec2 q = vWorld.xz;
     float t = uTime;
 
@@ -388,20 +412,21 @@ const waterFrag = /* glsl */`
     col += vec3(1.5, 1.4, 1.2) * sparkle * 1.2;
 
     // ---- foam: lace pattern at the shore, around objects and on fast water
-    float shore = 1. - smoothstep(0.0, 0.14, d);
-    float patchy = smoothstep(0.35, 0.75, fbm(q * 0.9 + vec2(t * 0.05, -t * 0.08)));
-    float amt = clamp(shore * (0.45 + 0.55 * patchy) + vFoam * (0.4 + 0.6 * patchy), 0., 1.);
-    vec2 qw = q + (vec2(fbm(q * 1.3 + t * 0.07), fbm(q * 1.3 + 9.2 - t * 0.06)) - 0.5) * 0.9;
-    vec2 fv = voro(qw * 3.2 + vec2(0., t * 0.15), t * 0.7);
-    float edge = fv.y - fv.x;
-    float lace = (1. - smoothstep(0.015, 0.02 + 0.12 * amt, edge)) * smoothstep(0.1, 0.5, amt);
-    vec2 fv2 = voro(qw * 7.5 - vec2(t * 0.1, 0.), t * 0.9 + 2.);
-    float lace2 = (1. - smoothstep(0.01, 0.015 + 0.1 * amt, fv2.y - fv2.x)) * smoothstep(0.3, 0.8, amt);
-    float foam = clamp(max(lace, lace2 * 0.8) * (0.4 + amt), 0., 1.) + smoothstep(0.75, 1.0, amt) * 0.5;
-    foam = max(foam, 1. - smoothstep(0.0, 0.025, d));   // thin bright line where water meets sand
-    col = mix(col, vec3(1.0, 0.99, 0.96), clamp(foam, 0., 1.) * 0.85);
+    // soft, streaky foam (warped noise) with a sprinkle of bubbles - no cell pattern
+    float shore = 1. - smoothstep(0.0, 0.1, d);
+    float amt = clamp(shore * 0.75 + vFoam, 0., 1.);
+    vec2 fq = q + (vec2(fbm(q * 0.7 + t * 0.04), fbm(q * 0.7 + 7.3 - t * 0.05)) - 0.5) * 1.6;
+    float n1 = fbm(fq * 2.4 + vec2(0., t * 0.18));
+    float n2 = fbm(fq * 7.5 - vec2(t * 0.22, t * 0.1));
+    float field = n1 * 0.62 + n2 * 0.48;
+    float lo = 1.1 - amt * 0.4;
+    float foam = smoothstep(lo, lo + 0.18, field + amt * 0.1) * smoothstep(0.02, 0.25, amt);
+    float bub = step(0.975, h21(floor(q * 40.) + floor(t * 1.5))) * smoothstep(0.3, 0.7, amt) * 0.45;
+    foam = clamp(foam + bub, 0., 1.);
+    foam = max(foam, (1. - smoothstep(0.0, 0.018, d)) * 0.8);   // thin bright waterline
+    col = mix(col, vec3(1.0, 0.99, 0.96), foam * 0.85);
 
-    float alpha = smoothstep(0.0, 0.012, d);
+    float alpha = smoothstep(0.0, 0.01, d);
     gl_FragColor = vec4(col, alpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -442,19 +467,47 @@ function syncMeshes(fdt) {
     tw[k] = Math.max(w, level - h > 0 ? 0 : 0);
 
     wg[k] = h;
-    const ws = (w * 4 + W[l] + W[r] + W[t] + W[b]) / 8;
-    const wet = ws > 0.006;
-    wp[k3 + 1] = wet ? h + ws : h - 0.03;
-    nx = (Hd[l] + W[l]) - (Hd[r] + W[r]); nz = (Hd[t] + W[t]) - (Hd[b] + W[b]);
-    s = 1 / Math.hypot(nx, ny, nz);
-    wn[k3] = nx * s; wn[k3 + 1] = ny * s; wn[k3 + 2] = nz * s;
+    const wet = w > 0.004;
     const sp = Math.hypot(u[k], v[k]);
     const rise = (w - prevW[k]) / Math.max(fdt, 1e-3);
-    const fresh = wet ? Math.min(1, Math.max(0, sp * 0.45 - 0.25) + (w < 0.12 && sp > 0.4 ? 0.35 : 0) + (w < 0.4 ? Math.max(0, rise * 0.7 - 0.08) : 0)) : 0;
+    const fresh = wet ? Math.min(0.85, Math.max(0, sp * 0.35 - 0.3) + (w < 0.12 && sp > 0.5 ? 0.3 : 0) + (w < 0.25 ? Math.min(0.3, Math.max(0, rise * 0.5 - 0.1)) : 0)) : 0;
     foamF[k] = Math.max(fresh, foamF[k] - fdt * (wet ? 0.45 : 0.25));
     prevW[k] = w;
     wf[k] = wet ? foamF[k] : 0;
     tf[k] = wet ? 0 : foamF[k];
+    Sf[k] = wet ? h + w : NaN;
+  }
+  // smooth the water surface a little (cell-sized steps look angular), only among wet cells
+  for (let k = 0; k < N * N; k++) {
+    if (Sf[k] !== Sf[k]) { Ss[k] = NaN; continue; }
+    const i = k % N;
+    let s = Sf[k] * 4, c = 4;
+    const nb = [i > 0 ? k - 1 : -1, i < N - 1 ? k + 1 : -1, k - N, k + N];
+    for (const q of nb) if (q >= 0 && q < N * N && Sf[q] === Sf[q]) { s += Sf[q]; c++; }
+    Ss[k] = s / c;
+  }
+  // continue the surface two cells past the waterline: the GPU then cuts it against the sand
+  // per pixel, which gives a smooth shoreline instead of a staircase
+  for (let pass = 0; pass < 2; pass++) {
+    Sf.set(Ss);
+    for (let k = 0; k < N * N; k++) {
+      if (Sf[k] === Sf[k]) continue;
+      const i = k % N;
+      let s = 0, c = 0;
+      const nb = [i > 0 ? k - 1 : -1, i < N - 1 ? k + 1 : -1, k - N, k + N];
+      for (const q of nb) if (q >= 0 && q < N * N && Sf[q] === Sf[q]) { s += Sf[q]; c++; }
+      if (c) Ss[k] = Math.min(s / c, Hd[k] + 0.02);
+    }
+  }
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const k = j * N + i, k3 = k * 3;
+    const sv = Ss[k];
+    wp[k3 + 1] = sv === sv ? sv : Hd[k] - 0.05;
+    const l = i > 0 ? k - 1 : k, r = i < N - 1 ? k + 1 : k, t = j > 0 ? k - N : k, b = j < N - 1 ? k + N : k;
+    const sl = Ss[l] === Ss[l] ? Ss[l] : wp[k3 + 1], sr = Ss[r] === Ss[r] ? Ss[r] : wp[k3 + 1];
+    const st = Ss[t] === Ss[t] ? Ss[t] : wp[k3 + 1], sb = Ss[b] === Ss[b] ? Ss[b] : wp[k3 + 1];
+    const nx = sl - sr, nz = st - sb, ny = 2 * dx, s = 1 / Math.hypot(nx, ny, nz);
+    wn[k3] = nx * s; wn[k3 + 1] = ny * s; wn[k3 + 2] = nz * s;
   }
   for (const a of ['position', 'normal', 'aMoist', 'aWater', 'aFoamR']) terrainGeo.attributes[a].needsUpdate = true;
   for (const a of ['position', 'normal', 'aGround', 'aFoam']) waterGeo.attributes[a].needsUpdate = true;
@@ -474,10 +527,11 @@ function syncMeshes(fdt) {
   }
 }
 const Hd = new Float32Array(N * N), foamF = new Float32Array(N * N), prevW = new Float32Array(N * N);
+const Sf = new Float32Array(N * N), Ss = new Float32Array(N * N);
 
 // ---------- decoration: pebbles ----------
-const pebbleGeo = new THREE.DodecahedronGeometry(0.07, 0);
-const pebbles = new THREE.InstancedMesh(pebbleGeo, new THREE.MeshStandardMaterial({ color: '#8a7564', roughness: 0.8 }), 90);
+const pebbleGeo = new THREE.DodecahedronGeometry(1, 0).translate(0, 0.4, 0);
+const pebbles = new THREE.InstancedMesh(pebbleGeo, new THREE.MeshStandardMaterial({ color: '#8a7564', roughness: 0.8 }), 70);
 pebbles.castShadow = true;
 const pebbleData = [];
 for (let n = 0; n < pebbles.count; n++) {
@@ -488,10 +542,23 @@ for (let n = 0; n < pebbles.count; n++) {
 }
 scene.add(pebbles);
 const dummy = new THREE.Object3D();
+function useStonePebbles(sceneRoot) {
+  let mesh = null;
+  sceneRoot.traverse((o) => { if (o.isMesh && !mesh) mesh = o; });
+  if (!mesh) return;
+  const geo = mesh.geometry.clone();
+  pebbles.geometry = geo;
+  pebbles.material = mesh.material;
+  pebbleData.forEach((p) => { p.s *= 1.9; });
+  for (let n = 0; n < pebbles.count; n++) pebbles.setColorAt(n, new THREE.Color(1, 1, 1).multiplyScalar(0.85 + Math.random() * 0.3));
+  pebbles.instanceColor.needsUpdate = true;
+  pebbles.receiveShadow = true;
+  syncPebbles();
+}
 function syncPebbles() {
   pebbleData.forEach((p, n) => {
-    dummy.position.set(p.x, beach.heightAt(p.x, p.z) + 0.02 * p.s, p.z);
-    dummy.rotation.set(0, p.ry, 0); dummy.scale.set(p.s, p.s * 0.6, p.s);
+    dummy.position.set(p.x, beach.heightAt(p.x, p.z) - 0.012, p.z);
+    dummy.rotation.set(0, p.ry, 0); dummy.scale.set(p.s * 0.07, p.s * 0.05, p.s * 0.07);
     dummy.updateMatrix(); pebbles.setMatrixAt(n, dummy.matrix);
   });
   pebbles.instanceMatrix.needsUpdate = true;
@@ -542,17 +609,22 @@ function updateFlags(dt, time) {
     }
   }
   for (let n = flags.length - 1; n >= 0; n--) if (flags[n].state === 'gone') flags.splice(n, 1);
-  $('flags').textContent = `🚩 ${flags.filter((f) => f.state === 'up').length}`;
+
 }
 
 // ---------- buried shells ----------
 const shellGeo = new THREE.SphereGeometry(0.2, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.45, 1.15);
 const shells = [];
 let shellsFound = 0;
-for (let n = 0; n < 8; n++) {
-  const x = (Math.random() - 0.5) * (size - 7), z = -half + 4 + Math.random() * 10;
-  shells.push({ x, z, depth: beach.heightAt(x, z) - 0.3 - Math.random() * 0.25, state: 'buried', t: 0, mesh: null });
+function resetBuried() {
+  for (const s of shells) if (s.mesh) scene.remove(s.mesh);
+  shells.length = 0; shellsFound = 0;
+  for (let n = 0; n < 8; n++) {
+    const x = (Math.random() - 0.5) * (size - 7), z = -half + 4 + Math.random() * 10;
+    shells.push({ x, z, depth: beach.heightAt(x, z) - 0.3 - Math.random() * 0.25, state: 'buried', t: 0, mesh: null });
+  }
 }
+resetBuried();
 function updateShells(dt) {
   for (const s of shells) {
     if (s.state === 'buried' && beach.heightAt(s.x, s.z) < s.depth + 0.06) {
@@ -612,50 +684,125 @@ function updateGrains(dt) {
 // ---------- building system & shells ----------
 const viewYaw = () => Math.round(controls.getAzimuthalAngle() / (Math.PI / 12)) * (Math.PI / 12);
 const builder = createBuilder({ scene, beach, sandMat, spawnGrain, toast: (...a) => toast(...a), viewYaw });
-const shellsApi = createShells({ scene, beach, toast: (...a) => toast(...a), onCount: (n) => { $('shells').textContent = `🐚 ${n}`; } });
+const shellsApi = createShells({ scene, beach, toast: (...a) => toast(...a), onCount: (n) => setShellCount(n) });
+
+// ---------- 3D models (optimised from the supplied GLB files) ----------
+const models = {};
+{
+  const loader = new GLTFLoader();
+  for (const name of ['starfish', 'shell', 'stone']) {
+    loader.load(`assets/${name}.glb`, (g) => {
+      g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.material.metalness = 0; o.material.envMapIntensity = 0.6; } });
+      models[name] = g.scene;
+      shellsApi.setModels(models);
+      if (name === 'stone') useStonePebbles(g.scene);
+    }, undefined, () => {});
+  }
+}
 
 // ---------- UI ----------
 const $ = (id) => document.getElementById(id);
+// ---------- icons (one consistent line style) ----------
+const ICON = {
+  wall: '<path d="M3 20V9h3V6h3v3h2V6h2v3h2V6h3v3h3v11z"/><path d="M3 14h18M9 14v6M15 9v5"/>',
+  round: '<path d="M7 21V9.5h10V21"/><path d="M6 9.5V5h2.4v2h2.4V5h2.4v2h2.4V5H18v4.5"/><path d="M10.5 21v-3a1.5 1.5 0 0 1 3 0v3M7 13.5h10"/>',
+  square: '<rect x="5" y="8" width="14" height="13" rx="1"/><path d="M5 8V4h2.5v2h2.25V4h2.5v2h2.25V4H19v4"/><path d="M10 12h4v3h-4z"/>',
+  roof: '<path d="M12 2.5 18 11H6z"/><path d="M7.5 11v10h9V11"/><path d="M11 21v-3h2v3"/>',
+  gate: '<path d="M3 21V5h18v16h-5.5v-5a3.5 3.5 0 0 0-7 0v5z"/><path d="M3 9h18"/>',
+  window: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M9.5 15v-3.5a2.5 2.5 0 0 1 5 0V15z"/>',
+  stairs: '<path d="M3 20h5v-4h4v-4h4V8h5"/><path d="M3 20h18V8"/>',
+  bridge: '<path d="M2 10h20"/><path d="M3 10v9M21 10v9"/><path d="M3 19h2.5a6.5 6.5 0 0 1 13 0H21"/><path d="M7 10V7M12 10V7M17 10V7"/>',
+  demolish: '<path d="m14 4 6 6-3 3-6-6z"/><path d="m11 7-8 8 3 3 8-8"/><path d="M4 21h4"/>',
+  dig: '<path d="M5 19 15 9"/><path d="m13.5 4.5 6 6-2.5 2.5a3 3 0 0 1-4.2 0l-1.8-1.8a3 3 0 0 1 0-4.2z"/><path d="m3.5 17.5 3 3"/>',
+  raise: '<path d="M2 20c3-6.5 6-9.5 10-9.5s7 3 10 9.5z"/><path d="M12 7V2.5M9.5 5 12 2.5 14.5 5"/>',
+  smooth: '<path d="M3 15c3 0 3-3 6-3s3 3 6 3 3-3 6-3"/><path d="M5 20h14"/><path d="M9 8h6l1-4H8z"/>',
+  pour: '<path d="M12 3c3.2 4.2 6 7.3 6 11a6 6 0 0 1-12 0c0-3.7 2.8-6.8 6-11z"/><path d="M9.5 15.5a2.6 2.6 0 0 0 2.5 2.2"/>',
+  shell: '<path d="M12 21 3.5 10.5a9.5 9.5 0 0 1 17 0z"/><path d="M12 21 8 6.5M12 21V5.2M12 21l4-14.5M12 21 5 8.5M12 21l7-12.5"/>',
+  stone: '<path d="M4 16.5c-.8-3.6 1.2-7.6 5-9 3-1.1 6.4-.6 8.6 1.6 2.2 2.2 2.9 5.4 1.4 7.6-1.4 2.1-4.6 2.8-8 2.8-3.6 0-6.4-.6-7-3z"/><path d="M9 11.5c1-.7 2.3-1 3.4-.8"/>',
+  flag: '<path d="M5 21V3.5"/><path d="M5 4h11.5l-2.3 4 2.3 4H5"/>',
+  orbit: '<ellipse cx="12" cy="12" rx="9.5" ry="4"/><path d="m15.5 5.6 2.6 2.7-3.3 1.2"/><circle cx="12" cy="12" r="2"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  wave: '<path d="M2 9c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/><path d="M2 14c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/><path d="M2 19c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/>',
+  lv1: '<rect x="4" y="15" width="16" height="5" rx="1"/>',
+  lv2: '<rect x="4" y="10" width="16" height="10" rx="1"/>',
+  lv3: '<rect x="4" y="4" width="16" height="16" rx="1"/>',
+};
+const svg = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+
+const TOOLS = [
+  { id: 'wall', name: 'Mauer', hint: 'Ziehe eine Linie. Rastet an Türmen ein.' },
+  { id: 'round', name: 'Rundturm', hint: 'Klick setzt einen Turm, Klick auf einen Turm: noch ein Stockwerk.' },
+  { id: 'square', name: 'Bergfried', hint: 'Klick setzt einen Bergfried, Klick darauf: noch ein Stockwerk.' },
+  { id: 'roof', name: 'Dach', hint: 'Klick auf einen Turm: Spitze, Kuppel oder kein Dach.' },
+  { id: 'gate', name: 'Tor', hint: 'Klick auf eine Mauer. Das Wasser fließt hindurch.' },
+  { id: 'window', name: 'Fenster', hint: 'Klick auf eine Mauer.' },
+  { id: 'stairs', name: 'Treppe', hint: 'Klick auf eine Mauer, die Treppe zeigt zu dir.' },
+  { id: 'bridge', name: 'Brücke', hint: 'Ziehe von einem Ufer zum anderen, etwa über einen Graben.' },
+  { id: 'demolish', name: 'Abreißen', hint: 'Klick auf ein Bauteil.' },
+  '|',
+  { id: 'dig', name: 'Graben', hint: 'Gedrückt halten und ziehen. Zu tief neben Türmen unterspült sie.' },
+  { id: 'raise', name: 'Häufeln', hint: 'Gedrückt halten, um Sand aufzuschütten.' },
+  { id: 'smooth', name: 'Glätten', hint: 'Gedrückt halten, um Sand zu glätten.' },
+  { id: 'pour', name: 'Wasser', hint: 'Gedrückt halten, um Wasser zu gießen.' },
+  '|',
+  { id: 'shell', name: 'Muschel', hint: 'Setze gesammelte Muscheln auf deine Burg.' },
+  { id: 'stone', name: 'Stein', hint: 'Klick legt einen Kieselstein ab.' },
+  { id: 'flag', name: 'Fahne', hint: 'Klick setzt eine Fahne auf die höchste Stelle.' },
+];
+
 let tool = 'wall', wallLevel = 1;
-function selectTool(t) {
-  tool = t;
-  document.querySelectorAll('#tools button').forEach((x) => x.classList.toggle('on', x.dataset.tool === t));
-  if (TOOL_COLORS[t]) cursorMat.color.set(TOOL_COLORS[t]);
-  $('levels').style.display = t === 'wall' ? 'flex' : 'none';
-  const tips = {
-    wall: 'Ziehe eine Linie: daraus wird eine Mauer. An Türmen rastet sie ein.',
-    round: 'Klick: Rundturm. Klick auf einen Turm: noch ein Stockwerk.',
-    square: 'Klick: Bergfried. Klick auf einen Bergfried: noch ein Stockwerk.',
-    roof: 'Klick auf einen Turm setzt oder entfernt die Spitze.',
-    gate: 'Klick auf eine Mauer setzt ein Tor ein. Wasser fließt hindurch!',
-    window: 'Klick auf eine Mauer setzt ein Fenster ein.',
-    demolish: 'Klick auf ein Bauteil reißt es ein.',
-    shell: 'Setze gesammelte Muscheln auf deine Burg.',
-  };
-  if (tips[t]) showTip(tips[t]);
-}
-function selectCat(c) {
-  document.querySelectorAll('#cats button[data-cat]').forEach((x) => x.classList.toggle('on', x.dataset.cat === c));
-  let first = null;
-  document.querySelectorAll('#tools button').forEach((x) => {
-    const show = x.dataset.cat === c;
-    x.style.display = show ? '' : 'none';
-    if (show && !first) first = x.dataset.tool;
+{
+  const box = $('tools');
+  for (const t of TOOLS) {
+    if (t === '|') { const s = document.createElement('div'); s.className = 'sep'; box.appendChild(s); continue; }
+    const b = document.createElement('button');
+    b.className = 'tool'; b.dataset.tool = t.id; b.title = t.name; b.setAttribute('aria-label', t.name);
+    b.innerHTML = svg(t.id) + (t.id === 'shell' ? '<span class="badge" id="shellBadge"></span>' : '');
+    b.onclick = () => selectTool(t.id);
+    box.appendChild(b);
+  }
+  const seg = $('levels');
+  [1, 2, 3].forEach((l) => {
+    const b = document.createElement('button');
+    b.dataset.level = l; b.title = `Höhe ${l}`; b.innerHTML = svg('lv' + l);
+    if (l === 1) b.classList.add('on');
+    b.onclick = () => { wallLevel = l; seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); };
+    seg.appendChild(b);
   });
-  selectTool(first);
+  $('undo').innerHTML = svg('undo');
+  $('flood').innerHTML = svg('wave') + '<svg class="ring" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/></svg>';
+  $('shellIcon').innerHTML = svg('shell');
+  $('w1').innerHTML = svg('wall'); $('w2').innerHTML = svg('round'); $('w3').innerHTML = svg('orbit');
 }
-let tipTimer;
-function showTip(t) {
-  const el = $('hint'); el.textContent = t; el.style.opacity = 1;
-  clearTimeout(tipTimer); tipTimer = setTimeout(() => { el.style.opacity = 0; }, 3800);
+function selectTool(id) {
+  tool = id;
+  const t = TOOLS.find((x) => x.id === id);
+  document.querySelectorAll('.tool').forEach((x) => x.classList.toggle('on', x.dataset.tool === id));
+  if (TOOL_COLORS[id]) cursorMat.color.set(TOOL_COLORS[id]);
+  $('ctxName').textContent = t.name;
+  $('ctxHint').textContent = t.hint;
+  $('levels').style.display = id === 'wall' ? 'flex' : 'none';
 }
-document.querySelectorAll('#tools button').forEach((b) => { b.onclick = () => selectTool(b.dataset.tool); });
-document.querySelectorAll('#cats button[data-cat]').forEach((b) => { b.onclick = () => selectCat(b.dataset.cat); });
-document.querySelectorAll('#levels button').forEach((b) => {
-  b.onclick = () => { wallLevel = +b.dataset.level; document.querySelectorAll('#levels button').forEach((x) => x.classList.toggle('on', x === b)); };
-});
+function showTip(text) { $('ctxHint').textContent = text; }
+function setFloodUI(running, progress, label) {
+  const f = $('flood');
+  f.classList.toggle('running', running);
+  f.disabled = running;
+  f.querySelector('.ring circle').style.strokeDashoffset = String(150.8 * (1 - progress));
+  $('status').classList.toggle('show', running);
+  $('statusText').textContent = label;
+  $('statusBar').style.width = `${Math.round(progress * 100)}%`;
+}
+function setShellCount(n) { $('shells').textContent = n; $('shellBadge').textContent = n > 0 ? n : ''; }
 $('undo').onclick = () => builder.undo();
+$('flood').onclick = () => startFlood();
 addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); builder.undo(); } });
+{
+  let seen = false;
+  try { seen = localStorage.getItem('gezeitenburg-welcome') === '1'; } catch {}
+  if (!seen) $('welcome').classList.remove('hide');
+  $('start').onclick = () => { $('welcome').classList.add('hide'); try { localStorage.setItem('gezeitenburg-welcome', '1'); } catch {} };
+}
 
 let toastTimer;
 function toast(text, sub = '') {
@@ -668,37 +815,54 @@ function toast(text, sub = '') {
 
 // flood event: tide rises, bigger waves, then recedes
 let flood = null;
-$('flood').onclick = () => {
+function startFlood() {
   if (flood) return;
-  flood = { t: 0, flagsAtStart: flags.filter((f) => f.state === 'up').length, lostAtStart: flagsLost };
-  $('flood').disabled = true;
-  toast('🌊 Die Flut kommt!', 'Halte deine Fahnen trocken');
-};
-const RISE = 14, HOLD = 14, FALL = 12;
+  flood = { t: 0, crumbleT: 0 };
+  setFloodUI(true, 0, 'Die Flut kommt');
+  toast('🌊 Die Flut kommt!', 'Sie spült den ganzen Strand glatt');
+}
+const RISE = 11, HOLD = 6, FALL = 13, TOTAL = RISE + HOLD + FALL, PEAK = 2.35;
 function updateFlood(dt) {
   if (!flood) { beach.tide += (0 - beach.tide) * dt * 0.5; beach.waveAmp = 0.32; return; }
   flood.t += dt;
   const t = flood.t;
   const k = t < RISE ? t / RISE : t < RISE + HOLD ? 1 : Math.max(0, 1 - (t - RISE - HOLD) / FALL);
   const e = k * k * (3 - 2 * k);
-  beach.tide = 0.85 * e;
-  beach.waveAmp = 0.32 + 0.28 * e;
-  const left = Math.ceil(RISE + HOLD + FALL - t);
-  $('flood').textContent = t < RISE ? `🌊 Flut steigt… ${left}s` : t < RISE + HOLD ? `🌊 Hochwasser! ${left}s` : `🌊 Ebbe… ${left}s`;
-  if (t > RISE + HOLD + FALL) {
-    const lost = flagsLost - flood.lostAtStart;
-    const survived = Math.max(0, flood.flagsAtStart - lost);
-    if (flood.flagsAtStart > 0) toast(survived === flood.flagsAtStart ? '🏆 Die Burg hat gehalten!' : `${survived} von ${flood.flagsAtStart} Fahnen haben überlebt`, 'Bau weiter und versuch es nochmal');
-    else toast('Die Flut ist vorbei', 'Setz Fahnen auf deine Türme, um sie zu testen');
+  beach.tide = PEAK * e;
+  beach.waveAmp = 0.32 + 0.35 * e;
+  // once the water stands high, whatever is still standing gives way, one piece after another
+  if (t > RISE * 0.75) {
+    flood.crumbleT -= dt;
+    if (flood.crumbleT <= 0) { builder.crumbleOne(); flood.crumbleT = 0.12; }
+  }
+  if (t > RISE * 0.6) shellsApi.washAway();
+  for (const f of flags) if (f.state === 'up' && t > RISE * 0.6) { f.state = 'fall'; f.t = 0; }
+  // the receding water leaves a fresh, smooth beach behind
+  if (t > RISE + HOLD * 0.4) {
+    const r = Math.min(1, dt * (t > RISE + HOLD + FALL * 0.6 ? 2.5 : 0.45));
+    const { H, H0, W, K, S, prot, lock } = beach;
+    const lvl = beach.sea + beach.tide, seep = Math.min(1, dt * (t > RISE + HOLD ? 0.9 : 0.2));
+    for (let q = 0; q < N * N; q++) {
+      if (!lock[q] && !prot[q]) { H[q] += (H0[q] - H[q]) * r; K[q] *= 1 - r; S[q] *= 1 - r; }
+      if (H[q] > lvl + 0.03) W[q] *= 1 - seep; // water left on the land soaks away
+    }
+  }
+  setFloodUI(true, t / TOTAL, t < RISE ? 'Die Flut steigt' : t < RISE + HOLD ? 'Hochwasser' : 'Das Wasser geht zurück');
+  if (t > TOTAL) {
+    beach.H.set(beach.H0); beach.K.fill(0); beach.S.fill(0);
+    for (let q = 0; q < N * N; q++) if (beach.H[q] > beach.sea + 0.02) beach.W[q] = 0;
+    foamF.fill(0);
+    builder.clearAll();
+    resetBuried();
     flood = null;
-    $('flood').disabled = false;
-    $('flood').textContent = '🌊 Flut kommen lassen';
+    setFloodUI(false, 0, '');
+    toast('✨ Ein frischer Strand', 'Zeit für eine neue Burg');
   }
 }
 
 // ---------- pointer / tools ----------
-const TOOL_COLORS = { wall: '#ffffff', dig: '#6b4a32', raise: '#f2b544', smooth: '#ffffff', pour: '#3aa6a0', flag: '#9b7fd1', shell: '#f6b8a8', demolish: '#e8735a' };
-const TOOL_R = { wall: 0.25, dig: 0.7, raise: 0.7, smooth: 0.9, pour: 0.5, flag: 0.3, shell: 0.25, demolish: 0.6 };
+const TOOL_COLORS = { stairs: '#ffffff', bridge: '#ffffff', stone: '#9a948c', wall: '#ffffff', dig: '#6b4a32', raise: '#f2b544', smooth: '#ffffff', pour: '#3aa6a0', flag: '#9b7fd1', shell: '#f6b8a8', demolish: '#e8735a' };
+const TOOL_R = { stairs: 0.3, bridge: 0.3, stone: 0.2, wall: 0.25, dig: 0.7, raise: 0.7, smooth: 0.9, pour: 0.5, flag: 0.3, shell: 0.25, demolish: 0.6 };
 const PREVIEW_TOOLS = ['round', 'square', 'roof', 'gate', 'window'];
 const cursorMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthTest: false });
 const cursor = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2), cursorMat);
@@ -752,6 +916,8 @@ canvas.addEventListener('pointerdown', (e) => {
         painting.once = true; break;
       }
       case 'demolish': builder.demolish(p.x, p.z); painting.once = true; break;
+      case 'stairs': builder.addStairs(p.x, p.z, camera.position); painting.once = true; break;
+      case 'stone': shellsApi.placeDeco(p.x, p.z, 'stone'); painting.once = true; break;
       case 'flag': addFlag(p.x, p.z); painting.once = true; break;
       case 'shell': shellsApi.placeDeco(p.x, p.z); painting.once = true; break;
       default: break;
@@ -765,7 +931,7 @@ canvas.addEventListener('pointermove', (e) => {
   const p = pick(e);
   hover = p;
   if (!painting || painting.id !== e.pointerId || !p) return;
-  if (tool === 'wall') {
+  if (tool === 'wall' || tool === 'bridge') {
     const l = painting.raw[painting.raw.length - 1];
     if (Math.hypot(p.x - l.x, p.z - l.z) > 0.25) { painting.raw.push(p); previewDirty = true; }
   }
@@ -785,6 +951,9 @@ const endPointer = (e) => {
       }
       builder.addWall(raw, wallLevel);
       builder.ghost.visible = false;
+    } else if (tool === 'bridge') {
+      builder.addBridge([painting.raw[0], painting.p]);
+      builder.ghost.visible = false;
     }
     painting = null;
   }
@@ -795,7 +964,7 @@ canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('pointerleave', () => { hover = null; });
 
 function applyTool(dt) {
-  if (!painting || painting.once || tool === 'wall') return;
+  if (!painting || painting.once || tool === 'wall' || tool === 'bridge') return;
   const { x, z } = painting.p;
   if (tool === 'dig' || tool === 'smooth') builder.crumbleNear(x, z, 0.4);
   if (tool === 'dig') beach.dig(x, z, dt);
@@ -841,12 +1010,15 @@ function frame(now) {
   if (tool === 'wall' && painting && painting.raw.length > 1) {
     if (previewDirty || frameNo % 4 === 0) { builder.previewWall([...painting.raw, painting.p], wallLevel); previewDirty = false; }
     builder.ghost.visible = true;
+  } else if (tool === 'bridge' && painting) {
+    builder.previewBridge([painting.raw[0], painting.p]);
+    builder.ghost.visible = true;
   } else if (PREVIEW_TOOLS.includes(tool) && hover && !painting && !touch) {
     if (tool === 'gate' || tool === 'window') builder.previewOpening(tool, hover);
     else builder.previewTower(tool, hover);
     builder.ghost.visible = true;
   }
-  cursor.visible = !PREVIEW_TOOLS.includes(tool) && !!target && !(touch && !painting) && !(tool === 'wall' && painting && painting.raw.length > 1);
+  cursor.visible = !PREVIEW_TOOLS.includes(tool) && !!target && !(touch && !painting) && !(tool === 'wall' && painting && painting.raw.length > 1) && !(tool === 'bridge' && painting);
   if (target) {
     cursor.position.set(target.x, beach.heightAt(target.x, target.z, true) + 0.06, target.z);
     cursor.scale.setScalar(TOOL_R[tool] || 0.3);
@@ -870,9 +1042,9 @@ function frame(now) {
 // a little starter castle so the beach is not empty
 {
   const B = builder;
-  B.addTower({ shape: 'square', x: 0, z: -5.0, levels: 3, roof: true }, false);
+  B.addTower({ shape: 'square', x: 0, z: -5.0, levels: 3, roof: 'dome' }, false);
   B.addTower({ shape: 'round', x: -3.4, z: -2.3, levels: 2 }, false);
-  B.addTower({ shape: 'round', x: 3.4, z: -2.3, levels: 2, roof: true }, false);
+  B.addTower({ shape: 'round', x: 3.4, z: -2.3, levels: 2, roof: 'cone' }, false);
   const front = B.addWall([{ x: -3.4, z: -2.3 }, { x: 0, z: -1.7 }, { x: 3.4, z: -2.3 }], 2, false);
   if (front) {
     B.addOpening(front, front.L / 2, 'gate', false);
@@ -885,13 +1057,14 @@ function frame(now) {
   addFlag(-3.4, -2.3);
 }
 syncPebbles();
-selectCat('build');
-$('hint').textContent = 'Bauen: linke Maustaste oder ein Finger · Drehen: rechte Maustaste oder zwei Finger · Zoom: Mausrad';
+selectTool('wall');
 requestAnimationFrame(frame);
 
 window.__beach = {
   beach, builder, shellsApi, flags, camera, controls,
-  setTool: (t) => { const b = document.querySelector(`[data-tool="${t}"]`); selectCat(b.dataset.cat); selectTool(t); },
+  setTool: (t) => selectTool(t), startFlood: () => startFlood(),
+  tick: (dt) => { updateFlood(dt); beach.step(dt / 2); beach.step(dt / 2); builder.update(dt); shellsApi.update(dt, performance.now() / 1000); updateFlags(dt, 0); },
+  flooding: () => !!flood,
   stepAll: (dt) => { beach.step(dt); builder.update(dt); },
   toScreen: (x, z) => { const v = new THREE.Vector3(x, beach.heightAt(x, z), z).project(camera); const r = canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; },
 };
