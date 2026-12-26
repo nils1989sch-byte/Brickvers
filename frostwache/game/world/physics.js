@@ -5,7 +5,7 @@
 // Ragdoll.start(enemy,impulse) impulse={x,y,z,low} in m/s, takes over enemy.m
 // Ragdoll.step(dt)             every simulation tick
 // Ragdoll.sync()               every rendered frame, poses the meshes
-// Ragdoll.car(x,z,yaw,vx,vz)   pickup collider for this tick
+// Ragdoll.car(x,z,yaw,vx,vz,dims) collider of the driven vehicle for this tick
 var Ragdoll=(()=>{
  const H=1/120,ITER=7,GRAVITY=11.2,MAX_ACTIVE=8,SLEEP_TIME=.55;
  // 0 pelvis 1 chest 2 head 3/4 hip 5/6 knee 7/8 foot 9/10 shoulder 11/12 hand
@@ -237,7 +237,9 @@ var Ragdoll=(()=>{
   bodies,links,N,
   start,step,sync,
   active(e){return e?!!e.rag:bodies.some(b=>!b.asleep)},
-  car(x,z,yaw,vx=0,vz=0){
+  car(x,z,yaw,vx=0,vz=0,dims=null){
+   // dims {hl,hw,h}: collider of the driven vehicle class (defaults: pickup).
+   box.hl=dims?.hl??2.62;box.hw=dims?.hw??1.02;box.h=dims?.h??1.28;
    box.on=true;box.x=x;box.z=z;box.ax=Math.sin(yaw);box.az=Math.cos(yaw);box.vx=vx;box.vz=vz;
   },
   clear(){for(const b of bodies)if(b.e.rag===b)b.e.rag=null;bodies.length=0;}

@@ -27,12 +27,14 @@ function begin(){
 function say(msg,d=2.2){notice=d;$('toast').textContent=msg;}
 function save(){
  if(!player||player.hp<=0)return;
- const data={player,car,driving,target,played,collected:county.items.filter(d=>d.collected).map(d=>d.id)};
+ // car is the vehicle driven last; fleet holds the others (older saves: car only, the pickup).
+ const data={player,car,driving,target,played,collected:county.items.filter(d=>d.collected).map(d=>d.id),
+  active:car.id,fleet:fleet.filter(s=>s!==car).map(slim)};
  try{localStorage.setItem('frostwache.maine.1',JSON.stringify(data));}catch{}
 }
 function reset(load=false){
  player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,sp:100,mag:30,reserve:90,bag:[0,0,0,0],kills:0,found:0,phase:0,run:0,cool:0,reload:0,inv:0,dash:0};
- car=freshCar();
+ freshFleet();
  county.restorePosts();
  driving=false;target=null;clock=played=wheel=notice=flash=hit=stashTimer=radarTimer=0;spawnTimer=6;
  if(!load){v.snow.tiles.clear();v.snow.data.fill(0);v.snow.time=v.snow.next=0;v.snow.tex.needsUpdate=true;}
@@ -41,12 +43,15 @@ function reset(load=false){
   const data=JSON.parse(localStorage.getItem('frostwache.maine.1'));
   if(data&&land(data.player.x,data.player.z)&&land(data.car.x,data.car.z)){
    Object.assign(player,data.player,{cool:0,reload:0,inv:1,dash:0,run:0,vx:0,vz:0,pace:0});
-   Object.assign(car,data.car,{speed:0,turn:0,braking:false,vx:0,vz:0,spin:0,ax:0,ay:0,roll:0,pitch:0,rollV:0,pitchV:0,slip:0});driving=data.driving;
-   // Saves from before the damage model carry no damage or lamp state.
-   if(!Array.isArray(car.damage)||car.damage.length!==4||!car.damage.every(Number.isFinite))car.damage=[0,0,0,0];
-   car.damage=car.damage.map(d=>clamp(d));
-   if(!Array.isArray(car.lights)||car.lights.length!==2)car.lights=[true,true];
-   if(!Number.isFinite(car.rearTrip))car.rearTrip=car.trip;
+   // Saves from before the fleet hold only the pickup as car; a vehicle no
+   // longer parked in this world falls back to the pickup.
+   const byId=id=>fleet.find(s=>s.id===id);
+   const active=byId(data.active??data.car.id??'pickup')||fleet[0];
+   for(const f of Array.isArray(data.fleet)?data.fleet:[]){
+    const s=byId(f?.id);
+    if(s&&s!==active&&s.kind===f.kind&&land(f.x,f.z))revive(s,f);
+   }
+   revive(active,data.car);mount(active);driving=data.driving;
    target=data.target;played=data.played;
    for(let id of data.collected)if(county.items[id])county.items[id].collected=true;
   }
@@ -58,7 +63,7 @@ function reset(load=false){
  for(let e of enemies)v.scene.remove(e.m);
  enemies=[];Ragdoll.clear();
  for(const d of debris)v.scene.remove(d.m);
- debris.length=0;rebuildWreck();Shards.clear();
+ debris.length=0;for(const s of fleet)rebuildWreck(s);Shards.clear();
  for(const [x,z] of [[-13,-.7],[15,3],[24,-3],[-32,4],[4,-23]])if(hypot(focus().x-x,focus().z-z)>8)spawn(x,z);
  for(let i=0;i<11;i++)v.snow.stamp(-2.7-i*.47,2.55+i*.145+(i%2?.13:-.13),1.87,false);
  county.reveal(focus().x,focus().z,driving);
@@ -75,89 +80,279 @@ function enter(){
  if(driving){
   if(abs(car.speed)>2.6){say('Zum Aussteigen bremsen');return;}
   let spot;
+  const S=spec(car),side=S.hw+.93,len=S.hl/2.62;
   for(let off of [1,-1,1.34,-1.34])for(let f of [.15,-1,1.2]){
-   let x=car.x+cos(car.yaw)*off*1.95+f*sin(car.yaw),z=car.z-sin(car.yaw)*off*1.95+f*cos(car.yaw);
-   if(county.valid(x,z,.41)&&!county.roomAt(x,z)&&!spot)spot={x,z};
+   let x=car.x+cos(car.yaw)*off*side+f*len*sin(car.yaw),z=car.z-sin(car.yaw)*off*side+f*len*cos(car.yaw);
+   if(county.valid(x,z,.41)&&!county.roomAt(x,z)&&!nearCar(x,z)&&!spot)spot={x,z};
   }
   if(!spot){say('Kein Platz zum Aussteigen');return;}
   Object.assign(player,spot,{yaw:car.yaw,inv:1.5,run:0,vx:0,vz:0,pace:0});
   Object.assign(car,{speed:0,vx:0,vz:0,spin:0,ax:0,ay:0,slip:0});driving=false;
+  car.pitchV-=.35;sound.play('door',0,.5);pad.rumble(.12,50);
  }else{
   const door=county.doorAt(player.x,player.z);
   if(door){transitionDoor(door);return;}
   if(county.roomAt(player.x,player.z))return;
-  if(dist(player,car)>5.35){say('Geh näher an den Pickup');return;}
+  const pick=reachable();
+  if(!pick){say('Geh näher an ein Fahrzeug');return;}
+  if(pick!==car)mount(pick);
   driving=true;player.reload=0;
+  // Settle into the seat: the body dips on its springs.
+  Object.assign(car,{vx:car.vx||0,vz:car.vz||0,spin:car.spin||0});car.pitchV+=.45;car.rollV+=.3;
+  sound.play('door',0,.6);pad.rumble(.18,70);
+  if(car.kind!=='pickup')say(spec(car).name+' · Tank '+Math.ceil(car.fuel)+' %',1.6);
   if(isPhone())say('Links lenken · Rechts Gas geben',2);
  }
  county.reveal(focus().x,focus().z,driving);clear();changeDash();save();
 }
-function nearCar(x,z){
- const dx=x-car.x,dz=z-car.z,ax=sin(car.yaw),az=cos(car.yaw);
- return abs(dx*ax+dz*az)<2.86&&abs(dx*az-dz*ax)<1.32;
-}
-// Pickup: two-axle tyre model in the car frame. Forward f=(sin yaw,cos yaw),
-// left r=(cos yaw,-sin yaw); positive spin turns f towards r.
+// ── Vehicles ────────────────────────────────────────────────────────────────
+// Every drivable vehicle has its own state (pose, fuel, damage, lamps) in
+// `fleet`; `car` is the one currently driven or last driven. Models live in
+// `garage`; the driven one is mounted in the rig v.truck (Actors.truck), which
+// lighting.js, beams.js and weather.js follow for headlamps and beams.
+let fleet=[];
+const garage=new Map();
+let garageRig=null;
+// Handling per class, all used by the same two-axle tyre model in drive():
+// power/brake/reverse m/s², top and topOff top speed on road and off road
+// (m/s), back top reverse speed, offPower/roadPower thrust factors, lock max
+// steer angle (rad), a/b CG to front/rear axle (m), h CG height, k2 yaw
+// inertia/mass (m²), front share of drive force (0 RWD … 1 FWD), grip tyre
+// factor [road, snow and ice], rear extra rear-axle grip (<1 tail-happy),
+// drag coasting drag [road, snow], sink extra drag ploughing through snow
+// under power, assist drift-assist rate, mass t (vehicle impacts), armor
+// damage factor, thirst fuel factor, wheels [along, lateral, wide] rear first,
+// tc traction control (drive force capped at this share of axle grip).
+// Winter vs. all-season vs. summer tyre grip on packed snow follows measured
+// stopping distances (winter ~35 % shorter than all-season, ~50 % shorter than summer).
+const CLASSES={
+ pickup:{power:7.4,brake:13,reverse:6.2,back:7.5,top:25,topOff:14.5,offPower:.85,lock:.62,a:1.62,b:1.68,h:.74,k2:2.35,
+  front:.5,grip:[1,1],rear:1,drag:[2.2,3.6],sink:0,assist:9,mass:2.2,armor:1,thirst:1,wheels:[[-1.65,.89],[1.65,.89]]},
+ // Rear-driven saloon on all-season tyres: quick on the road, loose in snow.
+ sedan:{power:8.6,brake:13,reverse:6,back:7,top:33,topOff:12.5,offPower:.7,lock:.6,a:1.35,b:1.5,h:.52,k2:2,
+  front:.1,grip:[1.05,.78],rear:1,drag:[1.6,4.4],sink:.9,assist:8,mass:1.5,armor:1,thirst:.8,wheels:[[-1.38,.83],[1.42,.83]]},
+ // Front-driven estate: forgiving, understeers, moderate in snow.
+ wagon:{power:7.1,brake:12.5,reverse:6,back:7,top:28,topOff:13.5,offPower:.8,lock:.6,a:1.4,b:1.55,h:.58,k2:2.2,
+  front:.9,grip:[1,.9],rear:1.08,drag:[1.9,4],sink:.6,assist:9,mass:1.6,armor:1,thirst:.85,wheels:[[-1.38,.83],[1.42,.83]]},
+ // All-wheel drive on winter tyres: heavy, tall, the best grip of the cars.
+ suv:{power:7.8,brake:12,reverse:6.4,back:8,top:27,topOff:19.5,offPower:1,lock:.58,a:1.38,b:1.42,h:.85,k2:2.15,
+  front:.5,grip:[1,1.15],rear:1,drag:[2.2,2.6],sink:.15,assist:9,mass:2.3,armor:.9,thirst:1.2,wheels:[[-1.42,.9],[1.42,.9]]},
+ // Police interceptor: strongest engine and top speed, rear-driven, light bar.
+ police:{power:9.8,brake:14,reverse:6.4,back:8,top:37,topOff:14,offPower:.72,lock:.6,a:1.45,b:1.55,h:.55,k2:2.3,
+  front:.1,grip:[1.08,.85],rear:1.05,tc:.8,drag:[1.6,4.2],sink:.8,assist:9,mass:1.8,armor:.95,thirst:1.1,wheels:[[-1.38,.83],[1.42,.83]]},
+ // Plough truck with chains: slow, very heavy, clears a wide lane.
+ plow:{power:5,brake:9.5,reverse:4.5,back:6,top:19,topOff:15.5,offPower:1,lock:.5,a:1.55,b:1.85,h:1.1,k2:3.4,
+  front:.5,grip:[.95,1.2],rear:1,drag:[2.8,1.6],sink:0,assist:10,mass:9,armor:.45,thirst:1.8,wheels:[[-2,1],[1.75,1]],plough:1.45},
+ // Farm tractor: crawls, lugged tyres bite in deep snow, tight turning.
+ tractor:{power:4.4,brake:8,reverse:4,back:5,top:11,topOff:10.5,offPower:1,lock:.72,a:.95,b:1.3,h:.95,k2:1.5,
+  front:.2,grip:[.85,1.3],rear:1.05,drag:[3.5,2.4],sink:0,assist:10,mass:4.5,armor:.6,thirst:1.2,wheels:[[-.8,.95,1],[1.36,.78]]},
+ // Snowmobile: fast and agile on snow, skates on asphalt, fragile.
+ sled:{power:9.2,brake:8,reverse:3,back:4,top:15,topOff:23,offPower:1,roadPower:.6,lock:.5,a:.85,b:.9,h:.45,k2:.9,
+  front:0,grip:[.6,1.25],rear:1.3,tc:.75,drag:[3.4,1.2],sink:0,assist:14,mass:.3,armor:1.4,thirst:.7,wheels:[[-.55,.2],[1.02,.48]]}
+};
 const ASSIST={from:.5,rate:9};
-const RIG={a:1.62,b:1.68,h:.74,k2:2.35,lock:.62,power:7.4,brake:13,reverse:6.2,back:7.5};
-function freshCar(){
- return {x:1.1,z:.48,yaw:Math.PI*.5,speed:0,fuel:100,turn:0,trip:0,rearTrip:0,braking:false,
+const RIG=CLASSES.pickup; // legacy name for the pickup's handling
+const spec=s=>Actors.VEHICLES[s.kind]||Actors.VEHICLES.pickup;
+const handling=s=>CLASSES[s.kind]||RIG;
+// Collision probes along the body: three circles of radius r at -f, 0, f
+// (pickup: 1.03 at ±1.76).
+function probes(s){
+ const S=spec(s),r=S.hw+.01,f=S.hl-.86*S.hw/1.02;
+ return {r,f:[-f,0,f]};
+}
+function freshCar(kind='pickup',id='pickup',x=1.1,z=.48,yaw=Math.PI*.5,fuel=100){
+ return {id,kind,x,z,yaw,speed:0,fuel,turn:0,trip:0,rearTrip:0,braking:false,
   vx:0,vz:0,spin:0,ax:0,ay:0,slip:0,roll:0,pitch:0,rollV:0,pitchV:0,damage:[0,0,0,0],lights:[true,true]};
 }
-// Friction coefficient of the ground under the pickup.
-function grip(x,z){
- if(bridge(x,z))return .72; // glazed deck
- if(roadDist(x,z)<4.4)return 1;
- if(seaDist(x,z)<18||bank(x,z)<4)return .5; // frozen shore
- return .64; // packed snow on open ground
+// Parking places, fixed per county: driveways, police posts, gas station
+// forecourts, farmyards and plough depots on the shoulders. A private hash
+// keeps the world seed and every supply ID unchanged.
+const parkCache=new WeakMap();
+function parking(){
+ if(parkCache.has(county))return parkCache.get(county);
+ let state=77291;
+ const hash=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
+ const out=[],loot=county.items.filter(d=>!d.home);
+ // Spawn and the lanes the start-up checks drive stay clear.
+ const keep=[[1.1,.48],[-2.7,2.55],[-2,27],[9,-4],[7,4]];
+ const ok=(kind,x,z,yaw)=>{
+  const S=Actors.VEHICLES[kind],ax=sin(yaw),az=cos(yaw),r=max(.8,S.hw+.15),f=S.hl-S.hw*.8;
+  if(keep.some(([a,b])=>hypot(x-a,z-b)<34))return false;
+  if(!land(x,z)||bridge(x,z)||seaDist(x,z)<10||bank(x,z)<3||roadDist(x,z)<4.6+S.hw)return false;
+  for(const t of [-f,0,f]){
+   const px=x+ax*t,pz=z+az*t;
+   if(!land(px,pz)||!county.valid(px,pz,r)||county.roomAt(px,pz)||county.porchAt(px,pz)||roadDist(px,pz)<4.5)return false;
+  }
+  for(const h of county.houses){
+   const u=(x-h.x)*h.sign,w=(z-h.z)*h.sign;
+   if(abs(u)<2.7+S.hl&&w>3&&w<11)return false; // walk from the front door
+  }
+  if(loot.some(d=>hypot(d.x-x,d.z-z)<S.hl+1.8))return false;
+  return !out.some(o=>hypot(o.x-x,o.z-z)<S.hl+Actors.VEHICLES[o.kind].hl+1);
+ };
+ const place=(kind,x,z,yaw)=>{
+  for(let ring=0;ring<=7;ring++)for(let k=0;k<(ring?8:1);k++){
+   const a=k*Math.PI/4+ring*.4,px=x+sin(a)*ring*1.6,pz=z+cos(a)*ring*1.6;
+   for(const turn of [0,Math.PI,Math.PI/2,-Math.PI/2]){
+    const y=yaw+turn;
+    if(!ok(kind,px,pz,y))continue;
+    out.push({id:kind+'@'+Math.round(px)+','+Math.round(pz),kind,x:px,z:pz,yaw:y,variant:floor(hash()*4),fuel:Math.round(18+hash()*67)});
+    return true;
+   }
+  }
+  return false;
+ };
+ // Driveways of the town houses nearest the start.
+ const town=county.houses.slice(0,36).sort((a,b)=>hypot(a.x,a.z)-hypot(b.x,b.z));
+ const cars=['sedan','wagon','suv','sedan','suv','wagon','sedan'];
+ let n=0;
+ for(const h of town){
+  if(n>=cars.length)break;
+  if(hash()<.45)continue;
+  const face=h.sign>0?0:Math.PI;
+  for(const sd of hash()<.5?[1,-1]:[-1,1])if(place(cars[n],h.x+h.sign*sd*7.6,h.z+h.sign*1.4,face)){n++;break;}
+ }
+ // Police: Main Street, the west checkpoint, the north road.
+ for(const [x,z,yaw] of [[-46,-10,Math.PI/2],[-116,-9.5,Math.PI/2],[91,128,0]])place('police',x,z,yaw);
+ // Gas station forecourts.
+ for(const [x,z,s] of [[104,-17.5,1],[381,295,-1],[-386,-17,1]]){
+  place(['sedan','suv','wagon'][floor(hash()*3)],x+8,z+s*6,Math.PI/2);
+  place(['wagon','sedan','suv'][floor(hash()*3)],x-8,z+s*6,-Math.PI/2);
+ }
+ // Farms: a tractor at each, a plough truck and a snowmobile at some.
+ farms.forEach(([x,z],i)=>{
+  place('tractor',x+6,z-12,hash()*Math.PI*2);
+  if(i%3===0)place('plow',x-10,z-14,0);
+  if(i%4===1)place('sled',x-24,z+12,hash()*Math.PI*2);
+ });
+ // Plough trucks parked on the shoulders near town, a snowmobile by the woods.
+ for(const [x,z,yaw] of [[-73,-62,0],[73,64,Math.PI],[-91,206,0]])place('plow',x,z,yaw);
+ for(const [x,z] of [[22,-78],[-58,76]])place('sled',x,z,hash()*Math.PI*2);
+ place('suv',-92,22,0);
+ parkCache.set(county,out);
+ return out;
+}
+// Build the models once per rig (scene); the pickup model is the one in v.truck.
+function stockGarage(){
+ if(garageRig===v.truck)return;
+ garageRig=v.truck;garage.clear();
+ garage.set('pickup',v.truck.userData.model||v.truck);
+ for(const p of parking()){
+  const m=Actors.vehicle(p.kind,p.variant);m.visible=false;v.scene.add(m);garage.set(p.id,m);
+ }
+}
+function freshFleet(){
+ stockGarage();
+ fleet=[freshCar()].concat(parking().map(p=>freshCar(p.kind,p.id,p.x,p.z,p.yaw,p.fuel)));
+ mount(fleet[0]);
+}
+// Put a vehicle in the rig; every other model stands in the scene, lamps dark.
+function mount(s){
+ car=s;
+ v.truck.userData.mount?.(garage.get(s.id));
+ for(const o of fleet){
+  if(o===s)continue;
+  const m=garage.get(o.id);
+  if(m.parent!==v.scene)v.scene.add(m);
+  m.userData.power?.(false);o.placed=false;
+ }
+}
+// Restore saved fields onto a state; saves from before the damage model or the
+// fleet carry fewer fields, and those default.
+function revive(s,data){
+ const {id,kind}=s;
+ Object.assign(s,data,{id,kind,speed:0,turn:0,braking:false,vx:0,vz:0,spin:0,ax:0,ay:0,roll:0,pitch:0,rollV:0,pitchV:0,slip:0});
+ if(!Number.isFinite(s.fuel))s.fuel=100;
+ if(!Number.isFinite(s.trip))s.trip=0;
+ if(!Array.isArray(s.damage)||s.damage.length!==4||!s.damage.every(Number.isFinite))s.damage=[0,0,0,0];
+ s.damage=s.damage.map(d=>clamp(d));
+ if(!Array.isArray(s.lights)||s.lights.length!==2)s.lights=[true,true];
+ if(!Number.isFinite(s.rearTrip))s.rearTrip=s.trip;
+}
+const slim=s=>({id:s.id,kind:s.kind,x:s.x,z:s.z,yaw:s.yaw,fuel:s.fuel,trip:s.trip,rearTrip:s.rearTrip,damage:s.damage,lights:s.lights});
+// The vehicle within reach of the player, nearest body edge first (pickup: 5.35 m from its centre).
+function reachable(){
+ let best=null,score=Infinity;
+ for(const s of fleet){
+  const d=dist(player,s)-spec(s).hl;
+  if(d<=2.73&&d<score){score=d;best=s;}
+ }
+ return best;
+}
+function inside(s,x,z,pad=0){
+ const S=spec(s),dx=x-s.x,dz=z-s.z,ax=sin(s.yaw),az=cos(s.yaw);
+ return abs(dx*ax+dz*az)<S.hl+.24+pad&&abs(dx*az-dz*ax)<S.hw+.3+pad;
+}
+// Any vehicle body at (x,z), optionally ignoring one.
+function nearCar(x,z,skip=null){
+ for(const s of fleet)if(s!==skip&&abs(x-s.x)<6&&abs(z-s.z)<6&&inside(s,x,z))return s;
+ return null;
+}
+caseLabel=function(){
+ if(driving)return 'Aussteigen';
+ const door=county.doorAt(player.x,player.z);
+ if(door)return county.roomAt(player.x,player.z)?'Haus verlassen':'Haus betreten';
+ const s=reachable();
+ return !s?'':s.kind==='pickup'?'Einsteigen':'Einsteigen · '+spec(s).name;
+};
+// Friction coefficient of the ground and the class's tyre factor for it.
+function grip(x,z,s=null){
+ let mu,hard=true;
+ if(bridge(x,z))mu=.72; // glazed deck
+ else if(roadDist(x,z)<4.4)mu=1;
+ else{hard=false;mu=seaDist(x,z)<18||bank(x,z)<4?.5:.64;} // frozen shore, packed snow
+ return s?mu*handling(s).grip[hard?0:1]:mu;
 }
 // Lateral tyre force over slip angle: linear, peak near .15 rad. The front
 // falls off into a sliding plateau (understeer at the limit), the rear keeps
 // its peak and a little more grip, so slides stay catchable.
 const tyre=a=>Math.sin(1.45*Math.atan(11*a)),rearTyre=a=>1.1*Math.sin(1.1*Math.atan(9*a));
-function fits(x,z,yaw){
- const ax=sin(yaw),az=cos(yaw);
- for(const f of [-1.76,0,1.76])if(!county.valid(x+ax*f,z+az*f,1.03))return false;
+function fits(x,z,yaw,s=car){
+ const ax=sin(yaw),az=cos(yaw),{r,f}=probes(s);
+ for(const t of f)if(!county.valid(x+ax*t,z+az*t,r))return false;
  return true;
 }
 function drive(dt){
+ const C=handling(car);
  const steer=clamp(key('KeyA','ArrowLeft')-key('KeyD','ArrowRight')-sticks.move.x-pad.move.x,-1,1);
  const gas=max(key('KeyW','ArrowUp'),key('gas'),pad.r2),brake=max(key('KeyS','ArrowDown'),key('brake'),pad.l2);
  const park=pressed.has('Space')||pad.down(1);
- const road=roadDist(car.x,car.z)<4.4,mu=grip(car.x,car.z),wreck=car.damage;
+ const road=roadDist(car.x,car.z)<4.4,mu=grip(car.x,car.z,car),wreck=car.damage;
  const ax=sin(car.yaw),az=cos(car.yaw);
  let u=car.vx*ax+car.vz*az,w=car.vx*az-car.vz*ax;
  // Engine damage (front) costs power and top speed, a bent axle (sides) pulls.
- const health=1-.45*wreck[0],limit=(road?25:14.5)*(1-.35*wreck[0]);
+ const health=1-.45*wreck[0],limit=(road?C.top:C.topOff)*(1-.35*wreck[0]);
  const pull=(wreck[2]-wreck[3])*.1;
  car.turn=mix(car.turn,steer,1-Math.exp(-(steer?7.5:10)*dt));
- const delta=clamp(car.turn+pull*min(1,abs(u)/6),-1,1)*RIG.lock/(1+(u/12)**2);
+ const delta=clamp(car.turn+pull*min(1,abs(u)/6),-1,1)*C.lock/(1+(u/12)**2);
  let push=0,stop=0;
  const fuel=car.fuel>0;
  if(gas>0){
-  if(u<-.5)stop=max(stop,gas*RIG.brake);
-  else if(fuel&&!park)push+=gas*RIG.power*health*(road?1:.85)*clamp(1-(max(0,u)/limit)**4);
+  if(u<-.5)stop=max(stop,gas*C.brake);
+  else if(fuel&&!park)push+=gas*C.power*health*(road?C.roadPower??1:C.offPower)*clamp(1-(max(0,u)/limit)**4);
  }
  if(brake>0){
-  if(u>.5)stop=max(stop,brake*RIG.brake);
-  else if(fuel&&!park)push-=brake*RIG.reverse*health*clamp(1-(max(0,-u)/RIG.back)**4);
+  if(u>.5)stop=max(stop,brake*C.brake);
+  else if(fuel&&!park)push-=brake*C.reverse*health*clamp(1-(max(0,-u)/C.back)**4);
  }
  if(!fuel&&gas)say('Tank leer · Benzin im Rucksack nutzen');
  car.braking=Boolean(stop>0||park);
  // Weight moves to the front axle under braking and to the rear under power.
- const L=RIG.a+RIG.b,g=9.81;
- const nf=max(1.5,RIG.b/L*g-car.ax*RIG.h/L),nr=max(1.5,RIG.a/L*g+car.ax*RIG.h/L);
- const cf=mu*nf,cr=mu*nr;
- let fxF=push*.5,fxR=push*.5;
+ const L=C.a+C.b,g=9.81;
+ const nf=max(1.5,C.b/L*g-car.ax*C.h/L),nr=max(1.5,C.a/L*g+car.ax*C.h/L);
+ const cf=mu*nf,cr=mu*nr*C.rear;
+ let fxF=push*C.front,fxR=push*(1-C.front);
  if(stop){const s=Math.sign(u),k=min(stop,abs(u)/dt);fxF-=s*k*.64;fxR-=s*k*.36;}
- if(park&&abs(u)<5){const k=min(RIG.brake,abs(u)/dt);fxF-=Math.sign(u)*k*.64;}
+ if(park&&abs(u)<5){const k=min(C.brake,abs(u)/dt);fxF-=Math.sign(u)*k*.64;}
+ // Traction control keeps some of the driven tyres' grip for cornering.
+ if(C.tc&&push){fxF=clamp(fxF,-cf*C.tc,cf*C.tc);fxR=clamp(fxR,-cr*C.tc,cr*C.tc);}
  fxF=clamp(fxF,-cf,cf);fxR=clamp(fxR,-cr,cr);
  const cd=cos(delta),sd=sin(delta);
- const vf=w+car.spin*RIG.a,along=u*cd+vf*sd,across=-u*sd+vf*cd;
+ const vf=w+car.spin*C.a,along=u*cd+vf*sd,across=-u*sd+vf*cd;
  const capF=Math.sqrt(max(0,cf*cf-fxF*fxF));
  // A tyre never pushes harder than it takes to stop its own sideways slip.
  const fyF=clamp(-capF*tyre(Math.atan2(across,max(abs(along),2.5))),-abs(across)/dt*.5,abs(across)/dt*.5);
- const vr=w-car.spin*RIG.b;
+ const vr=w-car.spin*C.b;
  let fyR;
  if(park){
   // Locked rear wheels slide against their contact velocity.
@@ -170,31 +365,36 @@ function drive(dt){
  }
  let au=fxF*cd-fyF*sd+fxR;
  const aw=fxF*sd+fyF*cd+fyR;
- // Rolling drag, engine braking in the snow and a soft limiter past top speed.
- const drag=(push||stop?.25:road?2.2:3.6)+.0012*u*u+(u>limit?4:0);
+ // Rolling drag, engine braking in the snow and a soft limiter past top speed;
+ // low cars also plough through the snow under power.
+ const drag=(push||stop?.25+(road?0:C.sink):road?C.drag[0]:C.drag[1])+.0012*u*u+(u>limit?4:0);
  au-=Math.sign(u)*min(abs(u)/dt,drag);
- car.spin+=(RIG.a*(fxF*sd+fyF*cd)-RIG.b*fyR)/RIG.k2*dt;
+ car.spin+=(C.a*(fxF*sd+fyF*cd)-C.b*fyR)/C.k2*dt;
  // Drift assist: past ~30 degrees of body slip, bleed off yaw so a held
  // slide settles into a drift instead of a spin. Off while the handbrake is held.
  const beta=Math.atan2(w,max(abs(u),.1)),excess=abs(beta)-ASSIST.from;
- if(!park&&u>3&&excess>0)car.spin-=Math.sign(car.spin)*min(abs(car.spin),ASSIST.rate*excess*dt);
+ if(!park&&u>3&&excess>0)car.spin-=Math.sign(car.spin)*min(abs(car.spin),C.assist*excess*dt);
  car.vx+=(au*ax+aw*az)*dt;car.vz+=(au*az-aw*ax)*dt;
  if(!push&&hypot(car.vx,car.vz)<.25&&abs(car.spin)<.3){car.vx=car.vz=car.spin=0;}
  car.ax=mix(car.ax,au,1-Math.exp(-9*dt));car.ay=mix(car.ay,aw,1-Math.exp(-9*dt));
  // Body on springs: nose dives when braking, squats under power, leans out of turns.
- const pitch=clamp(-car.ax*.0105,-.075,.075),roll=clamp(car.ay*.011,-.08,.08);
+ // A higher centre of gravity leans further.
+ const lean=C.h/.74;
+ const pitch=clamp(-car.ax*.0105*lean,-.075,.075),roll=clamp(car.ay*.011*lean,-.08*lean,.08*lean);
  car.pitchV+=((pitch-car.pitch)*95-car.pitchV*10)*dt;car.pitch+=car.pitchV*dt;
  car.rollV+=((roll-car.roll)*80-car.rollV*8)*dt;car.roll+=car.rollV*dt;
  move(dt);
+ bump();
  u=car.vx*sin(car.yaw)+car.vz*cos(car.yaw);
  const size=hypot(car.vx,car.vz);
  car.speed=(u<0?-1:1)*size;
- car.slip=mix(car.slip,size>2?clamp(abs(car.vx*cos(car.yaw)-car.vz*sin(car.yaw)-car.spin*RIG.b)/size):0,1-Math.exp(-12*dt));
+ car.slip=mix(car.slip,size>2?clamp(abs(car.vx*cos(car.yaw)-car.vz*sin(car.yaw)-car.spin*C.b)/size):0,1-Math.exp(-12*dt));
  if(car.slip>.22&&(rumbleTimer-=dt)<0){rumbleTimer=.12;pad.rumble(.08+car.slip*.35,90);}
  if(wreck[0]>.5&&(smokeTimer-=dt)<0){
   // Steam from a cracked radiator.
   smokeTimer=.3-.2*wreck[0];
-  v.spray(car.x+sin(car.yaw)*1.9,car.z+cos(car.yaw)*1.9,car.vx*.6,car.vz*.6,1+floor(wreck[0]*2));
+  const nose=spec(car).hl*.73;
+  v.spray(car.x+sin(car.yaw)*nose,car.z+cos(car.yaw)*nose,car.vx*.6,car.vz*.6,1+floor(wreck[0]*2));
  }
 }
 function move(dt){
@@ -213,15 +413,15 @@ function move(dt){
 // Collision against the solid map: impulse at the blocked probe with
 // restitution, wall friction and a resulting yaw kick.
 function crash(x,z,yaw){
- const ax=sin(yaw),az=cos(yaw);
+ const C=handling(car),ax=sin(yaw),az=cos(yaw),{r,f}=probes(car);
  let nx=0,nz=0,at=0,hits=0,wet=false;
- for(const f of [-1.76,0,1.76]){
-  const px=x+ax*f,pz=z+az*f;
-  if(county.valid(px,pz,1.03))continue;
-  hits++;at+=f;wet||=!land(px,pz);
+ for(const t of f){
+  const px=x+ax*t,pz=z+az*t;
+  if(county.valid(px,pz,r))continue;
+  hits++;at+=t;wet||=!land(px,pz);
   for(let k=0;k<8;k++){
    const a=k*Math.PI/4,sx=sin(a),sz=cos(a);
-   if(county.valid(px+sx*.45,pz+sz*.45,1.03)){nx+=sx;nz+=sz;}
+   if(county.valid(px+sx*.45,pz+sz*.45,r)){nx+=sx;nz+=sz;}
   }
  }
  at/=max(1,hits);
@@ -233,7 +433,7 @@ function crash(x,z,yaw){
  }
  nx/=n;nz/=n;
  if(wet){
-  // Shore ice and slush swallow the pickup's momentum instead of bouncing it.
+  // Shore ice and slush swallow the vehicle's momentum instead of bouncing it.
   const s=hypot(car.vx,car.vz);
   if(s>3){pad.rumble(min(1,.2+s*.03),160);sound.play('hurt',0,.2);shake(-nx,-nz,min(.4,s*.02));}
   car.vx=car.vz=car.spin=0;return;
@@ -241,23 +441,83 @@ function crash(x,z,yaw){
  const rx=ax*at,rz=az*at,px=rz,pz=-rx;
  const cx=car.vx+car.spin*px,cz=car.vz+car.spin*pz,vn=cx*nx+cz*nz;
  if(vn>=0)return;
- const e=vn<-4?.28:vn<-1.5?.12:0,arm=px*nx+pz*nz,k=1+arm*arm/RIG.k2;
+ const e=vn<-4?.28:vn<-1.5?.12:0,arm=px*nx+pz*nz,k=1+arm*arm/C.k2;
  const J=-(1+e)*vn/k;
- car.vx+=J*nx;car.vz+=J*nz;car.spin+=J*arm/RIG.k2*.6;
+ car.vx+=J*nx;car.vz+=J*nz;car.spin+=J*arm/C.k2*.6;
  // Scrape along the wall: friction against the tangential slide.
  const tx=cx-vn*nx,tz=cz-vn*nz,tl=hypot(tx,tz);
  if(tl>.001){
   const jt=min(.32*J,tl/k),tarm=(px*tx+pz*tz)/tl;
-  car.vx-=tx/tl*jt;car.vz-=tz/tl*jt;car.spin-=jt*tarm/RIG.k2*.6;
+  car.vx-=tx/tl*jt;car.vz-=tz/tl*jt;car.spin-=jt*tarm/C.k2*.6;
  }
  impact(-vn,nx,nz,at);
+}
+// Oriented boxes of two vehicles (separating axis test). Returns the push-out
+// normal for a (pointing from b to a), the depth and a's contact offset along its axis.
+function overlap(a,b){
+ const A=spec(a),B=spec(b),dx=a.x-b.x,dz=a.z-b.z;
+ const axes=[[sin(a.yaw),cos(a.yaw)],[cos(a.yaw),-sin(a.yaw)],[sin(b.yaw),cos(b.yaw)],[cos(b.yaw),-sin(b.yaw)]];
+ const ext=(S,yaw,x,z)=>abs(sin(yaw)*x+cos(yaw)*z)*S.hl+abs(cos(yaw)*x-sin(yaw)*z)*S.hw;
+ let depth=Infinity,nx=0,nz=0;
+ for(const [x,z] of axes){
+  const d=ext(A,a.yaw,x,z)+ext(B,b.yaw,x,z)-abs(dx*x+dz*z);
+  if(d<=0)return null;
+  if(d<depth){depth=d;const s=Math.sign(dx*x+dz*z)||1;nx=x*s;nz=z*s;}
+ }
+ const at=clamp(-(nx*sin(a.yaw)+nz*cos(a.yaw))*A.hl,-A.hl,A.hl);
+ return {nx,nz,depth,at};
+}
+// Vehicle against vehicle: separate by mass ratio, exchange a momentum
+// impulse with some restitution, dent both.
+function bump(){
+ const ma=handling(car).mass;
+ for(const o of fleet){
+  if(o===car||abs(o.x-car.x)>9||abs(o.z-car.z)>9)continue;
+  const hit=overlap(car,o);
+  if(!hit)continue;
+  const back=overlap(o,car);
+  const mb=handling(o).mass,{nx,nz,depth}=hit,share=mb/(ma+mb);
+  const ox=o.x,oz=o.z;
+  o.x-=nx*depth*(1-share);o.z-=nz*depth*(1-share);
+  if(!fits(o.x,o.z,o.yaw,o)){o.x=ox;o.z=oz;}
+  const pushed=hypot(o.x-ox,o.z-oz),rest=depth-pushed+.01;
+  if(fits(car.x+nx*rest,car.z+nz*rest,car.yaw)){car.x+=nx*rest;car.z+=nz*rest;}
+  o.placed=false;
+  const vn=(car.vx-(o.vx||0))*nx+(car.vz-(o.vz||0))*nz;
+  if(vn>=0)continue;
+  const J=-(1.2*vn)/(1/ma+1/mb);
+  car.vx+=J/ma*nx;car.vz+=J/ma*nz;
+  o.vx=(o.vx||0)-J/mb*nx;o.vz=(o.vz||0)-J/mb*nz;
+  // Off-centre hits twist both bodies.
+  const lever=(o.x-car.x)*nz-(o.z-car.z)*nx;
+  o.spin=(o.spin||0)+clamp(lever*J/mb*.08,-2,2);car.spin-=clamp(lever*J/ma*.05,-1.5,1.5);
+  const speed=-vn;
+  impact(speed*clamp(2*share,.25,1.6),nx,nz,hit.at,car);
+  if(back)impact(speed*clamp(2*(1-share),.25,1.6),back.nx,back.nz,back.at,o);
+ }
+}
+// Vehicles knocked loose roll out against parking-brake friction.
+function coast(dt){
+ for(const o of fleet){
+  if(o===car&&driving)continue;
+  const s=hypot(o.vx||0,o.vz||0);
+  if(s<.02&&abs(o.spin||0)<.02){o.vx=o.vz=o.spin=0;continue;}
+  const k=max(0,1-6*dt/max(s,.001));
+  o.vx*=k;o.vz*=k;o.spin=(o.spin||0)*max(0,1-4*dt);
+  const x=o.x+o.vx*dt,z=o.z+o.vz*dt,yaw=o.yaw+o.spin*dt;
+  if(fits(x,z,yaw,o)){o.x=x;o.z=z;o.yaw=yaw;o.placed=false;}
+  else{
+   if(s>3)impact(s*.6,-o.vx/s,-o.vz/s,0,o);
+   o.vx=o.vz=o.spin=0;
+  }
+ }
 }
 // Crash event for other systems (e.g. lamp posts that should snap):
 // crashHandlers.push((x,z,speed,normal)=>{...}); x,z is the contact point on
 // the obstacle side, speed the closing speed in m/s, normal points from the
-// obstacle towards the pickup.
+// obstacle towards the vehicle.
 const crashHandlers=[];
-// A hard hit snaps a street lamp: it falls away from the pickup and the glass bursts.
+// A hard hit snaps a street lamp: it falls away from the vehicle and the glass bursts.
 crashHandlers.push((x,z,speed,n)=>{
  if(speed<4.5)return;
  const post=county.knock(x,z,-n.x,-n.z,speed);
@@ -270,55 +530,59 @@ crashHandlers.push((x,z,speed,n)=>{
 function onCrash(x,z,speed,normal){
  for(const fn of crashHandlers){try{fn(x,z,speed,normal);}catch(err){console.error(err);}}
 }
-// Damage per zone from the impact speed, dents and feedback.
-function impact(speed,nx,nz,at){
+// Damage per zone from the impact speed, dents and feedback. s is the
+// vehicle hit (default: the one driven); feedback only for the driven one.
+function impact(speed,nx,nz,at,s=car){
  if(speed<1.4)return;
- const ax=sin(car.yaw),az=cos(car.yaw);
- const hx=car.x+ax*at-nx*1.05,hz=car.z+az*at-nz*1.05;
- onCrash(hx,hz,speed,{x:nx,z:nz});
+ const S=spec(s),ax=sin(s.yaw),az=cos(s.yaw),own=s===car;
+ const hx=s.x+ax*at-nx*S.hw*1.03,hz=s.z+az*at-nz*S.hw*1.03;
+ if(own)onCrash(hx,hz,speed,{x:nx,z:nz});
  const front=-(nx*ax+nz*az),left=-(nx*az-nz*ax);
  const zone=front>.55?0:front<-.55?1:left>0?2:3;
- const energy=speed*speed/380*(zone<2?1:1.2);
- car.damage[zone]=min(1,car.damage[zone]+energy);
+ const energy=speed*speed/380*(zone<2?1:1.2)*handling(s).armor;
+ s.damage[zone]=min(1,s.damage[zone]+energy);
  if(zone===0&&energy>.1){
-  const side=left>.2?0:left<-.2?1:energy>.22?-1:(car.trip*7|0)%2;
-  if(side<0)car.lights=[false,false];else car.lights[side]=false;
+  const side=left>.2?0:left<-.2?1:energy>.22?-1:(s.trip*7|0)%2;
+  if(side<0)s.lights=[false,false];else s.lights[side]=false;
  }
- const lx=zone<2?clamp(left*1.1+range(-.35,.35),-.85,.85):zone===2?.98:-.98;
- const lz=zone===0?2.55:zone===1?-2.55:clamp(at,-2.2,2.2);
- v.truck.userData.dent?.(lx,.85,lz,zone<2?0:zone===2?-1:1,zone===0?-1:zone===1?1:0,min(.34,energy*.55+.02));
- refreshWreck(true);
- // Splinters at the contact, snow shaken off the roof and bed.
- const y=ground(car.x,car.z);
- Shards.burst(hx,y+.7,hz,car.vx+nx*speed*.3,car.vz+nz*speed*.3,min(26,floor(4+energy*45)));
- Shards.burst(car.x,y+1.9,car.z,car.vx,car.vz,min(22,floor(3+speed*1.1)),true);
+ const len=S.hl*.973,wide=S.hw*.96,y=S.h*.66;
+ const lx=zone<2?clamp(left*1.1+range(-.35,.35),-.85,.85)*wide/.98:zone===2?wide:-wide;
+ const lz=zone===0?len:zone===1?-len:clamp(at,-len*.86,len*.86);
+ garage.get(s.id)?.userData.dent?.(lx,y,lz,zone<2?0:zone===2?-1:1,zone===0?-1:zone===1?1:0,min(.34,energy*.55+.02));
+ refreshWreck(true,s);
+ // Splinters at the contact, snow shaken off the roof.
+ const g=ground(s.x,s.z);
+ Shards.burst(hx,g+.7,hz,(s.vx||0)+nx*speed*.3,(s.vz||0)+nz*speed*.3,min(26,floor(4+energy*45)));
+ Shards.burst(s.x,g+S.h*1.45,s.z,s.vx||0,s.vz||0,min(22,floor(3+speed*1.1)),true);
+ if(!own)return;
  sound.play('hurt',0,min(.7,.18+speed*.03));pad.rumble(min(1,.25+speed*.05),min(400,90+speed*14));
  shake(-nx,-nz,min(.6,speed*.035));
  if(speed>9)slowmo=max(slowmo,.07);
- if(speed>7)say('Aufprall · Pickup beschädigt',1.4);
+ if(speed>7)say('Aufprall · '+S.name+' beschädigt',1.4);
 }
-// Apply zone state to the truck model; parts that come off become debris.
-function refreshWreck(loose=false){
- const wreck=v.truck.userData.wreck;
+// Apply zone state to a model; parts that come off become debris.
+function refreshWreck(loose=false,s=car){
+ const m=garage.get(s.id),wreck=m?.userData.wreck;
  if(!wreck)return;
- const shed=wreck(car.damage,car.lights);
+ const shed=wreck(s.damage,s.lights);
  if(!loose)return;
  for(const name of shed){
-  const m=v.truck.userData.detach(name);v.scene.add(m);
-  const ax=sin(car.yaw),az=cos(car.yaw);
-  debris.push({m,vx:car.vx*.6+range(-1.5,1.5)+az*range(-1,1),vy:range(1.5,3.2),vz:car.vz*.6+range(-1.5,1.5)-ax*range(-1,1),
+  const d=m.userData.detach(name);v.scene.add(d);
+  const ax=sin(s.yaw),az=cos(s.yaw),vx=s.vx||0,vz=s.vz||0;
+  debris.push({m:d,vx:vx*.6+range(-1.5,1.5)+az*range(-1,1),vy:range(1.5,3.2),vz:vz*.6+range(-1.5,1.5)-ax*range(-1,1),
    sx:range(-6,6),sy:range(-4,4),sz:range(-6,6),rest:false});
   if(debris.length>14)v.scene.remove(debris.shift().m);
  }
 }
 // After loading or resetting, rebuild dents from the saved zone damage.
-function rebuildWreck(){
- const ud=v.truck.userData;
- if(!ud.restore)return;
+function rebuildWreck(s=car){
+ const ud=garage.get(s.id)?.userData;
+ if(!ud?.restore)return;
  ud.restore();
- const at=[[0,.85,2.55,0,-1],[0,.85,-2.55,0,1],[.98,.85,.3,-1,0],[-.98,.85,.3,1,0]];
- car.damage.forEach((d,i)=>{if(d>.02)ud.dent(...at[i],min(.34,d*.4));});
- refreshWreck(false);
+ const S=spec(s),len=S.hl*.973,wide=S.hw*.96,y=S.h*.66;
+ const at=[[0,y,len,0,-1],[0,y,-len,0,1],[wide,y,.3,-1,0],[-wide,y,.3,1,0]];
+ s.damage.forEach((d,i)=>{if(d>.02)ud.dent(...at[i],min(.34,d*.4));});
+ refreshWreck(false,s);
 }
 function tumble(dt){
  for(const d of debris){
@@ -336,26 +600,36 @@ function tumble(dt){
 }
 // Advance along the resolved pose: odometer, fuel, tyre tracks and spray.
 function travel(x,z,yaw,dt){
- const dx=x-car.x,dz=z-car.z,ds=hypot(dx,dz);
+ const C=handling(car),dx=x-car.x,dz=z-car.z,ds=hypot(dx,dz);
  const ax=sin(yaw),az=cos(yaw),forward=dx*ax+dz*az;
  const road=roadDist(x,z)<4.4,park=pressed.has('Space')||pad.down(1);
  car.x=x;car.z=z;car.yaw=yaw;car.trip+=forward;
  if(!park)car.rearTrip=(car.rearTrip??car.trip)+forward;
- car.fuel=max(0,car.fuel-ds*(road?.025:.034));
+ car.fuel=max(0,car.fuel-ds*(road?.025:.034)*C.thirst);
  wheel+=ds;
  // Denser stamps while sliding so the swept tyre footprints form a wide drift track.
  if(wheel>(car.slip>.12?.035:.089)){
+  const size=hypot(car.vx,car.vz);
   for(let i=0;i<2;i++)for(let side of [-1,1]){
-   const f=i?1.65:-1.65,wx=x+ax*f+az*.89*side,wz=z+az*f-ax*.89*side;
-   v.snow.stamp(wx,wz,yaw,true);
+   const [f,lat,wide]=C.wheels[i];
+   for(const o of wide?[-.17,.17]:[0]){
+    const wx=x+ax*f+az*(lat+o)*side,wz=z+az*f-ax*(lat+o)*side;
+    v.snow.stamp(wx,wz,yaw,true);
+   }
+   const wx=x+ax*f+az*lat*side,wz=z+az*f-ax*lat*side;
    if(bridge(wx,wz)||seaDist(wx,wz)<=12)continue;
-   const size=hypot(car.vx,car.vz);
    const sliding=!i&&(car.slip>.12||park&&size>2);
    if(!i&&size>2||sliding){
-    const lat=car.spin*f;
-    const vx=car.vx+lat*az,vz=car.vz-lat*ax;
+    const turn=car.spin*f;
+    const vx=car.vx+turn*az,vz=car.vz-turn*ax;
     v.spray(wx,wz,-vx*.18+az*side*car.slip*2.5,-vz*.18-ax*side*car.slip*2.5,sliding?2+Math.ceil(car.slip*7):2);
    }
+  }
+  // The plough blade presses a lane as wide as itself and throws a windrow to the right.
+  if(C.plough&&forward>0){
+   const f=spec(car).hl*.94;
+   for(let k=-4;k<=4;k++){const o=k/4*C.plough;v.snow.stamp(x+ax*f+az*o,z+az*f-ax*o,yaw,true);}
+   if(size>2&&!road)v.spray(x+ax*f-az*C.plough,z+az*f+ax*C.plough,-az*size*.35+car.vx*.3,ax*size*.35+car.vz*.3,2+floor(size*.25));
   }
   wheel=0;
  }
@@ -471,15 +745,15 @@ function kill(e){
 // Bumper hit: the body takes the pickup's velocity plus a sideways deflection and
 // a lift, the pickup loses a little speed. Juice: rumble, hit-stop, camera kick.
 function runOver(e){
- const speed=max(.01,hypot(car.vx,car.vz)),ax=sin(car.yaw),az=cos(car.yaw);
+ const speed=max(.01,hypot(car.vx,car.vz)),ax=sin(car.yaw),az=cos(car.yaw),S=spec(car);
  const side=(e.x-car.x)*az-(e.z-car.z)*ax,along=(e.x-car.x)*ax+(e.z-car.z)*az,away=Math.sign(side)||1;
  kill(e);
  Ragdoll.start(e,{x:car.vx*1.05+az*away*speed*.2,y:1.4+speed*.14,z:car.vz*1.05-ax*away*speed*.2,low:true});
  const keep=1-min(.1,.03+speed*.002);
  car.vx*=keep;car.vz*=keep;car.spin-=away*min(.06,speed*.003)*Math.sign(along||1);
- const zone=along>1.5?0:along<-1.5?1:side>0?2:3;
- car.damage[zone]=min(1,car.damage[zone]+min(.05,.008+speed*.0018));
- if(zone<2)v.truck.userData.dent?.(clamp(side,-.8,.8),.75,zone?-2.55:2.55,0,zone?1:-1,.035+speed*.0025,.6);
+ const zone=along>S.hl*.57?0:along<-S.hl*.57?1:side>0?2:3;
+ car.damage[zone]=min(1,car.damage[zone]+min(.05,.008+speed*.0018)*handling(car).armor);
+ if(zone<2)garage.get(car.id)?.userData.dent?.(clamp(side,-.8,.8)*S.hw/1.02,S.h*.59,(zone?-1:1)*S.hl*.973,0,zone?1:-1,.035+speed*.0025,.6*S.hl/2.62);
  Gore.splat(e.x,e.z,car.vx/speed,car.vz/speed,clamp(speed/18,.25,1));
  sound.play('hurt',0,.32);pad.rumble(min(1,.45+speed*.025),150);
  shake(car.vx/speed,car.vz/speed,min(.45,.12+speed*.012));
@@ -549,12 +823,12 @@ function hostiles(dt){
    e.yaw=Math.atan2(goal.x-e.x,goal.z-e.z);const x=e.x,z=e.z;
    const step=e.speed*dt;
    county.move(e,step*sin(e.yaw),step*cos(e.yaw));
-   if(!driving&&nearCar(e.x,e.z)){e.x=x;e.z=z;}
+   if(nearCar(e.x,e.z,driving?car:null)){e.x=x;e.z=z;}
    if(hypot(e.x-x,e.z-z)<step*.22)county.move(e,step*cos(e.yaw),-step*sin(e.yaw));
    e.walk=hypot(e.x-x,e.z-z);e.phase+=e.walk*5.8;
    if(e.phase>TAU){e.phase-=TAU;if(!county.roomAt(e.x,e.z))v.snow.stamp(e.x,e.z,e.yaw);}
   }else e.walk=0;
-  if(driving&&nearCar(e.x,e.z)){
+  if(driving&&inside(car,e.x,e.z)){
    if(abs(car.speed)>3.2){runOver(e);continue;}
    else{const len=max(.01,dist(e,p));county.move(e,(e.x-p.x)*dt*3/len,(e.z-p.z)*dt*3/len);}
   }else if(!driving&&d<1.38&&e.cool<0&&player.inv<=0&&county.clearPath(e,player)){
@@ -613,8 +887,8 @@ function tick(dt){
   walk(dt);const canFire=aim();if(canFire&&(cursor.held||pad.down(7)||pressed.has('KeyF')||sticks.fire.id!=null))fire();collect();
  }
  hostiles(dt);
- Ragdoll.car(car.x,car.z,car.yaw,car.vx||0,car.vz||0);Ragdoll.step(dt);Shards.step(dt);
- tumble(dt);
+ Ragdoll.car(car.x,car.z,car.yaw,car.vx||0,car.vz||0,spec(car));Ragdoll.step(dt);Shards.step(dt);
+ coast(dt);tumble(dt);
  if(target&&dist(focus(),target)<5){target=null;say('Ziel erreicht');}
  if(stashTimer>4){stashTimer=0;save();}
 }
@@ -629,12 +903,13 @@ function inventory(){
    let msg='';
    if(i===1){reload();resume();return;}
    if(i===0&&player.hp>=100)msg='Du bist bereits gesund.';
-   else if(i===2&&!driving&&dist(car,player)>5.35)msg='Geh zum Pickup, um zu tanken.';
-   else if(i===2&&car.fuel>=99.95)msg='Der Tank ist voll.';
+   const tank=driving?car:reachable();
+   if(i===2&&!tank)msg='Geh zu einem Fahrzeug, um zu tanken.';
+   else if(i===2&&tank.fuel>=99.95)msg='Der Tank ist voll.';
    else if(i===3&&player.hp>=100&&player.sp>=100)msg='Gesundheit und Ausdauer sind voll.';
    if(!msg){
     if(i===0)player.hp=min(100,player.hp+50);
-    if(i===2)car.fuel=min(100,car.fuel+42);
+    if(i===2)tank.fuel=min(100,tank.fuel+42);
     if(i===3){player.hp=min(100,player.hp+16);player.sp=100;}
     player.bag[i]--;save();inventory();return;
    }
@@ -642,10 +917,11 @@ function inventory(){
   };
   $('items').append(row);
  }
- $('feedback').textContent='Gesundheit '+player.hp+' % · Tank '+Math.round(car.fuel)+' %';
+ const near=driving?car:reachable()||car;
+ $('feedback').textContent='Gesundheit '+player.hp+' % · '+spec(near).name+' '+Math.round(near.fuel)+' %';
 }
 function atlas(){
- map.draw($('county'),focus(),car,enemies,v.yaw,true,target);
+ map.draw($('county'),focus(),car,enemies,v.yaw,true,target,fleet.filter(s=>s!==car));
  $('removeTarget').hidden=!target;
  $('mapHint').textContent=target?'Wegpunkt · '+Math.round(dist(focus(),target))+' m':'Auf die Karte tippen, um ein Ziel zu markieren.';
 }
@@ -773,7 +1049,7 @@ function hud(force=false){
  if(driving){
   txt('velocity',Math.round(abs(car.speed)*3.6));txt('fuel','Tank '+Math.ceil(car.fuel)+' %');document.querySelector('.fuel i').style.width=car.fuel+'%';
  }
- if(clock>radarTimer||force){map.draw($('radar'),p,car,enemies,v.yaw,false,target);radarTimer=clock+.085;}
+ if(clock>radarTimer||force){map.draw($('radar'),p,car,enemies,v.yaw,false,target,fleet.filter(s=>s!==car));radarTimer=clock+.085;}
 }
 function redraw(dt,snap=false){
  v.settle(v.hero,player.x,player.z,player.yaw);
@@ -782,7 +1058,15 @@ function redraw(dt,snap=false){
   {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace});
  v.lampOn=player.light&&!driving;
  v.settle(v.truck,car.x,car.z,car.yaw,true);
- v.truck.userData.animate(car.trip,car.turn,car.braking,car.roll||0,car.pitch||0,car.rearTrip??car.trip);
+ v.truck.userData.animate(car.trip,car.turn,car.braking,car.roll||0,car.pitch||0,car.rearTrip??car.trip,clock,driving);
+ // Parked vehicles: only those near the view are drawn; re-seat them when moved.
+ const f=focus();
+ for(const s of fleet){
+  if(s===car)continue;
+  const m=garage.get(s.id),near=abs(s.x-f.x)<80&&abs(s.z-f.z)<80;
+  m.visible=near;
+  if(near&&!s.placed){v.settle(m,s.x,s.z,s.yaw,true);m.userData.animate(s.trip||0,0,false,0,0,s.rearTrip??s.trip??0);s.placed=true;}
+ }
  for(let e of enemies){
   if(e.rag)continue;
   v.settle(e.m,e.x,e.z,e.yaw);

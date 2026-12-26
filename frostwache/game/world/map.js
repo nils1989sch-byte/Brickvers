@@ -176,7 +176,8 @@
     constructor(county){
       this.county=county;this.sheet=null;this.overview=null;
     }
-    draw(canvas,player,car,enemies,azimuth=0,large=false,target=null){
+    // fleet: parked vehicles that can be entered, drawn as small squares.
+    draw(canvas,player,car,enemies,azimuth=0,large=false,target=null,fleet=[]){
       if(!this.sheet)this.sheet=drawTerrain(this.county);
       const c=canvas.getContext('2d'),side=large?1024:360,half=side/2;
       const yaw=large?0:azimuth,s=Math.sin(yaw),co=Math.cos(yaw);
@@ -238,6 +239,13 @@
         if(!large&&x*x+y*y>146*146)continue;
         disk(c,x,y,large?7.5:12,'#ff553837');
         disk(c,x,y,large?4.7:7.8,'#ff5148','#350e17',large?1.5:2.1);
+      }
+      for(const v of fleet){
+        const [x,y]=project(v);
+        if(!large&&x*x+y*y>140*140)continue;
+        const r=large?3.4:5.2;
+        c.fillStyle=dark;c.fillRect(x-r-1.6,y-r-1.6,2*r+3.2,2*r+3.2);
+        c.fillStyle='#8fb4d6';c.fillRect(x-r,y-r,2*r,2*r);
       }
       if(car){
         let [x,y]=project(car),d=Math.hypot(x-px,y-py);

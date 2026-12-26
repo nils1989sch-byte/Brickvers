@@ -12,9 +12,9 @@ function controlHints(){
  $('enter').querySelector('kbd').textContent=pad.active?'✕':'E';
  $('controller').hidden=!pad.active;
  $('guide').innerHTML=pad.active?
-  'Linker Stick · Schleichen bis Sprinten<br>Rechter Stick · Zielen &nbsp; R2 · Feuern<br>L2 · Blick halten &nbsp; L1 · Taschenlampe<br>✕ · Tür oder Pickup &nbsp; ○ · Ausweichen<br>□ · Nachladen &nbsp; △ · Rucksack<br>↑ · Karte &nbsp; ↓ · Zoom &nbsp; Options · Pause<br>Im Pickup &nbsp; R2 · Gas &nbsp; L2 · Bremsen / Zurück':
-  isPhone()?'Links bewegen oder lenken. Rechts zielen und feuern. Vor der Haustür und am Pickup die Aktion antippen. Die Lampe oben schaltet das Licht um.':
-  'WASD · Laufen &nbsp; Umschalt · Sprinten<br>Maus · Zielen und feuern &nbsp; F · Zielhilfe<br>E · Haustür oder Pickup &nbsp; T · Taschenlampe<br>R · Nachladen &nbsp; Leertaste · Ausweichen / Bremsen<br>B · Rucksack &nbsp; M · Karte &nbsp; V · Zoom<br>DualSense · Eine Taste drücken und loslassen';
+  'Linker Stick · Schleichen bis Sprinten<br>Rechter Stick · Zielen &nbsp; R2 · Feuern<br>L2 · Blick halten &nbsp; L1 · Taschenlampe<br>✕ · Tür oder Fahrzeug &nbsp; ○ · Ausweichen<br>□ · Nachladen &nbsp; △ · Rucksack<br>↑ · Karte &nbsp; ↓ · Zoom &nbsp; Options · Pause<br>Im Fahrzeug &nbsp; R2 · Gas &nbsp; L2 · Bremsen / Zurück':
+  isPhone()?'Links bewegen oder lenken. Rechts zielen und feuern. Vor der Haustür und am Fahrzeug die Aktion antippen. Die Lampe oben schaltet das Licht um.':
+  'WASD · Laufen &nbsp; Umschalt · Sprinten<br>Maus · Zielen und feuern &nbsp; F · Zielhilfe<br>E · Haustür oder Fahrzeug &nbsp; T · Taschenlampe<br>R · Nachladen &nbsp; Leertaste · Ausweichen / Bremsen<br>B · Rucksack &nbsp; M · Karte &nbsp; V · Zoom<br>DualSense · Eine Taste drücken und loslassen';
 }
 function toggleLight(){
  if(driving||!['play','ready'].includes(mode))return;
