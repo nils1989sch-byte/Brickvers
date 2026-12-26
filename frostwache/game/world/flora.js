@@ -74,11 +74,13 @@
    const head=vertex(add(center,V(0,ry,0)),V(0,1),top);
    for(let j=0;j<sides;j++)idx.push(rows[4][(j+1)%sides],rows[4][j],head);
  }
+ // kind: false = tall pine, true = short pine, 2 = narrow blue-green spruce.
  function pine(short){
-   const height=short?6:8, width=short?1.64:1.96, trunk=short?.16:.208;
-   const dark=rgb(short?0x264f45:0x173b38);
-   const needle=rgb(short?0x456358:0x33554d);
-   const levels=short?10:11, low=short?1.12:1.56;
+   const spruce=short===2;
+   const height=spruce?9.4:short?6:8, width=spruce?1.38:short?1.64:1.96, trunk=spruce?.19:short?.16:.208;
+   const dark=rgb(spruce?0x1a3a3c:short?0x264f45:0x173b38);
+   const needle=rgb(spruce?0x3b5a5c:short?0x456358:0x33554d);
+   const levels=spruce?13:short?10:11, low=spruce?.7:short?1.12:1.56;
    tube(V(0,-.45),V(0,height-.15),trunk,.021,rgb(0x513a2f),9);
    for(let l=0;l<levels;l++) {
      const f=l/levels, y=low+(height-low)*(1-Math.pow(1-f,1.14));
@@ -108,7 +110,7 @@
            const loc=bough(u+edge*rnd(-.092,.092),w*v*rnd(.72,1.21),cap+rnd(-.115,.115)*breadth);
            const n=S.clone().multiplyScalar(v*1.5).addScaledVector(D,fall/length+.4*(u-.5));
            n.y=1.08-edge*.84;n.addScaledVector(D,rnd(-.27,.27));n.normalize();
-           const snow=snowWeight>(short?.28:.19)||l>levels-4;
+           const snow=snowWeight>(spruce?.1:short?.28:.19)||l>levels-4;
            const c=snow?mix(white,blue,edge**3):mix(needle,dark,edge);
            c.multiplyScalar((.54+.46*Math.min(1,u*2.2))*density*rnd(.67,1.15));
            row.push(vertex(loc,n,c));
@@ -197,6 +199,45 @@
      if(i%2===0)drift(mix(q,r,.75),rnd(.14,.28),.125,rnd(.13,.25),rgb(0x455141),rgb(0xe4eff7),5);
    }
  }
+ // Bare street maple: a vase of limbs dividing into many fine twigs, so
+ // lamp light throws long, lacy shadows across the snow.
+ function streetTree(){
+   const bark=rgb(0x4a3a33),twig=rgb(0x3e332f);
+   function limb(p,dir,len,r,depth){
+     const bend=dir.clone().add(V(rnd(-.18,.18),rnd(-.05,.12),rnd(-.18,.18))).normalize();
+     const mid=add(p,dir,len*.5),tip=add(mid,bend,len*.5);
+     const sides=depth>2?6:depth>1?4:3;
+     tube(p,mid,r,r*.82,depth>1?bark:twig,sides,depth>1?1.4:.5);
+     tube(mid,tip,r*.82,depth?r*.62:0,depth>1?bark:twig,sides,depth>1?1.2:0);
+     if(!depth)return;
+     const kids=depth===1?4:3;
+     for(let i=0;i<kids;i++){
+       const from=i===0?tip:mix(mid,tip,rnd(.1,.9));
+       const side=V(rnd(-1,1),0,rnd(-1,1)).normalize();
+       const d=bend.clone().addScaledVector(side,rnd(.45,1.05)).add(V(0,rnd(.05,.45),0)).normalize();
+       limb(from,d,len*rnd(.52,.7),r*rnd(.5,.62),depth-1);
+     }
+   }
+   tube(V(0,-.45),V(0,2.5),.27,.21,bark,8);
+   for(let i=0;i<5;i++)tube(V(0,.25),radial(i*1.26+rnd(-.2,.2),.62,-.12),.16,.04,bark,4);
+   for(let i=0;i<5;i++){
+     const a=i*tau/5+rnd(-.3,.3);
+     const d=radial(a,rnd(.42,.62),1).normalize();
+     limb(V(0,2.3+rnd(-.2,.4)),d,rnd(2.6,3.4),.15,3);
+   }
+ }
+ // Snow-laden evergreen shrub (yew or juniper) for foundation plantings.
+ function shrub(){
+   const green=rgb(0x2c4a36),white=rgb(0xeef5ff);
+   for(let i=0;i<5;i++){
+     const a=i*2.4+rnd(-.3,.3),r=i?rnd(.25,.5):0;
+     drift(radial(a,r,rnd(.15,.3)),rnd(.32,.5),rnd(.3,.45),rnd(.3,.46),tint(green,rnd(.75,1.15)),tint(white,rnd(.9,1.02)),7,.2);
+   }
+   for(let i=0;i<9;i++){
+     const a=rnd(0,tau),p=radial(a,rnd(.35,.62),rnd(.05,.3));
+     tube(p,add(p,radial(a,rnd(.1,.22),rnd(.05,.2))),.03,0,tint(green,.8),3);
+   }
+ }
  function grass(){
    for(let i=0;i<28;i++){
      const a=i*2.4,wind=rnd(.04,.21),l=rnd(.29,.88),d=radial(a,rnd(.08,.27));
@@ -235,7 +276,8 @@
    return m;
  }
  window.Flora={
-   tree:(type=0)=>create(type,()=>type<2?pine(type===1):hardwood(type===3)),
+   tree:(type=0)=>type===7?create(7,()=>pine(2)):create(type,()=>type<2?pine(type===1):hardwood(type===3)),
+   shrub:()=>create(8,shrub),street:()=>create(9,streetTree),
    grass:()=>create(4,grass),bush:()=>create(5,bush),
    rock:()=>create(6,()=>drift(V(0,.11),.72,.56,.58,rgb(0x706d6d),rgb(0xeaf0f9),10,.194))
  };

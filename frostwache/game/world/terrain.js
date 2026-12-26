@@ -183,7 +183,7 @@ class ContactField{
    const mat=batch.instanceMatrix.array;
    for(let j=0;j<batch.count*16;j+=16){
     const s=mat[j+5],a=mat[j+12],b=mat[j+14];
-    this.shade(a,b,0,0,(type<4?2.65:type===4?.93:1.26)*s,type<4?118:type===4?71:124);
+    this.shade(a,b,0,0,(isTree(type)?2.65:type===4?.93:1.26)*s,isTree(type)?118:type===4?71:124);
    }
   }
   for(const item of county.items)if(!item.collected)this.shade(item.x,item.z,.38,.27,.54,161);

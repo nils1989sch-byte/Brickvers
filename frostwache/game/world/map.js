@@ -57,7 +57,7 @@
     relief(c);
     c.translate(EDGE,EDGE);
     for(const block of county.blocks.values())for(const f of block.flora){
-      if(f.type>=4)continue;
+      if(!isTree(f.type))continue;
       disk(c,f.x,f.z,f.s*5.5,'#0b292963');
       disk(c,f.x-.5,f.z-.5,f.s*2.35,'#52786767');
     }

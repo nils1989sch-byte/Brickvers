@@ -6,6 +6,7 @@ function piece(root,x,y,z,w,h,d,color,lit=false){
  const m=new T.Mesh(boxGeo,mats.get(key));m.scale.set(w,h,d);m.position.set(x,y,z);
  m.castShadow=!lit;m.receiveShadow=true;root.add(m);return m;
 }
+const isTree=type=>type<4||type===7||type===9;
 function makeBridge(){
  const b=new T.Group();
  piece(b,0,-.31,0,45,.58,10,0x596275);piece(b,0,-.025,0,45,.05,9.95,0xb7c4d2);
@@ -69,10 +70,13 @@ class County{
  constructor(scene,low){
   this.scene=scene;this.low=low;this.blocks=new Map();this.meshes=[];this.items=[];this.homes=[];this.lamps=[];this.batch=[];
   this.houses=[];this.openHouse=null;this.last={x:9999,z:9999};this.worldSeed=473;seed=this.worldSeed;
-  const proto=[Flora.tree(0),Flora.tree(1),Flora.tree(2),Flora.tree(3),Flora.grass(),Flora.bush(),Flora.rock()];
+  // Batch types: 0-3 trees, 4 grass, 5 bush, 6 rock, 7 spruce, 8 snowy shrub, 9 bare street maple.
+  const proto=[Flora.tree(0),Flora.tree(1),Flora.tree(2),Flora.tree(3),Flora.grass(),Flora.bush(),Flora.rock(),Flora.tree(7),Flora.shrub(),Flora.street()];
   for(let i=0;i<proto.length;i++){
-   const p=proto[i],g=new T.InstancedMesh(p.geometry,p.material,i===4?(low?2400:3800):230);
-   g.count=0;g.castShadow=i<4||i===6;g.receiveShadow=true;g.frustumCulled=false;g.instanceMatrix.setUsage(T.DynamicDrawUsage);
+   const p=proto[i],cap=i===4?(low?2400:3800):i===8?320:i===9?160:230,g=new T.InstancedMesh(p.geometry,p.material,cap);
+   g.count=0;g.castShadow=isTree(i)||i===6||i===8;g.receiveShadow=true;g.frustumCulled=false;g.instanceMatrix.setUsage(T.DynamicDrawUsage);
+   // Per-instance tint keeps repeated species from reading as copies.
+   g.instanceColor=new T.InstancedBufferAttribute(new Float32Array(cap*3).fill(1),3);g.instanceColor.setUsage(T.DynamicDrawUsage);
    scene.add(g);this.batch.push(g);
   }
   for(const z of roadsZ){
@@ -82,7 +86,7 @@ class County{
   }
   for(let s of [-1,1])for(let row=0;row<2;row++)for(let j=-4;j<=4;j++){
    const x=j*17+2*(row?1:0),z=(13+row*34+(s>0?6:0))*s,angle=s<0?0:Math.PI;
-   this.home(x,z,angle,Math.abs((j+row*2+(s>0?2:0)+4)%4));
+   this.home(x,z,angle,Math.abs((j+row*2+(s>0?2:0)+4)%4),this.look(x,z,x===0&&z===-13?0:.72));
    this.put(Buildings.mailbox(),x-3.6,z-s*6.86,angle);this.solid(x-3.6,z-s*7.05,.17,.3);
    this.put(Buildings.fence(5),x+4.4,z-s*6.32);
    this.solid(x+4.4,z-s*6.32,2.5,.1);
@@ -111,7 +115,7 @@ class County{
   for(let [x,z] of farms){
    this.put(Buildings.barn(),x,z);this.lamps.push(new T.Vector3(x,.79,z+8.64));this.solid(x,z,6.2,7.76);this.homes.push([x,z,12,15,true]);
    this.put(Buildings.silo(),x+10,z-3);this.solid(x+10,z-3,2,2);
-   this.home(x-17,z+1,0,1);
+   this.home(x-17,z+1,0,1,this.look(x,z,.5));
    for(let i=0;i<4;i++){this.item(x-5+i*4,z+10+range(0,3),i);this.plant(1,x-25,z-9+i*6,.96);}
    for(let side of [-1,1])for(let f=0;f<3;f++){
     this.put(Buildings.fence(6),x+side*(10+f*6),z+17);this.solid(x+side*(10+f*6),z+17,3,.12);
@@ -146,6 +150,235 @@ class County{
    }
   }
   this.grass=this.batch[4];
+  this.dress();
+ }
+ // Siding palette and holiday decoration for a home, hashed from its lot.
+ // The first house keeps its original colours and red door.
+ look(x,z,decorated){
+  const h=Props.hash(x*.37,z*.53),k=Props.hash(z*.11,x*.29);
+  const palette=decorated===0?0:floor(h*Buildings.palettes)%Buildings.palettes;
+  const deco=decorated===0?1:k<decorated?1+floor(Props.hash(x,z+7)*3):0;
+  return palette+Buildings.palettes*deco;
+ }
+ // Street furniture, abandoned cars, yard and farm props. Uses a private
+ // generator so the shared seed, and with it every supply ID, is unchanged.
+ dress(){
+  const yard=new Props.Yard(40);
+  let state=90217;
+  const rnd=(a=0,b=1)=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return a+(b-a)*state/4294967296};
+  const choose=a=>a[floor(rnd()*a.length)];
+  const loot=this.items.filter(d=>!d.home);
+  const free=(x,z,r,road=6.9,item=2.1)=>{
+   if(!land(x,z)||roadDist(x,z)<road||seaDist(x,z)<7||bank(x,z)<3)return false;
+   // Keep the spawn clear so the pickup can turn freely at the start.
+   if(hypot(x-1.1,z-.48)<20+r)return false;
+   for(const h of this.houses){
+    const u=(x-h.x)*h.sign,v=(z-h.z)*h.sign;
+    // Footprint, and a clear walk from the front door out to the street.
+    if(abs(u)<5.4+r&&abs(v)<4.4+r||abs(u)<2.7+r&&v>3&&v<10)return false;
+   }
+   if(this.porchAt(x,z)||farms.some(([a,b])=>abs(x-a)<6.8+r&&abs(z-b)<8.6+r||hypot(x-a-10,z-b+3)<2.6+r))return false;
+   if(loot.some(d=>abs(d.x-x)<item+r&&abs(d.z-z)<item+r))return false;
+   return this.valid(x,z,r+.2);
+  };
+  // A footprint along a heading: free at both ends and the middle.
+  const freeAlong=(x,z,yaw,len,half,road)=>{
+   for(const t of [-.5,0,.5])if(!free(x+sin(yaw)*t*(len-half),z+cos(yaw)*t*(len-half),half,road))return false;
+   return true;
+  };
+  const blockAlong=(x,z,yaw,len,half)=>{
+   const ax=abs(sin(yaw)),az=abs(cos(yaw));
+   if(ax<.08||az<.08){this.solid(x,z,ax<.08?half:len/2,ax<.08?len/2:half);return;}
+   const n=Math.ceil(len/(1.6*half));
+   for(let i=0;i<n;i++){const t=(i/(n-1)-.5)*(len-half);this.solid(x+sin(yaw)*t,z+cos(yaw)*t,half,half);}
+  };
+  const at=(x,z,yaw=0,dy=0)=>yard.at(x,ground(x,z)+dy,z,yaw);
+  const parkCar=(x,z,yaw,road=6.6,kind=choose([0,0,0,1,1,2,4]),color=choose(Props.carColors))=>{
+   const len=kind===2?5.2:4.6;
+   if(!freeAlong(x,z,yaw,len,1,road))return false;
+   Props.car(at(x,z,yaw,-.06),kind,color,rnd()<.22?rnd(1.25,1.7):rnd(.6,1.15),rnd()<.15);
+   blockAlong(x,z,yaw,len-.2,.95);return true;
+  };
+  const prop=(fn,x,z,yaw,r,road,solid=true,...args)=>{
+   if(!free(x,z,r,road))return false;
+   fn(at(x,z,yaw),...args);if(solid)this.solid(x,z,r,r);return true;
+  };
+
+  // Yards: driveways with snowed-in cars, bins, backyard clutter, shrubs.
+  const smoke=[];
+  for(const [index,h] of this.houses.entries()){
+   const {x,z,sign}=h,W=(u,v)=>[x+sign*u,z+sign*v],face=sign>0?0:Math.PI;
+   const farm=index>=36,side=rnd()<.5?-1:1;
+   if(rnd()<(farm?.75:.5)){
+    const kind=choose(farm?[1,2,2,4]:[0,0,1,2,4]),turn=face+rnd(-.08,.08);
+    for(const sd of [side,-side]){
+     const [cx,cz]=W(sd*7.6,1.4);
+     if(!parkCar(cx,cz,turn,6,kind))continue;
+     // Shovelled heap where the driveway meets the street.
+     prop(Props.mound,...W(sd*(7.6+choose([-1.9,1.9])),5.6),rnd(0,1),.1,5.8,false,1.1,.7,1.3);
+     break;
+    }
+   }
+   if(rnd()<.75)prop(Props.trashCans,...W(-side*6.05,rnd(-1.5,1.5)),face+Math.PI/2*side,.55,6.5,true,choose([1,2,2]));
+   if(rnd()<.55)prop(Props.propane,...W(side*rnd(-3,3),-5.4),face,.8,6.5);
+   const back=[[Props.shed,1.7,choose([0x7a2f28,0x5e6a58,0xb9b2a0,0x51606e])],[Props.woodpile,1.3,rnd(1.8,3)],[Props.swingSet,1.4],[Props.picnic,1.1],[Props.snowman,.38,rnd()<.6]];
+   for(let k=0;k<2;k++){
+    const [fn,r,arg]=choose(back);
+    for(let tries=0;tries<4;tries++)if(prop(fn,...W(rnd(-5,5),rnd(-7,-11)),face+choose([0,Math.PI/2,Math.PI,-Math.PI/2])+rnd(-.15,.15),r,6.5,true,arg))break;
+   }
+   if(rnd()<.28)for(let tries=0;tries<4;tries++)if(prop(Props.snowman,...W(rnd(-5,5)*1.1,rnd(5.4,7.2)),face+rnd(-.6,.6),.38,7.2,true,rnd()<.7))break;
+   if(h.look>=2*Buildings.palettes&&rnd()<.6)for(let tries=0;tries<4;tries++)if(prop(Props.lightTree,...W(choose([-1,1])*rnd(3.4,5),rnd(5.2,6.6)),0,.5,7,true,rnd(1.3,2.1),h.look>=3*Buildings.palettes))break;
+   // Snow-laden foundation shrubs.
+   for(let k=0;k<5;k++){
+    const [a,b]=W(choose([-1,1])*rnd(5.4,5.9),rnd(-3.4,3.4));
+    if(free(a,b,0,6,1)&&!this.porchAt(a,b))this.plant(8,a,b,rnd(.7,1.15),rnd(0,TAU));
+   }
+   for(let k=0;k<3;k++){
+    const [a,b]=W(choose([-1,1])*rnd(2.9,4.6),rnd(4.4,4.8));
+    if(!this.porchAt(a,b)&&free(a,b,0,6,1))this.plant(8,a,b,rnd(.6,.9),rnd(0,TAU));
+   }
+   if(rnd()<(farm?.8:.55)){
+    const [cx,cy,cz]=Buildings.chimneyTop(h.style);
+    smoke.push([x+sign*cx,ground(x,z)+cy,z+sign*cz,rnd()]);
+   }
+  }
+
+  // Utility poles carry sagging lines along every road; skip junctions and water.
+  const line=(points,yaw,ox,oz)=>{
+   let prev=null;
+   for(const [x,z] of points){
+    const ok=prop(Props.pole,x,z,yaw,.2,7.6,true,8.6);
+    const top=[x,ground(x,z)+8.25,z,ox,oz];
+    if(ok&&prev&&hypot(prev[0]-x,prev[2]-z)<40){
+     const mx=(prev[0]+x)/2,mz=(prev[2]+z)/2;
+     Props.wires(yard.at(mx,0,mz),[prev[0]-mx,prev[1],prev[2]-mz,ox,oz],[x-mx,top[1],z-mz,ox,oz]);
+    }
+    prev=ok?top:null;
+   }
+  };
+  for(const rx of roadsX){
+   const pts=[];
+   for(let z=-586;z<=586;z+=34)if(min(abs(z),abs(abs(z)-280))>11)pts.push([rx+8.6,z]);
+   line(pts,0,1,0);
+  }
+  for(const rz of roadsZ){
+   const pts=[];
+   for(let x=-586;x<east(rz)-20;x+=34)if(roadsX.every(r=>abs(x-r)>11))pts.push([x,rz+8.6]);
+   line(pts,Math.PI/2,0,-1);
+  }
+  // Hydrants and stop signs in town.
+  for(let x=-76;x<=76;x+=19)for(const s of [-1,1])prop(Props.hydrant,x+rnd(-2,2),s*7.3,s<0?0:Math.PI,.22,7,true);
+  for(const rx of [-82,82])for(const [dx,dz] of [[-1,-1],[1,1]]){
+   prop(Props.stopSign,rx+dx*7.2,dz*7.3,dx<0?Math.PI/2:-Math.PI/2,.15,7,true);
+   prop(Props.stopSign,rx-dx*7.2,dz*7.4,dz<0?0:Math.PI,.15,7,true);
+  }
+
+  // Bare street maples between the town lots; their twigs throw long
+  // shadows under the lamps.
+  for(let j=-5;j<=4;j++)for(const [z,off] of [[-8.7,0],[11.2,0],[-41,0],[45,2]]){
+   const x=j*17+8.5+off+rnd(-1.2,1.2),zz=z+rnd(-.4,.4);
+   if(free(x,zz,.4,6.5,1.6))this.plant(9,x,zz,rnd(.78,1.08),rnd(0,TAU));
+  }
+  // Roadside businesses and shelters with warm windows at the junctions.
+  const scratch=new Props.Yard(24);
+  const building=(fn,x,z,yaw,lamp,...args)=>{
+   const c=cos(yaw),sn=sin(yaw),rects=fn(scratch.at(0,0,0),...args);scratch.meshes();
+   const world=rects.map(([u,v,hw,hd])=>[x+u*c+v*sn,z+v*c-u*sn,abs(sn)>.5?hd:hw,abs(sn)>.5?hw:hd]);
+   // Fell the woods on the lot first; put them back if the lot is unusable.
+   const lot=world.reduce((m,[a,b,hw,hd])=>[min(m[0],a-hw-1.5),min(m[1],b-hd-1.5),max(m[2],a+hw+1.5),max(m[3],b+hd+1.5)],[1e9,1e9,-1e9,-1e9]);
+   const felled=[];
+   for(let i=floor(lot[0]/20)-1;i<=floor(lot[2]/20)+1;i++)for(let j=floor(lot[1]/20)-1;j<=floor(lot[3]/20)+1;j++){
+    const blk=this.bucket(i*20,j*20,false);if(!blk)continue;
+    const inLot=o=>o.x>lot[0]&&o.x<lot[2]&&o.z>lot[1]&&o.z<lot[3];
+    const trees=blk.flora.filter(inLot),spots=new Set(trees.map(f=>f.x+','+f.z));
+    const stems=blk.solid.filter(o=>o.w<.6&&spots.has(o.x+','+o.z));
+    if(!trees.length&&!stems.length)continue;
+    felled.push([blk,blk.flora,blk.solid]);
+    blk.flora=blk.flora.filter(f=>!inLot(f));blk.solid=blk.solid.filter(o=>!stems.includes(o));
+   }
+   const restore=()=>{for(const [blk,f,sol] of felled){blk.flora=f;blk.solid=sol;}return false;};
+   for(const [a,b,hw,hd] of world)for(let i=-hw;i<=hw+.01;i+=max(.5,hw/3))for(let k=-hd;k<=hd+.01;k+=max(.5,hd/3))
+    if(!free(a+i,b+k,.15,6.4,1.5))return restore();
+   fn(at(x,z,yaw),...args);
+   for(const [a,b,hw,hd] of world)this.solid(a,b,hw,hd);
+   // y below 1 tags a porch-style light (lighting.js hangs it at 2.3 m).
+   if(lamp)this.lamps.push(new T.Vector3(x+lamp[0]*c+lamp[2]*sn,.66,z+lamp[2]*c-lamp[0]*sn));
+   return true;
+  };
+  building(Props.gasStation,104,-17.5,0,[0,0,2.5]);
+  building(Props.gasStation,381,295,Math.PI,[0,0,2.5]);
+  building(Props.gasStation,-386,-17,0,[0,0,2.5]);
+  building(Props.snackShack,-99,15.5,Math.PI,[0,0,2.2],0x8f3a2e);
+  building(Props.snackShack,350,-14,0,[0,0,2.2],0x2f5a6e);
+  building(Props.snackShack,-354,267,0,[0,0,2.2],0x6f6a3a);
+  for(const [x,z,yaw] of [[-30,-8.9,0],[46,9.3,Math.PI],[-60,9.3,Math.PI],[-379,30,Math.PI/2],[96,-160,-Math.PI/2],[-130,-9,0],[260,9.3,Math.PI],[-200,-271,0],[120,289,Math.PI],[475,-120,-Math.PI/2]])
+   building(Props.busStop,x,z,yaw,null);
+  // Abandoned traffic: cars left on the shoulders, some nosed into the ditch.
+  for(const rx of roadsX)for(let z=-580;z<580;z+=rnd(45,110)){
+   const s=choose([-1,1]),ditch=rnd()<.25;
+   parkCar(rx+s*(ditch?9.2:7.6),z,(rnd()<.5?0:Math.PI)+(ditch?s*rnd(.4,.8):rnd(-.12,.12)));
+  }
+  for(const rz of roadsZ)for(let x=-580;x<east(rz)-30;x+=rnd(45,110)){
+   const s=choose([-1,1]),ditch=rnd()<.25;
+   parkCar(x,rz+s*(ditch?9.2:7.6),Math.PI/2+(rnd()<.5?0:Math.PI)+(ditch?s*rnd(.4,.8):rnd(-.12,.12)));
+  }
+  // Checkpoints: a cruiser, sawhorses and cones on the shoulders, lane open.
+  for(const [x,z,s] of [[-108,0,1],[-108,0,-1],[150,0,-1],[150,0,1],[-82,-120,1],[82,140,-1]]){
+   const alongX=z===0;
+   const P=(a,b)=>alongX?[x+a,z+s*b]:[x+s*b,z+a];
+   const yaw=alongX?0:Math.PI/2;
+   if(s>0)parkCar(...P(-6,7.8),alongX?Math.PI/2:0,6.6,3,0);
+   for(let i=0;i<3;i++)prop(Props.sawhorse,...P(i*2.3,6.3),yaw,.35,5.6,true,i!==1);
+   for(let i=0;i<4;i++)prop(Props.cone,...P(-1.5+i*2.6,5.6),rnd(0,TAU),.15,5.3,false);
+  }
+  // Fallen trees and stumps where the woods meet the road.
+  for(let i=0;i<260;i++){
+   const rx=rnd()<.6,base=rx?choose(roadsX):choose(roadsZ),t=rnd(-580,560),off=choose([-1,1])*rnd(9,18);
+   const x=rx?base+off:t,z=rx?t:base+off,yaw=rnd(0,TAU),len=rnd(4.5,8);
+   if(abs(x)<100&&abs(z)<70)continue;
+   if(i%3){prop(Props.stump,x,z,yaw,.3,8,true,rnd(.22,.38));continue;}
+   if(!freeAlong(x,z,yaw,len,.45,8))continue;
+   Props.log(at(x,z,yaw,-.05),len,rnd(.22,.34));blockAlong(x,z,yaw,len,.38);
+  }
+  // Farms: hay bales, a tractor, a water trough, firewood and a farm truck.
+  for(const [x,z] of farms){
+   for(let i=0;i<7;i++)for(let tries=0;tries<3;tries++)
+    if(prop(Props.bale,x+rnd(13,24),z+rnd(-12,10),rnd(0,TAU),.85,7,true,rnd()<.7))break;
+   for(const [fn,r,a,b] of [[Props.tractor,1.3,8.8,-10],[Props.trough,1.25,-8.5,-6],[Props.woodpile,1.4,-23,-4]])
+    for(let tries=0;tries<5;tries++)if(prop(fn,x+a+rnd(-2,2),z+b+rnd(-2,2),rnd(0,TAU),r,7,true))break;
+   for(let tries=0;tries<4;tries++)if(parkCar(x+rnd(-14,-6),z+rnd(-12,-6),rnd(0,TAU),7,2))break;
+  }
+  // Cape Haven: lobster traps and upturned skiffs above the tide line.
+  for(let z=-580;z<580;z+=rnd(26,60)){
+   if(abs(z-0)<35)continue;
+   const x=east(z)-rnd(15,26),yaw=rnd(-.5,.5)+Math.PI/2;
+   if(rnd()<.55)prop(Props.traps,x,z,yaw,1.6,6.5,true,choose([3,6,6]));
+   else prop(Props.rowboat,x,z,yaw+rnd(-.4,.4),1.5,6.5,true,choose([0x2a5f86,0xb8392b,0x3d6b4f,0xd9d4c4]));
+  }
+  // Plow banks: a continuous, uneven wall along the town curbs, broken
+  // stretches out in the county. Purely visual, the lanes stay drivable.
+  const plowBank=(x,z,yaw,len,h,depth)=>{
+   if(!free(x,z,.55,5.9,1.3))return;
+   Props.berm(at(x,z,yaw),len,h,depth,floor(rnd(0,97)));
+  };
+  for(const s of [-1,1])for(let x=-88;x<=88;x+=2.7)plowBank(x+rnd(-.3,.3),s*rnd(6.5,7.1),Math.PI/2,2.8,rnd(.75,1.25),rnd(1.1,1.5));
+  for(const rx of roadsX)for(const s of [-1,1]){
+   let on=rnd()<.3;
+   for(let z=-590;z<590;z+=3.2){
+    if(rnd()<(on?.12:.05))on=!on;
+    if(on&&(abs(rx)>90||abs(z)>8))plowBank(rx+s*rnd(6.6,7.3),z,0,3.2,rnd(.55,1),rnd(.9,1.3));
+   }
+  }
+  for(const rz of roadsZ)for(const s of [-1,1]){
+   let on=rnd()<.3;
+   for(let x=-590;x<east(rz)-12;x+=3.2){
+    if(rnd()<(on?.12:.05))on=!on;
+    if(on&&abs(x)>92)plowBank(x,rz+s*rnd(6.6,7.3),Math.PI/2,3.2,rnd(.55,1),rnd(.9,1.3));
+   }
+  }
+  for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
+  this.smoke=new Props.Smoke(this.scene,smoke,this.low);
+  this.props=yard.tris;
  }
  nearFarm(x,z,r){return farms.some(([a,b])=>abs(x-a)<r&&abs(b-z)<r)}
  sign(name,second,x,z,yaw){
@@ -153,12 +386,12 @@ class County{
   // Follow the rotated face without blocking the road beside the sign.
   for(let i=-4;i<=4;i++)this.solid(x+i*.33*cos(yaw),z-i*.33*sin(yaw),.17,.17);
  }
- home(x,z,yaw,style){
-  const outside=this.put(Buildings.house(style),x,z,yaw);
+ home(x,z,yaw,style,look=0){
+  const outside=this.put(Buildings.house(style,look),x,z,yaw);
   const sign=cos(yaw),interior=Interiors.make(style,sign<0);
   const inside=interior.mesh;
   inside.position.copy(outside.position);inside.rotation.y=yaw;inside.visible=false;this.scene.add(inside);
-  const h={x,z,sign,style,outside,inside,loot:interior.loot,floor:ground(x,z)+.55,
+  const h={x,z,sign,style,look,outside,inside,loot:interior.loot,floor:ground(x,z)+.55,
    lamps:interior.lamps.map(([u,y,v])=>new T.Vector3(x+sign*u,ground(x,z)+y,z+sign*v))};
   this.houses.push(h);
   for(const [u,v,w,d] of interior.blocks)this.solid(x+sign*u,z+sign*v,w,d);
@@ -216,9 +449,12 @@ class County{
   for(let i=floor((x-w)/20);i<=floor((x+w)/20);i++)for(let j=floor((z-d)/20);j<=floor((z+d)/20);j++)
    this.bucket(i*20,j*20,true).solid.push(block);
  }
- plant(type,x,z,s){
-  this.bucket(x,z,true).flora.push({x,z,y:ground(x,z)-.08,type,s,ang:range(0,TAU)});
-  if(type<4)this.solid(x,z,.15*s,.15*s);
+ plant(type,x,z,s,ang=range(0,TAU)){
+  // Some tall pines become spruce, hashed so the shared seed is untouched.
+  if(type===0&&Props.hash(x*.71,z*.43)<.34)type=7;
+  if(type===2&&Props.hash(x*.53,z*.97)<.3)type=9;
+  this.bucket(x,z,true).flora.push({x,z,y:ground(x,z)-.08,type,s,ang,tint:Props.hash(z*.93,x*.61)});
+  if(isTree(type))this.solid(x,z,.15*s,.15*s);
   if(type===6&&s>1.3)this.solid(x,z,.37*s,.34*s);
  }
  valid(x,z,r=.32){
@@ -234,12 +470,13 @@ class County{
   if(this.valid(a.x,a.z+dz,r))a.z+=dz;
  }
  stream(x,z,uniforms,force=false){
+  if(this.smoke)this.smoke.update(x,z,uniforms.elapsed?.value??performance.now()/1000);
   const w=this.camera?.right??22,h=this.camera?.top??13;
   if(!force&&hypot(x-this.last.x,z-this.last.z)<2.7&&abs(w-this.last.w)<1.5&&abs(h-this.last.h)<1.5)return;
   if(!this.last.w)this.grass.material=grassMaterial(this.grass.material,uniforms);
   this.last={x,z,w,h};
   const radius=max(this.low?43:64,hypot(w,h*1.732)+18);
-  for(let m of this.meshes)m.visible=hypot(m.position.x-x,m.position.z-z)<radius+(m.userData.bridge?20:0);
+  for(let m of this.meshes)m.visible=hypot(m.position.x-x,m.position.z-z)<radius+(m.userData.bridge?20:m.userData.props?29:0);
   const lights=uniforms.lightsPos.value;
   this.lamps.sort((a,b)=>((a.x-x)**2+(a.z-z)**2)-((b.x-x)**2+(b.z-z)**2));
   for(let i=0;i<lights.length;i++)lights[i].copy(this.lamps[i]);
@@ -254,18 +491,23 @@ class County{
   const span=Math.ceil((radius+15)/20);
   for(let i=-span;i<=span;i++)for(let j=-span;j<=span;j++){
    let b=this.bucket(x+i*20,z+j*20);if(b)for(let f of b.flora){
-    if(inView(f.x,f.y,f.z,f.type<4?7+6.6*f.s:7))entries.push([hypot(x-f.x,z-f.z),f]);
+    if(inView(f.x,f.y,f.z,isTree(f.type)?7+6.6*f.s:7))entries.push([hypot(x-f.x,z-f.z),f]);
    }
   }
   entries.sort((a,b)=>a[0]-b[0]);for(let m of this.batch)m.count=0;
   let trees=0;
-  const add=(type,x,y,z,s,ang)=>{
+  const tint=new T.Color();
+  const add=(type,x,y,z,s,ang,k=.5)=>{
    const m=this.batch[type];if(m.count===m.instanceMatrix.count)return;
-   dummy.position.set(x,y,z);dummy.scale.setScalar(s);dummy.rotation.y=ang;dummy.updateMatrix();m.setMatrixAt(m.count++,dummy.matrix);
+   dummy.position.set(x,y,z);dummy.scale.setScalar(s);dummy.rotation.y=ang;dummy.updateMatrix();
+   // Conifers drift between yellow-green and blue-green, others only in value.
+   const v=.84+.3*k;
+   if(type<2||type===7)tint.setRGB(v*(.94+.12*k),v,v*(1.08-.14*k));else tint.setRGB(v,v,v);
+   m.setColorAt(m.count,tint);m.setMatrixAt(m.count++,dummy.matrix);
   };
   for(let [d,f] of entries){
-   if(f.type<4&&++trees>(this.low?67:145))continue;
-   add(f.type,f.x,f.y,f.z,f.s,f.ang);
+   if(isTree(f.type)&&++trees>(this.low?67:145))continue;
+   add(f.type,f.x,f.y,f.z,f.s,f.ang,f.tint);
   }
   // Seed grass by cell rather than camera position so it stays rooted when streamed.
   const saved=seed,visibleCells=[];
@@ -291,7 +533,7 @@ class County{
     if(this.roomAt(a,b)||this.porchAt(a,b))continue;
     if(!field&&abs(b)<54&&random()<.62)continue;
     let s=field?range(.53,1.39):range(.29,.64);
-    add(random()<.956?4:5,a,ground(a,b)-.08,b,s,range(0,TAU));
+    add(random()<.956?4:5,a,ground(a,b)-.08,b,s,range(0,TAU),Props.hash(a,b));
    }
   }
   seed=saved;
@@ -299,6 +541,7 @@ class County{
    m.instanceMatrix.clearUpdateRanges();
    m.instanceMatrix.addUpdateRange(0,m.count*16);
    m.instanceMatrix.needsUpdate=true;
+   if(m.instanceColor){m.instanceColor.clearUpdateRanges();m.instanceColor.addUpdateRange(0,m.count*3);m.instanceColor.needsUpdate=true;}
   }
  }
 }

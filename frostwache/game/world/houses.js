@@ -294,11 +294,54 @@
       b.face(trim,[[px-.019,py-.013,pz],[px+.019,py-.013,pz],[px,py+.02,pz]]);
     }
   }
-  function house(variant=0){
-    const v=((variant|0)%4+4)%4;
-    return model('house-'+v,b=>{
-      const wall=[0x71899a,0xe2d6be,0x829181,0xb6936c][v];
-      const accent=[0x384e62,0x85423c,0x37534f,0x543b32][v];
+  // Maine siding palettes: wall, shutters and posts, front door.
+  // Palette 0 keeps the original colour of each floor plan.
+  const palettes=[null,
+    [0xe6e3d8,0x27322d,0x8a2a24],[0x8c3a32,0xe5dcc8,0x2e3a33],[0x5f7389,0x2a303e,0xb38a33],
+    [0xd6c07f,0x3b495b,0x37506b],[0x8b7b69,0x4e302a,0x6d2a26],[0x4f6a56,0xe2d8c2,0x9c3828],
+    [0xa7aba9,0x772c2b,0x263548]];
+  const bulbColors=[0xff3b2f,0x35e06a,0x3d7bff,0xffb43a,0xff5fd2];
+  // One holiday bulb: an unlit socket and a self-lit, slightly HDR glass bead.
+  function bulb(b,x,y,z,col){
+    b.box(x,y+.035,z,.045,.04,.045,0x1d2a22);
+    b.face(col,[[x-.032,y-.06,z+.026],[x+.032,y-.06,z+.026],[x+.032,y+.02,z+.026],[x-.032,y+.02,z+.026]],true,1.9);
+    b.face(col,[[x+.032,y-.06,z+.026],[x+.032,y-.06,z-.026],[x+.032,y+.02,z-.026],[x+.032,y+.02,z+.026]],true,1.5);
+    b.face(col,[[x-.032,y-.06,z-.026],[x-.032,y-.06,z+.026],[x-.032,y+.02,z+.026],[x-.032,y+.02,z-.026]],true,1.5);
+    b.face(col,[[x-.032,y-.06,z+.026],[x-.032,y-.06,z-.026],[x+.032,y-.06,z-.026],[x+.032,y-.06,z+.026]],true,1.7);
+  }
+  // A light string sagging between hooks along local X.
+  function lightString(b,x0,x1,y,z,scheme,step=.31){
+    const n=Math.max(2,Math.round((x1-x0)/step)),hook=Math.max(1,Math.round(1.24/step));
+    for(let i=0;i<=n;i++){
+      const x=x0+(x1-x0)*i/n,t=(i%hook)/hook,sag=.085*4*t*(1-t);
+      if(i<n){
+        const xn=x0+(x1-x0)*(i+1)/n,tn=((i+1)%hook)/hook,sn=.085*4*tn*(1-tn)*((i+1)%hook?1:0);
+        b.beam(x,y-sag,xn,y-sn,z,.018,.018,0x1d2a22);
+      }
+      const col=scheme===1?bulbColors[(i*3+Math.floor(i/5))%bulbColors.length]:scheme===2?0xffcf86:(i%3?0xdcecff:0x5d8dff);
+      bulb(b,x,y-sag-.03,z+.01,col);
+    }
+  }
+  function wreath(b,y,z){
+    for(let i=0;i<14;i++){
+      const a=i*PI/7,r=.235;
+      b.box(Math.cos(a)*r,y+Math.sin(a)*r,z,.15,.15,.07,i%2?0x24462c:0x2f5a37,a);
+      if(i%3===0)b.box(Math.cos(a)*r*1.05,y+Math.sin(a)*r*1.05+.05,z+.03,.07,.035,.05,snow);
+      if(i%4===1)b.face(0xd2232a,[[Math.cos(a)*r-.025,y+Math.sin(a)*r-.025,z+.04],[Math.cos(a)*r+.025,y+Math.sin(a)*r-.025,z+.04],[Math.cos(a)*r+.025,y+Math.sin(a)*r+.025,z+.04],[Math.cos(a)*r-.025,y+Math.sin(a)*r+.025,z+.04]]);
+    }
+    b.box(0,y-.25,z+.04,.16,.1,.04,0xc21d26);
+    for(const s of [-1,1])b.beam(0,y-.27,s*.07,y-.43,z+.045,.05,.03,0xc21d26);
+  }
+  // Local position of the chimney crown for smoke.
+  function chimneyTop(variant=0){
+    const v=((variant|0)%4+4)%4,high=v===1||v===3,eave=high?6.24:3.64,rise=[3.09,2.27,2.52,2.85][v];
+    return [v===1?4.37:-4.15,eave+rise+1.2,-.93];
+  }
+  function house(variant=0,look=0){
+    const v=((variant|0)%4+4)%4,pal=palettes[(look|0)%palettes.length],deco=Math.floor((look|0)/palettes.length)%4;
+    return model('house-'+v+'-'+look,b=>{
+      const wall=pal?pal[0]:[0x71899a,0xe2d6be,0x829181,0xb6936c][v];
+      const accent=pal?pal[1]:[0x384e62,0x85423c,0x37534f,0x543b32][v];
       const high=v===1||v===3, eave=high?6.24:3.64,rise=[3.09,2.27,2.52,2.85][v];
       b.box(0,.305,0,10.05,.64,8.06,0x777677);
       b.box(0,(eave+.5)*.5,0,10,eave-.5,8,wall);
@@ -341,8 +384,17 @@
         glass(b,2.94,1.922,4.8,1.775,1.395,true,accent,true);
         b.box(2.94,3.965,4.822,.673,.337,.089,accent);
       }
-      door(b,4,v===0?0x9c3828:accent);
-      porch(b,[3.98,9.233,2.508,6.712][v],4,2.931,accent);
+      door(b,4,pal?pal[2]:v===0?0x9c3828:accent);
+      const porchWidth=[3.98,9.233,2.508,6.712][v];
+      porch(b,porchWidth,4,2.931,accent);
+      if(deco){
+        // Holiday decorations: a wreath, then light strings along the
+        // front eave and the porch roof. Scheme 3 hangs only cool lights.
+        wreath(b,2.02,4.25);
+        const low=eave-rise*.355/4;
+        lightString(b,-5.2,5.2,low-.19,4.44,deco===3?3:deco);
+        if(deco!==3)lightString(b,-porchWidth/2-.1,porchWidth/2+.1,2.931-.2,5.49,deco,.27);
+      }
       if(v!==2)flag(b,v===1?-4.46:v===3?-1.28:-1.86,5.2,2.61);
       for(let j=0;j<3;j++){
         const x=[-4.107,3.985,-3.18][j],z=v===2&&x>0?5.27:4.65;
@@ -486,5 +538,5 @@
       b.light(0,6.461,1.724,4.93);
     });
   }
-  window.Buildings={house,barn,silo,mailbox,fence,streetLamp};
+  window.Buildings={house,barn,silo,mailbox,fence,streetLamp,chimneyTop,palettes:palettes.length};
 })();
