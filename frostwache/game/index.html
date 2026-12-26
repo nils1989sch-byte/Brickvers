@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Frostwache – Pinebrook, Maine</title>
+<meta name="theme-color" content="#111a24">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23f75442' d='M10 0h12v10h10v12H22v10H10V22H0V10h10z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="world/ui.css?v=7">
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+<symbol id="skull" viewBox="0 0 32 32"><path fill="currentColor" fill-rule="evenodd" d="M16 1C8 1 3 6 3 13v6l5 3 1 6 4 1v-5h1.7v5.5h2.6V24H19v5l4-1 1-6 5-3v-6C29 6 24 1 16 1ZM6 13l8 2c0 3-2 5-5 4-2-.5-3-3-3-6Zm20 0-8 2c0 3 2 5 5 4 2-.5 3-3 3-6Zm-10 5 2 4h-4z"/></symbol>
+<symbol id="soundOn" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M16 8.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="soundOff" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m16 9 6 6m0-6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="ak" viewBox="0 0 214 66">
+<g fill="currentColor">
+<path d="M2 32 45 23h10v-5h9v-2h10l4-3h25v-3h9v4h3l3 3h7v-3h27v4h17l3-3h5l4-12h5v15h9v-2h13v2h5v7h-5v2h-13v-2h-42v4h-31l-4 3h-11q2 13 20 24l-9 9q-21-9-28-30H75l-5 19-12-3 6-16H47l-7 4h-9L5 53H1z"/>
+<path d="M73 33h3v7h10v-7h4v7l-4 3H76l-3-3zM31 38l7-1-1 6-6 1zM147 13h7V8h3v14h-9z"/>
+</g>
+<path stroke="#28303b" stroke-width="2" fill="none" d="M57 23h36m11 1h12m10-4h3m4 0h3m4 0h3M99 35q4 13 21 24m-9-5-1 1"/>
+</symbol></defs></svg>
+<canvas id="field" aria-label="Frostwache – Erkunde Pinebrook, Maine"></canvas>
+<div id="glass"></div>
+<div id="hud">
+ <div class="vitals pane">
+  <div class="vital"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M8 1h8v7h7v8h-7v7H8v-7H1V8h7z"/></svg><div class="track"><div id="hpBar"></div></div><b id="hp">100</b></div>
+  <div class="vital"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M14 0 3 14h7L8 24l13-14h-8l3-10z"/></svg><div class="track"><div id="spBar"></div></div><b id="sp">100</b></div>
+ </div>
+ 
+ <div class="battle">
+  <div class="headline"><i></i><div id="district">PINEBROOK</div><i></i></div>
+  <div class="remain"><span id="region">MAINE · USA</span><span id="target"></span></div>
+ </div>
+ <div class="actions">
+  <button class="round pane" id="bag" title="Rucksack (B)" aria-label="Rucksack"><svg viewBox="0 0 24 24"><path d="M9 5V3h6v2M5 10c0-7 14-7 14 0v11H5zM8 20v-6h8v6M9 10h6" stroke="currentColor" fill="none" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"/></svg><b id="loot">0</b></button>
+  <button class="round pane" id="camera" title="Zoom ändern (V)" aria-label="Zoom ändern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="M7 10h6M10 7v6M15.5 15.5l6 6"/></svg></button>
+  <button class="round pane" id="light" title="Taschenlampe (T)" aria-label="Taschenlampe" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17.5 10 10l.5-3 6.5 6.5-3 .5L7 21zM12.5 5.2l6.3 6.3M17 5l1-2m1.5 4 2-1M8 16l2-2"/></svg></button>
+  <button class="round pane" id="sound" title="Ton ausschalten" aria-label="Ton ausschalten"><svg><use href="#soundOn"/></svg></button>
+  <button class="round pane" id="pause" title="Pause (Esc)" aria-label="Pause"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></button>
+ </div>
+ <div class="radar" title="Karte (M)"><canvas id="radar" width="360" height="360"></canvas></div>
+ <div class="weapon pane">
+  <div class="gun"><svg><use href="#ak"/></svg><b>AK-74</b></div><div class="amount"><div><b id="mag">30</b><span>/</span><strong id="reserve">120</strong></div><div id="shells"><i></i></div></div>
+ </div>
+
+ <button id="openMap" class="round pane" title="Karte (M)" aria-label="Karte öffnen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15M15 6v15"/></svg></button>
+ <div id="dash" class="pane" hidden><div><b id="velocity">0</b> KM/H</div><div class="fuel"><i></i></div><div id="fuel">Tank 100 %</div></div>
+ <div id="help"><div id="keys" class="keys pane"></div></div>
+ <button id="enter" class="pane"><kbd>E</kbd><span>Einsteigen</span></button>
+ <div id="reticle"></div><div id="reloadbar" hidden><i></i></div>
+ <div id="toast"></div><div id="controller" class="pane" hidden>DUALSENSE</div>
+ <div id="touch">
+  <button id="gas" class="pane pedal">GAS</button>
+  <button id="brake" class="pane pedal">BREMSE<br>RÜCKWÄRTS</button>
+
+  <div class="stick" id="move"><span></span><i></i></div>
+  <div class="stick" id="fire"><span></span><i><svg viewBox="0 0 32 32" stroke="currentColor" fill="none" stroke-width="2"><circle cx="16" cy="16" r="11"/><path d="M16 0v10m0 12v10M0 16h10m12 0h10"/><circle cx="16" cy="16" r="2" fill="currentColor"/></svg></i></div>
+  <button id="evade" aria-label="Ausweichen" class="round pane"><svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="3" fill="none" d="m4 4 8 8-8 8m8-16 8 8-8 8"/></svg></button>
+  <button id="reload" aria-label="Nachladen" class="round pane"><svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2.4" fill="none" d="M20 12a8 8 0 1 1-2-5m1-5v6h-6"/></svg></button>
+ </div>
+</div>
+
+<div id="overlay" hidden>
+ <section class="pane" role="dialog" aria-modal="true" aria-labelledby="outcome">
+  <div class="eyebrow">FROSTWACHE &nbsp; / &nbsp; MAINE</div>
+  <h1 id="outcome">PAUSE</h1>
+  <div id="pauseInfo">
+   <p id="objective"></p><div id="stats"></div><div id="guide"></div>
+  </div>
+  <div id="inventory" hidden>
+   <div id="items"></div>
+   <p id="feedback"></p>
+  </div>
+  <div id="atlas" hidden>
+   <canvas width="1024" height="1024" id="county" aria-label="Karte zum Setzen eines Wegpunkts"></canvas>
+   <div id="legend"><span>◆ Vorräte</span><span>● Infizierte</span><span>■ Pickup</span><span>◆ Ziel</span></div>
+   <p id="mapHint">Tippe auf die Karte, um dein Ziel zu markieren.</p>
+   <button id="removeTarget" hidden>ZIEL LÖSCHEN</button>
+  </div>
+  <button class="primary" id="resume">WEITERSPIELEN</button>
+  <button id="again">NEU STARTEN</button>
+ </section>
+</div>
+<div id="loader"><div>FROSTWACHE</div><small>PINEBROOK · MAINE</small><progress></progress></div>
+<script src="world/three.min.js?v=7"></script>
+<script src="audio.js?v=7"></script>
+<script src="world/engine.js?v=7"></script>
+<script src="world/houses.js?v=7"></script>
+<script src="world/actors.js?v=7"></script>
+<script src="world/flora.js?v=7"></script>
+<script src="world/terrain.js?v=7"></script>
+<script src="world/interiors.js?v=7"></script>
+<script src="world/county.js?v=7"></script>
+<script src="world/map.js?v=7"></script>
+<script src="world/beams.js?v=7"></script><script src="world/ocean.js?v=7"></script>
+<script src="world/lighting.js?v=7"></script><script src="world/atmosphere.js?v=7"></script>
+<script src="world/scene.js?v=7"></script>
+<script src="world/weather.js?v=7"></script><script src="world/gpu.js?v=7"></script><script src="world/gamepad.js?v=7"></script><script src="world/input.js?v=7"></script><script src="world/play.js?v=7"></script>
+</body></html>

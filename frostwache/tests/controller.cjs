@@ -1,0 +1,156 @@
+'use strict';
+// node tests/controller.cjs — simulate DualSense snapshots through the real frame loop.
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const THREE=require('../game/world/three.min.js');
+const nodes={},listeners={},sim={now:0};
+const device={id:'DualSense Wireless Controller',connected:true,index:0,mapping:'standard',
+ axes:[0,0,0,0],buttons:Array.from({length:18},()=>({pressed:false,value:0}))};
+const addEventListener=(name,fn)=>(listeners[name]??=[]).push(fn);
+const dispatch=name=>listeners[name].forEach(fn=>fn());
+const context2D={
+ fillRect(){},strokeRect(){},fillText(){},save(){},restore(){},translate(){},
+ beginPath(){},arc(){},moveTo(){},lineTo(){},stroke(){}
+};
+function element(){
+ return {
+  style:{},dataset:{},children:[],classList:{add(){},remove(){},toggle(){}},firstElementChild:{style:{}},
+  querySelector:element,getContext(){return context2D},addEventListener(){},setAttribute(k,v){this[k]=v},
+  append(...children){this.children.push(...children)},replaceChildren(){this.children.length=0},
+  get offsetWidth(){return this.hidden?0:100},focus(){document.activeElement=this},
+  scrollIntoView(){},click(){this.onclick()}
+ };
+}
+const document={hidden:false,addEventListener,createElement:element,querySelector:element,
+ getElementById(id){return nodes[id]??=element()}};
+document.getElementById('overlay').querySelectorAll=()=>[
+ ...(nodes.inventory.hidden?[]:nodes.items.children.map(row=>row.children[1])),nodes.resume,nodes.again
+];
+const context=vm.createContext({
+ THREE,assert,console,sim,device,document,addEventListener,dispatch,
+ navigator:{getGamepads:()=>[device.connected?device:null]},performance:{now:()=>sim.now},
+ localStorage:{getItem(k){return this[k]},setItem(k,v){this[k]=v}},
+ GameAudio:class {play(){}pause(){}unlock(){}},DriveAudio:class {update(){}},
+ innerWidth:1440,innerHeight:900,getComputedStyle:()=>({display:'none'}),requestAnimationFrame(){}
+});
+vm.runInContext('window=globalThis',context);
+for(const name of ['terrain','actors','flora','houses','interiors','county','gamepad','input','play']){
+ const filename=require.resolve('../game/world/'+name+'.js');
+ const source=fs.readFileSync(filename,'utf8');
+ vm.runInContext(name==='play'?source.replace(/boot\(\);\s*$/,''):source,context,{filename});
+}
+
+function scenarios(){
+ const scene=new T.Scene();
+ county=new County(scene,false);
+ v={hero:Actors.person(),truck:Actors.truck(),scene,torch:new T.PointLight(),snow:new Snowpack(),
+  settle(m,x,z,yaw){m.position.set(x,county.walkY(x,z),z);m.rotation.y=yaw},
+  motes:[],spray(){},paint(){}};
+ map={draw(){}};
+ const animate=v.hero.userData.animate;
+ let gait;
+ v.hero.userData.animate=function(...args){gait=args[4];return animate.apply(this,args)};
+ bind();
+
+ const cross=0,circle=1,square=2,triangle=3,L1=4,L2=6,R2=7,options=9,up=12,down=13;
+ function frames(n=1){for(let i=0;i<n;i++)frame(sim.now+=1000/60)}
+ function button(i,value=1){device.buttons[i]={pressed:value>=.5,value}}
+ function tap(i){button(i);frames();button(i,0);frames()}
+ function start(){
+  device.axes.fill(0);
+  device.buttons.forEach((_,i)=>button(i,0));
+  reset();frames();
+ }
+ start();
+ device.axes[0]=.1;frames(4);
+ assert.equal(mode,'ready','stick drift must not start play');
+
+ // Same time and direction, different stick deflections.
+ function strafe(amount){
+  start();
+  const origin={x:player.x,z:player.z};
+  device.axes=[-amount,0,0,-1];frames(30);
+  assert.equal(mode,'play');
+  assert.ok(player.x<origin.x&&player.z>origin.z);
+  assert.ok(abs(wrap(player.yaw-v.yaw-Math.PI))<.001,'right stick should point up-screen');
+  assert.ok(abs(gait.forward)<.01&&abs(gait.side)>.99,'sideways gait while aiming');
+  assert.equal(gait.pace,player.pace);
+  assert.equal(player.mag,30,'aim alone must not fire');
+  return {distance:dist(origin,player),speed:player.pace,phase:player.phase,energy:player.sp};
+ }
+ const slow=strafe(.25),walk=strafe(.57),run=strafe(1);
+ for(const k of ['distance','speed','phase'])assert.ok(slow[k]<walk[k]&&walk[k]<run[k],k);
+ assert.ok(slow.speed>0&&walk.speed>1.8&&walk.speed<2.3&&run.speed>6);
+ assert.equal(walk.energy,100);assert.ok(run.energy<100);
+ console.log('Strafe speed (m/s):',...[slow,walk,run].map(s=>s.speed.toFixed(2)));
+ button(L2);device.axes[3]=0;const yaw=player.yaw;frames(4);
+ assert.equal(player.yaw,yaw,'L2 holds aim while moving');
+ button(L2,0);frames(4);assert.notEqual(player.yaw,yaw);
+
+ start();
+ assert.ok(v.lampOn);
+ button(L1);frames(10);
+ assert.equal(player.light,false);assert.equal(v.lampOn,false);
+ assert.equal($('light')['aria-pressed'],'false');
+ button(L1,0);frames();tap(L1);assert.ok(v.lampOn);
+ device.axes[2]=1;button(R2,.15);frames(4);
+ assert.equal(player.mag,30,'light trigger pressure');
+ button(R2);frames();assert.equal(player.mag,29);assert.ok(activeShot.visible);
+ frames(10);assert.ok(player.mag<29,'sustained fire');
+ button(R2,0);device.axes[2]=0;
+ const spent=30-player.mag;
+ tap(square);assert.ok(player.reload>0);frames(90);
+ assert.equal(player.mag,30);assert.equal(player.reserve,90-spent);
+ tap(down);assert.notEqual(v.zoom,1);
+
+ tap(options);assert.equal(mode,'pause');assert.equal(document.activeElement,$('resume'));
+ tap(down);assert.equal(document.activeElement,$('again'));
+ tap(up);assert.equal(document.activeElement,$('resume'));
+ button(cross);frames(5);assert.equal(mode,'play');assert.ok(!driving,'resume is not enter');
+ button(cross,0);frames();
+ player.hp=42;player.bag[0]=1;
+ tap(triangle);assert.equal(mode,'bag');
+ tap(cross);assert.equal(player.hp,92);assert.equal(player.bag[0],0);
+ tap(circle);assert.equal(mode,'play');assert.ok(player.dash<=0);
+ tap(up);assert.equal(mode,'map');
+ const x=player.x;
+ device.axes[0]=.65;frames(10);device.axes[0]=0;
+ tap(cross);assert.ok(target.x>x+25);assert.equal(player.x,x);
+ tap(square);assert.equal(target,null);tap(circle);assert.equal(mode,'play');
+
+ start();
+ const house=county.houses.find(h=>h.x===0&&h.z===-13);
+ player.x=house.x;player.z=house.z+6.19*house.sign;
+ frames();assert.equal(caseLabel(),'Haus betreten');
+ button(cross);frames(8);assert.equal(county.roomAt(player.x,player.z),house);
+ assert.equal(county.openHouse,house);assert.ok(house.inside.visible&&!house.outside.visible);
+ button(cross,0);frames();tap(cross);
+ assert.ok(!county.roomAt(player.x,player.z)&&!house.inside.visible&&house.outside.visible);
+
+ function driveForHalfSecond(pressure){
+  start();tap(cross);
+  assert.ok(driving&&!v.hero.visible&&!v.lampOn&&$('light').hidden);
+  button(R2,pressure);frames(30);
+  assert.equal(player.mag,30);assert.ok(car.trip>0&&car.fuel<100);
+  return car.speed;
+ }
+ const half=driveForHalfSecond(.52),full=driveForHalfSecond(1);
+ assert.ok(full>3&&abs(half/full-.5)<.05,'analogue throttle');
+ const heading=car.yaw;
+ device.axes[0]=.75;frames(6);assert.ok(car.yaw<heading);
+ device.axes[0]=0;button(R2,0);tap(cross);assert.ok(driving,'exit blocked while moving');
+ button(L2);frames(8);assert.ok(car.braking&&car.speed<full);
+ frames(20);assert.ok(car.speed<0,'reverse after braking');
+ button(L2,0);button(circle);frames(22);assert.equal(abs(car.speed),0);
+ button(circle,0);frames();tap(cross);
+ assert.ok(!driving&&v.hero.visible&&v.lampOn&&county.valid(player.x,player.z,.34));
+
+ // Input held through a disconnect or a focus change must be released first.
+ device.connected=false;frames();assert.equal(mode,'pause');
+ device.connected=true;button(R2);frames(4);assert.equal(mode,'pause');
+ tap(options);frames(10);assert.equal(mode,'play');assert.equal(player.mag,30);
+ button(R2,0);frames();button(R2);frames();assert.equal(player.mag,29);
+ dispatch('blur');assert.equal(mode,'pause');dispatch('focus');frames();
+ tap(circle);frames(10);assert.equal(mode,'play');assert.equal(player.mag,29);
+ console.log('Controller integration passed: movement, aim, light, combat, menus, doors, pickup, reconnect and focus.');
+}
+vm.runInContext('('+scenarios.toString()+')()',context,{filename:'controller-scenarios.js'});

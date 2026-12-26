@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Frostwache – Sektor 7</title>
+<meta name="theme-color" content="#111a24">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23f75442' d='M10 0h12v10h10v12H22v10H10V22H0V10h10z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+<symbol id="skull" viewBox="0 0 32 32"><path fill="currentColor" fill-rule="evenodd" d="M16 1C8 1 3 6 3 13v6l5 3 1 6 4 1v-5h1.7v5.5h2.6V24H19v5l4-1 1-6 5-3v-6C29 6 24 1 16 1ZM6 13l8 2c0 3-2 5-5 4-2-.5-3-3-3-6Zm20 0-8 2c0 3 2 5 5 4 2-.5 3-3 3-6Zm-10 5 2 4h-4z"/></symbol>
+<symbol id="soundOn" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M16 8.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="soundOff" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m16 9 6 6m0-6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="ak" viewBox="0 0 214 66">
+<g fill="currentColor">
+<path d="M2 32 45 23h10v-5h9v-2h10l4-3h25v-3h9v4h3l3 3h7v-3h27v4h17l3-3h5l4-12h5v15h9v-2h13v2h5v7h-5v2h-13v-2h-42v4h-31l-4 3h-11q2 13 20 24l-9 9q-21-9-28-30H75l-5 19-12-3 6-16H47l-7 4h-9L5 53H1z"/>
+<path d="M73 33h3v7h10v-7h4v7l-4 3H76l-3-3zM31 38l7-1-1 6-6 1zM147 13h7V8h3v14h-9z"/>
+</g>
+<path stroke="#28303b" stroke-width="2" fill="none" d="M57 23h36m11 1h12m10-4h3m4 0h3m4 0h3M99 35q4 13 21 24m-9-5-1 1"/>
+</symbol></defs></svg>
+<canvas id="field" aria-label="Frostwache – Verteidige die verschneite Kreuzung gegen fünf Wellen von Infizierten"></canvas>
+<div id="glass"></div>
+<div id="hud">
+ <div class="vitals pane">
+  <div class="vital"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M8 1h8v7h7v8h-7v7H8v-7H1V8h7z"/></svg><div class="track"><div id="hpBar"></div></div><b id="hp">100</b></div>
+  <div class="vital"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M14 0 3 14h7L8 24l13-14h-8l3-10z"/></svg><div class="track"><div id="spBar"></div></div><b id="sp">100</b></div>
+ </div>
+ <div class="battle">
+  <div class="headline"><i></i><div>WELLE <b id="wave">01</b><span> / 05</span></div><i></i></div>
+  <div class="remain"><svg><use href="#skull"/></svg><span id="remain">8 INFIZIERTE</span></div>
+ </div>
+ <div class="actions">
+  <button class="round pane" id="sound" title="Ton ausschalten (M)" aria-label="Ton ausschalten"><svg><use href="#soundOn"/></svg></button>
+  <button class="round pane" id="pause" title="Pause (Esc)" aria-label="Pause"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></button>
+ </div>
+ <div class="radar"><canvas id="radar" width="360" height="360"></canvas></div>
+ <div class="weapon pane">
+  <div class="gun"><svg><use href="#ak"/></svg><b>AK-74</b></div><div class="amount"><div><b id="mag">30</b><span>/</span><strong id="reserve">120</strong></div><div id="shells"><i></i></div></div>
+ </div>
+ <div id="help"><div class="keys pane">
+  <span><kbd>WASD</kbd>Bewegen</span>
+  <span><svg viewBox="0 0 20 26" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="1" width="16" height="24" rx="8"/><path d="M2 11h16M10 1v10"/><path fill="currentColor" d="M3 10V8a7 7 0 0 1 7-7v9z"/></svg>Schießen</span>
+  <span><kbd>R</kbd>Nachladen</span>
+  <span><kbd>LEER</kbd>Ausweichen</span>
+ </div></div>
+ <div id="toast"></div>
+ <div id="touch">
+  <div class="stick" id="move"><span></span><i></i></div>
+  <div class="stick" id="fire"><span></span><i><svg viewBox="0 0 32 32" stroke="currentColor" fill="none" stroke-width="2"><circle cx="16" cy="16" r="11"/><path d="M16 0v10m0 12v10M0 16h10m12 0h10"/><circle cx="16" cy="16" r="2" fill="currentColor"/></svg></i></div>
+  <button id="evade" aria-label="Ausweichen" class="round pane"><svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="3" fill="none" d="m4 4 8 8-8 8m8-16 8 8-8 8"/></svg></button>
+  <button id="reload" aria-label="Nachladen" class="round pane"><svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2.4" fill="none" d="M20 12a8 8 0 1 1-2-5m1-5v6h-6"/></svg></button>
+ </div>
+</div>
+<div id="overlay" hidden>
+ <section class="pane" role="dialog" aria-modal="true" aria-labelledby="outcome">
+  <div class="eyebrow">FROSTWACHE &nbsp; / &nbsp; SEKTOR 7</div>
+  <h1 id="outcome">PAUSE</h1>
+  <p id="objective"></p>
+  <div id="stats"></div>
+  <div id="guide"></div>
+  <button class="primary" id="resume">WEITERSPIELEN</button>
+  <button id="again">NEU STARTEN</button>
+ </section>
+</div>
+<div id="loader"><div>FROSTWACHE</div><progress id="progress" max="7" value="0"></progress></div>
+<script src="nav.js"></script><script src="audio.js"></script><script src="game.js?v=2"></script><script src="render.js?v=2"></script>
+</body></html>

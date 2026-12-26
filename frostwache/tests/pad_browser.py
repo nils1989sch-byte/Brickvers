@@ -1,0 +1,43 @@
+"""Simulate a standard-mapped DualSense at the browser API, including the actual HUD."""
+from playwright.sync_api import sync_playwright
+import os
+
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM','/usr/bin/chromium'),
+        args=['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader'])
+    page=browser.new_page(viewport={'width':1280,'height':800})
+    errors=[]
+    page.on('pageerror', lambda e:errors.append(str(e)))
+    page.on('console', lambda m:errors.append(m.text) if m.type=='error' else None)
+    page.add_init_script('''{
+        const raf=requestAnimationFrame.bind(window);
+        window.requestAnimationFrame=f=>f.name==='frame'?0:raf(f);
+        const device=window.deviceSim={mapping:'standard',connected:true,index:0,
+             id:'DualSense (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)',
+             axes:[0,0,0,0],buttons:Array.from({length:18},()=>({pressed:false,value:0}))};
+        navigator.getGamepads=()=>[device,null,null,null];
+        window.readStick=()=>pollController(1/60,performance.now());
+        window.tapButton=i=>{
+            device.buttons[i]={pressed:true,value:1};readStick();
+            device.buttons[i]={pressed:false,value:0};readStick();
+        };
+    }''')
+    page.goto('http://127.0.0.1:3000/')
+    page.wait_for_function("mode==='ready'",timeout=60000,polling=100)
+    page.evaluate('readStick();deviceSim.axes[0]=.57;deviceSim.axes[3]=-1;readStick();for(let i=0;i<60;i++)tick(1/120);redraw(.01,true)')
+    assert page.evaluate("pad.active&&!$('controller').hidden&&mode==='play'&&player.pace>2&&player.pace<2.1")
+    assert page.evaluate("""$('keys').innerText.includes('L1')&&$('enter').querySelector('kbd').textContent==='✕'
+        &&$('keys').getBoundingClientRect().right < document.querySelector('.weapon').getBoundingClientRect().left""")
+    page.evaluate('deviceSim.axes.fill(0);readStick();tapButton(4)')
+    assert page.evaluate("!player.light&&$('light').getAttribute('aria-pressed')==='false'")
+    page.evaluate('tapButton(9)')
+    assert page.evaluate("mode==='pause'&&document.activeElement===$('resume')&&$('guide').innerText.includes('Rechter Stick')")
+    page.evaluate('tapButton(0);tapButton(12)')
+    assert page.evaluate("mode==='map'&&$('county').dataset.cursor==='on'")
+    page.evaluate('tapButton(0)')
+    assert page.evaluate('target!==null')
+    page.evaluate('tapButton(1);tapButton(0)')
+    assert page.evaluate("driving&&mode==='play'&&$('keys').innerText.includes('Lenken')")
+    assert not errors,errors
+    print('Browser DualSense simulation passed, including analog gait, overlay focus, light, map and truck.')
+    browser.close()

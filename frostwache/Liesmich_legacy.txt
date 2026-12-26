@@ -1,0 +1,28 @@
+FROSTWACHE   /   SEKTOR 7
+
+Entpacke die ZIP-Datei und öffne Frostwache.html in einem aktuellen Browser.
+In der HTML-Datei sind alle Bilder, Effekte, Skripte und Schriften enthalten.
+Du kannst das Spiel ohne Internetverbindung starten.
+
+Halte die Kreuzung fünf Wellen lang. Die erste Welle startet, sobald du
+dich bewegst oder schießt. Munition und Verbandskästen sammelst du im
+Vorbeigehen ein. Auf dem Radar zeigen rote Punkte die Infizierten an.
+
+Tastatur und Maus
+WASD oder Pfeiltasten   Bewegen
+Maus                    Zielen
+Linke Maustaste         Schießen, für Dauerfeuer gedrückt halten
+F gedrückt halten       Automatisches Feuer auf Gegner im Nahbereich
+R                       Nachladen
+Leertaste               Ausweichen, verbraucht Ausdauer
+Esc oder P              Pause und Fortsetzen
+M                       Ton umschalten
+
+Touchscreen
+Am linken Steuerknüppel ziehen, um dich zu bewegen.
+Am rechten Steuerknüppel ziehen, um in die gewünschte Richtung zu feuern.
+Halte seine Mitte gedrückt, um nahe Gegner automatisch anzugreifen.
+Der Kreispfeil lädt nach, der Doppelpfeil lässt dich ausweichen.
+
+Die Schrift Barlow Condensed steht unter der SIL Open Font License.
+Der Lizenztext ist in der HTML-Datei sowie in OFL.txt enthalten.

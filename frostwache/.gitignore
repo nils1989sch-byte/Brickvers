@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+scratch/
+.DS_Store
+Thumbs.db
+.env
+.env.local
+.claude/settings.local.json
+Frostwache-Quellcode.zip

@@ -1,0 +1,28 @@
+# Frostwache · Übergabe an Claude Code
+
+Sprich mit dem Nutzer auf Deutsch. Aktueller Stand ist Pinebrook v7. Lies für Start, Build und Tests zuerst README.md. Technik.md beschreibt Rendering und Referenzen, Liesmich.txt die Spielersteuerung.
+
+## Gestaltungsziele des Nutzers
+
+- Eigenständiges Survival-Spiel im verschneiten Maine mit amerikanischer Vorstadt, offenen Feldern, Farmen, Fluss und Küste. Eine größere Stadt ist ein späterer Wunsch.
+- Ausschließlich feste isometrische Perspektive mit Tilt-Shift. Die Kamera blickt aus Südosten auf die Szene. Nur Maßstab und Bildausschnitt ändern sich.
+- Ziel sind glaubwürdiges Licht und tiefe Schatten, warme Straßenlaternen und Fenster, kaltes Mondlicht, sichtbare Lichtkegel im Schneetreiben, feine kantige Flocken und dauerhaft nachvollziehbare Fuß- und Reifenspuren während der Sitzung. Die Screenshots game/Pinebrook.jpg und game/Wohnhaus.jpg zeigen den übergebenen Stand.
+- Project Zomboid war eine Referenz für lesbare Innenräume und das Erkunden der Welt. Alle Grundrisse und Modelle in Pinebrook sind eigene Umsetzungen.
+- Desktop und WebGPU sind vorrangig. DualSense, Maus und Tastatur sowie die vorhandene Touch-Steuerung sind funktionsfähig. Regression vermeiden, bei der Laufen und Schießen auf Touch-Geräten die Pause auslösen.
+
+## Wo Änderungen hingehören
+
+- Aktive Version in game/world/. game/world6/ enthält die ältere Version. game/kreuzung.html, game/game.js, game/render.js und game/nav.js gehören zum älteren 2D-Spiel. game/style.css und game/audio.js werden von beiden Fassungen benutzt.
+- game/index.html und game/pinebrook.html sind identische HTML-Einstiege für Server und Offline-Build. Skripte laden als klassische Skripte in definierter Reihenfolge und teilen sich globale Bindungen. Neue Dateien an beiden Stellen einbinden. Bei Änderungen an Pfaden oder dem Einbettungsformat auch bundle.py prüfen. Die gebündelte Frostwache.html wird generiert.
+- play.js enthält Start, Zeitschritte, Kampf, Bewegung, Fahrzeug, Inventar, Moduswechsel und Speichern. gamepad.js liest Standard-Gamepads. input.js verbindet Controller, Menüs, Türwechsel und Licht. actors.js erzeugt Figuren, Laufanimation mit inverser Kinematik, Lampenmodell und Pickup.
+- county.js erzeugt und streamt die Welt, prüft Kollisionen und schaltet beim Betreten zwischen Fassade und Innenansicht um. houses.js modelliert Außenansichten, interiors.js erzeugt Räume, Möbel, Kollisionsflächen und Fundorte. map.js verwaltet die Kartenansicht. flora.js liefert Vegetation, ocean.js Wasser.
+- scene.js koordiniert Three.js r160 mit WebGL, orthografische Kamera und Schatten. lighting.js positioniert Lampen, beams.js berechnet Streulicht, atmosphere.js kombiniert HDR, Kontaktschatten und Nebel. gpu.js ergänzt die WebGPU-Nachbearbeitung. weather.js enthält beide Schneepartikelpfade. terrain.js verknüpft verformbare Schneedecke und Material. Der gesamte Renderer ist derzeit hybrid. WebGL bleibt für die 3D-Szene erforderlich.
+- game/audio.js synthetisiert Geräusche mit Web Audio. game/world/engine.js steuert Motor und Brandung. HUD-Stile in game/world/ui.css ergänzen game/style.css.
+
+## Prüfpunkte für die Weiterentwicklung
+
+- Speichern erfolgt im localStorage unter `frostwache.maine.1`. Der Standort und die stabilen IDs der Fundorte sind für ältere Spielstände relevant. Der Stand enthält 171 Außenfunde und 141 Innenfunde in 47 begehbaren Erdgeschossen. Scheunen haben noch keinen Innenraum.
+- Am frischen Start steht der Pickup neben der Figur. Das erste Haus mit roter Tür liegt rechts oben, sein Mittelpunkt bei Weltkoordinaten x = 0, z = -13. Auf der Treppe E oder Kreuz drücken. Prüfe, dass das Dach verschwindet, Licht an Wänden stoppt, Vorräte erreichbar sind und beim Verlassen die Fassade zurückkommt.
+- Der linke Stick regelt das Tempo vom Schleichen bis zum Sprint. Der rechte Stick zielt. L1 oder T schaltet die Taschenlampe. R2 feuert oder gibt im Pickup Gas. Während der Fahrt ist die Handlampe aus. Steuerung inklusive Fokuswechsel, Reconnect und Menüs testen.
+- Als Ausgangslage wurden Logik, Hauszugänge, WebGPU im Testbrowser, WebGL, die Offline-Fassung und simulierte Controller-Eingaben geprüft. Ein physischer DualSense und die Bildrate auf dem Rechner des Nutzers wurden noch nicht geprüft.
+- Mögliche nächste Arbeiten sind ein Test auf echter Hardware, mehr Variation der derzeit vier Grundrisse sowie eine spätere Stadterweiterung. Sie sind Ideen für die Abstimmung mit dem Nutzer.

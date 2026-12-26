@@ -1,0 +1,336 @@
+/* Original sound effects. Render each sound into a small mono buffer once.
+   The browser handles resampling, variable playback speed and spatial mixing. */
+class GameAudio {
+  constructor() {
+    this.ctx = null;
+    this.muted = this.paused = false;
+    this.indoors = false;
+    this.board = 0;
+    this.clips = new Map();
+    this.last = new Map();
+  }
+
+  unlock() {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context || this.muted) return;
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      return;
+    }
+    let ctx;
+    try {
+      ctx = this.ctx = new Context({latencyHint: 'interactive'});
+    } catch { return; }
+    const master = this.master = ctx.createGain();
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -12;
+    limiter.knee.value = 6;
+    limiter.ratio.value = 5;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.17;
+    master.gain.value = 0;
+    master.connect(limiter).connect(ctx.destination);
+    // Keep the outside world audible behind closed walls. Close sounds like
+    // boots, the latch and voices stay on the unfiltered master.
+    this.outdoor = ctx.createGain();
+    this.wall = ctx.createBiquadFilter();
+    this.wall.type = 'lowpass';
+    this.wall.Q.value = -3;
+    this.outdoor.connect(this.wall).connect(master);
+    this._outdoorMix();
+    this._volume();
+    ctx.resume().catch(() => {});
+
+    // Slightly different loop lengths keep the breeze moving across the street.
+    this._source('wind1', -0.5, 1, 1, true);
+    this._source('wind2', 0.6, 1, 1, true);
+    this._source('distant', -0.27, 1, 1, true);
+  }
+
+  setMuted(value) {
+    this.muted = !!value;
+    if (!this.muted) this.unlock();
+    this._volume();
+  }
+
+  pause(value) {
+    this.paused = !!value;
+    this._volume();
+  }
+
+  setIndoors(value) {
+    if (this.indoors === !!value) return;
+    this.indoors = !!value;
+    this._outdoorMix();
+  }
+
+  _outdoorMix() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.wall.frequency.setTargetAtTime(this.indoors ? 415 : 18000, now, 0.075);
+    this.outdoor.gain.setTargetAtTime(this.indoors ? 0.27 : 1, now, 0.14);
+  }
+
+  _volume() {
+    if (!this.ctx) return;
+    this.master.gain.setTargetAtTime(this.muted || this.paused ? 0 : 0.8, this.ctx.currentTime, 0.016);
+  }
+
+  play(name, pan = 0, volume = 1) {
+    if (this.muted || this.paused || !this.ctx || volume <= 0) return;
+    const now = this.ctx.currentTime;
+    const interval = {growl: 0.41, step: 0.095, floor: 0.095, door: 0.43, hit: 0.036, empty: 0.14, hurt: 0.14}[name] || 0.022;
+    if (now - (this.last.get(name) ?? -1) < interval) return;
+    this.last.set(name, now);
+    const variation = {shoot: 0.07, reload: 0.01, step: 0.21, floor: 0.11, door: 0.06, growl: 0.26}[name] ?? 0.09;
+    this._source(name, pan, volume, 1 + variation * (Math.random() * 2 - 1));
+  }
+
+  _source(name, pan, volume, rate, loop = false) {
+    const ctx = this.ctx;
+    // Alternate board resonances without allocating fresh buffers every step.
+    let key = name;
+    if (name === 'floor') {
+      this.board = (this.board + 1 + Math.floor(Math.random() * 3)) % 4;
+      key += this.board;
+    }
+    if (!this.clips.has(key)) this.clips.set(key, this._render(name, this.board));
+    const buffer = this.clips.get(key);
+    if (!buffer) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    src.loop = loop;
+    const gain = ctx.createGain();
+    gain.gain.value = Math.min(1.5, volume);
+    src.connect(gain);
+    const bus = loop ? this.outdoor : this.master;
+    if (ctx.createStereoPanner && pan) {
+      const stereo = ctx.createStereoPanner();
+      stereo.pan.value = Math.max(-1, Math.min(1, pan));
+      gain.connect(stereo).connect(bus);
+    } else gain.connect(bus);
+    src.start();
+  }
+
+  _render(name, board = 0) {
+    const hz = (name.startsWith('wind') || name === 'distant') ? 12000 : 24000;
+    const tau = Math.PI * 2, rand = () => Math.random() * 2 - 1;
+    const seconds = {
+      wind1: 6.7, wind2: 8.3, distant: 19.8,
+      shoot: 0.87, empty: 0.13, reload: 1.4, step: 0.3, floor: 0.36, door: 0.94, growl: 1.24,
+      hit: 0.32, hurt: 0.6, dodge: 0.56, pickup: 0.39,
+      wave: 1.16, win: 1.65, loss: 2.4
+    }[name];
+    if (!seconds) return null;
+    const buffer = this.ctx.createBuffer(1, Math.ceil(hz * seconds), hz);
+    const out = buffer.getChannelData(0);
+
+    // Damped resonances for air, cloth, metal and vocal formants.
+    function band(start, duration, freq, q, power, attack = 0.001, decay = 5, input) {
+      const w = tau * freq / hz, a = Math.sin(w) / (2 * q);
+      const b = a / (1 + a), p = 2 * Math.cos(w) / (1 + a), r = (a - 1) / (1 + a);
+      const begin = Math.round(start * hz), n = Math.round(duration * hz);
+      let y1 = 0, y2 = 0, x1 = 0, x2 = 0;
+      let env = power, fall = Math.exp(-decay / n);
+      for (let i = 0; i < n && i + begin < out.length; i++) {
+        const x = input ? input[i] : rand();
+        const y = b * (x - x2) + p * y1 + r * y2;
+        x2 = x1; x1 = x; y2 = y1; y1 = y;
+        out[begin + i] += y * env * Math.min(1, i / (attack * hz), (n - i) / 180);
+        env *= fall;
+      }
+    }
+
+    function thump(start, duration, first, last, power, decay = 6) {
+      const n = Math.round(duration * hz), begin = Math.round(start * hz);
+      const fall = Math.exp(-decay / n), sweep = Math.exp(-8 / n);
+      let phase = 0, f = first - last;
+      for (let i = 0; i < n && i + begin < out.length; i++) {
+        phase += tau * (f + last) / hz;
+        out[i + begin] += power * Math.sin(phase) * Math.min(1, i / 30, (n - i) / 120);
+        power *= fall;
+        f *= sweep;
+      }
+    }
+
+    function bolt(at, strength) {
+      band(at, 0.055, 3180, 1.8, strength);
+      band(at + 0.013, 0.074, 1500, 3.2, strength * 1.25);
+      thump(at, 0.06, 720, 440, strength * 0.22);
+      thump(at + 0.014, 0.097, 2670, 2640, strength * 0.07);
+    }
+
+    function wood(at, pitch, strength) {
+      thump(at, 0.14, pitch * 1.71, pitch, strength * 0.13);
+      band(at, 0.22, pitch * 1.37, 1.58, strength * 0.81, 0.003);
+      band(at, 0.107, pitch * 3.73, 2.15, strength * 0.47);
+      band(at, 0.055, 1210, 1.9, strength * 0.25);
+    }
+
+    // A sticking hinge or plank releases a succession of uneven impulses.
+    function creak(start, duration, pitch, strength) {
+      const impulses = new Float32Array(Math.round(duration * hz));
+      let phase = 0, slip = 0;
+      for (let i = 0; i < impulses.length; i++) {
+        const u = i / impulses.length;
+        slip = 0.986 * slip + 0.019 * rand();
+        phase += pitch * (1.13 - 0.53 * u + 0.103 * Math.sin(13 * u) + slip) / hz;
+        phase -= Math.floor(phase);
+        impulses[i] = Math.exp(-14 * phase) * Math.sin(Math.PI * u) *
+          (0.65 + 0.3 * Math.sin(19 * u) + 0.17 * Math.cos(61 * u) + 0.28 * rand());
+      }
+      band(start, duration, 483, 3.9, strength, 0.004, 0.24, impulses);
+      band(start, duration, 1140, 5.2, strength * 0.5, 0.004, 0.51, impulses);
+    }
+
+    function roomTail() {
+      const dry = out.slice();
+      for (const [delay, level] of [[0.013, 0.26], [0.029, -0.17], [0.052, 0.105], [0.084, 0.058]]) {
+        const shift = Math.round(delay * hz);
+        let reflection = 0;
+        for (let i = shift; i < out.length; i++) {
+          reflection += 0.31 * (dry[i - shift] - reflection);
+          out[i] += level * reflection;
+        }
+      }
+    }
+
+    function voice(length, start, pitch, strength) {
+      const throat = new Float32Array(Math.round(length * hz));
+      let phase = 0, jitter = 0;
+      for (let i = 0; i < throat.length; i++) {
+        const t = i / hz, u = t / length;
+        jitter = jitter * 0.994 + 0.005 * rand();
+        phase += pitch * (1.14 - 0.4 * u + 0.12 * Math.sin(18 * t) + jitter) / hz;
+        phase -= Math.floor(phase);
+        throat[i] = (Math.sin(tau * phase) * Math.exp(-phase * 5) * 4 + rand() * 0.23) *
+          Math.sin(Math.PI * u) * (0.8 + 0.22 * Math.sin(163 * t) + jitter);
+      }
+      band(start, length, 250, 1.4, strength, 0.01, 0.9, throat);
+      band(start, length, 582, 3, strength * 1.25, 0.01, 0.8, throat);
+      band(start, length, 1290, 4, strength * 0.74, 0.01, 0.8, throat);
+      band(start, length, 2900, 2, strength * 0.32, 0.01, 0.8, throat);
+    }
+
+    switch (name) {
+      case 'wind1':
+      case 'wind2': {
+        const low = name === 'wind1';
+        band(0, seconds, low ? 166 : 285, 0.66, 0.105, 0.25, 0);
+        band(0, seconds, low ? 491 : 679, 7, 0.05, 0.25, 0);
+        band(0, seconds, 1360, 0.87, 0.013, 0.25, 0);
+        for (let i = 0; i < out.length; i++) {
+          const t = i / hz;
+          out[i] *= Math.min(1, (seconds - t) * 4) *
+            (0.55 + 0.23 * Math.sin(t * 1.76) + 0.16 * Math.sin(t * 3.3) + 0.057 * Math.sin(5.4 * t));
+        }
+        break;
+      }
+      case 'distant':
+        band(3.2, 2.2, 98, 1.4, 0.42, 0.061);
+        band(3.32, 1.7, 370, 1.5, 0.13, 0.1);
+        band(4.1, 1, 210, 1.1, 0.17, 0.08);
+        band(13.4, 2.7, 790, 26, 0.105, 0.65, 2.2);
+        band(14.1, 2, 530, 19, 0.108, 0.57, 2.6);
+        break;
+      case 'shoot':
+        // Powder crack, pressure wave and scattered reflections off concrete.
+        band(0, 0.056, 3620, 0.68, 0.84, 0.0004);
+        band(0.002, 0.19, 930, 0.66, 1.14);
+        band(0.003, 0.31, 188, 0.78, 1.82);
+        thump(0, 0.18, 186, 59, 0.44);
+        bolt(0.051, 0.24);
+        for (const [t, power] of [[0.071, 0.5], [0.151, 0.27], [0.272, 0.14]]) {
+          band(t, 0.29, 1360, 0.77, power * 0.48, 0.006);
+          band(t, 0.58, 340, 0.72, power, 0.01);
+        }
+        break;
+      case 'empty': bolt(0, 0.47); break;
+      case 'reload':
+        bolt(0, 0.41);
+        band(0.086, 0.33, 1760, 1.2, 0.32, 0.048);
+        band(0.24, 0.5, 590, 0.89, 0.29, 0.12, 2.3);
+        bolt(0.61, 0.44);
+        thump(0.644, 0.14, 288, 120, 0.23);
+        band(0.91, 0.19, 2670, 1.7, 0.41, 0.05);
+        bolt(0.96, 0.35);
+        bolt(1.105, 0.6);
+        band(1.105, 0.22, 560, 2.1, 0.6);
+        break;
+      case 'step':
+        band(0, 0.23, 170, 0.74, 0.84, 0.009);
+        band(0.011, 0.24, 1880, 0.87, 0.17, 0.03, 3.7);
+        // Snow grains compact and break in quick, uneven clusters.
+        for (let i = 0; i < 29; i++) {
+          const t = Math.random() ** 1.4 * 0.19;
+          band(t, 0.012 + Math.random() * 0.022, 2630 + rand() * 1590, 1.75, 0.18 - t * 0.6);
+        }
+        break;
+      case 'floor': {
+        const pitch = [89, 107, 128, 99][board];
+        // Heel, then the softer roll onto the ball of the foot.
+        wood(0, pitch, 0.9);
+        wood(0.048 + board * 0.006, pitch * 1.14, 0.46);
+        band(0.015, 0.142, 2230, 1.2, 0.093, 0.016, 4.1);
+        if (board === 2) creak(0.065, 0.188, 171, 0.44);
+        roomTail();
+        break;
+      }
+      case 'door':
+        // Brass latch, the hinge under load, then the door meeting its frame.
+        bolt(0, 0.32);
+        wood(0.042, 127, 0.69);
+        creak(0.071, 0.431, 143, 1.19);
+        band(0.216, 0.37, 246, 0.75, 0.27, 0.12, 1.64);
+        wood(0.541, 78, 1.62);
+        thump(0.556, 0.291, 89, 46, 0.096);
+        bolt(0.564, 0.29);
+        roomTail();
+        break;
+      case 'growl':
+        voice(1.09, 0, 77, 0.24);
+        band(0.79, 0.43, 819, 1, 0.29, 0.08);
+        break;
+      case 'hit':
+        band(0, 0.15, 780, 0.58, 0.67);
+        band(0.013, 0.23, 250, 0.82, 0.77);
+        thump(0.003, 0.114, 281, 77, 0.29);
+        band(0.023, 0.16, 2750, 1.1, 0.26);
+        break;
+      case 'hurt':
+        thump(0, 0.4, 136, 43, 0.47);
+        band(0, 0.21, 587, 0.75, 0.79);
+        voice(0.39, 0.012, 144, 0.34);
+        break;
+      case 'dodge':
+        band(0, 0.55, 348, 0.78, 1.15, 0.11, 3.8);
+        band(0.06, 0.39, 1650, 0.85, 0.29, 0.065);
+        band(0.261, 0.29, 715, 0.93, 0.33, 0.028);
+        break;
+      case 'pickup':
+        bolt(0, 0.27);
+        thump(0.029, 0.18, 770, 1110, 0.095);
+        band(0.074, 0.28, 2650, 11, 0.21, 0.027);
+        break;
+      case 'wave':
+      case 'win':
+        // Brief radio squelch and a single transceiver chirp.
+        band(0, 0.31, 2160, 1.24, 0.39, 0.02);
+        thump(0.073, 0.28, 1187, 1185, 0.093, 2.7);
+        band(0.093, 0.78, 1170, 17, 0.21, 0.07);
+        band(0.17, 0.83, 163, 1.28, 0.85, 0.03);
+        if (name === 'win') {
+          band(0.31, 1.3, 780, 0.82, 0.43, 0.29, 3.4);
+          bolt(1.06, 0.28);
+        }
+        break;
+      case 'loss':
+        thump(0, 1.63, 124, 36, 0.48, 4.5);
+        band(0, 2.4, 141, 0.85, 1.3, 0.027);
+        band(0, 1.78, 652, 0.91, 0.6, 0.011);
+        break;
+    }
+    return buffer;
+  }
+}

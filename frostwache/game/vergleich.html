@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frostwache – Nachtbeleuchtung im Vergleich</title>
+<style>
+@font-face{font-family:Barlow;src:url('assets/barlow.ttf')}
+*{box-sizing:border-box}
+body{margin:0;background:#0a101a;color:#ecf4ff;font:18px Barlow,system-ui,sans-serif;display:grid;min-height:100svh;place-items:center}
+main{width:min(96vw,1280px,calc((100svh - 156px)*1.6));min-width:min(96vw,650px);padding:16px 0}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header{margin-bottom:14px}
+h1{font-size:clamp(20px,3vw,30px);margin:0;letter-spacing:.04em}
+a{color:#0a101a;background:#ffc679;border-radius:4px;padding:8px 17px;text-decoration:none;white-space:nowrap;letter-spacing:.03em}
+figure{margin:0;position:relative;overflow:hidden;isolation:isolate;--pos:40%;border-radius:5px}
+img{display:block;width:100%;height:auto;user-select:none;pointer-events:none}
+#old{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--pos)) 0 0)}
+input{cursor:ew-resize;display:block;position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;touch-action:pan-y}
+i{left:var(--pos);position:absolute;top:0;bottom:0;background:white;box-shadow:0 0 6px #0008;width:2px;pointer-events:none;transform:translateX(-1px)}
+i:after{content:"";font:12px system-ui;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;border:2px solid white;color:white;background:#0a101aba url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M12 9 5 16l7 7M20 9l7 7-7 7' stroke='white' stroke-width='2.3' fill='none'/%3E%3C/svg%3E") center/76% no-repeat;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%)}
+input:focus-visible+i:after{background-color:#a15b08}
+footer{margin-top:12px;font-size:16px;color:#acbdd2;text-align:center}
+button{color:#eaf2fe;border:1px solid #546477;cursor:pointer;background:#162337;font:inherit;letter-spacing:.04em;padding:7px 12px;border-radius:4px}
+button:hover,button:focus-visible{border-color:white}
+@media(max-width:600px){main{width:96vw}header,footer{gap:7px}footer{font-size:14px}a{font-size:16px;padding:8px}i:after{width:31px;height:31px;font-size:10px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>PINEBROOK · NACHTBELEUCHTUNG</h1><a href="./?v=7">Spiel starten →</a></header>
+<figure id="comparison">
+<img src="Pinebrook.jpg?v=7" width="1280" height="800" alt="Neue Nachtbeleuchtung und Taschenlampe im Schneetreiben">
+<img id="old" src="Pinebrook-vorher.jpg?v=7" width="1280" height="800" alt="Vorherige, hellere Nacht ohne Taschenlampe">
+<input type="range" min="0" max="100" value="40" aria-label="Anteil des Vorher-Bilds in Prozent"><i aria-hidden="true"></i>
+</figure>
+<footer><button id="before">Vorher</button><span>Zum Vergleichen die Linie verschieben</span><button id="after">Jetzt</button></footer>
+</main>
+<script>
+const panel=document.querySelector('figure'),slider=panel.querySelector('input');
+function setPosition(percent){
+ slider.value=percent;
+ panel.style.setProperty('--pos',slider.value+'%');
+}
+slider.addEventListener('input',()=>setPosition(slider.value));
+document.querySelector('#before').onclick=()=>setPosition(100);
+document.querySelector('#after').onclick=()=>setPosition(0);
+</script>
+</body>
+</html>
