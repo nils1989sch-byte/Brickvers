@@ -171,7 +171,7 @@
       }
       for(const lamp of county.lamps){
         if(lamp.y<1) continue;
-        this.effects.push(emitter(scene,'lamp',lamp.x,ground(lamp.x,lamp.z)+6.55,lamp.z));
+        const fx=emitter(scene,'lamp',lamp.x,ground(lamp.x,lamp.z)+6.55,lamp.z);fx.source=lamp;this.effects.push(fx);
       }
       this.tail=truck.children.find(m=>m.isMesh&&m.material.isMeshBasicMaterial
         &&m.material.color.r!==1);
@@ -190,11 +190,11 @@
       this.rig.updateMatrixWorld(true);
       const pos=this.truck.position;
       const brake=this.tail && this.tail.material.color.r>.82;
-      for(const {kind,style,volume,halo,side} of this.effects) {
+      for(const {kind,style,volume,halo,side,source} of this.effects) {
         const hand=kind==='hand',lamp=kind==='lamp',base=lamp?volume.position:hand?this.rig.position:pos;
         const distance=Math.hypot(base.x-x,base.z-z);
         const limit=lamp?42:60;
-        const dead=kind==='head'&&this.truck.userData.lights&&!this.truck.userData.lights[side<0?1:0];
+        const dead=source&&(source.broken||source.dim===0)||kind==='head'&&this.truck.userData.lights&&!this.truck.userData.lights[side<0?1:0];
         const visible=distance<limit&&!dead&&(!hand||lights.hand.intensity>0);
         halo.visible=volume.visible=visible;
         if(!visible) continue;
@@ -207,7 +207,7 @@
         uniforms.baseY.value=base.y-(lamp?6.55:hand?1.22:0);
         uniforms.clock.value=clock;
         const fade=1-T.MathUtils.smoothstep(distance,limit*.44,limit);
-        const power=fade*(hand&&lights.county.openHouse?.36:1)*(kind==='tail'&&brake?1.54:1);
+        const power=(source?source.dim??1:1)*fade*(hand&&lights.county.openHouse?.36:1)*(kind==='tail'&&brake?1.54:1);
         uniforms.intensity.value=power*style.power;
         const cosAngle=eye.z/Math.max(.01,Math.hypot(eye.x,eye.y*style.squash,eye.z));
         const glare=lamp?1:T.MathUtils.smoothstep(cosAngle,-.4,.73);

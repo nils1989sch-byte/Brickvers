@@ -33,6 +33,7 @@ function save(){
 function reset(load=false){
  player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,sp:100,mag:30,reserve:90,bag:[0,0,0,0],kills:0,found:0,phase:0,run:0,cool:0,reload:0,inv:0,dash:0};
  car=freshCar();
+ county.restorePosts();
  driving=false;target=null;clock=played=wheel=notice=flash=hit=stashTimer=radarTimer=0;spawnTimer=6;
  if(!load){v.snow.tiles.clear();v.snow.data.fill(0);v.snow.time=v.snow.next=0;v.snow.tex.needsUpdate=true;}
  for(let d of county.items)d.collected=false;
@@ -256,6 +257,16 @@ function crash(x,z,yaw){
 // the obstacle side, speed the closing speed in m/s, normal points from the
 // obstacle towards the pickup.
 const crashHandlers=[];
+// A hard hit snaps a street lamp: it falls away from the pickup and the glass bursts.
+crashHandlers.push((x,z,speed,n)=>{
+ if(speed<4.5)return;
+ const post=county.knock(x,z,-n.x,-n.z,speed);
+ if(!post)return;
+ const top=county.walkY(post.x,post.z)+6.6;
+ Shards.burst(post.x,top,post.z,-n.x*3,-n.z*3,18,true);
+ Shards.burst(post.x,county.walkY(post.x,post.z)+.6,post.z,-n.x*2,-n.z*2,10);
+ sound.play('hurt',0,.5);v.shake?.(.35);
+});
 function onCrash(x,z,speed,normal){
  for(const fn of crashHandlers){try{fn(x,z,speed,normal);}catch(err){console.error(err);}}
 }
@@ -779,7 +790,7 @@ function redraw(dt,snap=false){
   e.m.rotation.x=e.hp<=0?min(1.48,e.dead*6):e.stagger>0?-.3:0;
   if(e.hp<=0)e.m.position.y+=.17;
  }
- Ragdoll.sync();Shards.sync();
+ Ragdoll.sync();Shards.sync();county.topple(dt);
  showSupplies();Gore.update(dt,focus());
  v.torch.intensity=max(0,flash)*85;if(activeShot)activeShot.visible=flash>.019;
  sound.setIndoors?.(!driving&&!!county.roomAt(player.x,player.z));

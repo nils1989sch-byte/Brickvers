@@ -66,9 +66,10 @@ function grassMaterial(base,{elapsed,focusPos,autoPos,packMap,packOrigin}){
  };
  return material;
 }
+const _postAxis=new T.Vector3(),_postUp=new T.Vector3(0,1,0),_postYaw=new T.Quaternion(),_postDark=new T.MeshBasicMaterial({color:0x2a2722});
 class County{
  constructor(scene,low){
-  this.scene=scene;this.low=low;this.blocks=new Map();this.meshes=[];this.items=[];this.homes=[];this.lamps=[];this.batch=[];
+  this.scene=scene;this.low=low;this.blocks=new Map();this.meshes=[];this.items=[];this.homes=[];this.lamps=[];this.posts=[];this.batch=[];
   this.houses=[];this.openHouse=null;this.last={x:9999,z:9999};this.worldSeed=473;seed=this.worldSeed;
   // Batch types: 0-3 trees, 4 grass, 5 bush, 6 rock, 7 spruce, 8 snowy shrub, 9 bare street maple.
   const proto=[Flora.tree(0),Flora.tree(1),Flora.tree(2),Flora.tree(3),Flora.grass(),Flora.bush(),Flora.rock(),Flora.tree(7),Flora.shrub(),Flora.street()];
@@ -93,8 +94,7 @@ class County{
    this.plant(pick([0,2,3]),x+6.6,z-s*4.8,range(.72,1.2));
    this.plant(1,x-6.63,z+2,range(.74,1.14));
    if(!row&&j%2===0){
-    this.put(Buildings.streetLamp(),x-7.5+(s>0?2:0),s*6.4,angle);
-    this.lamps.push(new T.Vector3(x-7.5+(s>0?2:0),1.22,s*4.697));this.solid(x-7.5+(s>0?2:0),s*6.4,.23,.23);
+    this.post(x-7.5+(s>0?2:0),s*6.4,angle);
    }
    for(let i=0;i<7;i++)this.plant(pick([4,4,5]),x+range(1.7,6),z-s*range(4.4,6.2),range(.5,.91));
    this.item(x+range(-1.1,1.1),z-s*6.8);
@@ -103,8 +103,7 @@ class County{
    if(abs(i)<4)continue;
    const side=i%2?1:-1,x=i*24;
    if(roadDist(x,8)<3||abs(x-river(0))<26)continue;
-   this.put(Buildings.streetLamp(),x,side*6.4,side<0?0:Math.PI);
-   this.lamps.push(new T.Vector3(x,1.22,side*4.697));this.solid(x,side*6.4,.23,.23);
+   this.post(x,side*6.4,side<0?0:Math.PI);
   }
   for(let z of [-280,0,280]){
    this.sign('Cape Haven →','← Oak Farms',87,z-6.9,-.35);
@@ -448,6 +447,58 @@ class County{
   const block={x,z,w,d};
   for(let i=floor((x-w)/20);i<=floor((x+w)/20);i++)for(let j=floor((z-d)/20);j<=floor((z+d)/20);j++)
    this.bucket(i*20,j*20,true).solid.push(block);
+
+  return block;
+ }
+ // Street lamp that a pickup can snap: mesh, light record and collider.
+ post(x,z,yaw){
+  const mesh=this.put(Buildings.streetLamp(),x,z,yaw),lamp=new T.Vector3(x,1.22,Math.sign(z)*4.697);
+  this.lamps.push(lamp);
+  this.posts.push({mesh,lamp,block:this.solid(x,z,.23,.23),x,z,yaw,t:-1,angle:0,spin:0,ax:0,az:0});
+ }
+ knock(x,z,dx,dz,speed){
+  let post=null,best=1.7;
+  for(const p of this.posts){const d=hypot(p.x-x,p.z-z);if(p.t<0&&d<best){best=d;post=p;}}
+  if(!post)return null;
+  const n=max(1e-4,hypot(dx,dz));
+  Object.assign(post,{t:0,ax:dz/n,az:-dx/n,spin:min(2.4,.35+speed*.07)});
+  post.block.x=post.block.z=1e9;post.lamp.dim=1;
+  return post;
+ }
+ // Stand every snapped lamp back up (new game or reload; snapped lamps are not saved).
+ restorePosts(){
+  for(const p of this.posts){
+   if(p.t<0)continue;
+   Object.assign(p,{t:-1,angle:0,spin:0});
+   p.block.x=p.x;p.block.z=p.z;
+   delete p.lamp.dim;delete p.lamp.broken;
+   if(!this.lamps.includes(p.lamp))this.lamps.push(p.lamp);
+   p.mesh.quaternion.setFromAxisAngle(_postUp,p.yaw);
+   p.mesh.traverse(m=>{if(m.isSprite)m.visible=true;else if(m.userData.lit)m.material=m.userData.lit;});
+  }
+ }
+ // Animate snapped lamp posts: fall about the base, bounce, flicker, go dark.
+ topple(dt){
+  for(const p of this.posts){
+   if(p.t<0||p.t>4)continue;
+   p.t+=dt;
+   p.spin+=dt*(1.2+5.5*Math.sin(p.angle));
+   p.angle+=p.spin*dt;
+   if(p.angle>1.47){p.angle=1.47;p.spin=abs(p.spin)>.6?-p.spin*.22:0;}
+   const lamp=p.lamp;
+   if(lamp.dim>0){
+    lamp.dim=p.t<.75?(Math.sin(p.t*97)*Math.sin(p.t*41)>-.1?1:.08)*(1-p.t*.6):0;
+    if(!lamp.dim){
+     const i=this.lamps.indexOf(lamp);if(i>=0)this.lamps.splice(i,1);
+     lamp.broken=true;
+     p.mesh.traverse(m=>{
+      if(m.isSprite)m.visible=false;
+      else if(m.isMesh&&!m.castShadow){m.userData.lit??=m.material;m.material=_postDark;}
+     });
+    }
+   }
+   p.mesh.quaternion.setFromAxisAngle(_postAxis.set(p.ax,0,p.az),p.angle).multiply(_postYaw.setFromAxisAngle(_postUp,p.yaw));
+  }
  }
  plant(type,x,z,s,ang=range(0,TAU)){
   // Some tall pines become spruce, hashed so the shared seed is untouched.

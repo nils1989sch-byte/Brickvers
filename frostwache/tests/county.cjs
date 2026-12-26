@@ -201,7 +201,13 @@ for(const [x,z] of [[1.1,.48],[-2,27],[9,-4],[7,4],[523,.48],[202,0],[220,1],[19
   }
  }
 }
-assert.equal(fail.length+buried+exitBlocked,0);assert(!county.valid(-5.5,6.4,.33));assert(!county.valid(87,-6.9,.33));console.log({n,stuck,danger:fail.length,buried,exitBlocked,first:fail.slice(0,5)});
+assert.equal(fail.length+buried+exitBlocked,0);
+// Lamp posts snap on a hard hit, stop blocking, go dark and stand again on a new game.
+county.restorePosts();assert(!county.valid(-5.5,6.4,.33));
+{const lit=county.lamps.length,post=county.knock(-5.5,6.4,1,0,15);assert(post);assert(county.valid(-5.5,6.4,.33));
+ for(let i=0;i<240;i++)county.topple(1/120);assert(post.angle>1.3&&county.lamps.length===lit-1&&post.lamp.broken);
+ county.restorePosts();assert(!county.valid(-5.5,6.4,.33)&&county.lamps.length===lit&&post.angle===0);}
+assert(!county.valid(-5.5,6.4,.33));assert(!county.valid(87,-6.9,.33));console.log({n,stuck,danger:fail.length,buried,exitBlocked,first:fail.slice(0,5)});
 console.log("lamp base solid? ", !county.valid(-5.5,6.4,.33), "sign solid? ",!county.valid(87,-6.9,.33),"mailbox solid? ", !county.valid(-3.6,-6.14,.33));
 `;
 vm.runInNewContext(sources+tests+houseChecks+collisionChecks,globals);

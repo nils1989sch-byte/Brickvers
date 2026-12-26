@@ -109,7 +109,7 @@ class NightLights {
     const l=this.poles[pole++];
     l.position.set(p.x,floor+6.42,p.z);
     l.target.position.set(p.x,floor,p.z-Math.sign(p.z)*.73);
-    l.intensity=105*(1-smooth(17,30,d));
+    l.intensity=105*(1-smooth(17,30,d))*(p.dim??1);
     l.shadow.autoUpdate=l.intensity>0||!l.shadow.map;
    }else if(p.y<1&&porch<this.windows.length){
     const l=this.windows[porch++];
