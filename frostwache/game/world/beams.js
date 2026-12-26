@@ -194,7 +194,8 @@
         const hand=kind==='hand',lamp=kind==='lamp',base=lamp?volume.position:hand?this.rig.position:pos;
         const distance=Math.hypot(base.x-x,base.z-z);
         const limit=lamp?42:60;
-        const visible=distance<limit&&(!hand||lights.hand.intensity>0);
+        const dead=kind==='head'&&this.truck.userData.lights&&!this.truck.userData.lights[side<0?1:0];
+        const visible=distance<limit&&!dead&&(!hand||lights.hand.intensity>0);
         halo.visible=volume.visible=visible;
         if(!visible) continue;
         const uniforms=volume.material.uniforms;

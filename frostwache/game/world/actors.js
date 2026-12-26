@@ -571,6 +571,7 @@
       lose('bumper0',b>.85);
       lose('mirror1',l>.4);lose('mirror-1',r>.4);
       heads.forEach((m,i)=>m.material.color.setHex(lights[i]?0xffffff:0x161616));
+      root.userData.lights=[!!lights[0],!!lights[1]];
       crack.visible=f>.45;
       return shed;
     }

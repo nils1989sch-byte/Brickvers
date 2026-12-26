@@ -135,7 +135,8 @@ class NightLights {
    const l=this.heads[i],sign=i*2-1;
    l.position.set(.757*sign,.99,2.707).applyMatrix4(truck.matrixWorld);
    l.target.position.set(1.37*sign,-.22,14.25).applyMatrix4(truck.matrixWorld);
-   l.intensity=fade*78;
+   const on=truck.userData.lights?truck.userData.lights[1-i]:true;
+   l.intensity=on?fade*78:0;
    l.shadow.autoUpdate=fade>0||!l.shadow.map;
   }
  }
