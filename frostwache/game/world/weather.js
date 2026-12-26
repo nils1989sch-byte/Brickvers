@@ -48,7 +48,9 @@ class SnowGPU{
      }
      let phase=f.v.w+t*(2.2+f.p.w*.95);
      let gust=1.04*sin(.64*t+.15*f.p.x+.09*f.p.z)+.37*sin(.32*f.p.z+t*1.33);
-     let flow=vec3f(1.09+gust+.38*cos(phase),-.68-f.p.w*1.15+.19*sin(phase*1.26),
+     // Slow squalls sweep through the volume as a coherent front.
+     let squall=1.6*max(0.,sin(.23*t-.012*f.p.x));
+     let flow=vec3f(1.09+gust+squall+.38*cos(phase),-.68-f.p.w*1.15+.19*sin(phase*1.26),
                     .19+.45*sin(phase)-.26*gust+.39*cos(.3*t+f.p.y*.26));
      let vel=mix(f.v.xyz,flow,select(1.-exp(-dt*5.),1.,fresh));
      let local=fract(((f.p.xyz+vel*dt-centre)*basis)/extent+.5)-.5;
@@ -80,7 +82,9 @@ class SnowGPU{
      let facet=face*face;
      let speed=vec2f(dot(right,f.v.xyz),dot(up,f.v.xyz));
      let dir=normalize(speed+vec2f(0.,-.05));
-     let r=max(.46,(.51+f.p.w*f.p.w*(.68+.86*nearLens))*(.76+.35*facet)*u.screen.w);
+     // A few flakes are clumped aggregates, larger than the rest.
+     let clump=select(1.,1.75,fract(f.v.w*7.31)>.93);
+     let r=max(.46,(.51+f.p.w*f.p.w*(.68+.86*nearLens))*(.76+.35*facet)*clump*u.screen.w);
      let trail=clamp(length(speed)*u.screen.z*(.018+.046*fract(f.v.w*3.1)),.45,6.85);
      let q=uv*vec2f(r*1.36+.65,r+.65+trail*.5)-vec2f(0.,trail*.5);
      let offset=vec2f(-dir.y,dir.x)*q.x+dir*q.y;
@@ -184,10 +188,13 @@ class SnowGL{
      float face=sin(turn);
      float facet=face*face;
      float gust=clock*.64+flake.x*8.+flake.y*4.;
-     vec3 drift=vec3(1.09*clock-1.625*cos(gust)+.13*sin(turn),
+     // Squalls: a slow, spatially coherent push downwind. Position is the
+     // integral of the velocity term below, so trails stay consistent.
+     float sq=.23*clock+flake.y*.4;
+     vec3 drift=vec3(1.09*clock-1.625*cos(gust)+.13*sin(turn)-3.48*cos(sq),
                      -(.68+flake.w*1.15)*clock-.06*cos(turn),
                      .19*clock+.31*cos(gust)-.16*cos(turn));
-     vec3 velocity=vec3(1.09+1.04*sin(gust)+.37*cos(turn),
+     vec3 velocity=vec3(1.09+1.04*sin(gust)+.37*cos(turn)+.8*sin(sq),
                         -.68-flake.w*1.15+.17*face,
                         .19-.20*sin(gust)+.45*face);
      vec3 extent=vec3(66.,44.,56.);
@@ -198,7 +205,8 @@ class SnowGL{
      vec2 speed=(mat3(viewMatrix)*velocity).xy;
      vec2 dir=normalize(speed+vec2(0.,-.05));
      float nearLens=1.-smoothstep(5.,30.,depth);
-     float r=max(.43,(.42+flake.w*flake.w*(.58+.75*nearLens))*(.76+.35*facet)*screen.w);
+     float clump=fract(flake.z*53.7)>.93?1.75:1.;
+     float r=max(.43,(.42+flake.w*flake.w*(.58+.75*nearLens))*(.76+.35*facet)*clump*screen.w);
      float trail=clamp(length(speed)*screen.z*(.018+.046*fract(phase*3.1)),.45,6.85);
      vec2 q=position.xy*vec2(r*1.36+.65,r+.65+trail*.5)-vec2(0.,trail*.5);
      // Preserve the winding of the front-facing triangle pair.
