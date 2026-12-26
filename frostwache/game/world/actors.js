@@ -339,13 +339,63 @@
       }
     };
     root.userData.animate(0,0);
+    // Limb groups for ragdolls (physics.js). Child order stays untouched.
+    root.userData.rig={hip,torso,head,upper,legs:limbs,arms};
     return root;
   }
 
   function truck(){
     const root=group(),paint=0xa83422,edge=0x72231e,snow=0xd4e4ee,chrome=0xadb2b3;
     const axle=[], glass=0x243849, rubber=0x181a1d;
-    part(root,'truck-body',({box,loft,rod})=>{
+    // The body sways on its springs above the wheels; pivots sit at axle height.
+    const body=group(root,0,.62,0),shell=group(body,0,-.62,0);
+    const hinge=(x,y,z)=>{const g=group(shell,x,y,z);return [g,group(g,-x,-y,-z)];};
+    const parts={},crumple=[];
+    const [hood,hoodIn]=hinge(0,1.255,1.07);parts.hood=hood;
+    const hoodSkin=[part(hoodIn,'hood',({box,loft})=>{
+      box(edge,0,1.249,1.756,1.704,.018,1.373);
+      loft(paint,[[1.251,.829,.704,1.764],[1.298,.766,.631,1.752]],.135,24);
+    },enamel),
+    part(hoodIn,'hood-frost',({ball})=>{for(const s of sides)ball(snow,s*.76,1.293,1.587,.086,.026,.359);})];
+    for(const m of hoodSkin){m.geometry=m.geometry.clone();m.userData.rest=m.geometry.attributes.position.array.slice();}
+    // Buckle the hood into a tent between hinge and latch, twisted to one side.
+    let hoodState='';
+    function buckle(amount,twist){
+      const key=amount.toFixed(3)+twist.toFixed(3);
+      if(key===hoodState)return;hoodState=key;
+      for(const m of hoodSkin){
+        const attr=m.geometry.attributes.position,a=attr.array,rest=m.userData.rest;
+        for(let i=0;i<a.length;i+=3){
+          const t=Math.max(0,Math.min(1,(rest[i+2]-1.07)/1.37));
+          a[i]=rest[i];
+          a[i+1]=rest[i+1]+amount*(.34*Math.sin(PI*Math.pow(t,.8))+.05*Math.sin(rest[i]*9))+twist*rest[i]*.22*t;
+          a[i+2]=rest[i+2]-amount*.3*t;
+        }
+        attr.needsUpdate=true;m.geometry.computeVertexNormals();
+      }
+    }
+    for(const s of sides){
+      const [mirror,inner]=hinge(s*.93,1.26,.74);parts['mirror'+s]=mirror;
+      part(inner,'mirror'+s,({box,rod,ball})=>{
+        rod(black,[s*.908,1.255,.742],[s*1.164,1.345,.651],.029);
+        box(black,s*1.147,1.41,.671,.178,.166,.071,0,s*.175);
+        box(chrome,s*1.147,1.403,.627,.156,.141,.017,0,s*.175);
+        ball(snow,s*1.13,1.489,.672,.103,.025,.048);
+      },trim);
+    }
+    const [front,frontIn]=hinge(0,.55,2.6);parts.bumper1=front;
+    part(frontIn,'bumper-front',({box})=>{
+      box(chrome,0,.573,2.56,2.041,.149,.207);
+      box(coal,0,.527,2.612,1.94,.04,.109);
+      box(0xc5c8bb,0,.578,2.674,.404,.119,.022);
+      for(const s of sides)box(chrome,s*.239,.571,2.668,.08,.189,.063);
+    },trim);
+    const [rear,rearIn]=hinge(0,.52,-2.6);parts.bumper0=rear;
+    part(rearIn,'bumper-rear',({box})=>{
+      box(chrome,0,.517,-2.554,2.039,.176,.173);
+      box(0xc5c8bb,0,.519,-2.65,.404,.119,.024);
+    },trim);
+    crumple.push(part(shell,'truck-body',({box,loft,rod})=>{
       box(black,0,.512,0,1.67,.205,4.76);
       box(coal,0,.53,1.69,1.55,.254,1.22);
       // Open cargo box with corrugated floor, spare, inner wheel wells and capped rails.
@@ -369,8 +419,6 @@
       // Slab hood and the rolled upper edge.
       loft(paint,[[.948,.987,.68,1.873],[1.136,1.01,.686,1.862],[1.226,.987,.645,1.841],
         [1.255,.95,.618,1.837]],.2,24);
-      box(edge,0,1.249,1.756,1.704,.018,1.373);
-      loft(paint,[[1.251,.829,.704,1.764],[1.298,.766,.631,1.752]],.135,24);
       box(edge,0,.824,2.424,1.97,.424,.23);
       box(black,0,.917,2.553,1.962,.444,.045);
       for(const s of sides){
@@ -394,32 +442,23 @@
         box(paint,s*.919,1.475,.773,.096,.797,.096,-.632,0,s*.16);
         box(paint,s*.931,1.488,.529,.037,.566,.048,0,0,s*.134);
         box(edge,s*.998,.839,.199,.059,.069,1.248);
-        rod(black,[s*.908,1.255,.742],[s*1.164,1.345,.651],.029);
-        box(black,s*1.147,1.41,.671,.178,.166,.071,0,s*.175);
         box(edge,s*.971,1.209,1.941,.058,.021,1.095);
       }
-    },enamel);
-    part(root,'chrome',({box,rod})=>{
+    },enamel));
+    crumple.push(part(shell,'chrome',({box,rod})=>{
       box(glass,0,1.513,-.485,1.585,.452,.029,.04);
       box(glass,0,1.511,.79,1.749,.605,.042,-.627);
-      box(chrome,0,.573,2.56,2.041,.149,.207);
-      box(chrome,0,.517,-2.554,2.039,.176,.173);
-      box(coal,0,.527,2.612,1.94,.04,.109);
-      box(0xc5c8bb,0,.578,2.674,.404,.119,.022);
-      box(0xc5c8bb,0,.519,-2.65,.404,.119,.024);
       for(const s of sides){
         box(glass,.93*s,1.496,.139,.034,.531,.824,0,0,s*.14);
         for(let i=0;i<8;i++){
           box(glass,.928*s,1.248+i*.062,.772-i*.022,.028,.065,.406-i*.045,0,0,s*.14);
         }
-        box(chrome,s*1.147,1.403,.627,.156,.141,.017,0,s*.175);
         box(chrome,s*1.021,1.076,-.206,.047,.045,.216);
         box(black,s*1.022,.494,.14,.148,.046,1.777);
         rod(chrome,[s*1.077,.472,-.763],[s*1.077,.472,1.077],.036);
         box(chrome,s*.754,.923,2.586,.426,.379,.044);
         box(coal,s*.754,.929,2.599,.383,.339,.042);
         box(chrome,s*.553,.928,2.587,.022,.407,.035);
-        box(chrome,s*.239,.571,2.668,.08,.189,.063);
         // Windscreen wipers.
         rod(black,[s*.431-.149,1.278,1.006],[s*.431+.217,1.312,.969],.014);
         rod(black,[s*.431-.123,1.304,.979],[s*.431+.374,1.32,.964],.009);
@@ -427,32 +466,33 @@
       for(let j=0;j<7;j++)box(steel,0,.737+j*.064,2.587,1.08,.029,.031);
       box(chrome,0,.922,2.608,.187,.117,.017);
       box(0x203045,0,.922,2.619,.167,.097,.012);
-    },trim);
-    part(root,'frost',({loft,ball,box})=>{
+    },trim));
+    crumple.push(part(shell,'frost',({loft,ball,box})=>{
       loft(snow,[[1.849,.834,.53,.071],[1.904,.856,.525,.072],[1.938,.731,.45,.061],[1.959,.485,.37,.036]],.415,24);
       ball(white,-.066,1.941,.072,.572,.043,.423);
       for(const s of sides){
         box(snow,s*.934,1.23,-1.526,.163,.044,2.051);
         ball(snow,s*.765,.987,-1.64,.163,.057,.532);
         ball(snow,s*.979,1.216,1.726,.052,.044,.629);
-        ball(snow,s*1.13,1.489,.672,.103,.025,.048);
         ball(snow,s*.515,1.287,1.166,.429,.064,.157);
-        ball(snow,s*.76,1.293,1.587,.086,.026,.359);
         ball(snow,s*.937,1.217,.177,.077,.033,.576);
       }
       for(let i=0;i<10;i++)ball(snow,.646*Math.sin(i*3),.87,-2.281+i*.111,.23,.04,.16);
       for(let j=0;j<6;j++)ball(white,-.7+j*.26,1.318,1.222,.167,.042,.127+.079*Math.cos(j*3));
-    });
-    part(root,'headlight',({box})=>{
+    }));
+    // Headlamps per side so a smashed lamp can go dark: lights[0] left (+x), lights[1] right.
+    const heads=[1,-1].map(s=>part(shell,'headlight'+s,({box})=>{
+      box(0xfff5c2,s*.757,.99,2.631,.343,.153,.031);
+      box(0xf19a3a,s*.757,.836,2.631,.341,.068,.025);
+      box(0xe98e36,s*.995,.869,2.392,.023,.064,.123);
+    },lamps.clone()));
+    part(shell,'rearlamps',({box})=>{
       for(const s of sides){
-        box(0xfff5c2,s*.757,.99,2.631,.343,.153,.031);
-        box(0xf19a3a,s*.757,.836,2.631,.341,.068,.025);
-        box(0xe98e36,s*.995,.869,2.392,.023,.064,.123);
         box(0xff9f31,s*.886,1.097,-2.581,.141,.069,.021);
         box(0xffead9,s*.886,.859,-2.581,.141,.043,.021);
       }
     },lamps);
-    const tail=part(root,'tail',({box})=>{
+    const tail=part(shell,'tail',({box})=>{
       for(const s of sides)box(0xffffff,s*.886,.982,-2.581,.138,.141,.021);
     },lamps.clone());
     for(const s of sides)for(const d of sides){
@@ -474,13 +514,83 @@
       });
       axle.push({pivot,wheel,d});
     }
-    root.userData.animate=(distance,turn,brake)=>{
+    // Spider cracks on the windscreen, shown after a hard frontal hit.
+    const crack=group(shell,0,1.511,.79);crack.rotation.x=-.627;
+    {
+      const pts=[];let seed=7;
+      const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+      for(const [cx,cy] of [[-.38,.02],[.27,-.08]]){
+        for(let k=0;k<9;k++){
+          let x=cx,y=cy,a=k/9*2*PI+rnd()*.5;
+          for(let n=0;n<4;n++){
+            const l=.05+rnd()*.12,nx=Math.max(-.85,Math.min(.85,x+Math.cos(a)*l)),ny=Math.max(-.29,Math.min(.29,y+Math.sin(a)*l));
+            pts.push(x,y,.026,nx,ny,.026);x=nx;y=ny;a+=rnd()-.5;
+          }
+        }
+      }
+      const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pts,3));
+      const lines=new T.LineSegments(g,new T.LineBasicMaterial({color:0xdbe8f0,transparent:true,opacity:.75}));
+      crack.add(lines);crack.visible=false;
+    }
+    // Private geometry for the dentable shells; the shared cache keeps pristine copies.
+    for(const m of crumple){m.geometry=m.geometry.clone();m.userData.rest=m.geometry.attributes.position.array.slice();}
+    // Push vertices near a local impact point inwards along (nx,nz).
+    function dent(px,py,pz,nx,nz,depth,radius=1.05){
+      for(const m of crumple){
+        const attr=m.geometry.attributes.position,a=attr.array,rest=m.userData.rest;
+        let moved=false;
+        for(let i=0;i<a.length;i+=3){
+          const dx=rest[i]-px,dy=(rest[i+1]-py)*1.4,dz=rest[i+2]-pz,d=Math.hypot(dx,dy,dz);
+          if(d>=radius)continue;
+          const w=(1-d/radius)**2*(.7+.6*((i*2654435761>>>0)%997)/997);
+          const done=(a[i]-rest[i])*nx+(a[i+2]-rest[i+2])*nz;
+          const push=Math.min(depth*w,Math.max(0,.34*w-done));
+          if(push<=0)continue;
+          // Crumple: sheet metal folds up or down, not only inwards.
+          const fold=((i*40503>>>0)%1000)/500-1;
+          a[i]+=nx*push;a[i+2]+=nz*push;a[i+1]+=push*(.55*fold-.12);a[i+(nx?2:0)]+=push*.35*fold;moved=true;
+        }
+        if(moved){attr.needsUpdate=true;m.geometry.computeVertexNormals();}
+      }
+    }
+    function restore(){
+      buckle(0,0);
+      for(const m of crumple){m.geometry.attributes.position.array.set(m.userData.rest);m.geometry.attributes.position.needsUpdate=true;m.geometry.computeVertexNormals();}
+    }
+    const ease=(a,b,x)=>{const k=Math.max(0,Math.min(1,(x-a)/(b-a)));return k*k*(3-2*k);};
+    // zones [front, rear, left(+x), right(-x)] in 0..1, lights [left, right].
+    function wreck(zones,lights=[true,true]){
+      const [f,b,l,r]=zones,shed=[];
+      const lose=(name,gone)=>{const g=parts[name];if(gone&&g.visible)shed.push(name);g.visible=!gone;};
+      hood.rotation.x=-.16*ease(.5,.9,f);hood.rotation.z=.06*ease(.5,.9,f)*(l>r?1:-1);
+      buckle(ease(.2,.75,f),ease(.45,.9,f)*(l>r?1:-1));
+      lose('hood',f>.96);
+      front.rotation.set(.18*ease(.4,.75,f),0,.22*ease(.4,.75,f));front.position.y=.55-.08*ease(.4,.75,f);
+      lose('bumper1',f>.85);
+      rear.rotation.set(-.15*ease(.4,.75,b),0,-.2*ease(.4,.75,b));rear.position.y=.52-.08*ease(.4,.75,b);
+      lose('bumper0',b>.85);
+      lose('mirror1',l>.4);lose('mirror-1',r>.4);
+      heads.forEach((m,i)=>m.material.color.setHex(lights[i]?0xffffff:0x161616));
+      crack.visible=f>.45;
+      return shed;
+    }
+    // World-space copy of a part that just broke off, for debris.
+    function detach(name){
+      const g=parts[name];
+      g.updateMatrixWorld(true);
+      const copy=g.clone();copy.visible=true;
+      g.matrixWorld.decompose(copy.position,copy.quaternion,copy.scale);
+      return copy;
+    }
+    root.userData.animate=(distance,turn,brake,roll=0,pitch=0,rearDistance=distance)=>{
       for(const {pivot,wheel,d} of axle){
         if(d>0)pivot.rotation.y=turn*.48;
-        wheel.rotation.x=distance/.442;
+        wheel.rotation.x=(d>0?distance:rearDistance)/.442;
       }
+      body.rotation.set(pitch,0,roll);
       tail.material.color.setHex(brake?0xff2411:0x94180e);
     };
+    Object.assign(root.userData,{dent,restore,wreck,detach,parts});
     root.userData.animate(0,0,false);
     return root;
   }
