@@ -50,6 +50,8 @@ Leertaste im Pickup     Bremsen
 M                       Karte
 B                       Rucksack
 V oder Mausrad          Zoom der isometrischen Ansicht ändern
+N / Umschalt+N         Uhrzeit eine Stunde vor / zurück
+E                       Ein- und Aussteigen, auch bei anderen Fahrzeugen
 Esc oder P              Pause oder weiterspielen
 
 PS5-Controller (DualSense)

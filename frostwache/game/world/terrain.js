@@ -402,14 +402,14 @@ function makeTerrain(scene,snow,low){
   coverMap:{value:coverMap},latticeMap:{value:latticeMap},
   packMap:{value:snow.tex},packOrigin:{value:snow.origin},elevation:{value:elevation},randMap:{value:noise},
   lightsPos:{value:Array.from({length:6},()=>new T.Vector3(-1200,0,-1200))},
-  autoPos:{value:new T.Vector4()},focusPos:{value:new T.Vector2()},elapsed:{value:0}
+  autoPos:{value:new T.Vector4()},focusPos:{value:new T.Vector2()},elapsed:{value:0},dayExposure:{value:1}
  };
  const shared=`
  uniform sampler2D elevation,randMap,packMap;
  uniform vec2 packOrigin,focusPos;
  uniform vec4 autoPos;
  uniform vec3 lightsPos[6];
- uniform float elapsed;
+ uniform float elapsed,dayExposure;
  vec4 landData(vec2 p){return texture2D(elevation,(p+768.5)/1536.0);}
  float levelAt(vec4 e){return dot(e.rg,vec2(256.,1.))*255./2048.-3.;}
  float grain(vec2 p){return texture2D(randMap,p/256.).r;}
@@ -631,7 +631,7 @@ function makeTerrain(scene,snow,low){
     float tail=(1.-smoothstep(.03,1.18,abs(lateral-.86)))*smoothstep(5.1,5.4,-ahead)*(1.-smoothstep(5.4,9.,-ahead));
     float redRays=(1.-smoothstep(.015,.72,abs(lateral-.88+rough)))*smoothstep(5.24,5.81,-ahead)*(1.-smoothstep(5.48,12.5,-ahead));
     tail+=redRays*wet*grooves*.47;
-    vec3 vehicle=vec3(.94,.025,.008)*tail*.61;
+    vec3 vehicle=vec3(.94,.025,.008)*tail*.61*dayExposure;
     float contact=(1.-smoothstep(.65,1.55,lateral))*(1.-smoothstep(1.9,3.4,abs(ahead+2.55)));
     outgoingLight=(outgoingLight+extra*col+gloss+vehicle*(col+.064+wet*.06))*(1.-contact*.85);
     // Faint static shimmer for distant views where single glints fade out.

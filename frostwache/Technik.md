@@ -53,3 +53,11 @@ Für die Raumdarstellung diente die isometrische Ansicht von [Project Zomboid](h
 ## Umfang
 
 Pinebrook liegt in einem frei erkundbaren, fiktiven Landstrich in Maine. Er enthält eine Vorstadt, Felder, elf Farmen, Wald, drei Brücken über den Elk River und die Küste von Cape Haven. Die 36 Wohnhäuser der Vorstadt und elf Farmhäuser verwenden vier Grundrissvarianten. Alle haben pro Erdgeschoss drei Vorratskisten. Zusammen mit 171 Kisten im Freien sind das 312 Fundorte. Scheunen sind von außen zu sehen. Eine Großstadt ist für später vorgesehen.
+
+## Version 8: Tiefschnee, Fahrzeuge, Tageszeit und Wasser
+
+- **Tiefschnee:** `driftDepth(x,z)` in terrain.js und `snowDepth()` im Shader lesen dieselben Gitterdaten. Verwehungen aus Value-Noise mit Domain-Warping, Wechten im Lee der Häuser, geräumte Straßen. Stiefel ziehen Rinnen, Reifen Furchen. Die Figur steht auf dem gepressten Grund (`floorAt`), das Schnee-Mesh verdeckt die Unterschenkel. Laufen in tiefem Pulver ist bis zu 55 % langsamer, flache Autos bremsen am Unterboden. Licht: Wrap-Diffuse, Transluzenz nach Barré-Brisebois (GDC 2011), Glitzern nach Wang & Bowles, Windriffel und Sastrugi als Normalen.
+- **Fahrzeuge:** Acht Klassen teilen ein Reifenmodell mit Parametern je Klasse (`CLASSES` in play.js, Maße in `Actors.VEHICLES`). Ein skalierter Träger bringt die festen Scheinwerferpositionen auf die Lampen des aktiven Fahrzeugs.
+- **Tageszeit:** `Daycycle` in scene.js mit realer Sonnenbahn für Maine Ende Dezember, erfundener Mondbahn und Farbverläufen je Sonnenhöhe. Laternen schalten per Lichtsensor. Sonne und Mond werfen kontaktverhärtende weiche Schatten (PCSS-Näherung), die AO-Abtastung ist pro Pixel gedreht, die Lichtkegel nutzen 8 Schritte mit Startversatz. Motion Blur nur als Kameraverschiebung ab etwa 50 km/h auf dem Desktop. Eine HDRI- bzw. PMREM-Umgebung und GTAO wurden geprüft und verworfen (Kosten, Nachtwirkung).
+- **Wasser:** Sieben Gerstner-Wellen nach GPU Gems Kap. 1 mit Brandung, Tiefenfarbe und Fresnel. Der Elk River hat eine zweiphasige Flowmap nach Vlachos (SIGGRAPH 2010), Randeis und Schollen. `THREE.Reflector` funktioniert mit der Orthokamera nicht; Spiegelungen kommen analytisch von Mond, Sonne und Spotlights sowie aus einem Höhenfeld-Test.
+- Recherche und Quellen: Recherche-Grafik.md.

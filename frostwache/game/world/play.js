@@ -25,11 +25,17 @@ function begin(){
  sound.unlock();mode='play';return true;
 }
 function say(msg,d=2.2){notice=d;$('toast').textContent=msg;}
+// Daycycle lives in scene.js, which the logic tests do not load.
+const daycycle=()=>typeof Daycycle!=='undefined'?Daycycle:null;
+function clockText(){
+ const h=daycycle()?.time??1,m=floor(h*60)%60;
+ return String(floor(h)).padStart(2,'0')+':'+String(m).padStart(2,'0');
+}
 function save(){
  if(!player||player.hp<=0)return;
  // car is the vehicle driven last; fleet holds the others (older saves: car only, the pickup).
  const data={player,car,driving,target,played,collected:county.items.filter(d=>d.collected).map(d=>d.id),
-  active:car.id,fleet:fleet.filter(s=>s!==car).map(slim)};
+  active:car.id,fleet:fleet.filter(s=>s!==car).map(slim),day:daycycle()?{time:Daycycle.time,days:Daycycle.days}:undefined};
  try{localStorage.setItem('frostwache.maine.1',JSON.stringify(data));}catch{}
 }
 function reset(load=false){
@@ -53,6 +59,7 @@ function reset(load=false){
    }
    revive(active,data.car);mount(active);driving=data.driving;
    target=data.target;played=data.played;
+   if(daycycle()&&data.day&&Number.isFinite(data.day.time)&&!/[?&]zeit=/.test(location.search)){Daycycle.set(data.day.time);Daycycle.days=data.day.days|0;}
    for(let id of data.collected)if(county.items[id])county.items[id].collected=true;
   }
  }catch{}
@@ -971,6 +978,8 @@ function bind(){
    return;
   }
   if(code==='KeyV'&&(mode==='play'||mode==='ready')){changeZoom();return;}
+ // N skips an hour ahead, Shift+N one back.
+ if(code==='KeyN'&&daycycle()&&(mode==='play'||mode==='ready')){Daycycle.set((Daycycle.time+(e.shiftKey?23:1))%24);say(clockText());return;}
   if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowUp','ArrowDown','ArrowRight','KeyF','Space','KeyR','ShiftLeft','KeyE'].includes(code)||!begin())return;
   e.preventDefault();pressed.add(code);
   if(code==='KeyE')enter();
@@ -1054,7 +1063,7 @@ function hud(force=false){
  $('help').style.opacity=played<9?'1':'0';
  const label=caseLabel();$('enter').hidden=!label||driving&&abs(car.speed)>2.6;
  const prompt=$('enter').querySelector('span');if(prompt.textContent!==label)prompt.textContent=label;
- txt('region',county.roomAt(p.x,p.z)?'IM HAUS':'MAINE · USA');
+ txt('region',(county.roomAt(p.x,p.z)?'IM HAUS':'MAINE · USA')+' · '+clockText());
  $('glass').style.boxShadow=hit>0?'inset 0 0 90px rgba(255,32,12,'+hit*1.6+')':'none';
  if(driving){
   txt('velocity',Math.round(abs(car.speed)*3.6));txt('fuel','Tank '+Math.ceil(car.fuel)+' %');document.querySelector('.fuel i').style.width=car.fuel+'%';

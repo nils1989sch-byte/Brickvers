@@ -30,8 +30,9 @@ var Gore=(()=>{
   if(county.roomAt(x,z)||county.porchAt(x,z))return county.walkY(x,z);
   let y=ground(x,z);
   if(!bridge(x,z))y+=.28*(1-smooth(0,1.15,Math.abs(roadDist(x,z)-5.04)))*smooth(10,19,waterDist(x,z));
-  const sink=vista.snow&&vista.snow.depth?vista.snow.depth(x,z):0;
-  return y-sink*.8;
+  const snow=vista.snow;
+  if(snow&&snow.surfaceAt)return y+snow.surfaceAt(x,z);
+  return y-(snow&&snow.depth?snow.depth(x,z):0)*.8;
  }
 
  // ---------- droplets ----------

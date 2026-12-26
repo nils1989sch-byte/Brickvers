@@ -321,7 +321,8 @@ class Vista{
   const ridge=bridge(x,z)?0:.28*(1-smooth(0,1.15,abs(roadDist(x,z)-5.04)))*smooth(10,19,waterDist(x,z));
   const y=ground(x,z)+ridge*(car?.28:1),sink=this.snow.depth(x,z);
   const hard=!car&&(this.county.roomAt(x,z)||this.county.porchAt(x,z));
-  m.position.set(x,hard?this.county.walkY(x,z):y-sink*(car?.2:.53)-(car?.048:.032),z);
+  const sole=!car&&this.snow.floorAt?this.snow.floorAt(x,z):0;
+  m.position.set(x,hard?this.county.walkY(x,z):y+sole-sink*(car?.2:.53)-(car?.048:.032),z);
   m.rotation.order='YXZ';m.rotation.y=yaw;
   if(car){
    const u=sin(yaw),v=cos(yaw);
@@ -357,6 +358,7 @@ class Vista{
   const room=this.county.openHouse;
   this.land.contacts.update(this.county,x,z);
   this.land.uniforms.autoPos.value.set(car.x,car.z,sin(car.yaw),cos(car.yaw));
+  this.land.uniforms.dayExposure.value=Daycycle.exposure;
 
   for(let m of this.motes){m.t-=dt;m.x+=m.dx*dt;m.y+=m.dy*dt;m.z+=m.dz*dt;m.dy-=9.81*dt;}
   let live=0;
