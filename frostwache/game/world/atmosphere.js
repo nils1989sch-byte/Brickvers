@@ -23,8 +23,14 @@ class Atmosphere {
    colorBuffer:{value:frame.texture},depthBuffer:{value:frame.depthTexture},
    weatherNoise:{value:null},clock:{value:0},waterline:{value:0},
    extent:{value:new T.Vector4()},toWorld:{value:new T.Matrix4()},
-   shelter:{value:new T.Vector4()},lampA:{value:new T.Vector3()},lampB:{value:new T.Vector3()}
+   shelter:{value:new T.Vector4()},lampA:{value:new T.Vector3()},lampB:{value:new T.Vector3()},
+   // Daycycle: haze colour (linear), haze density scale, lamp glow per pole,
+   // AO lift threshold scale, and the camera-pan blur vector (uv) with the
+   // world position of the followed subject (kept sharp).
+   hazeColor:{value:new T.Vector3(.049,.079,.147)},hazeScale:{value:1},lampGlow:{value:new T.Vector2(1,1)},
+   liftScale:{value:1},smear:{value:new T.Vector3()},subject:{value:new T.Vector2()}
   };
+  this.blur=!low;
   const shader=new T.ShaderMaterial({
    depthWrite:false,depthTest:false,uniforms:u,toneMapped:false,
    defines:{PAIRS:low?3:5},
@@ -40,7 +46,9 @@ class Atmosphere {
     uniform vec4 extent,shelter;
     uniform mat4 toWorld;
     uniform float clock,waterline;
-    uniform vec3 lampA,lampB;
+    uniform vec3 lampA,lampB,hazeColor,smear;
+    uniform vec2 lampGlow,subject;
+    uniform float hazeScale,liftScale;
     float depthAt(vec2 uv){return extent.z+texture2D(depthBuffer,uv).r*extent.w;}
     // An orthographic pixel subtends the same ground distance throughout the
     // scene. Paired horizon samples cancel on a plane, including sloping roofs.
@@ -50,9 +58,12 @@ class Atmosphere {
      return tangent*(1.-smoothstep(.48,1.53,abs(dz)));
     }
     float shadow(float z){
-     vec2 dir=vec2(.967,.255);
-     float total=0.;
      float s=3.14159265/float(PAIRS);
+     // Rotate the pair fan per pixel by up to one step (interleaved gradient
+     // noise); MSAA resolve and the lens pass average the residual pattern.
+     float j=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*s;
+     vec2 dir=mat2(cos(j),sin(j),-sin(j),cos(j))*vec2(.967,.255);
+     float total=0.;
      mat2 rot=mat2(cos(s),sin(s),-sin(s),cos(s));
      for(int i=0;i<PAIRS;i++){
       vec2 uv=dir/extent.xy;
@@ -88,9 +99,23 @@ class Atmosphere {
      float z=depthAt(coord);
      vec3 w=(toWorld*vec4((coord-.5)*extent.xy,-z,1.)).xyz;
      vec3 c=texture2D(colorBuffer,coord).rgb;
+     // Camera motion blur while driving fast: the orthographic view only pans,
+     // so static pixels share one screen velocity. The followed car moves with
+     // the camera and is masked by its world-space distance.
+     if(smear.z>.001){
+      float keep=smoothstep(3.1,5.6,length(w.xz-subject));
+      vec2 v=smear.xy*smear.z*keep;
+      if(dot(v,v)>1e-7){
+       vec3 acc=c;
+       for(int i=1;i<=6;i++){float t=float(i)/6.-.5-1./12.;acc+=texture2D(colorBuffer,coord+v*t).rgb;}
+       c=acc/7.;
+      }
+     }
      float ao=shadow(z);
      float light=max(c.r,max(c.g,c.b));
-     c*=mix(ao,1.,smoothstep(.21,1.14,light)*.8);
+     // Lamp-lit surfaces need no ambient occlusion; daylight raises the bar so
+     // corners in sunlit snow still darken.
+     c*=mix(ao,1.,smoothstep(.21*liftScale,1.14*liftScale,light)*.8);
      // A shallow, moving layer of spindrift, lit on the lee side of lamps.
      // Evaluate halfway through the layer along the fixed camera ray.
      vec2 p=w.xz+clamp(waterline-w.y+1.,0.,3.6)-vec2(.92,.24)*clock;
@@ -101,9 +126,9 @@ class Atmosphere {
      float drift=smoothstep(.34,.86,mass*.41+curl*.42+tendrils*.17);
      float layer=1.-smoothstep(.42,3.9,w.y-waterline);
      float far=smoothstep(34.,61.,z);
-     float density=(.004+.112*far+layer*(.008+.077*drift));
-     float warm=amber(w,lampA)+amber(w,lampB);
-     vec3 haze=vec3(.049,.079,.147)+warm*vec3(.42,.211,.093);
+     float density=(.004+.112*far+layer*(.008+.077*drift))*hazeScale;
+     float warm=amber(w,lampA)*lampGlow.x+amber(w,lampB)*lampGlow.y;
+     vec3 haze=hazeColor+warm*vec3(.42,.211,.093);
      vec2 wall=abs(w.xz-shelter.xz)-vec2(5.1,4.15);
      float outside=smoothstep(.04,1.22,max(wall.x,wall.y));
      float inside=shelter.w*(1.-outside);
@@ -132,6 +157,23 @@ class Atmosphere {
   u.toWorld.value.copy(camera.matrixWorld);
   u.extent.value.set(camera.right*2,camera.top*2,camera.near,camera.far-camera.near);
   u.lampA.value.copy(localLights.poles[0].position);u.lampB.value.copy(localLights.poles[1].position);
+  const D=window.Daycycle;
+  if(D){
+   u.hazeColor.value.set(...D.haze);
+   u.hazeScale.value=(1+.3*D.daylight)*(1+.6*(D.snowfall-.67));
+   u.liftScale.value=1+1.6*D.daylight;
+   const p=localLights.poles;
+   u.lampGlow.value.set(D.lampOn(p[0].position.x,p[0].position.z)*D.exposure,D.lampOn(p[1].position.x,p[1].position.z)*D.exposure);
+  }
+  // Blur over 1/80 s of camera travel, fading in from 47 to 79 km/h; off on low-end devices.
+  const pan=world.pan,speed=world.speed||0;
+  const amount=this.blur&&pan?(speed>13?Math.min(1,(speed-13)/9):0):0;
+  if(amount>0){
+   const len=Math.hypot(pan.x,pan.y)/80,cap=Math.min(len,.016);
+   const n=Math.hypot(pan.x,pan.y)||1;
+   u.smear.value.set(pan.x/n*cap,pan.y/n*cap,amount);
+   u.subject.value.set(world.target.x,world.target.z);
+  }else u.smear.value.z=0;
   u.weatherNoise.value=world.land.uniforms.randMap.value;
   renderer.setRenderTarget(this.frame);renderer.render(scene,camera);
   const background=scene.background,mask=camera.layers.mask;

@@ -1,10 +1,210 @@
 'use strict';
+/* Daycycle: game clock, sun and moon paths and the light palette for Pinebrook
+   in late December (44.6° N). Pure JavaScript so tests can load it without
+   WebGL. Vista applies the values to Three.js lights every frame.
+   Public API (read-only unless noted):
+    Daycycle.time        hours 0..24 (write via set(h))
+    Daycycle.set(h)      jump to an hour; Daycycle.speed scales the clock (writable)
+    Daycycle.length      real seconds per game day (writable, default 1440 = 24 min)
+    Daycycle.paused      stop the clock (writable)
+    Daycycle.elevation   sun elevation in degrees
+    Daycycle.sun / moon  unit vectors towards sun / moon {x,y,z}, +x east, +z south
+    Daycycle.key         direction of the shadow-casting light (sun or moon)
+    Daycycle.daylight    0 night .. 1 full day (smooth through twilight)
+    Daycycle.twilight    0..1, peaks around sunrise and sunset (golden/blue hour)
+    Daycycle.exposure    1 at night .. ~.17 at noon; scale artificial lights by it
+    Daycycle.snowfall    0..1 slowly varying snowfall/fog strength
+    Daycycle.lampOn(x,z) 0..1 photocell state of a street lamp at that position
+    Daycycle.uniforms    shared Three.js uniforms for custom shaders (see below)
+*/
+const Daycycle=(()=>{
+ const RAD=Math.PI/180,LAT=44.6*RAD,DEC=-23.2*RAD;
+ const clamp01=t=>t<0?0:t>1?1:t;
+ const smoothstep=(a,b,x)=>{const t=clamp01((x-a)/(b-a));return t*t*(3-2*t);};
+ const lin=c=>c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4);
+ const rgb=h=>[lin((h>>16&255)/255),lin((h>>8&255)/255),lin((h&255)/255)];
+ // Palette keyed by sun elevation in degrees. Colours are sRGB hex, mixed in
+ // linear light. The first row reproduces the original night look exactly.
+ const sky=[
+  // el,  hemisphere sky, ground, intensity, fog,     haze
+  [-14, 0x839dd9,0x536889,.09, 0x1b2b48,0x3e4f6b],
+  [-8,  0x7d97d4,0x55688e,.15, 0x24375c,0x485b7d],
+  [-3.5,0x8ba3dc,0x6b7a9f,.36, 0x41567f,0x63749a],
+  [0,   0xb3a6d0,0x8f8fae,.62, 0x9a8daa,0xab9fb6],
+  [4,   0xbcbbdc,0xb0b0c4,.84, 0xb3acbd,0xc2b9c4],
+  [10,  0xb2c6ea,0xc9d1e0,1.0, 0xb9c6d9,0xc6d0de],
+  [22,  0xa8c2ec,0xd4dcea,1.08,0xbfcde1,0xcad5e5]
+ ].map(([el,s,g,i,f,h])=>({el,sky:rgb(s),ground:rgb(g),hemi:i,fog:rgb(f),haze:rgb(h)}));
+ const sunKeys=[
+  [-1.5,0xff5a1e,0],[0,0xff6a30,.8],[2.5,0xff8a4c,2.0],[6,0xffab70,2.8],
+  [12,0xffcf9e,3.45],[18,0xffe3c2,3.85],[25,0xffefdc,4.0]
+ ].map(([el,c,i])=>({el,color:rgb(c),i}));
+ const MOON=rgb(0x90b6ff),MOON_I=.136;
+ const lerp=(a,b,t)=>a+(b-a)*t;
+ function sample(table,el){
+  if(el<=table[0].el)return [table[0],table[0],0];
+  for(let i=1;i<table.length;i++)if(el<=table[i].el){
+   const a=table[i-1],b=table[i];return [a,b,smoothstep(a.el,b.el,el)];
+  }
+  const z=table[table.length-1];return [z,z,0];
+ }
+ const mix3=(out,a,b,t)=>{for(let i=0;i<3;i++)out[i]=lerp(a[i],b[i],t);return out;};
+ const hash=(x,z)=>{const s=Math.sin(x*127.1+z*311.7)*43758.5453;return s-Math.floor(s);};
+ // Slow 1D value noise over game hours for snowfall variation.
+ const noise1=t=>{const i=Math.floor(t),f=t-i,u=f*f*(3-2*f);return lerp(hash(i,7.1),hash(i+1,7.1),u);};
+ const D={
+  time:1,days:0,length:1440,speed:1,paused:false,
+  elevation:0,azimuth:0,moonElevation:0,
+  sun:{x:0,y:-1,z:0},moon:{x:0,y:1,z:0},key:{x:0,y:1,z:0},
+  daylight:0,twilight:0,exposure:1,snowfall:.6,
+  sunColor:[0,0,0],sunIntensity:0,moonIntensity:0,keyColor:[0,0,0],keyIntensity:0,
+  skyColor:[0,0,0],groundColor:[0,0,0],hemi:0,fog:[0,0,0],haze:[0,0,0],
+  reflectLow:[0,0,0],reflectHigh:[0,0,0],reflectFrost:[0,0,0],
+  uniforms:null,
+  set(h){this.time=((h%24)+24)%24;this.compute();return this;},
+  advance(dt){
+   if(this.paused||!(dt>0))return this;
+   this.time+=dt*24*this.speed/this.length;
+   while(this.time>=24){this.time-=24;this.days++;}
+   return this.compute();
+  },
+  // Photocells differ a little: lamps switch on between 3° and 5.5° solar elevation
+  // and reach full output within ~.7°, a few real seconds at the default speed.
+  lampOn(x=0,z=0){return clamp01((3+2.5*hash(x,z)-this.elevation)/.7);},
+  lampThreshold(x=0,z=0){return 3+2.5*hash(x,z);},
+  // Sun position from hour angle, latitude and declination (solar time).
+  solar(h){
+   const H=(h-12)*15*RAD;
+   const sinEl=Math.sin(LAT)*Math.sin(DEC)+Math.cos(LAT)*Math.cos(DEC)*Math.cos(H);
+   const el=Math.asin(sinEl);
+   const az=Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(LAT)-Math.tan(DEC)*Math.cos(LAT))+Math.PI;
+   return {el:el/RAD,az:az/RAD,x:Math.sin(az)*Math.cos(el),y:sinEl,z:-Math.cos(az)*Math.cos(el)};
+  },
+  // A stylised moon: culminates at 1:00 in the north-west at 38°, the
+  // direction of the original fixed moonlight, rising ~17:00, setting ~9:00.
+  lunar(h){
+   let m=h-1;m-=24*Math.round(m/24);
+   const az=(306+m*7.5)*RAD,el=38*Math.cos(m*Math.PI/16)*RAD;
+   return {el:el/RAD,x:Math.sin(az)*Math.cos(el),y:Math.sin(el),z:-Math.cos(az)*Math.cos(el)};
+  },
+  compute(){
+   const s=this.solar(this.time),m=this.lunar(this.time);
+   this.elevation=s.el;this.azimuth=s.az;this.moonElevation=m.el;
+   Object.assign(this.sun,{x:s.x,y:s.y,z:s.z});Object.assign(this.moon,{x:m.x,y:m.y,z:m.z});
+   const el=s.el,evening=this.time>12;
+   this.daylight=smoothstep(-8,10,el);
+   this.twilight=Math.exp(-(((el-1)/5)**2));
+   this.exposure=lerp(1,.17,Math.pow(this.daylight,.8));
+   const total=this.days*24+this.time;
+   this.snowfall=clamp01(.15+.95*noise1(total/5.3+.37)-.12*noise1(total/1.7));
+   // Ambient palette; mornings lean pink, evenings lean amber.
+   const [a,b,t]=sample(sky,el);
+   mix3(this.skyColor,a.sky,b.sky,t);mix3(this.groundColor,a.ground,b.ground,t);
+   mix3(this.fog,a.fog,b.fog,t);mix3(this.haze,a.haze,b.haze,t);
+   this.hemi=lerp(a.hemi,b.hemi,t);
+   const tw=this.twilight*smoothstep(-6,-1,el);
+   const tint=evening?[1.07,.98,.86]:[1.03,.95,1.03];
+   for(const c of [this.skyColor,this.fog,this.haze])for(let i=0;i<3;i++)c[i]*=lerp(1,tint[i],tw);
+   const [p,q,u]=sample(sunKeys,el);
+   mix3(this.sunColor,p.color,q.color,u);
+   // Evening light is more golden than the rosier dawn.
+   if(evening){this.sunColor[1]*=lerp(1,1.1,this.twilight);this.sunColor[2]*=lerp(1,.8,this.twilight);}
+   this.sunIntensity=lerp(p.i,q.i,u);
+   // Moonlight fades as the sky brightens; it vanishes before the sun rises.
+   this.moonIntensity=MOON_I*smoothstep(0,9,m.el)*(1-smoothstep(-9,-2.5,el));
+   const sunKey=el>-2;
+   const k=sunKey?s:m;
+   // Lighting direction keeps at least 12° elevation: a grazing sun would
+   // leave the snow unlit by the key light in this top-down view, while 12°
+   // still casts shadows almost five times as long as the object is tall.
+   const floor=Math.sin(12*RAD),h=Math.hypot(k.x,k.z)||1,ky=Math.max(k.y,floor),kh=Math.sqrt(1-ky*ky);
+   Object.assign(this.key,{x:k.x/h*kh,y:ky,z:k.z/h*kh});
+   this.keyIntensity=sunKey?this.sunIntensity:this.moonIntensity;
+   this.keyColor=sunKey?this.sunColor:MOON;
+   // Environment seen in glossy paint: ground bounce, sky and a bright horizon.
+   const d=this.daylight;
+   mix3(this.reflectLow,[.015,.021,.036],[.30,.32,.36],d);
+   mix3(this.reflectHigh,[.066,.118,.213],[.26,.40,.72],d);
+   mix3(this.reflectFrost,[.11,.136,.203],this.fog.map(c=>c*.8),d);
+   for(let i=0;i<3;i++)this.reflectFrost[i]+=this.sunColor[i]*.35*this.twilight*d;
+   if(this.uniforms)this.sync();
+   return this;
+  },
+  // Shared uniforms. Plug into a shader with Object.assign(shader.uniforms,Daycycle.uniforms).
+  //  dayLight (float 0..1), dayExposure (float), daySnowfall (float),
+  //  sunDirection (vec3 towards the sun), sunLight (vec3 colour*intensity, linear),
+  //  keyDirection (vec3 towards the shadow-casting light), skyLight, horizonLight (vec3 linear).
+  bind(THREE){
+   if(this.uniforms)return this.uniforms;
+   const V=()=>({value:new THREE.Vector3()}),F=v=>({value:v});
+   this.uniforms={dayLight:F(0),dayExposure:F(1),daySnowfall:F(.6),
+    sunDirection:V(),sunLight:V(),keyDirection:V(),skyLight:V(),horizonLight:V()};
+   this.sync();return this.uniforms;
+  },
+  sync(){
+   const u=this.uniforms;
+   u.dayLight.value=this.daylight;u.dayExposure.value=this.exposure;u.daySnowfall.value=this.snowfall;
+   u.sunDirection.value.set(this.sun.x,this.sun.y,this.sun.z);
+   u.keyDirection.value.set(this.key.x,this.key.y,this.key.z);
+   const s=this.sunColor,i=this.sunIntensity;u.sunLight.value.set(s[0]*i,s[1]*i,s[2]*i);
+   const c=this.skyColor,h=this.hemi;u.skyLight.value.set(c[0]*h,c[1]*h,c[2]*h);
+   u.horizonLight.value.set(...this.fog);
+  }
+ };
+ // Optional start hour from the address, e.g. index.html?zeit=12
+ try{const h=parseFloat(new URLSearchParams(location.search).get('zeit'));if(isFinite(h))D.time=h;}catch{}
+ D.compute();
+ if(typeof THREE!=='undefined')D.bind(THREE);
+ return D;
+})();
+if(typeof window!=='undefined')window.Daycycle=Daycycle;
+/* Contact-hardening shadows for the sun and moon (PCSS approximation).
+   Lights that set shadow.radius > 8 use a blocker search and a Vogel-disk
+   PCF whose radius grows with the distance between occluder and receiver.
+   The disk is rotated per pixel with interleaved gradient noise. All other
+   shadows keep the stock PCFSoft filter. radius-8 = maximum penumbra in texels.
+   Penumbra scale: 134 m depth range, 48 m frustum, ~.02 rad apparent source. */
+function softenShadows(T){
+ const chunk=T.ShaderChunk.shadowmap_pars_fragment;
+ if(chunk.includes('softKeyShadow'))return;
+ const head=`
+	float softKeyShadow( sampler2D map, vec2 size, float radius, vec3 c ) {
+		float maxR = radius - 8.0;
+		vec2 texel = 1.0 / size;
+		float a = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) );
+		mat2 rot = mat2( cos( a ), sin( a ), -sin( a ), cos( a ) );
+		float blockers = 0.0, sum = 0.0;
+		for ( int i = 0; i < 8; i ++ ) {
+			float r = sqrt( ( float( i ) + .5 ) / 8.0 ), t = float( i ) * 2.39996;
+			vec2 o = rot * vec2( cos( t ), sin( t ) ) * r * maxR * texel;
+			float d = unpackRGBAToDepth( texture2D( map, c.xy + o ) );
+			if ( d < c.z ) { sum += d; blockers += 1.0; }
+		}
+		if ( blockers < .5 ) return 1.0;
+		float gap = c.z - sum / blockers;
+		float spread = clamp( gap * size.x * .0558, 1.25, maxR );
+		float lit = 0.0;
+		for ( int i = 0; i < 12; i ++ ) {
+			float r = sqrt( ( float( i ) + .5 ) / 12.0 ), t = float( i ) * 2.39996;
+			vec2 o = rot * vec2( cos( t ), sin( t ) ) * r * spread * texel;
+			lit += step( c.z, unpackRGBAToDepth( texture2D( map, c.xy + o ) ) );
+		}
+		return lit / 12.0;
+	}
+	float getShadow(`;
+ let out=chunk.replace('float getShadow(',head);
+ out=out.replace(/#elif defined\( SHADOWMAP_TYPE_PCF_SOFT \)/,'#elif defined( SHADOWMAP_TYPE_PCF_SOFT )\n\t\t\tif ( shadowRadius > 8.0 ) shadow = softKeyShadow( shadowMap, shadowMapSize, shadowRadius, shadowCoord.xyz ); else {');
+ out=out.replace(/(\n\s*)#elif defined\( SHADOWMAP_TYPE_VSM \)/,'$1}$1#elif defined( SHADOWMAP_TYPE_VSM )');
+ if(out.split('softKeyShadow').length===3)T.ShaderChunk.shadowmap_pars_fragment=out;
+}
 class Vista{
  constructor(canvas){
   const renderer=this.renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
   const gl=renderer.getContext(),info=gl.getExtension('WEBGL_debug_renderer_info');
   this.soft=Boolean(info&&/swiftshader|llvmpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
   const low=this.low=this.soft||matchMedia('(pointer:coarse)').matches;
+  if(!low)softenShadows(T);
+  Daycycle.bind(T);
   const scene=this.scene=new T.Scene();
   scene.background=new T.Color(0x111f34);
   const camera=this.camera=new T.OrthographicCamera(-16,16,10,-10,.1,135);
@@ -13,8 +213,12 @@ class Vista{
   scene.fog=new T.Fog(0x1b2b48,38,86);
   this.sun=new T.DirectionalLight(0x90b6ff,.136);this.sun.castShadow=true;
   const s=this.sun.shadow;
-  s.mapSize.setScalar(low?1024:2048);Object.assign(s.camera,{left:-24,right:24,top:24,bottom:-24,near:1,far:135});s.camera.updateProjectionMatrix();s.normalBias=.026;s.bias=-.00016;s.radius=2;
-  scene.add(this.sun,this.sun.target,new T.HemisphereLight(0x839dd9,0x536889,.09));
+  s.mapSize.setScalar(low?1024:2048);Object.assign(s.camera,{left:-24,right:24,top:24,bottom:-24,near:1,far:135});s.camera.updateProjectionMatrix();s.normalBias=.026;s.bias=-.00016;
+  // radius>8 selects the contact-hardening filter: up to 11 texels (~26 cm) of penumbra.
+  s.radius=low?2:19;
+  this.sky=new T.HemisphereLight(0x839dd9,0x536889,.09);
+  scene.add(this.sun,this.sun.target,this.sky);
+  this.selfLit=new Set();this.selfLitScan=0;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
   const snow=this.snow=new Snowpack();
   this.land=makeTerrain(scene,snow,low);this.county=new County(scene,low);
@@ -32,6 +236,46 @@ class Vista{
   this.atmosphere=new Atmosphere(renderer,low,this.beams);
   this.fill=new T.PointLight(0xc8dcff,2,4,2);scene.add(this.fill);
   this.trauma=0;this.shakeTime=0;
+  this.keyDir=new T.Vector3(-44,43,-32).normalize();this.keyRight=new T.Vector3();this.keyUp=new T.Vector3();
+  this.lastTarget=null;this.pan=new T.Vector2();
+  this.applyDaylight(0);
+ }
+ // Copy the Daycycle palette into the lights, fog and self-lit materials.
+ applyDaylight(dt){
+  const D=Daycycle,scene=this.scene;
+  this.sun.color.setRGB(...D.keyColor);this.sun.intensity=D.keyIntensity;
+  this.sky.color.setRGB(...D.skyColor);this.sky.groundColor.setRGB(...D.groundColor);this.sky.intensity=D.hemi;
+  // Heavier snowfall pulls the fog in; daylight lets the eye see further.
+  const thick=1+.5*(D.snowfall-.67),reach=1+.28*D.daylight;
+  scene.fog.color.setRGB(...D.fog);scene.fog.near=38*reach/thick;scene.fog.far=86*reach/thick;
+  scene.background.setRGB(...D.fog).multiplyScalar(.62);
+  // Windows, bulbs and halos are HDR emitters. Follow the eye's adaptation:
+  // dimmed by day, but windows stay faintly warm.
+  if((this.selfLitScan-=dt)<=0){
+   this.selfLitScan=1.5;
+   scene.traverse(o=>{
+    const m=o.material;
+    if(!m||this.selfLit.has(m)||m.toneMapped!==false)return;
+    if((m.isMeshBasicMaterial&&m.vertexColors)||m.isSpriteMaterial){m.userData.litBase=m.color.clone();this.selfLit.add(m);}
+   });
+  }
+  const glow=Math.max(D.exposure,.3);
+  for(const m of this.selfLit)m.color.copy(m.userData.litBase).multiplyScalar(glow);
+  // Street lamp heads go dark by day (same convention as county.topple()).
+  for(const p of this.county.posts){
+   if(p.t>=0||p.lamp.broken){p.dayOn=undefined;continue;}
+   const on=D.lampOn(p.lamp.x,p.lamp.z)>.35;
+   if(p.dayOn===on)continue;
+   p.dayOn=on;
+   this.glassOff??=new T.MeshStandardMaterial({color:0x8a8a84,roughness:.35});
+   p.mesh.traverse(m=>{
+    if(m.isSprite)m.visible=on;
+    else if(m.isMesh&&!m.castShadow){
+     if(on){if(m.userData.lit)m.material=m.userData.lit;}
+     else{m.userData.lit??=m.material;m.material=this.glassOff;}
+    }
+   });
+  }
  }
  // Feedback for impacts, 0..1 accumulates and decays within half a second.
  shake(amount){this.trauma=clamp(this.trauma+amount,0,.85);}
@@ -121,23 +365,21 @@ class Vista{
   }
   this.motes.length=live;
   this.puffs.geometry.setDrawRange(0,this.motes.length);this.puffs.geometry.attributes.position.needsUpdate=true;
-  // Snap the moon's projection to its own texel grid so small shadows
-  // stay stable while the camera crosses a metre boundary.
-  // The moon and camera never rotate: derive the shadow axes once.
-  if(!this.lunar){
-   const lunar=this.lunar=new T.Vector3(-44,43,-32);
-   const direction=lunar.clone().normalize();
-   this.moonRight=new T.Vector3().crossVectors(this.camera.up,direction).normalize();
-   this.moonUp=new T.Vector3().crossVectors(direction,this.moonRight);
-   this.focusPoint=new T.Vector3();this.roomPoint=new T.Vector3();
-  }
-  const lunar=this.lunar,right=this.moonRight,up=this.moonUp;
+  Daycycle.advance(dt);this.applyDaylight(dt);
+  // Snap the key light's projection (moon at night, sun by day) to its own
+  // texel grid so small shadows stay stable while the camera crosses a metre
+  // boundary. The direction only changes with the game clock.
+  const key=Daycycle.key,dir=this.keyDir.set(key.x,max(key.y,.05),key.z).normalize();
+  const right=this.keyRight.crossVectors(this.camera.up,dir).normalize();
+  const up=this.keyUp.crossVectors(dir,right);
+  if(!this.focusPoint){this.focusPoint=new T.Vector3();this.roomPoint=new T.Vector3();}
   const step=48/this.sun.shadow.mapSize.x;
   const anchor=this.sun.target.position.set(x,y,z);
   for(const axis of [right,up]){
    const d=axis.dot(anchor);anchor.addScaledVector(axis,Math.round(d/step)*step-d);
   }
-  this.sun.position.copy(anchor).add(lunar);
+  // Keep the light 69 m out along the ray as before; the shadow camera spans 1..135 m.
+  this.sun.position.copy(anchor).addScaledVector(dir,69.4);
   // Orthographic ISO: equal foreshortening on X, Y, Z. Only the scale can change.
   const c=this.camera,k=snap?1:1-Math.exp(-dt*11);
   const desired=(innerWidth<innerHeight?25.5:19.5)*this.zoom*(driving?1.19:room?.69:1);
@@ -145,6 +387,15 @@ class Vista{
   const focus=this.focusPoint.set(x,y+.83,z);
   if(room)focus.lerp(this.roomPoint.set(room.x,room.floor+.82,room.z),.64);
   this.target.lerp(focus,k);
+  // Screen-space pan velocity of the camera for the motion-blur pass (uv/s).
+  // The orthographic camera only translates, so one vector covers every static pixel.
+  if(this.lastTarget&&dt>0&&!snap){
+   const e=c.matrixWorld.elements,mx=this.target.x-this.lastTarget.x,my=this.target.y-this.lastTarget.y,mz=this.target.z-this.lastTarget.z;
+   const vx=(e[0]*mx+e[1]*my+e[2]*mz)/(2*c.right)/dt,vy=(e[4]*mx+e[5]*my+e[6]*mz)/(2*c.top)/dt;
+   const k2=1-Math.exp(-dt*8);this.pan.x+=(vx-this.pan.x)*k2;this.pan.y+=(vy-this.pan.y)*k2;
+  }else this.pan.set(0,0);
+  (this.lastTarget||(this.lastTarget=new T.Vector3())).copy(this.target);
+  this.speed=driving?Math.abs(car.speed||0):0;
   c.position.copy(this.target).addScalar(22);
   c.lookAt(this.target);
   // Impact shake: a decaying trauma value moves the view, never the subject.
@@ -160,7 +411,7 @@ class Vista{
   this.focusInView.w=driving?3.7:1.75;
   if(room)this.cutaway.set(room.x,room.floor,room.z,1).applyMatrix4(c.matrixWorldInverse);
   else this.cutaway.w=0;
-  this.fill.position.set(x,y+2.4,z+.62);this.fill.intensity=driving?.12:room?.96:.59;
+  this.fill.position.set(x,y+2.4,z+.62);this.fill.intensity=(driving?.12:room?.96:.59)*Math.max(Daycycle.exposure,.35);
   this.localLights.update(x,z,this.hero,!!this.lampOn);
   this.beams.update(x,z,time,this.localLights,this.land.uniforms.randMap.value);
   this.flakes.update(this,time,!!this.gpu);

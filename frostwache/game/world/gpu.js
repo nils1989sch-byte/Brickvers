@@ -108,7 +108,8 @@
       let bloom=textureSampleLevel(halo,linearClamp,p,0.).rgb;
       let energy=c*c;
       // Preserve colour in lamp cores while adding light to nearby snow.
-      c=sqrt(energy+.52*bloom*max(vec3f(0.),1.-energy));
+      // frame.y = daylight: sunlit snow passes the highlight mask, so bloom fades by day.
+      c=sqrt(energy+.52*(1.-.8*frame.y)*bloom*max(vec3f(0.),1.-energy));
       let value=luma(c);
       let shadows=1.-smoothstep(.06,.64,value);
       c=mix(vec3f(value),c,1.018);
@@ -229,7 +230,7 @@
       try{
         if(this.width!==w||this.height!==h)this.resize(w,h);
         const device=this.device,queue=device.queue;
-        this.data[0]=clock%2048;this.data[1]=0;this.data[2]=w;this.data[3]=h;
+        this.data[0]=clock%2048;this.data[1]=window.Daycycle?Daycycle.daylight:0;this.data[2]=w;this.data[3]=h;
         queue.writeBuffer(this.uniforms,0,this.data);
         if(this.readback){
           const c=this.staging;

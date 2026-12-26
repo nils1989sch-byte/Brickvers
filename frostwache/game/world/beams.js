@@ -55,12 +55,15 @@
         stop=min(stop,(depth-gl_FragCoord.z)*viewport.z/meters);
       }else stop=min(stop,(worldPos.y-baseY)/(-eyeDir.y*meters));
       if(stop<.001) discard;
-      const int STEPS=10;
+      // Eight samples with a per-pixel start offset (interleaved gradient
+      // noise) cover the same depth as the former ten evenly spaced ones.
+      const int STEPS=8;
+      float jitter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
       float stepDistance=stop*meters/float(STEPS);
       vec3 stepP=ray*stop/float(STEPS);
-      vec3 p=localPos+stepP*.5;
+      vec3 p=localPos+stepP*jitter;
       vec3 delta=eyeDir*stepDistance;
-      vec3 w=worldPos+delta*.5;
+      vec3 w=worldPos+delta*jitter;
       vec4 cam=toLamp*vec4(w,1.),dCam=toLamp*vec4(delta,0.);
       float sum=0.;
       float a=1.;
@@ -207,11 +210,17 @@
         uniforms.baseY.value=base.y-(lamp?6.55:hand?1.22:0);
         uniforms.clock.value=clock;
         const fade=1-T.MathUtils.smoothstep(distance,limit*.44,limit);
-        const power=(source?source.dim??1:1)*fade*(hand&&lights.county.openHouse?.36:1)*(kind==='tail'&&brake?1.54:1);
-        uniforms.intensity.value=power*style.power;
+        // Daylight: street lamps follow their photocell, and every scattering
+        // cone fades as the sky outshines it (exposure ~.17 at noon).
+        const D=window.Daycycle,adapt=D?D.exposure:1;
+        const lit=lamp&&D?D.lampOn(source.x,source.z):1;
+        const air=adapt*adapt*(.665+.5*(D?D.snowfall:.67));
+        const power=(source?source.dim??1:1)*fade*(hand&&lights.county.openHouse?.36:1)*(kind==='tail'&&brake?1.54:1)*lit;
+        if(power*air<.003){halo.visible=volume.visible=false;continue;}
+        uniforms.intensity.value=power*style.power*air;
         const cosAngle=eye.z/Math.max(.01,Math.hypot(eye.x,eye.y*style.squash,eye.z));
         const glare=lamp?1:T.MathUtils.smoothstep(cosAngle,-.4,.73);
-        halo.material.uniforms.intensity.value=power*style.flare*glare;
+        halo.material.uniforms.intensity.value=power*style.flare*glare*Math.max(adapt,.25);
         if(glare<.002) halo.visible=false;
       }
     }

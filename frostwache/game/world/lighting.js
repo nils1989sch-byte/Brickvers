@@ -46,23 +46,26 @@ class NightLights {
  // Evaluate the reflections in world space so they move over rotating panels.
  finishTruck(){
   const fixture={value:this.poles.map(l=>l.position)};
+  // Sky and horizon seen in the paint follow the Daycycle; bulbs reflect only when lit.
+  const env=this.paintSky={low:{value:new T.Color()},high:{value:new T.Color()},frost:{value:new T.Color()},bulbs:{value:new T.Vector2(1,1)}};
   this.truck.traverse(m=>{
    const mat=m.material;
    if(!mat||(!mat.isMeshPhongMaterial&&!mat.metalness))return;
    const chrome=mat.isMeshPhongMaterial;
    mat.onBeforeCompile=shader=>{
     shader.uniforms.streetBulbs=fixture;
+    shader.uniforms.skyLow=env.low;shader.uniforms.skyHigh=env.high;shader.uniforms.skyFrost=env.frost;shader.uniforms.bulbPower=env.bulbs;
     shader.vertexShader='varying vec3 panelPosition;\n'+shader.vertexShader.replace(
      '#include <project_vertex>','#include <project_vertex>\n panelPosition=(modelMatrix*vec4(transformed,1.)).xyz;');
-    shader.fragmentShader='varying vec3 panelPosition;uniform vec3 streetBulbs[2];uniform mat4 modelMatrix;\n'+shader.fragmentShader
+    shader.fragmentShader='varying vec3 panelPosition;uniform vec3 streetBulbs[2];uniform mat4 modelMatrix;uniform vec3 skyLow,skyHigh,skyFrost;uniform vec2 bulbPower;\n'+shader.fragmentShader
      .replace('#include <opaque_fragment>',`
       vec3 panelNormal=normalize((vec4(normal,0.)*viewMatrix).xyz);
       vec3 eyeRay=normalize(vec3(1.));
       vec3 R=reflect(-eyeRay,panelNormal);
       float rim=pow(1.-clamp(dot(eyeRay,panelNormal),0.,1.),4.);
       float frost=exp(-19.*abs(R.y-.06));
-      vec3 sky=mix(vec3(.015,.021,.036),vec3(.066,.118,.213),smoothstep(-.19,.4,R.y));
-      sky+=vec3(.11,.136,.203)*frost;
+      vec3 sky=mix(skyLow,skyHigh,smoothstep(-.19,.4,R.y));
+      sky+=skyFrost*frost;
       vec3 body=(vec4(panelPosition-modelMatrix[3].xyz,0.)*modelMatrix).xyz;
       float horizon=sin(9.*R.x+2.6*R.z+body.x*.69+body.z*.48+1.6*body.y);
       sky*=.86+.14*horizon;
@@ -71,7 +74,7 @@ class NightLights {
        vec3 L=streetBulbs[i]-panelPosition;
        float d2=max(dot(L,L),.01);
        float facing=clamp(dot(R,L*inversesqrt(d2)),0.,1.);
-       sky+=vec3(1.,.73,.39)*(.045*pow(facing,4.)+1.6*pow(facing,67.))*(95./(11.+d2));
+       sky+=vec3(1.,.73,.39)*(.045*pow(facing,4.)+1.6*pow(facing,67.))*(95./(11.+d2))*bulbPower[i];
       }
       outgoingLight+=sky*(gloss+.47*rim);
       #include <opaque_fragment>
@@ -99,7 +102,9 @@ class NightLights {
    }
   }
   hand.target.position.copy(hand.position).add(new T.Vector3(u*10,-1.85,v*10));
-  hand.intensity=on?(shade?14:43):0;
+  const D=window.Daycycle,adapt=D?D.exposure:1;
+  // Artificial light is authored for night eyes; by day the same lamps read weaker.
+  hand.intensity=on?(shade?14:43)*Math.max(adapt,shade?.6:.3):0;
   hand.shadow.autoUpdate=on||!hand.shadow.map;
   const all=this.county.lamps,truck=this.truck;
   let pole=0,porch=0;
@@ -109,14 +114,17 @@ class NightLights {
     const l=this.poles[pole++];
     l.position.set(p.x,floor+6.42,p.z);
     l.target.position.set(p.x,floor,p.z-Math.sign(p.z)*.73);
-    l.intensity=105*(1-smooth(17,30,d))*(p.dim??1);
+    // Photocells switch each lamp on between ~3° and 5.5° solar elevation.
+    const lit=D?D.lampOn(p.x,p.z):1;
+    l.intensity=105*(1-smooth(17,30,d))*(p.dim??1)*lit*Math.max(adapt,.5);
+    this.paintSky.bulbs.value.setComponent(pole-1,lit*(p.dim??1)*adapt);
     l.shadow.autoUpdate=l.intensity>0||!l.shadow.map;
    }else if(p.y<1&&porch<this.windows.length){
     const l=this.windows[porch++];
     const barn=p.y>.7;
     l.position.set(p.x,floor+(barn?4.7:2.33),p.z);
     l.color.setHex(0xffaf5c);l.distance=barn?11:7.8;
-    l.intensity=(barn?31:6.7)*(1-smooth(16,25,d));
+    l.intensity=(barn?31:6.7)*(1-smooth(16,25,d))*Math.max(adapt,.3);
    }
    if(pole===2&&porch===3)break;
   }
@@ -126,8 +134,11 @@ class NightLights {
     l.position.copy(room.lamps[i]);
     l.color.setHex([0xffae5f,0xffcf96,0xb6cfff][i]);
     l.distance=[5.7,4.7,4.2][i];
-    l.intensity=[4.2,3.8,2.8][i];
+    l.intensity=[4.2,3.8,2.8][i]*Math.max(adapt,.6);
    }
+  }
+  if(D){
+   const e=this.paintSky;e.low.value.setRGB(...D.reflectLow);e.high.value.setRGB(...D.reflectHigh);e.frost.value.setRGB(...D.reflectFrost);
   }
   truck.updateMatrixWorld(true);
   const fade=1-smooth(31,51,hypot(truck.position.x-x,truck.position.z-z));
@@ -136,7 +147,7 @@ class NightLights {
    l.position.set(.757*sign,.99,2.707).applyMatrix4(truck.matrixWorld);
    l.target.position.set(1.37*sign,-.22,14.25).applyMatrix4(truck.matrixWorld);
    const on=truck.userData.lights?truck.userData.lights[1-i]:true;
-   l.intensity=on?fade*78:0;
+   l.intensity=on?fade*78*Math.max(adapt,.22):0;
    l.shadow.autoUpdate=fade>0||!l.shadow.map;
   }
  }
