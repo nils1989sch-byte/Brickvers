@@ -367,7 +367,14 @@ function drive(dt){
  const aw=fxF*sd+fyF*cd+fyR;
  // Rolling drag, engine braking in the snow and a soft limiter past top speed;
  // low cars also plough through the snow under power.
- const drag=(push||stop?.25+(road?0:C.sink):road?C.drag[0]:C.drag[1])+.0012*u*u+(u>limit?4:0);
+ // Snow deeper than the ground clearance drags on the body; ploughs, tractors and
+ // sleds ride over or through it.
+ let belly=0;
+ if(!road&&!C.plough&&C.mass>.5&&v.snow.depthAt){
+  const fx=sin(car.yaw),fz=cos(car.yaw),clear=C.mass>4?.5:.25;
+  belly=max(0,v.snow.depthAt(car.x+fx*C.a,car.z+fz*C.a)-clear)+max(0,v.snow.depthAt(car.x-fx*C.b,car.z-fz*C.b)-clear);
+ }
+ const drag=(push||stop?.25+(road?0:C.sink):road?C.drag[0]:C.drag[1])+.0012*u*u+(u>limit?4:0)+belly*9;
  au-=Math.sign(u)*min(abs(u)/dt,drag);
  car.spin+=(C.a*(fxF*sd+fyF*cd)-C.b*fyR)/C.k2*dt;
  // Drift assist: past ~30 degrees of body slip, bleed off yaw so a held
@@ -661,7 +668,10 @@ function walk(dt){
  if(player.sp<1)player.tired=true;
  if(player.sp>28)player.tired=false;
  if(player.tired||onFloor)sprint=0;
- const rate=dash?12:onFloor?3.5:mix(4.15,6.5,sprint);
+ // Deep powder slows the next step (measured ahead, so trodden furrows are quick again).
+ const ahead=Math.atan2(m.x,m.z),deep=onFloor||!power?0:v.snow.depthAt?.(player.x+sin(ahead)*.5,player.z+cos(ahead)*.5)||0;
+ player.deep=mix(player.deep||0,deep,1-Math.exp(-dt*6));
+ const rate=(dash?12:onFloor?3.5:mix(4.15,6.5,sprint))*(1-.55*smooth(.05,.6,player.deep));
  const blend=dash?1:1-Math.exp(-dt*(power>0?16:23));
  player.vx=mix(player.vx,m.x*rate,blend);
  player.vz=mix(player.vz,m.z*rate,blend);
@@ -699,7 +709,7 @@ function walk(dt){
    }
   }
  }
- if(!dash)player.sp=clamp(player.sp+dt*(pace>2.9&&sprint>0?-22*sprint:13),0,100);
+ if(!dash)player.sp=clamp(player.sp+dt*(pace>2.9&&sprint>0?-22*sprint*(1+1.5*(player.deep||0)):pace>.5&&player.deep>.25?-4*player.deep:13),0,100);
  if(!!onFloor!==!!county.roomAt(player.x,player.z))sound.play('door',0,.75);
  county.reveal(player.x,player.z,false);
  if(abs(player.x+597)<.25||abs(player.z)>596.8)say('Grenze von Oak County');
