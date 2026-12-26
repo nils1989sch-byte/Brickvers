@@ -31,7 +31,10 @@ class Vista{
   this.localLights=new NightLights(scene,this.county,this.truck,low);
   this.atmosphere=new Atmosphere(renderer,low,this.beams);
   this.fill=new T.PointLight(0xc8dcff,2,4,2);scene.add(this.fill);
+  this.trauma=0;this.shakeTime=0;
  }
+ // Feedback for impacts, 0..1 accumulates and decays within half a second.
+ shake(amount){this.trauma=clamp(this.trauma+amount,0,.85);}
  // Only foreground scenery can occlude the avatar in the fixed projection.
  // Fade a soft aperture in view space, following the actor even during camera lag.
  revealActor(){
@@ -112,14 +115,23 @@ class Vista{
   this.land.uniforms.autoPos.value.set(car.x,car.z,sin(car.yaw),cos(car.yaw));
 
   for(let m of this.motes){m.t-=dt;m.x+=m.dx*dt;m.y+=m.dy*dt;m.z+=m.dz*dt;m.dy-=9.81*dt;}
-  this.motes=this.motes.filter(m=>m.t>0);
-  this.motes.forEach((m,i)=>this.dustPos.set([m.x,m.y,m.z],i*3));
+  let live=0;
+  for(const m of this.motes)if(m.t>0){
+   this.motes[live]=m;this.dustPos[live*3]=m.x;this.dustPos[live*3+1]=m.y;this.dustPos[live*3+2]=m.z;live++;
+  }
+  this.motes.length=live;
   this.puffs.geometry.setDrawRange(0,this.motes.length);this.puffs.geometry.attributes.position.needsUpdate=true;
   // Snap the moon's projection to its own texel grid so small shadows
   // stay stable while the camera crosses a metre boundary.
-  const lunar=new T.Vector3(-44,43,-32);
-  const direction=lunar.clone().normalize(),right=new T.Vector3().crossVectors(this.camera.up,direction).normalize();
-  const up=new T.Vector3().crossVectors(direction,right);
+  // The moon and camera never rotate: derive the shadow axes once.
+  if(!this.lunar){
+   const lunar=this.lunar=new T.Vector3(-44,43,-32);
+   const direction=lunar.clone().normalize();
+   this.moonRight=new T.Vector3().crossVectors(this.camera.up,direction).normalize();
+   this.moonUp=new T.Vector3().crossVectors(direction,this.moonRight);
+   this.focusPoint=new T.Vector3();this.roomPoint=new T.Vector3();
+  }
+  const lunar=this.lunar,right=this.moonRight,up=this.moonUp;
   const step=48/this.sun.shadow.mapSize.x;
   const anchor=this.sun.target.position.set(x,y,z);
   for(const axis of [right,up]){
@@ -130,11 +142,20 @@ class Vista{
   const c=this.camera,k=snap?1:1-Math.exp(-dt*11);
   const desired=(innerWidth<innerHeight?25.5:19.5)*this.zoom*(driving?1.19:room?.69:1);
   this.frameHeight=mix(this.frameHeight,desired,k);this.frameCamera();
-  const focus=new T.Vector3(x,y+.83,z);
-  if(room)focus.lerp(new T.Vector3(room.x,room.floor+.82,room.z),.64);
+  const focus=this.focusPoint.set(x,y+.83,z);
+  if(room)focus.lerp(this.roomPoint.set(room.x,room.floor+.82,room.z),.64);
   this.target.lerp(focus,k);
   c.position.copy(this.target).addScalar(22);
-  c.lookAt(this.target);c.updateMatrixWorld();
+  c.lookAt(this.target);
+  // Impact shake: a decaying trauma value moves the view, never the subject.
+  // Smooth sines in the image plane keep the isometric framing readable.
+  if(this.trauma>0){
+   this.trauma=max(0,this.trauma-dt*1.9);this.shakeTime+=dt;
+   const s=this.trauma*this.trauma*.16,t=this.shakeTime*31,e=c.matrix.elements;
+   const ox=s*sin(t*1.7)+s*.5*sin(t*3.1+1.3),oy=s*sin(t*2.3+.7)+s*.5*sin(t*3.7);
+   c.position.x+=e[0]*ox+e[4]*oy;c.position.y+=e[1]*ox+e[5]*oy;c.position.z+=e[2]*ox+e[6]*oy;
+  }
+  c.updateMatrixWorld();
   this.focusInView.set(x,y+.9,z,1).applyMatrix4(c.matrixWorldInverse);
   this.focusInView.w=driving?3.7:1.75;
   if(room)this.cutaway.set(room.x,room.floor,room.z,1).applyMatrix4(c.matrixWorldInverse);

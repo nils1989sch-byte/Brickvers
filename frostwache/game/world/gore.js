@@ -1,6 +1,422 @@
-// Blood and hit effects. Placeholder API, implemented by the graphics work.
+// Blood and hit effects.
 // Gore.init(vista)            once after the scene exists
 // Gore.shot(hit)              hit={x,y,z,dx,dz,kill,indoor}  bullet hit on a zombie
 // Gore.splat(x,z,dx,dz,power) blood from a vehicle impact or ragdoll landing
 // Gore.update(dt,focus)       every rendered frame
-var Gore={init(){},shot(){},splat(){},update(){}};
+// Everything is pooled: one instanced mesh for droplets, one for mist, one for
+// ground decals and a small muzzle flash. Nothing is allocated per frame.
+// Decal shapes, growth, drying and fading are evaluated on the GPU from a few
+// per-instance values, so stains cost no CPU after they are placed.
+var Gore=(()=>{
+ 'use strict';
+ const DROPS=420,MISTS=48,STAINS=224;
+ let ready=false,vista=null,county=null,clock=0;
+ let drops=null,mist=null,stains=null,flash=null,flashLight=null;
+ // Droplet state, compacted with swap-remove.
+ let dn=0;
+ const dp=new Float32Array(DROPS*3),dv=new Float32Array(DROPS*3),dl=new Float32Array(DROPS*2),dsize=new Float32Array(DROPS),dfloor=new Float32Array(DROPS),dmark=new Uint8Array(DROPS);
+ let mn=0;
+ const mp=new Float32Array(MISTS*3),mv=new Float32Array(MISTS*3),ml=new Float32Array(MISTS*2),msize=new Float32Array(MISTS);
+ let mAlpha=null,sA=null,sB=null,ring=0,dripBudget=0;
+ let pending=[];// delayed pools under fallen bodies: {t,x,z,dx,dz,size,indoor}
+ let tmpM,tmpX,tmpY,tmpZ,tmpP,tmpS,tmpQ,lastTorch,flashAge=9;
+ let seedState=91173;
+ const rnd=()=>{seedState=(Math.imul(seedState,1664525)+1013904223)>>>0;return seedState/4294967296};
+ const between=(a,b)=>a+(b-a)*rnd();
+
+ // Height of the visible surface: stairs and floors from the county, outside
+ // the same plough ridge and trodden snow that Vista.settle uses.
+ function surface(x,z){
+  if(county.roomAt(x,z)||county.porchAt(x,z))return county.walkY(x,z);
+  let y=ground(x,z);
+  if(!bridge(x,z))y+=.28*(1-smooth(0,1.15,Math.abs(roadDist(x,z)-5.04)))*smooth(10,19,waterDist(x,z));
+  const sink=vista.snow&&vista.snow.depth?vista.snow.depth(x,z):0;
+  return y-sink*.8;
+ }
+
+ // ---------- droplets ----------
+ function makeDrops(){
+  const geo=new T.OctahedronGeometry(1,0);
+  const mat=new T.MeshStandardMaterial({color:0x8c0a0f,roughness:.25,metalness:0,emissive:0x220203});
+  const m=new T.InstancedMesh(geo,mat,DROPS);
+  m.count=0;m.frustumCulled=false;m.castShadow=false;m.receiveShadow=false;
+  m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  return m;
+ }
+ function emitDrop(x,y,z,vx,vy,vz,size,life,floorY,mark){
+  if(dn>=DROPS)return;
+  const i=dn++;
+  dp[i*3]=x;dp[i*3+1]=y;dp[i*3+2]=z;dv[i*3]=vx;dv[i*3+1]=vy;dv[i*3+2]=vz;
+  dl[i*2]=life;dl[i*2+1]=life;dsize[i]=size;dfloor[i]=floorY;dmark[i]=mark?1:0;
+ }
+ function killDrop(i){
+  const j=--dn;if(i===j)return;
+  dp[i*3]=dp[j*3];dp[i*3+1]=dp[j*3+1];dp[i*3+2]=dp[j*3+2];
+  dv[i*3]=dv[j*3];dv[i*3+1]=dv[j*3+1];dv[i*3+2]=dv[j*3+2];
+  dl[i*2]=dl[j*2];dl[i*2+1]=dl[j*2+1];dsize[i]=dsize[j];dfloor[i]=dfloor[j];dmark[i]=dmark[j];
+ }
+ // Spray in a cone around (dx,dz), lifted by `up`, `speed` in m/s.
+ function spray(x,y,z,dx,dz,count,speed,spread,up,indoor){
+  const floorY=surface(x,z);
+  const px=-dz,pz=dx;
+  for(let k=0;k<count;k++){
+   const s=speed*between(.35,1.05),side=between(-1,1)*spread*speed*.5;
+   const vx=dx*s+px*side,vz=dz*s+pz*side,vy=between(-.4,1)*up+between(-.6,.8);
+   const big=rnd()<.18;
+   emitDrop(x+between(-.05,.05),y+between(-.06,.06),z+between(-.05,.05),vx,vy,vz,big?between(.035,.05):between(.016,.03),between(.5,1.1),floorY,big||rnd()<.25);
+  }
+ }
+ function stepDrops(dt){
+  const drag=Math.exp(-dt*1.6);
+  for(let i=dn-1;i>=0;i--){
+   const o=i*3;
+   dv[o]*=drag;dv[o+2]*=drag;dv[o+1]=dv[o+1]*drag-9.81*dt;
+   dp[o]+=dv[o]*dt;dp[o+1]+=dv[o+1]*dt;dp[o+2]+=dv[o+2]*dt;
+   dl[i*2]-=dt;
+   if(dp[o+1]<=dfloor[i]){
+    // Larger drops leave a mark where they land. Limited per burst.
+    if(dmark[i]&&dripBudget>0){
+     dripBudget--;
+     const sp=Math.hypot(dv[o],dv[o+2])+1e-4;
+     stain(dp[o],dp[o+2],dv[o]/sp,dv[o+2]/sp,dsize[i]*between(5,9)*(1+.12*sp),dsize[i]*between(4,6),2,.15,0);
+    }
+    killDrop(i);continue;
+   }
+   if(dl[i*2]<=0)killDrop(i);
+  }
+  const m=drops;
+  for(let i=0;i<dn;i++){
+   const o=i*3,vx=dv[o],vy=dv[o+1],vz=dv[o+2];
+   const sp=Math.hypot(vx,vy,vz)+1e-5;
+   tmpY.set(vx/sp,vy/sp,vz/sp);
+   tmpX.set(1,0,0);if(Math.abs(tmpY.x)>.9)tmpX.set(0,0,1);
+   tmpZ.crossVectors(tmpX,tmpY).normalize();tmpX.crossVectors(tmpY,tmpZ);
+   const fade=Math.min(1,dl[i*2]/(dl[i*2+1]*.3)),r=dsize[i]*fade;
+   const stretch=1+Math.min(3.2,sp*.32);
+   tmpM.makeBasis(tmpX,tmpY,tmpZ);
+   const e=tmpM.elements;
+   e[0]*=r*.8;e[1]*=r*.8;e[2]*=r*.8;e[4]*=r*stretch;e[5]*=r*stretch;e[6]*=r*stretch;e[8]*=r*.8;e[9]*=r*.8;e[10]*=r*.8;
+   e[12]=dp[o];e[13]=dp[o+1];e[14]=dp[o+2];
+   m.setMatrixAt(i,tmpM);
+  }
+  m.count=dn;
+  if(dn)m.instanceMatrix.needsUpdate=true;
+ }
+
+ // ---------- mist ----------
+ function makeMist(){
+  const geo=new T.PlaneGeometry(1,1);
+  mAlpha=new T.InstancedBufferAttribute(new Float32Array(MISTS),1);mAlpha.setUsage(T.DynamicDrawUsage);
+  geo.setAttribute('mistAlpha',mAlpha);
+  const mat=new T.MeshLambertMaterial({color:0x8a0d10,emissive:0x1a0203,transparent:true,depthWrite:false});
+  mat.onBeforeCompile=sh=>{
+   sh.vertexShader='attribute float mistAlpha;varying float vMist;varying vec2 vMistUv;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vMist=mistAlpha;vMistUv=uv;');
+   sh.fragmentShader='varying float vMist;varying vec2 vMistUv;\n'+sh.fragmentShader.replace('#include <alphamap_fragment>',`#include <alphamap_fragment>
+    { vec2 q=vMistUv*2.-1.; float r=dot(q,q);
+      diffuseColor.a*=vMist*(1.-smoothstep(.15,1.,r))*(.75+.25*sin(9.*q.x+5.*q.y)); }`);
+  };
+  const m=new T.InstancedMesh(geo,mat,MISTS);
+  m.count=0;m.frustumCulled=false;m.renderOrder=2;
+  m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  return m;
+ }
+ function puff(x,y,z,dx,dz,size,count){
+  for(let k=0;k<count&&mn<MISTS;k++){
+   const i=mn++,s=between(.6,1.9);
+   mp[i*3]=x+dx*.08;mp[i*3+1]=y+between(-.05,.08);mp[i*3+2]=z+dz*.08;
+   mv[i*3]=dx*s+between(-.3,.3);mv[i*3+1]=between(-.1,.35);mv[i*3+2]=dz*s+between(-.3,.3);
+   const life=between(.28,.5);ml[i*2]=life;ml[i*2+1]=life;msize[i]=size*between(.7,1.2);
+  }
+ }
+ function stepMist(dt,camera){
+  const drag=Math.exp(-dt*5);
+  for(let i=mn-1;i>=0;i--){
+   ml[i*2]-=dt;
+   if(ml[i*2]<=0){
+    const j=--mn;
+    if(i!==j){for(let a=0;a<3;a++){mp[i*3+a]=mp[j*3+a];mv[i*3+a]=mv[j*3+a];}ml[i*2]=ml[j*2];ml[i*2+1]=ml[j*2+1];msize[i]=msize[j];}
+    continue;
+   }
+   for(let a=0;a<3;a++){mv[i*3+a]*=drag;mp[i*3+a]+=mv[i*3+a]*dt;}
+   mv[i*3+1]-=.6*dt;
+  }
+  for(let i=0;i<mn;i++){
+   const t=1-ml[i*2]/ml[i*2+1];
+   const s=msize[i]*(.45+1.1*Math.sqrt(t));
+   tmpP.set(mp[i*3],mp[i*3+1],mp[i*3+2]);tmpS.set(s,s,s);
+   tmpM.compose(tmpP,camera.quaternion,tmpS);mist.setMatrixAt(i,tmpM);
+   mAlpha.array[i]=.62*(1-t)*(1-t);
+  }
+  mist.count=mn;
+  if(mn){mist.instanceMatrix.needsUpdate=true;mAlpha.needsUpdate=true;}
+ }
+
+ // ---------- decals ----------
+ const decalVertex=`
+  attribute vec4 stainA; // seed, birth, grow seconds, kind
+  attribute vec4 stainB; // surface 0 snow 1 hard 2 indoor, strength
+  varying vec4 vStainA,vStainB;varying vec2 vStainUv;
+ `;
+ const decalFragment=`
+  uniform float stainClock;
+  varying vec4 vStainA,vStainB;varying vec2 vStainUv;
+  float sHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+  float sNoise(vec2 p){
+   vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+   return mix(mix(sHash(i),sHash(i+vec2(1,0)),f.x),mix(sHash(i+vec2(0,1)),sHash(i+vec2(1,1)),f.x),f.y);
+  }
+  float sFbm(vec2 p){return .55*sNoise(p)+.3*sNoise(p*2.13+7.1)+.15*sNoise(p*4.7+3.3);}
+  // Thickness 0..1 of the stain. p spans -1..1, +x points along the spray.
+  float stainShape(vec2 p,float seed,float grow,float kind){
+   float s=0.;
+   if(kind<.5){
+    // Pool: lobed blob that spreads with time, plus a few satellites.
+    float r=length(p*vec2(1.,1.08));
+    float edge=(.36+.38*sFbm(p*2.2+seed*13.))*grow;
+    s=1.-smoothstep(edge-.05,edge+.02,r);
+    s*=.7+.3*smoothstep(0.,edge,edge-r+.15);
+    for(int i=0;i<5;i++){
+     float fi=float(i);
+     vec2 h=vec2(sHash(vec2(seed,fi)),sHash(vec2(fi,seed+.37)));
+     vec2 c=(h*2.-1.)*.78*grow;
+     float rr=mix(.03,.09,sHash(vec2(seed+fi,2.1)))*grow;
+     s=max(s,1.-smoothstep(rr*.6,rr,length(p-c)));
+    }
+   }else if(kind<1.5){
+    // Directional spatter: a blot, then drops and streaks thinning outwards.
+    float warp=sFbm(p*3.+seed*7.)-.5;
+    s=1.-smoothstep(.2,.3,length((p-vec2(-.62,0.))*vec2(1.,1.25))+warp*.18);
+    for(int i=0;i<11;i++){
+     float fi=float(i);
+     float hx=sHash(vec2(seed*3.1,fi)),hy=sHash(vec2(fi*1.7,seed)),hr=sHash(vec2(seed+fi,9.2));
+     float x=-.5+1.38*hx;
+     float t=(x+.5)/1.38;
+     vec2 c=vec2(x,(hy-.5)*.75*(.25+t));
+     float rr=mix(.13,.028,t)*(.5+hr);
+     vec2 q=(p-c)*vec2(mix(.75,.33,t),1.);
+     s=max(s,1.-smoothstep(rr*.65,rr,length(q)));
+    }
+    // Fine mist speckle in the cone.
+    float cone=smoothstep(.9,.1,abs(p.y)/(.25+.6*(p.x+1.)*.5))*smoothstep(1.,.6,p.x);
+    s=max(s,step(.93,sNoise(p*26.+seed*31.))*cone*.8);
+   }else{
+    // Single drop with a crown of tiny satellites.
+    float r=length(p);
+    s=1.-smoothstep(.42,.55,r+(sNoise(p*5.+seed*17.)-.5)*.2);
+    s=max(s,step(.86,sNoise(p*11.+seed*5.))*(1.-smoothstep(.6,.95,r)));
+   }
+   return clamp(s,0.,1.);
+  }
+ `;
+ function makeStains(){
+  const geo=new T.PlaneGeometry(1,1);geo.rotateX(-Math.PI/2);
+  sA=new T.InstancedBufferAttribute(new Float32Array(STAINS*4),4);
+  sB=new T.InstancedBufferAttribute(new Float32Array(STAINS*4),4);
+  geo.setAttribute('stainA',sA);geo.setAttribute('stainB',sB);
+  const u={value:0};
+  // Blood is drawn as a dye: frame = frame * mix(1, tint, alpha). The stain
+  // inherits exactly the light, shadow and interior masking of the surface
+  // beneath it, dark at night and red under lamps. Tints above one mark wet
+  // glints that only brighten where the ground is already lit.
+  const mat=new T.ShaderMaterial({
+   uniforms:{stainClock:u},transparent:true,depthWrite:false,toneMapped:false,fog:false,
+   blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.DstColorFactor,blendDst:T.OneMinusSrcAlphaFactor,
+   blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,
+   polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,
+   vertexShader:decalVertex+`
+    void main(){
+     vStainA=stainA;vStainB=stainB;vStainUv=uv;
+     vec4 mv=modelViewMatrix*instanceMatrix*vec4(position,1.);
+     // The orthographic view ray keeps the screen position: nudge toward the
+     // camera so low snow mounds, rugs and stair noses do not cut the stain.
+     mv.z+=.07;
+     gl_Position=projectionMatrix*mv;
+    }`,
+   fragmentShader:decalFragment+`
+    void main(){
+     float age=max(0.,stainClock-vStainA.y);
+     float grow=vStainA.z>0.?1.-.82*exp(-3.*age/vStainA.z):1.;
+     vec2 sp=vStainUv*2.-1.;
+     float thick=stainShape(sp,vStainA.x,max(.18,grow),vStainA.w);
+     float surf=vStainB.x;
+     // Snow wicks blood outwards into a pale pink halo.
+     float soak=0.;
+     if(surf<.5){
+      float halo=stainShape(sp*.84,vStainA.x+.11,max(.18,grow),vStainA.w);
+      soak=clamp(halo-thick,0.,1.)*(.45+.3*sFbm(sp*9.));
+     }
+     float dry=smoothstep(25.,260.,age);
+     float core=smoothstep(.25,1.,thick);
+     vec3 tint=mix(vec3(.62,.035,.045),vec3(.2,.008,.012),core);
+     tint=mix(tint,vec3(.17,.045,.035),dry*.75);
+     if(surf>1.5)tint*=vec3(.8,.62,.62);
+     else if(surf>.5)tint*=vec3(.85,.7,.7);
+     // Wet glints on thick fresh blood, aligned so they read as a sheen.
+     float glint=smoothstep(.62,.95,sNoise(sp*vec2(5.,9.)+vStainA.x*3.))*core*(1.-dry);
+     tint+=vec3(1.1,.5,.45)*glint*.55;
+     vec3 pink=vec3(.93,.5,.55);
+     float a=max(thick,soak*.6);
+     vec3 c=mix(pink,tint,thick/max(a,.001));
+     float life=1.-smoothstep(150.,420.,age);
+     a*=vStainB.y*life;
+     if(a<.004)discard;
+     gl_FragColor=vec4(c*a,a);
+    }`
+  });
+  const m=new T.InstancedMesh(geo,mat,STAINS);
+  m.frustumCulled=false;m.renderOrder=-3;
+  // Collapse every slot until it is used.
+  tmpM.makeScale(0,0,0);for(let i=0;i<STAINS;i++)m.setMatrixAt(i,tmpM);
+  m.userData.clock=u;
+  return m;
+ }
+ // kind 0 pool, 1 spatter, 2 drop. grow: seconds until full size (0 = instant).
+ function stain(x,z,dx,dz,len,wid,kind,grow,surfaceKind){
+  if(!ready)return;
+  const i=ring;ring=(ring+1)%STAINS;
+  const indoor=!!county.roomAt(x,z);
+  const sk=surfaceKind!=null&&surfaceKind!==0?surfaceKind:indoor?2:(county.porchAt(x,z)||roadDist(x,z)<4.6||bridge(x,z))?1:0;
+  const y=surface(x,z);
+  // Tilt to the local slope, except on stairs and floors.
+  if(sk===0&&len>.35){
+   const e=Math.max(.3,len*.35);
+   tmpY.set(surface(x-e,z)-surface(x+e,z),2*e,surface(x,z-e)-surface(x,z+e)).normalize();
+  }else tmpY.set(0,1,0);
+  tmpX.set(dx,0,dz);
+  if(tmpX.lengthSq()<1e-6)tmpX.set(1,0,0);
+  tmpX.addScaledVector(tmpY,-tmpX.dot(tmpY)).normalize();
+  tmpZ.crossVectors(tmpX,tmpY);
+  tmpM.makeBasis(tmpX,tmpY,tmpZ);
+  const e=tmpM.elements;
+  e[0]*=len;e[1]*=len;e[2]*=len;e[8]*=wid;e[9]*=wid;e[10]*=wid;
+  e[12]=x;e[13]=y+.012+(i%7)*.0009;e[14]=z;
+  stains.setMatrixAt(i,tmpM);stains.instanceMatrix.needsUpdate=true;
+  sA.setXYZW(i,between(0,50),clock,grow,kind);sB.setXYZW(i,sk,between(.85,1),0,0);
+  sA.needsUpdate=sB.needsUpdate=true;
+ }
+
+ // ---------- muzzle flash ----------
+ function makeFlash(){
+  // Two crossed flame cards along +Z and one star card facing up.
+  const pos=[],uv=[],part=[];
+  const quad=(a,b,c,d,kind)=>{
+   pos.push(...a,...b,...c,...a,...c,...d);
+   uv.push(0,0,1,0,1,1,0,0,1,1,0,1);
+   for(let k=0;k<6;k++)part.push(kind);
+  };
+  const L=.9,W=.24;
+  quad([-W,0,0],[W,0,0],[W,0,L],[-W,0,L],0);
+  quad([0,-W,0],[0,W,0],[0,W,L],[0,-W,L],0);
+  const S=.34;
+  quad([-S,0,-S],[S,0,-S],[S,0,S],[-S,0,S],1);
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geo.setAttribute('part',new T.Float32BufferAttribute(part,1));
+  const mat=new T.ShaderMaterial({
+   transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,toneMapped:false,
+   uniforms:{heat:{value:0},spin:{value:0}},
+   vertexShader:`attribute float part;varying vec2 vUv;varying float vPart;
+    void main(){vUv=uv;vPart=part;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`uniform float heat,spin;varying vec2 vUv;varying float vPart;
+    void main(){
+     float a;
+     if(vPart<.5){
+      float along=vUv.y,across=abs(vUv.x*2.-1.);
+      float width=.18+.82*sin(3.14159*min(1.,along*1.25))*(1.-along*.55);
+      float tongue=.6+.4*sin(along*17.+spin*6.);
+      a=(1.-smoothstep(width*.35*tongue,width,across))*pow(1.-along,1.2);
+     }else{
+      vec2 q=vUv*2.-1.;
+      float ang=atan(q.y,q.x)+spin;
+      float star=pow(abs(cos(ang*2.5)),9.);
+      float r=length(q);
+      a=exp(-r*r*9.)+star*exp(-r*3.2)*.55;
+     }
+     vec3 c=mix(vec3(1.,.42,.1),vec3(1.,.92,.7),a);
+     gl_FragColor=vec4(c*a*heat*3.4,1.);
+    }`
+  });
+  const m=new T.Mesh(geo,mat);m.visible=false;m.frustumCulled=false;m.renderOrder=4;
+  return m;
+ }
+
+ function init(v){
+  if(ready||!v||!v.scene||!v.camera)return;
+  vista=v;county=v.county;
+  tmpM=new T.Matrix4();tmpX=new T.Vector3();tmpY=new T.Vector3();tmpZ=new T.Vector3();
+  tmpP=new T.Vector3();tmpS=new T.Vector3();tmpQ=new T.Quaternion();
+  drops=makeDrops();mist=makeMist();stains=makeStains();flash=makeFlash();
+  v.scene.add(drops,mist,stains,flash);
+  lastTorch=v.torch?v.torch.position.clone():new T.Vector3();
+  ready=true;
+ }
+
+ function shot(h){
+  if(!ready||!h)return;
+  const n=Math.hypot(h.dx,h.dz)||1,dx=h.dx/n,dz=h.dz/n;
+  const x=h.x+dx*.16,z=h.z+dz*.16,y=h.y;
+  dripBudget=Math.min(14,dripBudget+(h.kill?6:3));
+  // Exit spray along the shot, a short back spatter toward the shooter.
+  spray(x,y,z,dx,dz,h.kill?54:30,h.kill?5.2:4.2,.55,1.1,h.indoor);
+  spray(h.x-dx*.12,y,h.z-dz*.12,-dx,-dz,6,1.4,.9,.6,h.indoor);
+  puff(x,y,z,dx,dz,h.kill?.55:.4,h.kill?5:3);
+  // Spatter on the ground behind the victim, longer for harder hits.
+  const d=between(.9,1.7);
+  const len=between(.9,1.4)*(h.kill?1.25:1),wid=len*between(.45,.6);
+  const a=between(-.22,.22),c=Math.cos(a),s=Math.sin(a);
+  const ux=dx*c-dz*s,uz=dz*c+dx*s;
+  stain(h.x+ux*(d-len*.25),h.z+uz*(d-len*.25),ux,uz,len,wid,1,.08);
+  if(rnd()<.6)stain(h.x+between(-.2,.2),h.z+between(-.2,.2),dx,dz,between(.18,.3),between(.16,.26),2,.3);
+  if(h.kill){
+   // A few drips where the body sags, then a pool spreading beneath it.
+   for(let k=0;k<3;k++)stain(h.x+dx*between(-.1,.5)+between(-.25,.25),h.z+dz*between(-.1,.5)+between(-.25,.25),dx,dz,between(.1,.18),between(.1,.16),2,.5);
+   if(vista.shake)vista.shake(.32);
+   if(pending.length<16)pending.push({t:.65,x:h.x+dx*.35,z:h.z+dz*.35,dx,dz,size:between(1.25,1.7)});
+  }
+ }
+
+ function splat(x,z,dx,dz,power){
+  if(!ready)return;
+  const p=Math.max(.15,Math.min(1.6,+power||0));
+  let n=Math.hypot(dx,dz);if(!(n>1e-4)){dx=1;dz=0;n=1;}
+  dx/=n;dz/=n;
+  const y=surface(x,z);
+  dripBudget=Math.min(20,dripBudget+Math.round(6*p));
+  if(vista.shake)vista.shake(.22+.3*Math.min(1,p));
+  spray(x,y+.55,z,dx,dz,Math.round(26+44*p),3+4.5*p,.9,2.2,!!county.roomAt(x,z));
+  puff(x,y+.5,z,dx,dz,.5+.4*p,Math.round(2+4*p));
+  stain(x,z,dx,dz,(1.2+1.1*p),(1.1+.9*p),0,3.5);
+  const streaks=1+Math.round(2.5*p);
+  for(let k=0;k<streaks;k++){
+   const a=between(-.35,.35),c=Math.cos(a),s=Math.sin(a),ux=dx*c-dz*s,uz=dz*c+dx*s;
+   const d=between(.6,1.4)+k*between(.7,1.2)*p,len=between(1,1.8)*(.7+.5*p);
+   stain(x+ux*d,z+uz*d,ux,uz,len,len*between(.4,.55),1,.05);
+  }
+ }
+
+ function update(dt,focus){
+  if(!ready)return;
+  dt=Math.min(.1,Math.max(0,dt||0));
+  clock+=dt;stains.userData.clock.value=clock;
+  for(let i=pending.length-1;i>=0;i--){
+   const q=pending[i];q.t-=dt;
+   if(q.t<=0){stain(q.x,q.z,q.dx,q.dz,q.size,q.size*.92,0,6);pending.splice(i,1);}
+  }
+  stepDrops(dt);stepMist(dt,vista.camera);
+  // Muzzle flash: Vista's torch is moved to the muzzle on every shot.
+  const torch=vista.torch;
+  if(torch&&torch.position.distanceToSquared(lastTorch)>1e-8){
+   lastTorch.copy(torch.position);flashAge=0;
+   const yaw=vista.hero?vista.hero.rotation.y:0;
+   flash.position.copy(torch.position);
+   flash.rotation.set(0,yaw,0,'YXZ');
+   flash.material.uniforms.spin.value=rnd()*6.283;
+   const k=between(.85,1.15);flash.scale.set(k,k,between(.8,1.25));
+  }else flashAge+=dt;
+  const heat=Math.max(0,1-flashAge/.05);
+  flash.visible=heat>0;flash.material.uniforms.heat.value=heat;
+ }
+
+ return {init,shot,splat,update,stain:(...a)=>stain(...a),get stats(){return {drops:dn,mist:mn,ring}}};
+})();
