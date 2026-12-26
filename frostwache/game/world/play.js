@@ -244,7 +244,9 @@ function fire(){
  for(let d=.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)){range=d;victim=null;break;}
  if(victim){
   sound.play('hit');victim.stagger=.17;victim.alert=true;
-  if(--victim.hp===0)kill(victim);
+  const dead=--victim.hp===0;
+  if(dead)kill(victim);
+  Gore.shot({x:victim.x,y:county.walkY(victim.x,victim.z)+1.25,z:victim.z,dx:u,dz:w,kill:dead,indoor:!!county.roomAt(victim.x,victim.z)});
  }
  if(!activeShot){
   activeShot=new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({color:0xffe59d,transparent:true,opacity:.68}));
@@ -525,7 +527,7 @@ function redraw(dt,snap=false){
   e.m.rotation.x=e.hp<=0?min(1.48,e.dead*6):e.stagger>0?-.3:0;
   if(e.hp<=0)e.m.position.y+=.17;
  }
- showSupplies();
+ showSupplies();Gore.update(dt,focus());
  v.torch.intensity=max(0,flash)*85;if(activeShot)activeShot.visible=flash>.019;
  sound.setIndoors?.(!driving&&!!county.roomAt(player.x,player.z));
  engine.update(car.speed,driving,clamp(1-waterDist(focus().x,focus().z)/26));
@@ -550,7 +552,7 @@ async function boot(){
   display.hidden=true;display.id='cinematic';$('field').after(display);
   v.gpu=window.CinemaGPU?await CinemaGPU.create(display):null;
   if(!v.gpu)display.remove();else document.body.classList.add("with-gpu");
-  county=v.county;map=new CountyMap(county);bind();reset(true);
+  county=v.county;map=new CountyMap(county);Gore.init(v);bind();reset(true);
   $('loader').hidden=true;last=performance.now();requestAnimationFrame(frame);
  }catch(e){
   console.error(e);$('loader').innerHTML='<div>3D-START FEHLGESCHLAGEN</div><small>Grafikbeschleunigung im Browser prüfen</small><a href="kreuzung.html">Zur klassischen Version</a>';
