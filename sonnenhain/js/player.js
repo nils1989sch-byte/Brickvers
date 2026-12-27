@@ -143,6 +143,32 @@ function rifleModel() {
   return { group: g, crystal, crystalMat, core, coreMat, led, muzzle: new THREE.Vector3(0, 0.0, -0.86) };
 }
 
+// Gloved hands for custom weapon models: right hand around the grip, left hand under the fore-end.
+function gloves(grip, fore) {
+  const g = new THREE.Group();
+  const M = (color, roughness = 0.85) => new THREE.MeshStandardMaterial({ color, roughness, metalness: 0 });
+  const cloth = M('#2b2f36'), plate = M('#c98a1e', 0.55), sleeve = M('#39414c');
+  const add = (p, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); p.add(m); return m; };
+  const cap = (r, l) => new THREE.CapsuleGeometry(r, l, 4, 10);
+  const right = new THREE.Group(); right.position.copy(grip); g.add(right);
+  add(right, cap(0.05, 0.07), cloth, 0.03, 0.0, 0.05, 0.3, 0, 0).scale.set(0.8, 1, 0.9);   // palm behind the grip
+  for (let i = 0; i < 4; i++) {
+    add(right, cap(0.018, 0.075), cloth, 0.058, 0.055 - i * 0.037, -0.015 + i * 0.008, Math.PI / 2 + 0.1, 0, 0);
+    add(right, cap(0.017, 0.07), cloth, 0.0, 0.055 - i * 0.037, -0.062 + i * 0.008, 0, 0, Math.PI / 2);
+    add(right, cap(0.016, 0.03), cloth, -0.055, 0.055 - i * 0.037, -0.04 + i * 0.008, Math.PI / 2, 0, 0);
+  }
+  add(right, cap(0.019, 0.07), cloth, -0.05, 0.08, 0.03, Math.PI / 2 - 0.2, 0, 0);           // thumb
+  add(right, new THREE.CylinderGeometry(0.055, 0.075, 0.42, 14), sleeve, 0.075, -0.13, 0.25, -1.05, 0, -0.15);
+  add(right, new THREE.CylinderGeometry(0.063, 0.066, 0.05, 14), plate, 0.045, -0.055, 0.105, -1.05, 0, -0.15);
+  const left = new THREE.Group(); left.position.copy(fore); g.add(left);
+  add(left, cap(0.045, 0.08), cloth, -0.01, -0.035, 0, Math.PI / 2, 0, 0).scale.set(1.25, 1, 0.75);
+  for (let i = 0; i < 4; i++) add(left, cap(0.018, 0.06), cloth, 0.066, 0.01, -0.06 + i * 0.038, 0, 0, 0.12);
+  add(left, cap(0.02, 0.06), cloth, -0.07, 0.012, -0.03, 0.5, 0, -0.15);
+  add(left, new THREE.CylinderGeometry(0.055, 0.1, 1.1, 14), sleeve, -0.28, -0.326, 0.457, -1.0, 0, -0.45);
+  add(left, new THREE.CylinderGeometry(0.062, 0.066, 0.05, 14), plate, -0.055, -0.075, 0.075, -1.0, 0, -0.45);
+  return g;
+}
+
 export class Player {
   constructor() {
     this.pos = new THREE.Vector3();
@@ -225,11 +251,12 @@ export class Player {
     this.castAnim = Math.max(0, this.castAnim - dt * 5);
     const k = this.castAnim * this.castAnim;
     const g = this.staff.group;
-    const side = 0.17 * Math.min(1, Math.max(0.7, this.viewCam.aspect / 1.4));
+    const near = this.staff.shouldered ? 1 : 0; // custom models sit at the shoulder, stock out of frame
+    const side = (0.17 - near * 0.045) * Math.min(1, Math.max(0.7, this.viewCam.aspect / 1.4));
     g.position.set(
       side + Math.sin(this.bob) * 0.012 * this.bobAmt - this.sway.x * 0.03,
-      -0.15 + Math.abs(Math.cos(this.bob)) * 0.012 * this.bobAmt + this.sway.y * 0.03 + k * 0.012,
-      -0.5 + k * 0.05,
+      -0.15 + near * 0.012 + Math.abs(Math.cos(this.bob)) * 0.012 * this.bobAmt + this.sway.y * 0.03 + k * 0.012,
+      -0.5 + near * 0.15 + k * 0.05,
     );
     g.rotation.set(0.05 + k * 0.16 + this.sway.y * 0.12, 0.1 + this.sway.x * 0.15, -0.04 + Math.sin(this.bob) * 0.012 * this.bobAmt);
     g.visible = this.alive;
@@ -237,51 +264,72 @@ export class Player {
     const pulse = 1 + Math.sin(t * 2.4) * 0.15 + k * 2.5;
     this.staff.crystalMat.color.setRGB(0.25 * pulse, 1.2 * pulse, 1.9 * pulse);
     this.staff.coreMat.color.setRGB(0.4 + k * 3, 1.6 + k * 3, 2.4 + k * 3);
+    if (this.staff.cell) this.staff.cell.mat.emissiveIntensity = this.staff.cell.base * pulse;
     this.staff.led.visible = Math.sin(t * 3) > -0.6;
     this.viewGlow.position.copy(this.staff.muzzle).multiplyScalar(g.scale.x).applyEuler(g.rotation).add(g.position);
     this.viewGlow.intensity = 0.02 + k * 1.2;
   }
 
-  // Replace the built-in rifle with a model file (glTF binary). Conventions, all optional:
-  //  - barrel along -Z (forward), up = +Y; any unit: the model is scaled to the built-in rifle's length
-  //  - an empty/node named "Muzzle" marks where shots leave; otherwise the front end of the model
-  //  - emissive materials glow (they feed the bloom); a material named "Cell" pulses when firing
-  //  - "Hands"/"Arms" meshes are kept as they are; the built-in gloves are hidden
+  // Replace the built-in rifle with a model file (glTF binary). Only up = +Y is required:
+  //  - the barrel may lie along any horizontal axis; front and back are told apart by part names
+  //    (Muzzle/Emitter/Barrel in front, Stock/Butt behind), else the barrel is taken to be -Z
+  //  - any size: the model is scaled to the built-in rifle's length
+  //  - shots leave at a node called "Muzzle", else at the front of the emitter/barrel or the model
+  //  - emissive materials feed the bloom; "Cell" (else the first bluish glow) pulses when firing
+  //  - gloves are fitted to a part called "Grip" unless the model brings its own Hands/Arms
   async loadWeapon(url) {
     let gltf;
     try {
-      const res = await fetch(url, { method: 'GET' });
+      const res = await fetch(url);
       if (!res.ok) return false; // no custom weapon: keep the built-in rifle
       const buf = await res.arrayBuffer();
       const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'); // only loaded when needed
-      gltf = await new GLTFLoader().parseAsync(buf, '');
+      const loader = new GLTFLoader();
+      // decode textures through <img> instead of fetch(blob:), which strict page policies block
+      loader.register((parser) => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'img-textures' }; });
+      gltf = await loader.parseAsync(buf, '');
     } catch (e) { console.warn('Waffenmodell konnte nicht geladen werden:', e); return false; }
-    const model = gltf.scene;
-    model.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
-    const k = 1.32 / Math.max(size.z, 1e-6); // built-in rifle: barrel tip -0.86 .. butt +0.47
-    model.scale.multiplyScalar(k);
-    model.position.set(-(box.min.x + box.max.x) / 2 * k, -(box.min.y + box.max.y) / 2 * k + 0.02, -box.max.z * k + 0.47);
-    model.updateMatrixWorld(true);
-    let muzzle = null, cell = null;
+
+    const model = new THREE.Group(); model.add(gltf.scene);
+    const find = (re) => { let r = null; model.traverse((o) => { if (!r && re.test(o.name)) r = o; }); return r; };
+    const bounds = (o) => { model.updateMatrixWorld(true); return new THREE.Box3().setFromObject(o); };
+    const marker = find(/muzzle/i), front = marker || find(/emitter|barrel|lauf/i), back = find(/stock|butt|schaft/i);
+    // turn the barrel to -Z
+    let box = bounds(model), size = box.getSize(new THREE.Vector3());
+    const mid = box.getCenter(new THREE.Vector3());
+    const at = (o) => { const b = bounds(o); return b.isEmpty() ? o.getWorldPosition(new THREE.Vector3()) : b.getCenter(new THREE.Vector3()); };
+    const dir = front ? at(front).sub(mid) : back ? mid.clone().sub(at(back)) : new THREE.Vector3(size.x > size.z ? -1 : 0, 0, size.x > size.z ? 0 : -1);
+    if (size.x > size.z) model.rotation.y = dir.x < 0 ? -Math.PI / 2 : Math.PI / 2;
+    else if (dir.z > 0) model.rotation.y = Math.PI;
+    // scale and place it like the built-in rifle (barrel tip -0.86 .. butt +0.47)
+    box = bounds(model); size = box.getSize(size);
+    model.scale.setScalar(1.33 / Math.max(size.z, 1e-6));
+    box = bounds(model);
+    model.position.set(-(box.min.x + box.max.x) / 2, 0.02 - (box.min.y + box.max.y) / 2, 0.47 - box.max.z);
+    const muzzle = new THREE.Vector3();
+    if (marker) { model.updateMatrixWorld(true); marker.getWorldPosition(muzzle); }
+    else { const b = bounds(front || model); b.getCenter(muzzle); muzzle.z = b.min.z; }
+
+    let cell = null, blue = null;
     model.traverse((o) => {
-      if (/muzzle/i.test(o.name)) muzzle = o;
-      if (o.isMesh) {
-        o.frustumCulled = false;
-        for (const m of [].concat(o.material)) if (/cell/i.test(m.name)) cell = m;
-      }
+      if (!o.isMesh) return;
+      o.frustumCulled = false;
+      const m = o.material;
+      if (/cell/i.test(m.name)) cell = m;
+      if (!blue && m.emissive && m.emissive.b > 0.3 && m.emissive.b > m.emissive.r) blue = m;
     });
+    cell = cell || blue;
+
     const g = this.staff.group;
     for (const c of [...g.children]) c.visible = false;
+    const grip = find(/grip|griff/i);
+    if (!find(/hand|arm(s|e)?$/i)) {
+      const gb = grip ? bounds(grip) : null, fore = find(/forebody|foregrip|handguard/i), fb = fore ? bounds(fore) : null;
+      g.add(gloves(gb ? gb.getCenter(new THREE.Vector3()) : new THREE.Vector3(0, -0.1, 0), fb ? new THREE.Vector3(0, fb.min.y, fb.min.z + (fb.max.z - fb.min.z) * 0.42) : new THREE.Vector3(0, -0.04, -0.45)));
+    }
     g.add(model);
-    model.updateMatrixWorld(true);
-    if (muzzle) this.staff.muzzle = g.worldToLocal(muzzle.getWorldPosition(new THREE.Vector3()));
-    else this.staff.muzzle = new THREE.Vector3(0, 0.02, -0.86);
-    // keep the animation hooks working on the custom model
-    const dummy = new THREE.MeshBasicMaterial();
-    this.staff.crystalMat = cell && cell.emissive ? { color: cell.emissive } : dummy;
-    this.staff.coreMat = new THREE.MeshBasicMaterial();
-    this.staff.led = new THREE.Object3D();
+    this.staff.muzzle = muzzle; this.staff.shouldered = true;
+    this.staff.cell = cell && cell.emissive ? { mat: cell, base: cell.emissiveIntensity } : null;
     return true;
   }
 

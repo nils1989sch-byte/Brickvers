@@ -79,6 +79,11 @@ im Fluss oder im Dorf, und Schneegipfel tragen nur Felsen.
 - **Dynamische Shader:** Wind in Gras, Blumen und Bäumen, Wellen und Fresnel-Spiegelung im Wasser,
   Uferschaum, Schneeglitzern, Felsschichten an Steilhängen.
 
+## Eigene Waffe
+`assets/weapon.glb` (aktuell: KITE K-17) ersetzt das eingebaute Gewehr. Größe und Laufrichtung erkennt der
+Lader selbst, sofern Teile sprechend heißen (`Emitter`/`Barrel`/`Muzzle` vorne, `Stock` hinten). An `Grip` und
+`Forebody` setzt er Handschuhe. Das erste bläulich leuchtende Material (oder eines namens `Cell`) pulsiert beim Schießen.
+
 ## Technik
 - **Pixel-Look (`post.js`):** Die Szene wird in niedriger Auflösung in ein HalfFloat-Rendertarget gezeichnet
   und per `image-rendering: pixelated` hochskaliert. Danach kommen ACES-Tonemapping, ein warmes Grading,
