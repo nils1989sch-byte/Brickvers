@@ -26,9 +26,12 @@ vec3 skyRadiance(vec3 d){
 }
 `;
 
-export function loadSkyTexture(url) {
+export async function loadSkyTexture(url) {
+  // fetch -> blob URL works under strict content security policies too
+  const blob = await (await fetch(url)).blob();
+  const blobUrl = URL.createObjectURL(blob);
   return new Promise((resolve, reject) => {
-    new THREE.TextureLoader().load(url, (t) => {
+    new THREE.TextureLoader().load(blobUrl, (t) => {
       t.colorSpace = THREE.NoColorSpace;
       t.generateMipmaps = false;
       t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter;
