@@ -146,7 +146,7 @@ export class Player {
     this.level = 1; this.xp = 0;
     this.maxHp = 120; this.hp = 120;
     this.maxMp = 100; this.mp = 100;
-    this.camera = new THREE.PerspectiveCamera(68, 1, 0.08, 2600);
+    this.camera = new THREE.PerspectiveCamera(68, 1, 0.1, 3400);
     this.camera.rotation.order = 'YXZ';
     this.viewCam = new THREE.PerspectiveCamera(55, 1, 0.01, 10);
     this.viewScene = new THREE.Scene();

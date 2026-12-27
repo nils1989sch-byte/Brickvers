@@ -1,6 +1,6 @@
 // HUD: unit frames, hotbar, quest tracker, minimap, nameplates, floating text, dialogs.
 import * as THREE from 'three';
-import { HALF, H, N, RES, VILLAGE, streamZ, dirtAt } from './world.js';
+import { VILLAGE } from './world.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -20,7 +20,6 @@ export class UI {
     this.floats = [];
     this.bannerT = 0;
     this.mini = $('mini').getContext('2d');
-    this.baseMap = this.makeBaseMap();
     this.logEls = [];
   }
 
@@ -158,38 +157,19 @@ export class UI {
     });
   }
 
-  makeBaseMap() {
-    const S = 480; // 1px per metre
-    const c = document.createElement('canvas'); c.width = c.height = S;
-    const g = c.getContext('2d');
-    const img = g.createImageData(S, S);
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      const wx = -HALF + x, wz = -HALF + y;
-      const i = Math.min(N - 1, Math.round((wx + HALF) / RES)), j = Math.min(N - 1, Math.round((wz + HALF) / RES));
-      const h = H[j * N + i];
-      let r = 96 + h * 2.2, gg = 112 + h * 1.6, b = 52 + h * 0.8;
-      const d = dirtAt(wx, wz);
-      if (d > 0.3) { r = 170; gg = 136; b = 92; }
-      if (Math.abs(wz - streamZ(wx)) < 3.5) { r = 70; gg = 130; b = 170; }
-      const k = (y * S + x) * 4;
-      img.data[k] = r; img.data[k + 1] = gg; img.data[k + 2] = b; img.data[k + 3] = 255;
-    }
-    g.putImageData(img, 0, 0);
-    // village ring + houses hint
-    g.strokeStyle = '#5a3a20'; g.lineWidth = 2;
-    g.beginPath(); g.arc(VILLAGE.x + HALF, VILLAGE.z + HALF, VILLAGE.r, 0, Math.PI * 2); g.stroke();
-    return c;
-  }
-
   drawMinimap(player, dots) {
     const g = this.mini, S = 300, scale = 2.4; // px per metre on the 300px canvas
     g.save();
     g.clearRect(0, 0, S, S);
     g.beginPath(); g.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); g.clip();
     g.imageSmoothingEnabled = false;
-    const sx = player.pos.x + HALF, sz = player.pos.z + HALF;
-    const span = S / scale;
-    g.drawImage(this.baseMap, sx - span / 2, sz - span / 2, span, span, 0, 0, S, S);
+    // terrain colours come from the rolling ground field (1 px per metre)
+    const f = this.game.field, span = S / scale;
+    g.fillStyle = '#3c4a2a'; g.fillRect(0, 0, S, S);
+    if (f && f.ready) g.drawImage(f.mapCanvas, player.pos.x - f.ox - span / 2, player.pos.z - f.oz - span / 2, span, span, 0, 0, S, S);
+    // village wall
+    g.strokeStyle = '#5a3a20'; g.lineWidth = 4;
+    g.beginPath(); g.arc(S / 2 + (VILLAGE.x - player.pos.x) * scale, S / 2 + (VILLAGE.z - player.pos.z) * scale, VILLAGE.r * scale, 0, Math.PI * 2); g.stroke();
     for (const d of dots) {
       const x = S / 2 + (d.x - player.pos.x) * scale, y = S / 2 + (d.z - player.pos.z) * scale;
       if (d.icon) {

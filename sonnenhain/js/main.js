@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import * as W from './world.js';
-import { buildSky, Birds, SUN_DIR } from './sky.js';
+import { Birds } from './sky.js';
+import { SUN_DIR, HORIZON, loadSkyTexture, buildSkyDome, buildLightProbe } from './engine/hdri.js';
+import { WorkerPool } from './engine/workerPool.js';
+import { ChunkManager } from './engine/chunks.js';
+import { GroundField } from './engine/groundField.js';
+import { ScatterRenderer } from './engine/scatterRender.js';
+import { makeWaterMaterial, Sea } from './engine/water.js';
+import { GLOBAL } from './engine/shared.js';
 import { Grass, Flowers, MAX_PUSHERS } from './vegetation.js';
 import { buildVillage } from './village.js';
 import { Creature, Villager, questMarker } from './creatures.js';
@@ -35,7 +42,7 @@ class Game {
     if (!renderer.capabilities.isWebGL2) throw new Error('WebGL2 wird benötigt.');
     renderer.setPixelRatio(1);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer = renderer;
     this.touch = matchMedia('(pointer: coarse)').matches;
@@ -43,7 +50,8 @@ class Game {
     if (this.touch) document.body.classList.add('touch');
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog('#b4c6de', 140, 2600);
+    this.scene.fog = new THREE.FogExp2(HORIZON.clone(), 0.00052);
+    this.scene.background = HORIZON.clone();
     this.time = 0;
     this.started = false;
     this.audio = new Audio();
@@ -52,7 +60,7 @@ class Game {
     this.buildWorld();
     this.player = new Player();
     this.pipeline = new Pipeline(renderer);
-    this.pipeline.godRays = this.settings.rays;
+    this.pipeline.godRays = this.pipeline.volumetric = this.settings.rays;
     this.input = new Input(this.canvas);
     this.input.sens = 0.0022 * this.settings.sens;
     this.input.onTap = (x, y) => this.tapSelect(x, y);
@@ -78,24 +86,40 @@ class Game {
   // ---------------- world ----------------
   buildWorld() {
     const s = this.scene;
-    this.sky = buildSky(); s.add(this.sky);
-    const hemi = new THREE.HemisphereLight('#cfe0ff', '#6e6038', 1.25); s.add(hemi);
-    const sun = new THREE.DirectionalLight('#ffeacc', 2.6);
+    GLOBAL.uSunDir.value.copy(SUN_DIR);
+    // ambient light: a hemisphere stand-in until the HDRI light probe is ready
+    this.hemi = new THREE.HemisphereLight('#bcd0f0', '#6e6038', 1.0); s.add(this.hemi);
+    const sun = new THREE.DirectionalLight('#ffeed2', 2.5);
     sun.castShadow = true;
     const sm = this.touch ? 1024 : 2048;
     sun.shadow.mapSize.set(sm, sm);
-    const sc = sun.shadow.camera; sc.left = -48; sc.right = 48; sc.top = 48; sc.bottom = -48; sc.near = 1; sc.far = 400;
-    sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04;
+    this.shadowSpan = 64;
+    const sc = sun.shadow.camera; sc.left = -this.shadowSpan; sc.right = this.shadowSpan; sc.top = this.shadowSpan; sc.bottom = -this.shadowSpan; sc.near = 1; sc.far = 700;
+    sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05; sun.shadow.radius = 3;
     s.add(sun); s.add(sun.target);
     this.sun = sun;
 
-    s.add(W.buildTerrain());
-    s.add(W.buildMountains());
-    this.water = W.buildStream(); s.add(this.water);
-    s.add(W.buildRocks());
-    s.add(W.buildTrees());
+    // HDRI sky (dome + image based light), loaded asynchronously
+    const blank = new THREE.DataTexture(new Uint8Array([140, 150, 180, 255]), 1, 1); blank.needsUpdate = true;
+    this.skyTex = blank;
+    loadSkyTexture(new URL('../assets/sky.png', import.meta.url).href).then((tex) => {
+      this.skyTex = tex;
+      this.sky = buildSkyDome(tex); s.add(this.sky);
+      this.water.uniforms.uSky.value = tex;
+      s.add(buildLightProbe(tex, new THREE.Color(0.26, 0.22, 0.12), 0.85));
+      this.hemi.intensity = 0.15;
+    }).catch((e) => console.warn('sky failed to load', e));
+
+    // infinite terrain: worker pool -> chunks (LOD rings + far layer), objects, ground field
+    const threads = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
+    this.pool = new WorkerPool(threads, W.SEED);
+    this.field = new GroundField(this.pool);
+    this.water = makeWaterMaterial(blank, this.field);
+    this.scatter = new ScatterRenderer(s, 64, this.settings.quality === 'high' ? 1 : 0);
+    W.setDynamicColliders((x, z) => this.scatter.collidersNear(x, z));
+    this.chunks = new ChunkManager(s, this.pool, this.scatter, this.water);
+    this.sea = new Sea(s, this.water, W.SEA);
     this.village = buildVillage(s);
-    this.groundTex = W.makeGroundTexture();
     this.buildVegetation();
     this.birds = new Birds(s);
     this.fx = new Particles(s);
@@ -133,7 +157,7 @@ class Game {
     let tries = 0;
     while (this.herbs.length < 14 && tries++ < 2000) {
       const x = (herbRng() - 0.5) * 360, z = (herbRng() - 0.2) * 300;
-      if (W.pathDist(x, z) < 4 || W.flowersAt(x, z) < 0.15 || Math.abs(z - W.streamZ(x)) < 8 || Math.hypot(x - W.VILLAGE.x, z - W.VILLAGE.z) < W.VILLAGE.r + 8) continue;
+      if (W.pathDist(x, z) < 4 || W.inWater(x, z) || W.flowersAt(x, z) < 0.15 || Math.abs(z - W.streamZ(x)) < 8 || Math.hypot(x - W.VILLAGE.x, z - W.VILLAGE.z) < W.VILLAGE.r + 8) continue;
       if (this.herbs.some((h) => h.pos.distanceTo(new THREE.Vector3(x, h.pos.y, z)) < 25)) continue;
       const g = new THREE.Group();
       const stem = new THREE.MeshLambertMaterial({ color: '#3f7a2a', flatShading: true });
@@ -154,15 +178,15 @@ class Game {
   buildVegetation() {
     if (this.grass) { this.scene.remove(this.grass.mesh); this.grass.mesh.geometry.dispose(); this.scene.remove(this.flowers.mesh); this.flowers.mesh.geometry.dispose(); }
     const q = this.settings.quality === 'high' ? 1 : 0;
-    this.grass = new Grass(this.groundTex, SUN_DIR, q);
-    this.flowers = new Flowers(this.groundTex, SUN_DIR, q);
+    this.grass = new Grass(this.field, SUN_DIR, q);
+    this.flowers = new Flowers(this.field, SUN_DIR, q);
     this.scene.add(this.grass.mesh, this.flowers.mesh);
   }
 
   groundAt(x, z) { return Math.max(W.heightAt(x, z), this.village.bridgeHeight(x, z)); }
   inWater(x, z) { return this.village.bridgeHeight(x, z) === -Infinity && W.inWater(x, z); }
   collide(p, r) { W.collide(p, r); }
-  isBlocked(p) { return Math.hypot(p.x - W.VILLAGE.x, p.z - W.VILLAGE.z) < W.VILLAGE.r + 5 || Math.abs(p.z - W.streamZ(p.x)) < 5; }
+  isBlocked(p) { return Math.hypot(p.x - W.VILLAGE.x, p.z - W.VILLAGE.z) < W.VILLAGE.r + 5 || (W.riverMask(p.x) > 0 && Math.abs(p.z - W.streamZ(p.x)) < 5) || W.inWater(p.x, p.z); }
 
   // ---------------- quests ----------------
   setupQuests() {
@@ -486,7 +510,7 @@ class Game {
   applySettings(key) {
     const s = this.settings;
     if (key === 'pixel') this.resize();
-    if (key === 'rays') this.pipeline.godRays = s.rays;
+    if (key === 'rays') this.pipeline.godRays = this.pipeline.volumetric = s.rays;
     if (key === 'quality') this.buildVegetation();
     if (key === 'sound') this.audio.setMuted(!s.sound);
     if (key === 'sens') this.input.sens = 0.0022 * s.sens;
@@ -585,6 +609,11 @@ class Game {
     // world updates
     this.updateWorld(dt, t);
     this.render();
+    if (!this.worldReady) {
+      const prog = this.chunks.progress(2);
+      $('loading').textContent = `Das Ährenland erwacht … ${Math.round(prog * 100)} %`;
+      if (prog >= 1 && this.field.ready) { this.worldReady = true; $('loading').style.display = 'none'; }
+    }
 
     // HUD
     this.hurt = Math.max(0, (this.hurt || 0) - dt);
@@ -637,10 +666,10 @@ class Game {
 
   zoneAt(p) {
     if (Math.hypot(p.x - W.VILLAGE.x, p.z - W.VILLAGE.z) < W.VILLAGE.r + 2) return 'Dorf Sonnenhain';
-    if (Math.abs(p.z - W.streamZ(p.x)) < 10) return 'Silberbach';
-    if (p.x > 105 && p.z < 40) return 'Graufelsen';
-    if (p.x < -120) return 'Kiefernhain';
-    return 'Ährenfeld';
+    if (W.riverMask(p.x) > 0.3 && Math.abs(p.z - W.streamZ(p.x)) < 10) return 'Silberbach';
+    if (p.x > 105 && p.x < 230 && p.z < 40 && p.z > -110) return 'Graufelsen';
+    if (W.heightAt(p.x, p.z) < W.SEA + 0.6) return 'Küste';
+    return W.biomeName(p.x, p.z);
   }
 
   plateUnits() {
@@ -674,13 +703,21 @@ class Game {
   updateWorld(dt, t) {
     const p = this.player, cam = p.camera;
     // shadows follow the player (snapped to texels to avoid shimmer)
-    const texel = 96 / this.sun.shadow.mapSize.x;
+    const texel = this.shadowSpan * 2 / this.sun.shadow.mapSize.x;
     const cx = Math.round(p.pos.x / texel) * texel, cz = Math.round(p.pos.z / texel) * texel;
     this.sun.target.position.set(cx, p.pos.y, cz);
-    this.sun.position.set(cx, p.pos.y, cz).addScaledVector(SUN_DIR, 150);
+    this.sun.position.set(cx, p.pos.y, cz).addScaledVector(SUN_DIR, 350);
     this.sun.target.updateMatrixWorld();
-    this.sky.position.copy(cam.position);
-    this.sky.material.uniforms.uTime.value = t;
+    if (this.sky) this.sky.position.copy(cam.position);
+    GLOBAL.uTime.value = t;
+    GLOBAL.uCloudOffset.value.set(t * 0.012, t * 0.005);
+    // stream the world around the camera
+    this.chunks.update(cam.position);
+    this.field.update(cam.position, W.heightAt);
+    this.scatter.rebuild();
+    this.sea.update(cam);
+    const covered = this.field.covers(cam.position.x, cam.position.z, 44);
+    this.grass.mesh.visible = this.flowers.mesh.visible = covered;
     // vegetation
     const pushers = [{ x: p.pos.x, z: p.pos.z, r: 1.2 }];
     const near = this.creatures.filter((c) => c.alive).map((c) => ({ c, d: c.pos.distanceToSquared(p.pos) })).sort((a, b) => a.d - b.d).slice(0, MAX_PUSHERS - 3);
@@ -689,15 +726,13 @@ class Game {
     for (const veg of [this.grass, this.flowers]) {
       const u = veg.uniforms;
       u.uCenter.value.set(cam.position.x, 0, cam.position.z);
-      u.uTime.value = t;
       for (let i = 0; i < MAX_PUSHERS; i++) {
         const q = pushers[i];
         u.uPushers.value[i].set(q ? q.x : 0, 0, q ? q.z : 0, q ? q.r : 0);
       }
     }
-    if (this.water.material.userData.shader) this.water.material.userData.shader.uniforms.uTime.value = t;
     this.village.update(t);
-    this.birds.update(dt, t);
+    this.birds.update(dt, t, p.pos);
     this.motes.update(dt, t, p.pos, (x, z) => this.groundAt(x, z));
     this.fx.update(dt);
     // view model light matches the sun
@@ -706,7 +741,7 @@ class Game {
   }
 
   render() {
-    this.pipeline.render(this.scene, this.player.camera, this.player.viewScene, this.player.viewCam, SUN_DIR);
+    this.pipeline.render(this.scene, this.player.camera, this.player.viewScene, this.player.viewCam, SUN_DIR, this.sun);
   }
 }
 
@@ -720,9 +755,7 @@ function boot(data) {
   } catch (e) {
     console.error(e);
     $('loading').textContent = 'Dieses Gerät unterstützt WebGL2 leider nicht.';
-    return;
   }
-  $('loading').style.display = 'none';
 }
 
 const hot = window.claude?.hot;

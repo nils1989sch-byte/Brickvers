@@ -1,13 +1,15 @@
 // GPU grass and flower fields. Instances live on a lattice that wraps around the
 // player, so every blade keeps a stable world position while the field follows you.
 import * as THREE from 'three';
-import { WORLD, HALF, RES, N } from './world.js';
 import { mulberry32 } from './noise.js';
+import { GLOBAL, addCloudShadows } from './engine/shared.js';
 
 export const MAX_PUSHERS = 10;
 
 const COMMON_PARS = /* glsl */`
-uniform sampler2D uGround;
+uniform sampler2D uGround, uTint;
+uniform vec2 uFieldOrigin;
+uniform float uFieldSize, uFieldBase;
 uniform vec3 uCenter;
 uniform float uTime;
 uniform float uPatch;
@@ -18,10 +20,10 @@ attribute vec4 aRand;
 varying vec3 vWorldP;
 varying float vTip;
 varying vec3 vTint;
-vec4 groundAt(vec2 wp){
-  vec2 uv = ((wp + ${HALF.toFixed(1)}) / ${RES.toFixed(1)} + 0.5) / ${N.toFixed(1)};
-  return texture2D(uGround, uv);
-}
+// rolling ground field around the player (1 m texels): r height, g grass, b flowers, a dirt
+vec2 fieldUv(vec2 wp){ return (wp - uFieldOrigin + 0.5) / uFieldSize; }
+vec4 groundAt(vec2 wp){ vec4 g = texture2D(uGround, fieldUv(wp)); g.r += uFieldBase; return g; }
+vec4 tintAt(vec2 wp){ return texture2D(uTint, fieldUv(wp)); }
 float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec2 windAt(vec2 wp, float t){
   float gust = sin(t*0.9 + wp.x*0.045 + wp.y*0.02) * 0.5 + 0.5;
@@ -76,13 +78,19 @@ function makeLambert(opts, uniforms, vertexBody, colorBody, extraFrag = '') {
         outgoingLight += vTint * vTip * back * 0.3;
         ${extraFrag}
         #include <opaque_fragment>`);
+    addCloudShadows(sh);
   };
   mat.customProgramCacheKey = () => 'veg-' + vertexBody.length + colorBody.length;
   return mat;
 }
 
+function fieldUniforms(field) {
+  const f = field.uniforms;
+  return { uGround: f.uField, uTint: f.uTint, uFieldOrigin: f.uFieldOrigin, uFieldSize: f.uFieldSize, uFieldBase: f.uFieldBase };
+}
+
 export class Grass {
-  constructor(groundTex, sunDir, quality = 1) {
+  constructor(field, sunDir, quality = 1) {
     const size = quality >= 1 ? 84 : 64;
     const count = quality >= 1 ? 190000 : 85000;
     this.size = size;
@@ -108,9 +116,9 @@ export class Grass {
     geo.instanceCount = inst.n;
 
     this.uniforms = {
-      uGround: { value: groundTex },
+      ...fieldUniforms(field),
       uCenter: { value: new THREE.Vector3() },
-      uTime: { value: 0 },
+      uTime: GLOBAL.uTime,
       uPatch: { value: size },
       uPushers: { value: Array.from({ length: MAX_PUSHERS }, () => new THREE.Vector4()) },
       uSunDir: { value: sunDir },
@@ -124,7 +132,8 @@ export class Grass {
       float edge = 1.0 - smoothstep(uPatch*0.36, uPatch*0.5, dist);
       // regional variation: tall golden swathes and shorter green turf
       float region = sin(wp.x*0.031 + 1.7) * sin(wp.y*0.027 - 0.4) * 0.5 + 0.5;
-      float tall = mix(0.45, 1.0, region) * (0.6 + aRand.y*0.6);
+      vec4 tn = tintAt(wp);
+      float tall = mix(0.45, 1.0, region) * (0.6 + aRand.y*0.6) * tn.a * 1.5;
       float hgt = tall * mix(0.25, 1.0, g.g) * keep * edge;
       float wid = 0.085 * (1.0 + far*1.6) * (0.7 + aRand.z*0.6);
       float ang = aRand.x * 6.2832;
@@ -147,11 +156,12 @@ export class Grass {
       {
         float region = sin(wp.x*0.031 + 1.7) * sin(wp.y*0.027 - 0.4) * 0.5 + 0.5;
         float r2 = h21(floor(wp*0.15));
-        vec3 base = vec3(0.10, 0.15, 0.04);
-        vec3 green = vec3(0.30, 0.42, 0.10);
-        vec3 gold = vec3(0.66, 0.50, 0.15);
-        vec3 straw = vec3(0.78, 0.66, 0.36);
-        vec3 tipC = mix(green, gold, smoothstep(0.1, 0.55, region + (aRand.z-0.5)*0.4));
+        // biome tint from the field; regional swathes of greener and riper grass
+        vec3 ripe = tn.rgb;
+        vec3 green = ripe * vec3(0.48, 0.86, 0.72);
+        vec3 base = mix(vec3(0.10, 0.15, 0.04), ripe * 0.22, 0.35);
+        vec3 straw = mix(ripe, vec3(0.78, 0.66, 0.36), 0.6);
+        vec3 tipC = mix(green, ripe, smoothstep(0.1, 0.55, region + (aRand.z-0.5)*0.4));
         tipC = mix(tipC, straw, step(0.93, aRand.y) * 0.6);
         tipC *= 0.85 + r2*0.3;
         vColor = mix(base, tipC, smoothstep(0.0, 0.9, position.y));
@@ -249,7 +259,7 @@ function flowerAtlas() {
 }
 
 export class Flowers {
-  constructor(groundTex, sunDir, quality = 1) {
+  constructor(field, sunDir, quality = 1) {
     const size = quality >= 1 ? 70 : 54;
     const count = quality >= 1 ? 26000 : 13000;
     // two crossed quads
@@ -271,9 +281,9 @@ export class Flowers {
     geo.setAttribute('aRand', new THREE.InstancedBufferAttribute(inst.rnd, 4));
     geo.instanceCount = inst.n;
     this.uniforms = {
-      uGround: { value: groundTex },
+      ...fieldUniforms(field),
       uCenter: { value: new THREE.Vector3() },
-      uTime: { value: 0 },
+      uTime: GLOBAL.uTime,
       uPatch: { value: size },
       uPushers: { value: Array.from({ length: MAX_PUSHERS }, () => new THREE.Vector4()) },
       uSunDir: { value: sunDir },

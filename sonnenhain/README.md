@@ -13,6 +13,61 @@ Starten: `index.html` über einen beliebigen Webserver öffnen (ES-Module), z. B
 - **Tab / Rechtsklick** Ziel wechseln, **E** sprechen und Kräuter sammeln, **G** Lichtstrahlen an/aus, **M** Ton
 - Touch: links ziehen zum Laufen, rechts wischen zum Umsehen, Gegner antippen, Zauberleiste antippen
 
+## Unendliche Welt: Architektur
+
+Eine glatte Mesh-Landschaft ohne Voxel, die in alle Richtungen endlos weitergeht. Alles ist eine reine
+Funktion von `(seed, x, z)`: Dieselben Koordinaten ergeben immer dieselbe Höhe, dasselbe Biom und dieselben
+Objekte, egal in welchem Thread und in welcher Reihenfolge die Chunks entstehen.
+
+| Modul | Aufgabe |
+|---|---|
+| `js/gen/simplex.js` | Seeded 2D-Simplex-Noise, fBm, Ridged-Multifractal, Hash, Spline |
+| `js/gen/biomes.js` | Biomtabelle (Ährenfeld, Tannwald, Glutsande, Dürrsteppe, Frostheide, Graufelsgebirge) und weiche Gewichtung im Klimaraum |
+| `js/gen/terrain.js` | `TerrainGenerator`: Kontinent-Spline, Relief je Biom, Gebirge (Ridged-Noise mit Potenzkurve), Dorfplateau, Fluss, Wege, Oberflächenfarben |
+| `js/gen/scatter.js` | Objektverteilung pro 4-m-Zelle nach Biom, Höhe und Hangneigung |
+| `js/gen/jobs.js`, `worker.js` | Chunk- und Feldaufträge, laufen in Web Workern (oder notfalls zeitgeteilt im Hauptthread) |
+| `js/engine/workerPool.js` | Prioritäts-Warteschlange über mehrere Module-Worker, abbrechbare Aufträge |
+| `js/engine/chunks.js` | `ChunkManager`: Streaming, LOD-Ringe, Fernebene, Laden/Entladen |
+| `js/engine/groundField.js` | Mitwanderndes 256-m-Bodenfeld (1 m) für GPU-Gras, Blumen und Minimap |
+| `js/engine/scatterRender.js` | Instanzierte Bäume, Felsen und Kakteen mit Wind-Shader und Kollidern |
+| `js/engine/hdri.js` | HDRI-Himmel, Sonnenrichtung, Image-Based Lighting (Spherical Harmonics) |
+| `js/engine/water.js` | Wasser-Shader für Meer und Fluss |
+
+**Determinismus und Seed.** Ein globaler Seed (`world.js`, `SEED`) initialisiert acht unabhängige
+Simplex-Permutationen: Kontinent, Temperatur, Feuchtigkeit, Gebirgsmaske, Relief, Grate, Detail, Domain-Warp.
+Objekte nutzen einen Integer-Hash aus Seed und Zellkoordinate.
+
+**Chunks und Streaming.** Nah-Chunks sind 64 m groß und liegen in Ringen um den Spieler: 1 m Vertexabstand
+bis Ring 1, 2 m bis Ring 3, 4 m bis Ring 6, also rund 400 m Radius. Dahinter liegt eine Fernebene aus 512-m-Chunks
+mit 16 m Abstand bis etwa 2,3 km; sie wird im Nahbereich per Shader verworfen. Jeder Chunk berechnet seine Höhen
+mit einer Randreihe Überstand, deshalb sind Höhen und Normalen an Chunkgrenzen bitgenau gleich (getestet:
+Abweichung 0). Zwischen unterschiedlichen LOD-Stufen verdeckt eine Schürze (Skirt) die Risse. Ein alter Chunk
+bleibt sichtbar, bis seine neue Detailstufe fertig ist. Nicht mehr benötigte Aufträge werden abgebrochen.
+
+**Terrain.** Die Kontinentalität (fBm mit großer Wellenlänge) läuft durch einen Spline: Meer, Küste, Ebene,
+Hochland. Jedes Biom bringt eigenes Relief mit (Amplitude, Maßstab, Schärfe; in der Wüste Dünen). Gebirge
+entstehen aus Ridged-Noise mit Potenzkurve: flache Täler, steile Grate. Dazu kommen Schnee über einer
+klimaabhängigen Schneegrenze, Fels an steilen Hängen und Strand an der Küste.
+
+**Biome.** Temperatur und Feuchtigkeit sind zwei eigene Noise-Karten mit Domain-Warp. Jedes Biom hat einen Punkt
+im Klimaraum; die Gewichte fallen gaußförmig ab und werden normiert. Höhenparameter, Bodenfarben, Grasdichte,
+Grasfarbe und Objektdichten werden mit diesen Gewichten gemischt, deshalb gibt es keine harten Grenzen.
+Um den Startpunkt herum wird das Klima zum goldenen Ährenfeld gezogen.
+
+**Vegetation und Objekte.** Pro 4-m-Zelle gibt es höchstens einen Kandidaten. Sein Typ hängt von den
+gemischten Biomdichten ab. Danach wird gefiltert: keine Bäume an Steilhängen, unter Wasser, auf Wegen,
+im Fluss oder im Dorf, und Schneegipfel tragen nur Felsen.
+
+## Grafik
+- **HDRI-Himmel:** ein CC0-Foto-Himmel von Poly Haven (Kloofendal 48d Partly Cloudy, Pure Sky), als
+  log-kodiertes 8-Bit-PNG mit 630 KB. Er wird so gedreht, dass seine Sonne mit dem Richtungslicht übereinstimmt,
+  und liefert per Spherical Harmonics das Umgebungslicht.
+- **Volumetrisches Licht:** Raymarching von der Kamera durch die Schattenkarte der Sonne, mit
+  Henyey-Greenstein-Phase und Jitter. Dazu Screen-Space-God-Rays vom Himmel und Bloom.
+- **Weiche Schatten:** PCF-Soft-Shadowmap, die dem Spieler texelgenau folgt; dazu ziehende Wolkenschatten.
+- **Dynamische Shader:** Wind in Gras, Blumen und Bäumen, Wellen und Fresnel-Spiegelung im Wasser,
+  Uferschaum, Schneeglitzern, Felsschichten an Steilhängen.
+
 ## Technik
 - **Pixel-Look (`post.js`):** Die Szene wird in niedriger Auflösung in ein HalfFloat-Rendertarget gezeichnet
   und per `image-rendering: pixelated` hochskaliert. Danach kommen ACES-Tonemapping, ein warmes Grading,
@@ -24,8 +79,7 @@ Starten: `index.html` über einen beliebigen Webserver öffnen (ES-Module), z. B
   Blumen und Wege liest der Shader aus einer HalfFloat-Datentextur. Wind, Abstoßung durch Spieler und Tiere,
   Gegenlicht-Schimmer und Schatten laufen über die Lambert-Materialien (`onBeforeCompile`).
   Die Blumen sind Pixel-Sprites aus einem prozedural gezeichneten Atlas (Fingerhut, Butterblume, Kornblume …).
-- **Welt (`world.js`):** prozedurales Höhenfeld mit Wegen, Bach, Dorfplateau, Felsen, Bäumen und einem
-  Bergring mit Luftperspektive.
+- **Welt (`world.js`):** Fassade für die Spiellogik: Höhenabfragen, Wasser, Zonen, Kollisionen.
 - **Dorf (`village.js`):** Langhäuser mit gehörnten Firsten, Palisade, Tor mit Bannern und Fackeln, Brücke,
   Brunnen, Marktstand, Laternen.
 - **Kreaturen (`creatures.js`):** Bären, Keiler und der Elite-Keiler „Graufell“ aus Voxel-Blöcken, mit
