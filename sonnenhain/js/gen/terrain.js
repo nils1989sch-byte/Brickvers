@@ -257,11 +257,12 @@ export class TerrainGenerator {
     let grass = gd * (1 - rock) * (1 - snow) * (1 - beach) * (1 - dirt);
     grass *= 1 - pad * 0.75;
     grass *= lerp(1, 0.28, inVillage) * (0.75 + 0.25 * n2);
-    if (h < SEA + 0.3) grass = 0;
+    if (h < SEA + 0.3 || o.site < -14) grass = 0;
     let flowers = fl * smoothstep(0.5, 0.72, 0.5 + 0.5 * this.nDetail.fbm(x / 34 + 40, z / 34 - 9, 3));
     if (o.path < 6) flowers += (1 - smoothstep(2.4, 6.0, o.path)) * smoothstep(1.6, 2.8, o.path) * 0.45;
     flowers *= (1 - water) * (1 - inVillage * 0.8) * (1 - path) * (1 - rock) * (1 - snow);
     flowers *= clamp(1 - w[2] * 2.2, 0, 1); // no meadow flowers creeping into the desert
+    if (o.site < -14) flowers = 0; // nothing grows through the floors
     // grass base colour tints the ground under the blades
     out.r = r; out.g = g; out.b = b;
     out.grass = clamp(grass, 0, 1); out.flowers = clamp(flowers, 0, 1); out.dirt = clamp(Math.max(dirt, snow, beach), 0, 1);

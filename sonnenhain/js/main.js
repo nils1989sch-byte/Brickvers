@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import * as W from './world.js';
 import { Birds } from './sky.js';
-import { SUN_DIR, HORIZON, loadSkyTexture, buildSkyDome, buildLightProbe } from './engine/hdri.js';
+import { SUN_DIR, HORIZON, DayCycle } from './engine/sky.js';
 import { WorkerPool } from './engine/workerPool.js';
 import { ChunkManager } from './engine/chunks.js';
 import { GroundField } from './engine/groundField.js';
@@ -12,11 +12,14 @@ import { GLOBAL } from './engine/shared.js';
 import { Grass, Flowers, MAX_PUSHERS } from './vegetation.js';
 import { buildVillage } from './village.js';
 import { Gun } from './gun.js';
+import { Weather, WEATHER_KINDS } from './engine/weather.js';
+import { TopDown } from './topdown.js';
+import { Wheel, weaponIcon } from './wheel.js';
 import { Creature, Villager, questMarker } from './creatures.js';
 import { Particles, Motes } from './fx.js';
 import { Pipeline } from './post.js';
 import { Input, Player } from './player.js';
-import { UI } from './ui.js';
+import { UI, ICONS } from './ui.js';
 import { Audio } from './audio.js';
 import { mulberry32 } from './noise.js';
 
@@ -24,7 +27,6 @@ const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'sonnenhain-save-v1';
 
 const SPELLS = [
-  { id: 'bolt', name: 'KITE K-17', desc: 'Dauerfeuer, solange du gedrückt hältst. 30 Schuss, R lädt nach.', cost: 0, cd: 0 },
   { id: 'root', name: 'Stasisfeld', desc: 'Ein Stasisfeld hält das Ziel 4 Sekunden fest.', cost: 18, cd: 10 },
   { id: 'heal', name: 'Nanoheilung', desc: 'Medi-Naniten heilen 45 % deines Lebens.', cost: 25, cd: 8 },
   { id: 'burst', name: 'Impulswelle', desc: 'Eine Druckwelle trifft alle Gegner im Umkreis.', cost: 32, cd: 12 },
@@ -41,12 +43,13 @@ class Game {
     this.saved = saved || {};
     // settings v2: sharper default image on desktop (older saves had the coarse default)
     const old = this.saved.settings && this.saved.settings.v === 2 ? this.saved.settings : Object.assign({}, this.saved.settings || {}, { pixel: null, quality: null });
-    this.settings = Object.assign({ pixel: null, rays: true, quality: null, sound: true, sens: 1 }, old, { v: 2 });
+    this.settings = Object.assign({ pixel: null, rays: true, quality: null, sound: true, sens: 1, time: 'cycle', weather: 'auto', tilt: true }, old, { v: 2 });
     this.canvas = $('game');
     const renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     if (!renderer.capabilities.isWebGL2) throw new Error('WebGL2 wird benötigt.');
     renderer.setPixelRatio(1);
     renderer.shadowMap.enabled = true;
+    renderer.localClippingEnabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.renderer = renderer;
@@ -56,8 +59,9 @@ class Game {
     if (this.touch) document.body.classList.add('touch');
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(HORIZON.clone(), 0.00052);
-    this.scene.background = HORIZON.clone();
+    this.scene.fog = new THREE.FogExp2(0xffffff, 0.00052);
+    this.scene.fog.color = HORIZON; // follows the time of day
+    this.scene.background = HORIZON;
     this.time = 0;
     this.started = false;
     this.audio = new Audio();
@@ -66,6 +70,9 @@ class Game {
     this.buildWorld();
     this.player = new Player();
     this.gun = new Gun(this);
+    this.top = new TopDown(this);
+    this.lamp = new THREE.SpotLight('#e8f2ff', 0, 60, 0.46, 0.55, 1.4); this.lampOn = false;
+    this.scene.add(this.lamp, this.lamp.target);
     // reflections for the (metal) weapon view model
     import('three/addons/environments/RoomEnvironment.js').then(({ RoomEnvironment }) => {
       const pm = new THREE.PMREMGenerator(renderer);
@@ -73,7 +80,12 @@ class Game {
       pm.dispose();
     }).catch(() => {});
     // a custom weapon model, if assets/weapon.glb exists
-    this.player.loadWeapon(new URL('../assets/weapon.glb', import.meta.url).href).then((ok) => { if (ok) this.ui.log('Eigenes Waffenmodell geladen.', 'sys'); });
+    this.player.loadWeapon(new URL('../assets/weapon.glb', import.meta.url).href).then(() => { // silhouettes for HUD and quick menu, once all models are there
+      this.icons = Object.fromEntries(Object.entries(this.player.arsenal).map(([id, w]) => [id, weaponIcon(renderer, w.group)]));
+      this.top.holding = null;
+    });
+    this.weather = new Weather(this.scene, { drops: this.touch ? 3500 : 9000, audio: this.audio, fx: this.fx, groundAt: (x, z) => this.groundAt(x, z), waterLevel: this.water.level, calm: matchMedia('(prefers-reduced-motion: reduce)').matches });
+    this.weather.mode = this.settings.weather;
     this.pipeline = new Pipeline(renderer);
     this.pipeline.godRays = this.pipeline.volumetric = this.settings.rays;
     this.input = new Input(this.canvas);
@@ -81,7 +93,8 @@ class Game {
     this.input.onTap = (x, y) => this.tapSelect(x, y);
     this.ui = new UI(this);
     this.spells = SPELLS.map((s) => ({ ...s, cdLeft: 0, flash: 0 }));
-    this.ui.buildHotbar(this.spells, (i) => { this.cast(i); if (i === 0) this.input.keys.add('HoldFire'); }, () => this.input.keys.delete('HoldFire'));
+    this.ui.buildHotbar(this.spells, (i) => this.cast(i));
+    this.wheel = new Wheel(this.audio, () => this.wheelItems());
     this.target = null;
     this.combatT = 99;
     this.zone = '';
@@ -99,8 +112,6 @@ class Game {
   // ---------------- world ----------------
   buildWorld() {
     const s = this.scene;
-    GLOBAL.uSunDir.value.copy(SUN_DIR);
-    // ambient light: a hemisphere stand-in until the HDRI light probe is ready
     this.hemi = new THREE.HemisphereLight('#bcd0f0', '#6e6038', 1.0); s.add(this.hemi);
     const sun = new THREE.DirectionalLight('#ffeed2', 2.5);
     sun.castShadow = true;
@@ -112,29 +123,19 @@ class Game {
     s.add(sun); s.add(sun.target);
     this.sun = sun;
 
-    // HDRI sky (dome + image based light), loaded asynchronously
-    const blank = new THREE.DataTexture(new Uint8Array([140, 150, 180, 255]), 1, 1); blank.needsUpdate = true;
-    this.skyTex = blank;
-    loadSkyTexture(new URL('../assets/sky.png', import.meta.url).href).then((tex) => {
-      this.skyTex = tex;
-      this.sky = buildSkyDome(tex); s.add(this.sky);
-      { // the same sky as reflections for the towers
-        const es = new THREE.Scene(), dome = buildSkyDome(tex), pm = new THREE.PMREMGenerator(this.renderer);
-        es.add(dome); this.mega.setEnvironment(pm.fromScene(es, 0, 0.1, 2000).texture); pm.dispose();
-      }
-      this.water.sky = tex;
-      s.add(buildLightProbe(tex, new THREE.Color(0.26, 0.22, 0.12), 0.85));
-      this.hemi.intensity = 0.15;
-    }).catch((e) => console.warn('sky failed to load', e));
+    // sky, sun, moon and clouds
+    this.cycle = new DayCycle(this.renderer, s);
+    this.cycle.mode = this.settings.time;
+    if (this.saved.hours != null) this.cycle.hours = this.saved.hours;
 
     // infinite terrain: worker pool -> chunks (LOD rings + far layer), objects, ground field
     const threads = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
     this.pool = new WorkerPool(threads, W.SEED);
     this.field = new GroundField(this.pool);
-    this.water = new WaterSystem(blank, W.SEA);
+    this.water = new WaterSystem(W.SEA);
     this.scatter = new ScatterRenderer(s, 64, this.settings.quality === 'high' ? 1 : 0);
     this.mega = new Megastructures(s, W.gen, new URL('../assets/structures/', import.meta.url).href);
-    W.setDynamicColliders((x, z) => { const a = this.scatter.collidersNear(x, z), b = this.mega.collidersNear(x, z); return b.length ? a.concat(b) : a; });
+    W.setDynamicColliders((x, z) => { const a = this.scatter.collidersNear(x, z), b = this.mega.collidersNear(x, z, this.playerMoves); return b.length ? a.concat(b) : a; });
     this.chunks = new ChunkManager(s, this.pool, this.scatter, this.water, this.settings.quality === 'high' ? 6 : 4);
     this.village = buildVillage(s);
     this.buildVegetation();
@@ -201,6 +202,9 @@ class Game {
   }
 
   groundAt(x, z) { return Math.max(W.heightAt(x, z), this.village.bridgeHeight(x, z)); }
+  // ground for the player: terrain, bridge or the floor of a building
+  floorAt(p) { const f = this.mega.floorAt(p); return f > -Infinity ? f : this.groundAt(p.x, p.z); }
+  movePlayer(p, r) { this.playerMoves = true; W.collide(p, r); this.playerMoves = false; this.mega.pushOut(p); }
   inWater(x, z) { return this.village.bridgeHeight(x, z) === -Infinity && W.inWater(x, z); }
   collide(p, r) { W.collide(p, r); }
   isBlocked(p) { return Math.hypot(p.x - W.VILLAGE.x, p.z - W.VILLAGE.z) < W.VILLAGE.r + 5 || (W.riverMask(p.x) > 0 && Math.abs(p.z - W.streamZ(p.x)) < 5) || W.inWater(p.x, p.z); }
@@ -216,15 +220,15 @@ class Game {
   questObjective(k) {
     const q = this.quests[k];
     if (q.state === 'ready') return `Kehre zu ${q.giver === 'elder' ? 'Ältestem Bram' : 'Linde'} zurück`;
-    if (k === 'bears') return `Wildbären erlegt: ${q.count}/${q.need}`;
-    if (k === 'herbs') return `Glimmkraut-Proben: ${q.count}/${q.need}`;
+    if (k === 'bears') return 'Wildbären südlich des Bachs erlegen';
+    if (k === 'herbs') return 'Glimmkraut im hohen Gras sammeln';
     return 'Erlege Graufell bei den Graufelsen im Osten';
   }
   refreshQuests() {
     const list = [];
     for (const k of Object.keys(this.quests)) {
       const q = this.quests[k];
-      if (q.state === 'active' || q.state === 'ready') list.push({ title: q.title, obj: this.questObjective(k), ready: q.state === 'ready' });
+      if (q.state === 'active' || q.state === 'ready') list.push({ title: q.title, obj: this.questObjective(k), count: q.count, need: q.need > 1 ? q.need : 0, ready: q.state === 'ready' });
     }
     if (!list.length) {
       const any = Object.values(this.quests).some((q) => q.state === 'available');
@@ -282,10 +286,19 @@ class Game {
   // ---------------- combat ----------------
   dmgMul() { return 1 + (this.player.level - 1) * 0.14; }
 
+  wheelItems() {
+    const G = this.gun, p = this.player, T = this.top;
+    const ability = (i) => { const s = this.spells[i]; return { id: s.id, name: s.name, short: ['Stasis', 'Heilen', 'Impuls'][i], sub: s.desc, icon: ICONS[s.id], state: s.cdLeft > 0 ? `bereit in ${Math.ceil(s.cdLeft)} s` : `${s.cost} Energie`, off: s.cdLeft > 0 || p.mp < s.cost, run: () => this.cast(i) }; };
+    const arm = (i) => { const w = G.slots[i], d = w.def; return { id: d.id, name: d.name, short: d.name.split(' ')[0], sub: d.kind, state: `${w.mag} / ${d.mag}`, img: this.icons?.[d.id], icon: ICONS.burst, active: w === G.cur, run: () => G.equip(d.id) }; };
+    return [arm(0), arm(1), ability(1), ability(0), { id: 'iso', name: T.on ? 'Ego-Ansicht' : 'Iso-Ansicht', short: T.on ? 'Ego' : 'Iso', sub: 'Kamera wechseln', icon: ICONS.iso, run: () => this.toggleTop() },
+      { id: 'lamp', name: 'Lampe', sub: this.lampOn ? 'ausschalten' : 'einschalten', icon: ICONS.lamp, run: () => this.toggleLamp() }, ability(2), arm(2)];
+  }
+  toggleTop() { this.top.toggle(); this.ui.log(this.top.on ? 'Iso-Ansicht. Maus zielt, Y/X dreht, Mausrad zoomt.' : 'Ego-Ansicht', 'sys'); }
+  toggleLamp() { this.lampOn = !this.lampOn; this.audio.click(); }
+
   cast(i) {
     const s = this.spells[i], p = this.player;
     if (!this.started || !p.alive || this.ui.dialogOpen) return;
-    if (s.id === 'bolt') { this.tapFire = true; return; } // the rifle fires in Gun.update
     if (s.cdLeft > 0) return;
     if (p.mp < s.cost) { this.ui.log('Nicht genug Energie.', 'warn'); return; }
     const tgt = this.target && this.target.alive ? this.target : null;
@@ -453,8 +466,8 @@ class Game {
   save() {
     const p = this.player;
     const data = {
-      settings: this.settings,
-      player: { x: +p.pos.x.toFixed(2), z: +p.pos.z.toFixed(2), yaw: +p.yaw.toFixed(3), level: p.level, xp: p.xp, maxHp: p.maxHp, maxMp: p.maxMp },
+      settings: this.settings, hours: +this.cycle.hours.toFixed(2),
+      player: { x: +p.pos.x.toFixed(2), y: +p.pos.y.toFixed(2), z: +p.pos.z.toFixed(2), yaw: +p.yaw.toFixed(3), level: p.level, xp: p.xp, maxHp: p.maxHp, maxMp: p.maxMp },
       quests: Object.fromEntries(Object.entries(this.quests).map(([k, q]) => [k, { state: q.state, count: q.count }])),
     };
     this.snapshot = data;
@@ -483,6 +496,14 @@ class Game {
     $('reviveBtn').addEventListener('click', () => this.revive());
     $('jumpBtn').addEventListener('touchstart', (e) => { e.preventDefault(); this.input.pressed.add('Jump'); }, { passive: false });
     $('aimBtn').addEventListener('touchstart', (e) => { e.preventDefault(); const k = this.input.keys; if (!k.delete('AimToggle')) k.add('AimToggle'); $('aimBtn').classList.toggle('on', k.has('AimToggle')); }, { passive: false });
+    const F = $('fireBtn');
+    F.addEventListener('touchstart', (e) => { e.preventDefault(); this.input.keys.add('HoldFire'); this.tapFire = true; }, { passive: false });
+    for (const ev of ['touchend', 'touchcancel']) F.addEventListener(ev, () => this.input.keys.delete('HoldFire'));
+    // quick menu on touch: open, slide or tap to a sector
+    $('wheelBtn').addEventListener('touchstart', (e) => { e.preventDefault(); if (this.wheel.open) this.wheel.close(false); else this.wheel.show(); }, { passive: false });
+    const point = (e) => { e.preventDefault(); const t = e.changedTouches[0], b = $('wheelSvg').getBoundingClientRect(), x = t.clientX - b.left - b.width / 2, y = t.clientY - b.top - b.height / 2; const l = Math.hypot(x, y); this.wheel.point(l > b.width * 0.12 && l < b.width * 0.6 ? Math.atan2(x, -y) : null); };
+    $('wheel').addEventListener('touchstart', point, { passive: false }); $('wheel').addEventListener('touchmove', point, { passive: false });
+    $('wheel').addEventListener('touchend', (e) => { e.preventDefault(); this.wheel.close(); }, { passive: false });
     $('tabBtn').addEventListener('touchstart', (e) => { e.preventDefault(); this.cycleTarget(); }, { passive: false });
     $('prompt').addEventListener('click', () => this.interact());
     $('prompt').addEventListener('touchstart', (e) => { e.preventDefault(); this.interact(); }, { passive: false });
@@ -497,14 +518,14 @@ class Game {
         this.settings[key] = map ? map(v) : v; this.applySettings(key); this.syncSettings(); this.save();
       });
     };
-    seg('optPixel', 'pixel'); seg('optRays', 'rays', (v) => v === 'on'); seg('optQuality', 'quality'); seg('optSound', 'sound', (v) => v === 'on');
+    seg('optPixel', 'pixel'); seg('optRays', 'rays', (v) => v === 'on'); seg('optQuality', 'quality'); seg('optSound', 'sound', (v) => v === 'on'); seg('optTime', 'time'); seg('optWeather', 'weather'); seg('optTilt', 'tilt', (v) => v === 'on');
     $('optSens').addEventListener('input', (e) => { this.settings.sens = +e.target.value; this.applySettings('sens'); this.save(); });
-    if (this.touch) $('keysHelp').textContent = 'Links ziehen: laufen · rechts wischen: umsehen · Gegner antippen: Ziel · Leiste antippen: Fähigkeit nutzen';
+    if (this.touch) $('keysHelp').textContent = 'Links ziehen: laufen · rechts wischen: umsehen · Feuer halten: schießen · Menü: Waffen, Fähigkeiten, Lampe, Iso-Ansicht';
   }
   syncSettings() {
     const s = this.settings;
     const set = (id, v) => $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
-    set('optPixel', s.pixel); set('optRays', s.rays ? 'on' : 'off'); set('optQuality', s.quality); set('optSound', s.sound ? 'on' : 'off');
+    set('optPixel', s.pixel); set('optRays', s.rays ? 'on' : 'off'); set('optQuality', s.quality); set('optSound', s.sound ? 'on' : 'off'); set('optTime', s.time); set('optWeather', s.weather); set('optTilt', s.tilt ? 'on' : 'off');
     $('optSens').value = s.sens;
   }
   applySettings(key) {
@@ -513,6 +534,8 @@ class Game {
     if (key === 'rays') this.pipeline.godRays = this.pipeline.volumetric = s.rays;
     if (key === 'quality') this.buildVegetation();
     if (key === 'sound') this.audio.setMuted(!s.sound);
+    if (key === 'weather') this.weather.mode = s.weather;
+    if (key === 'time') this.cycle.mode = s.time;
     if (key === 'sens') this.input.sens = 0.0022 * s.sens;
   }
   relock() { if (!this.touch && this.started && this.player.alive && !this.ui.dialogOpen) this.input.requestLock(); }
@@ -540,6 +563,7 @@ class Game {
     this.pipeline.setSize(w, h);
     const cam = this.player.camera; cam.aspect = w / h; this.player.fov = cam.fov = w < h ? 82 : 68; cam.updateProjectionMatrix();
     this.player.viewCam.aspect = w / h; this.player.viewFov = this.player.viewCam.fov = w < h ? 80 : 55; this.player.viewCam.updateProjectionMatrix();
+    this.top.camera.aspect = w / h; this.top.camera.fov = w < h ? 40 : 27; this.top.camera.updateProjectionMatrix();
     this.renderH = h; this.fx.setScale(h, cam.fov);
     this.motes.mat.size = Math.max(1, Math.round(h / 300));
   }
@@ -547,7 +571,7 @@ class Game {
   // ---------------- main loop ----------------
   loop(now) {
     requestAnimationFrame((t) => this.loop(t));
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const dt = Math.min(0.05, (now - this.last) / 1000) * (this.wheel.open ? 0.22 : 1); // time slows while choosing
     this.last = now;
     this.time += dt;
     const t = this.time;
@@ -555,15 +579,33 @@ class Game {
 
     if (this.started) {
       // keys
-      for (let i = 0; i < 4; i++) if (input.consume('Digit' + (i + 1))) this.cast(i);
-      if (input.consume('Mouse0')) this.cast(0);
+      for (let i = 0; i < 3; i++) if (input.consume('Digit' + (i + 2))) this.cast(i);
+      if (input.consume('Digit1')) this.gun.cycle();
+      if (input.consume('Mouse0')) this.tapFire = true;
+      if (input.scroll) { if (this.top.on) this.top.zoom(input.scroll * 4); else this.gun.cycle(Math.sign(input.scroll)); }
+      if (input.consume('KeyV')) this.toggleTop();
+      if (input.consume('KeyL')) this.toggleLamp();
+      if (input.consume('KeyB')) { const K = WEATHER_KINDS, s = this.settings; s.weather = K[(K.indexOf(this.weather.kind) + 1) % K.length]; this.weather.mode = s.weather; this.ui.log('Wetter: ' + Weather.label(s.weather), 'sys'); this.save(); }
+      if (input.consume('KeyN')) $('map').classList.toggle('on');
+      if (this.top.on) { if (input.consume('KeyZ')) this.top.rotate(-1); if (input.consume('KeyX')) this.top.rotate(1); }
+      // quick menu: hold Q, point, release
+      if (input.keys.has('KeyQ') && !this.wheel.open && !this.wheelLock && p.alive && !this.ui.dialogOpen) this.wheel.show();
+      if (!input.keys.has('KeyQ')) { this.wheelLock = false; if (this.wheel.open && !this.touch) this.wheel.close(); }
+      if (this.wheel.open) {
+        if (input.look.x || input.look.y) this.wheel.move(input.look.x / input.sens, input.look.y / input.sens);
+        if (input.keys.has('Mouse2')) { this.wheel.close(false); this.wheelLock = true; }
+        else if (this.tapFire) { this.wheel.close(); this.wheelLock = true; }
+        input.look.x = input.look.y = 0; this.tapFire = false;
+      }
       if (input.consume('Tab')) this.cycleTarget();
       if (input.consume('KeyR')) this.gun.reload();
       if (input.consume('KeyE') || input.consume('KeyF')) this.interact();
       if (input.consume('Escape')) { if (this.ui.dialogOpen) { this.ui.dialog(null); } else this.setTarget(null); }
       if (input.consume('KeyG')) { this.settings.rays = !this.settings.rays; this.applySettings('rays'); this.ui.log(`Lichtstrahlen ${this.settings.rays ? 'an' : 'aus'}`, 'sys'); this.save(); }
       if (input.consume('KeyM')) { this.settings.sound = !this.settings.sound; this.applySettings('sound'); this.save(); }
+      if (this.top.on) this.top.steer(input, dt);
       p.update(dt, input, this);
+      if (this.top.on) this.top.update(dt);
     } else {
       // title screen: slow look around from the spawn point
       p.yaw += Math.sin(t * 0.05) * dt * 0.02;
@@ -589,8 +631,8 @@ class Game {
     }
 
     // rifle
-    const k = input.keys, canFire = this.started && p.alive && !this.ui.dialogOpen;
-    this.gun.update(dt, canFire && (this.tapFire || k.has('Mouse0') || k.has('Digit1') || k.has('HoldFire')));
+    const k = input.keys, canFire = this.started && p.alive && !this.ui.dialogOpen && !this.wheel.open;
+    this.gun.update(dt, canFire && (this.tapFire || k.has('Mouse0') || k.has('HoldFire')));
     this.tapFire = false;
 
     // torch embers
@@ -613,7 +655,7 @@ class Game {
     this.render();
     if (!this.worldReady) {
       const prog = this.chunks.progress(2);
-      $('loading').textContent = `Das Ährenland erwacht … ${Math.round(prog * 100)} %`;
+      $('loading').textContent = `Landeanflug … ${Math.round(prog * 100)} %`;
       if (prog >= 1 && this.field.ready) { this.worldReady = true; $('loading').style.display = 'none'; }
     }
 
@@ -621,18 +663,24 @@ class Game {
     this.hurt = Math.max(0, (this.hurt || 0) - dt);
     this.flash = Math.max(0, (this.flash || 0) - dt);
     this.pipeline.compMat.uniforms.uHurt.value = this.hurt * 1.6 + (p.alive ? Math.max(0, 0.35 - p.hp / p.maxHp) : 0.6);
-    this.pipeline.compMat.uniforms.uExposure.value = 1 + this.flash * 1.2;
+    this.pipeline.compMat.uniforms.uExposure.value = 1 + this.flash * 1.2 + this.cycle.night * (this.top.on ? 1.1 : 0.45) * (1 - this.indoor);
     this.ui.setPlayer(p);
     if (this.target && !this.target.alive && this.target.deadT > 2) this.target = null;
     this.ui.setTarget(this.target);
-    this.ui.updateHotbar(this.spells, p, this.gun);
-    this.fx.setScale(this.renderH, p.camera.fov);
-    $('cross').classList.toggle('aim', p.aim > 0.6);
-    $('cross').classList.toggle('on', !!this.pickCreature(p.camera.position, p.camera.getWorldDirection(new THREE.Vector3()), p.aim > 0.5 ? 0.004 : 0.02, 150));
-    this.ui.frame(dt, p.camera, this.plateUnits());
+    this.ui.updateHotbar(this.spells, p);
+    this.ui.weapons(this.gun, this.icons);
+    const h = this.cycle.hours;
+    this.ui.clock(this.cycle.clock, h < 5 || h >= 21 ? 'Nacht' : h < 8 ? 'Morgen' : h < 17 ? 'Tag' : 'Abend', this.weather.name);
+    const view = this.viewCamera;
+    this.fx.setScale(this.renderH, view.fov);
+    this.ui.crosshair(this.top.on ? 9 + this.gun.spread * 260 : 5 + Math.tan(this.gun.spread) / Math.tan(p.camera.fov * Math.PI / 360) * innerHeight / 2);
+    $('cross').classList.toggle('aim', p.aim > 0.6 && !this.top.on);
+    $('cross').classList.toggle('on', this.top.on ? !!this.top.hover : !!this.pickCreature(p.camera.position, p.camera.getWorldDirection(new THREE.Vector3()), p.aim > 0.5 ? 0.004 : 0.02, 150));
+    this.ui.frame(dt, view, this.plateUnits());
+    this.ui.compass(p, this.compassMarks());
     if ((this.frameN = (this.frameN || 0) + 1) % 3 === 0) {
       $('coords').textContent = `${Math.round(p.pos.x)}, ${Math.round(-p.pos.z)}`;
-      this.ui.drawMinimap(p, this.mapDots());
+      if ($('map').classList.contains('on')) this.ui.drawMinimap(p, this.mapDots());
     }
     if (this.frameN % 120 === 0 && this.started) this.save();
   }
@@ -641,6 +689,7 @@ class Game {
     if (Math.hypot(p.x - W.VILLAGE.x, p.z - W.VILLAGE.z) < W.VILLAGE.r + 2) return 'Außenposten Sonnenhain';
     if (W.riverMask(p.x) > 0.3 && Math.abs(p.z - W.streamZ(p.x)) < 10) return 'Silberbach';
     if (p.x > 105 && p.x < 230 && p.z < 40 && p.z > -110) return 'Graufelsen';
+    const room = this.mega.roomAt(p); if (room) return `${MEGA_NAMES[room.type]} · ${room.room}`;
     const m = this.mega.nearest(p.x, p.z);
     if (m && m.d < 70) return MEGA_NAMES[m.site.type];
     if (W.heightAt(p.x, p.z) < W.SEA + 0.6) return 'Küste';
@@ -665,6 +714,16 @@ class Game {
     return out;
   }
 
+  get viewCamera() { return this.top.on ? this.top.camera : this.player.camera; }
+  compassMarks() {
+    const out = [];
+    for (const e of this.mega.live.values()) if (Math.hypot(e.site.x - this.player.pos.x, e.site.z - this.player.pos.z) < 2200) out.push({ x: e.site.x, z: e.site.z, c: 'rgba(243,246,247,.75)', label: MEGA_NAMES[e.site.type].toUpperCase() });
+    out.push({ x: W.VILLAGE.x, z: W.VILLAGE.z, c: '#c5f82a', label: 'POSTEN' });
+    if (this.quests.elite.state === 'active' && this.elite.alive) out.push({ x: this.elite.pos.x, z: this.elite.pos.z, c: '#ff5038', label: 'GRAUFELL' });
+    if (this.target?.alive) out.push({ x: this.target.pos.x, z: this.target.pos.z, c: '#ff5038' });
+    return out;
+  }
+
   mapDots() {
     const dots = [];
     for (const c of this.creatures) if (c.alive && c.pos.distanceTo(this.player.pos) < 80) dots.push({ x: c.pos.x, z: c.pos.z, c: c.def.elite ? '#ffb030' : c.def.aggro > 0 ? '#e0503a' : '#e8c040', r: c.def.elite ? 7 : 4.5 });
@@ -676,23 +735,35 @@ class Game {
   }
 
   updateWorld(dt, t) {
-    const p = this.player, cam = p.camera;
+    const p = this.player, cam = p.camera, view = this.viewCamera, focus = this.top.on ? p.pos : cam.position;
+    const C = this.cycle, inside = this.inside = this.mega.roomAt(p.pos);
+    const shelter = [...this.mega.live.values()].find((e) => e.model.grid);
+    if (shelter) GLOBAL.uShelter.value.set(shelter.site.x, shelter.site.z, 27.5, shelter.group.position.y + 60); else GLOBAL.uShelter.value.w = -1e6;
+    const wx = this.weather;
+    wx.update(dt, C.hours, p.pos, this.top.on ? p.pos : cam.position, view, this.renderH, !!inside);
+    C.update(dt, wx); this.audio.night = C.night > 0.6;
+    C.dome.position.copy(view.position);
+    this.sun.color.copy(C.lightColor); this.sun.intensity = C.intensity;
+    this.hemi.color.copy(C.sky); this.hemi.groundColor.copy(C.ground); this.hemi.intensity = 1.75;
+    const env = C.environment(); if (env) this.mega.setEnvironment(env);
+    this.indoor = (this.indoor ?? 0) + ((inside ? 1 : 0) - (this.indoor ?? 0)) * Math.min(1, dt * 4);
+    this.water.shared.uSunColor.value.copy(C.lightColor).multiplyScalar(C.intensity / 2.5);
+    const PU = this.pipeline.compMat.uniforms;
+    PU.uRayColor.value.copy(C.lightColor).multiplyScalar(C.intensity / 2.5); PU.uVolColor.value.copy(C.lightColor).multiplyScalar(C.intensity / 2.5 * (1 - this.indoor * 0.5));
     // shadows follow the player (snapped to texels to avoid shimmer)
     const texel = this.shadowSpan * 2 / this.sun.shadow.mapSize.x;
     const cx = Math.round(p.pos.x / texel) * texel, cz = Math.round(p.pos.z / texel) * texel;
     this.sun.target.position.set(cx, p.pos.y, cz);
     this.sun.position.set(cx, p.pos.y, cz).addScaledVector(SUN_DIR, 350);
     this.sun.target.updateMatrixWorld();
-    if (this.sky) this.sky.position.copy(cam.position);
     GLOBAL.uTime.value = t;
-    GLOBAL.uCloudOffset.value.set(t * 0.012, t * 0.005);
     // stream the world around the camera
-    this.chunks.update(cam.position);
-    this.field.update(cam.position, W.heightAt);
+    this.chunks.update(focus);
+    this.field.update(focus, W.heightAt);
     this.scatter.rebuild();
-    this.mega.update(cam.position, dt);
+    this.mega.update(focus, dt);
     this.water.update(cam, W.heightAt);
-    const covered = this.field.covers(cam.position.x, cam.position.z, 44);
+    const covered = this.field.covers(focus.x, focus.z, 44);
     this.grass.mesh.visible = this.flowers.mesh.visible = covered;
     // vegetation
     const pushers = [{ x: p.pos.x, z: p.pos.z, r: 1.2 }];
@@ -701,7 +772,7 @@ class Game {
     for (const h of this.herbs) if (h.g.visible && pushers.length < MAX_PUSHERS && h.pos.distanceTo(p.pos) < 30) pushers.push({ x: h.pos.x, z: h.pos.z, r: 0.9 });
     for (const veg of [this.grass, this.flowers]) {
       const u = veg.uniforms;
-      u.uCenter.value.set(cam.position.x, 0, cam.position.z);
+      u.uCenter.value.set(focus.x, 0, focus.z);
       for (let i = 0; i < MAX_PUSHERS; i++) {
         const q = pushers[i];
         u.uPushers.value[i].set(q ? q.x : 0, 0, q ? q.z : 0, q ? q.r : 0);
@@ -711,13 +782,23 @@ class Game {
     this.birds.update(dt, t, p.pos);
     this.motes.update(dt, t, p.pos, (x, z) => this.groundAt(x, z));
     this.fx.update(dt);
-    // view model light matches the sun
+    // flashlight
+    this.lamp.intensity += ((this.lampOn && p.alive ? 160 : 0) - this.lamp.intensity) * Math.min(1, dt * 14);
+    this.lamp.position.copy(cam.position); this.lamp.position.y -= 0.25;
+    this.lamp.target.position.copy(cam.position).addScaledVector(cam.getWorldDirection(new THREE.Vector3()), 10);
+    // indoors: less bloom, no sun rays through the walls
+    this.pipeline.bloomAmount = 0.35 - 0.2 * this.indoor; this.pipeline.volAmount = this.top.on ? 0.35 : 1;
+    this.pipeline.tilt = this.top.on && this.settings.tilt;
+    // view model light matches the surroundings
+    p.viewSun.color.copy(C.lightColor); p.viewSun.intensity = (0.12 + 1.18 * C.intensity / 2.5) * (1 - this.indoor * 0.75);
+    p.viewHemi.intensity = THREE.MathUtils.lerp((0.14 + 0.76 * C.day) * (1 - wx.now.dark * 0.4), 0.7, this.indoor) + wx.flash * 1.2 * (1 - this.indoor);
+    p.viewScene.environmentIntensity = 1;
     p.viewSun.position.copy(SUN_DIR).applyQuaternion(cam.quaternion.clone().invert());
     this.audio.update(t, Math.pow(Math.sin(t * 0.9) * 0.5 + 0.5, 2));
   }
 
   render() {
-    this.pipeline.render(this.scene, this.player.camera, this.player.viewScene, this.player.viewCam, SUN_DIR, this.sun, this.water);
+    this.pipeline.render(this.scene, this.viewCamera, this.top.on ? null : this.player.viewScene, this.player.viewCam, SUN_DIR, this.sun, this.water);
   }
 }
 

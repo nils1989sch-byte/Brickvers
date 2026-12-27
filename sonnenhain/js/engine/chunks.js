@@ -44,7 +44,7 @@ function terrainMaterial(far, center) {
           // snow sparkle
           diffuseColor.rgb += vColor.a * step(0.985, gHash(floor(vWP.xz * 3.0))) * 0.6;
         }`);
-    addCloudShadows(sh);
+    addCloudShadows(sh, 'vCloudWP', true);
   };
   mat.customProgramCacheKey = () => 'terrain-' + (far ? 'far' : 'near');
   return mat;

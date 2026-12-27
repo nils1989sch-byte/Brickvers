@@ -11,7 +11,7 @@ uniform sampler2D uGround, uTint;
 uniform vec2 uFieldOrigin;
 uniform float uFieldSize, uFieldBase;
 uniform vec3 uCenter;
-uniform float uTime;
+uniform float uTime, uWind;
 uniform float uPatch;
 uniform vec4 uPushers[${MAX_PUSHERS}];
 uniform vec3 uSunDir;
@@ -29,7 +29,9 @@ vec2 windAt(vec2 wp, float t){
   float gust = sin(t*0.9 + wp.x*0.045 + wp.y*0.02) * 0.5 + 0.5;
   gust = gust*gust;
   float w = sin(t*2.1 + wp.x*0.35 + wp.y*0.22) * 0.35 + sin(t*3.7 + wp.x*0.9) * 0.12;
-  return vec2(0.8, 0.45) * (w + gust * 0.9);
+  // strong wind presses the field down and lets it shiver
+  float s = max(uWind - 1.0, 0.0);
+  return vec2(0.87, 0.49) * ((w + gust * 0.9) * min(uWind, 1.0 + s * 0.3) + s * 0.42 + s * 0.12 * sin(t*7.0 + wp.x*0.8 + wp.y*0.5));
 }
 vec2 pushAt(vec2 wp){
   vec2 acc = vec2(0.0);
@@ -64,18 +66,18 @@ function patchInstances(count, size, seed) {
 function makeLambert(opts, uniforms, vertexBody, colorBody, extraFrag = '') {
   const mat = new THREE.MeshLambertMaterial(opts);
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uniforms);
+    Object.assign(sh.uniforms, uniforms, { uSunPower: GLOBAL.uSunPower });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + COMMON_PARS)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);\n#ifdef USE_TANGENT\nvec3 objectTangent = vec3(1.0,0.0,0.0);\n#endif')
       .replace('#include <begin_vertex>', vertexBody + '\n' + colorBody);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldP; varying float vTip; varying vec3 vTint; uniform vec3 uSunDir;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldP; varying float vTip; varying vec3 vTint; uniform vec3 uSunDir; uniform float uSunPower;')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
       .replace('#include <opaque_fragment>', `
         vec3 V = normalize(vWorldP - cameraPosition);
         float back = pow(max(dot(V, uSunDir), 0.0), 3.0);
-        outgoingLight += vTint * vTip * back * 0.3;
+        outgoingLight += vTint * vTip * back * 0.3 * uSunPower;
         ${extraFrag}
         #include <opaque_fragment>`);
     addCloudShadows(sh);
@@ -118,7 +120,7 @@ export class Grass {
     this.uniforms = {
       ...fieldUniforms(field),
       uCenter: { value: new THREE.Vector3() },
-      uTime: GLOBAL.uTime,
+      uTime: GLOBAL.uWindTime, uWind: GLOBAL.uWind,
       uPatch: { value: size },
       uPushers: { value: Array.from({ length: MAX_PUSHERS }, () => new THREE.Vector4()) },
       uSunDir: { value: sunDir },
@@ -283,7 +285,7 @@ export class Flowers {
     this.uniforms = {
       ...fieldUniforms(field),
       uCenter: { value: new THREE.Vector3() },
-      uTime: GLOBAL.uTime,
+      uTime: GLOBAL.uWindTime, uWind: GLOBAL.uWind,
       uPatch: { value: size },
       uPushers: { value: Array.from({ length: MAX_PUSHERS }, () => new THREE.Vector4()) },
       uSunDir: { value: sunDir },

@@ -5,12 +5,15 @@ import { VILLAGE } from './world.js';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const line = (d) => `<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">${d}</g>`;
 export const ICONS = {
-  bolt: '<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="4" fill="#10222c"/><path d="M5 20h14l4-3h4v-3h-6l-3-2H9l-4 3z" fill="#d36d27"/><path d="M9 20l-1 5h3l1-5" fill="#2a2d33"/><circle cx="27" cy="15.5" r="2.4" fill="#ffc46a"/><path d="M27 15.5H31" stroke="#fff0d0" stroke-width="1.4"/></svg>',
-  root: '<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="4" fill="#122230"/><ellipse cx="16" cy="24" rx="10" ry="3" fill="none" stroke="#7fe6ff" stroke-width="1.6"/><ellipse cx="16" cy="16" rx="8" ry="2.4" fill="none" stroke="#7fe6ff" stroke-width="1.4" opacity=".8"/><ellipse cx="16" cy="9" rx="6" ry="1.8" fill="none" stroke="#7fe6ff" stroke-width="1.2" opacity=".6"/><path d="M8 24V9M24 24V9" stroke="#bff4ff" stroke-width="1" opacity=".5"/></svg>',
-  heal: '<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="4" fill="#11291f"/><path d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z" fill="#5fe0a0" stroke="#d8ffe8" stroke-width="1.2"/><g fill="#d8ffe8"><circle cx="7" cy="8" r="1"/><circle cx="25" cy="25" r="1"/><circle cx="26" cy="7" r=".8"/></g></svg>',
-  burst: '<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="4" fill="#2e1a0c"/><circle cx="16" cy="16" r="4" fill="#ffb15a"/><circle cx="16" cy="16" r="8" fill="none" stroke="#ff9a3a" stroke-width="1.8"/><circle cx="16" cy="16" r="12" fill="none" stroke="#ffd2a0" stroke-width="1.2" opacity=".7"/></svg>',
+  root: line('<ellipse cx="16" cy="25" rx="11" ry="3"/><ellipse cx="16" cy="16" rx="8" ry="2.4"/><ellipse cx="16" cy="8" rx="5" ry="1.6"/>'),
+  heal: line('<path d="M12 5h8v7h7v8h-7v7h-8v-7H5v-8h7z"/>'),
+  burst: line('<circle cx="16" cy="16" r="4" fill="currentColor"/><path d="M16 2v6M16 24v6M2 16h6M24 16h6M6 6l4 4M22 22l4 4M26 6l-4 4M10 22l-4 4"/>'),
+  lamp: line('<path d="M4 12h9l6-4v16l-6-4H4z"/><path d="M24 11l4-2M24 16h5M24 21l4 2"/>'),
+  iso: line('<path d="M16 4l11 6v12l-11 6-11-6V10z"/><path d="M5 10l11 6 11-6M16 16v12"/>'),
 };
+const svg = (id) => `<svg viewBox="0 0 32 32">${ICONS[id]}</svg>`;
 
 export class UI {
   constructor(game) {
@@ -23,36 +26,75 @@ export class UI {
     this.logEls = [];
   }
 
-  buildHotbar(spells, onUse, onRelease) {
-    $('slots').innerHTML = spells.map((s, i) => `<div class="slot" id="slot${i}" title="${esc(s.name)}: ${esc(s.desc)}"><span class="key">${i + 1}</span>${ICONS[s.id]}<span class="cost">${s.cost}</span><div class="cd"></div><div class="cdn"></div></div>`).join('');
+  buildHotbar(spells, onUse) {
+    $('slots').innerHTML = spells.map((s, i) => `<div class="slot" id="slot${i}" title="${esc(s.name)}: ${esc(s.desc)}"><div class="cd"></div>${svg(s.id)}<span class="key">${i + 2}</span><span class="cost">${s.cost}</span><div class="cdn"></div></div>`).join('');
     spells.forEach((s, i) => {
-      const el = $('slot' + i);
       const fire = (e) => { e.preventDefault(); e.stopPropagation(); onUse(i); };
-      el.addEventListener('touchstart', fire, { passive: false });
-      el.addEventListener('mousedown', fire);
-      for (const ev of ['touchend', 'touchcancel', 'mouseup']) el.addEventListener(ev, onRelease);
+      $('slot' + i).addEventListener('touchstart', fire, { passive: false });
+      $('slot' + i).addEventListener('mousedown', fire);
     });
   }
 
-  updateHotbar(spells, player, gun) {
-    const ammo = gun.reloading ? 'lädt …' : `${gun.mag} / ${gun.size}`;
-    if (ammo !== this.ammo) { this.ammo = ammo; $('ammo').textContent = ammo; $('ammo').classList.toggle('low', gun.mag <= 6); $('slot0').querySelector('.cost').textContent = gun.mag; }
+  updateHotbar(spells, player) {
     spells.forEach((s, i) => {
-      const el = $('slot' + i);
-      const rem = Math.max(s.cdLeft, s.id === 'bolt' ? gun.reloadT : 0);
-      const total = s.id === 'bolt' ? 1.7 : s.cd;
-      el.querySelector('.cd').style.setProperty('--p', rem > 0 ? (rem / total * 100).toFixed(1) + '%' : '0%');
-      el.querySelector('.cdn').textContent = rem > 1 ? Math.ceil(rem) : '';
+      const el = $('slot' + i), rem = s.cdLeft;
+      el.querySelector('.cd').style.setProperty('--p', rem > 0 ? (rem / s.cd * 100).toFixed(1) + '%' : '0%');
+      el.querySelector('.cdn').textContent = rem > 0 ? Math.ceil(rem) : '';
+      el.classList.toggle('busy', rem > 0);
       el.classList.toggle('oom', player.mp < s.cost);
       if (s.flash > 0) { s.flash -= 1 / 60; el.classList.add('flash'); } else el.classList.remove('flash');
     });
   }
 
+  weapons(gun, icons) {
+    const key = gun.slots.map((s) => s.mag).join() + gun.def.id + gun.reloading + (icons ? 1 : 0);
+    if (key === this.armKey) return; this.armKey = key;
+    $('armList').innerHTML = gun.slots.map((s) => {
+      const on = s === gun.cur, n = String(s.mag).padStart(3, '0');
+      return `<div class="arm${on ? ' on' : ''}${s.mag <= s.def.mag * 0.2 ? ' low' : ''}">${icons ? `<img src="${icons[s.def.id]}" alt="">` : '<i></i>'}<span>${on && gun.reloading ? '– – –' : n}${on ? `<small>${gun.reloading ? 'lädt nach' : '/ ' + s.def.mag}</small>` : ''}</span></div>`;
+    }).join('');
+    $('armName').textContent = gun.def.name; $('armKind').textContent = gun.def.kind;
+    $('fireBtn').textContent = gun.reloading ? '…' : gun.mag;
+  }
+
+  crosshair(px) { const v = Math.round(px) + 'px'; if (v !== this.gap) { this.gap = v; $('cross').style.setProperty('--g', v); } }
+
+  clock(text, phase, weather) { const k = text + phase + weather; if (k !== this.clk) { this.clk = k; $('clock').textContent = text; $('phase').textContent = weather ? phase + ' · ' + weather : phase; } }
+
+  // heading strip with bearings and markers: [{ x, z, c, label }]
+  compass(player, marks) {
+    const cv = $('compass'), g = this.cg || (this.cg = cv.getContext('2d')), H = cv.height, want = Math.max(300, cv.clientWidth * 2); if (cv.width !== want) cv.width = want;
+    const W = cv.width, span = W < 800 ? 90 : 150;
+    const head = ((-player.yaw * 180 / Math.PI) % 360 + 360) % 360, X = (deg) => W / 2 + ((deg - head + 540) % 360 - 180) / span * W;
+    g.clearRect(0, 0, W, H); g.textAlign = 'center'; g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 4;
+    const NAMES = { 0: 'N', 45: 'NO', 90: 'O', 135: 'SO', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+    for (let d = 0; d < 360; d += 3) {
+      const x = X(d); if (x < 0 || x > W) continue;
+      const big = d % 15 === 0; g.globalAlpha = Math.min(1, Math.min(x, W - x) / 140);
+      g.fillStyle = '#f3f6f7'; g.fillRect(x - 1, 0, 2.4, big ? 36 : 22);
+      if (Math.abs(x - W / 2) < 105) continue;
+      if (NAMES[d]) { g.font = '600 26px "Martian Mono", monospace'; g.fillText(NAMES[d], x, 76); }
+      else if (big) { g.fillStyle = 'rgba(243,246,247,.6)'; g.font = '400 15px "Martian Mono", monospace'; g.fillText(d, x, 72); }
+    }
+    g.globalAlpha = 1;
+    const near = NAMES[Math.round(head / 45) % 8 * 45];
+    g.fillStyle = '#f3f6f7'; g.font = '700 28px "Martian Mono", monospace'; g.fillText(`${near} ${String(Math.round(head) % 360).padStart(3, '0')}`, W / 2, 78);
+    g.fillRect(W / 2 - 98, 46, 2.4, 40); g.fillRect(W / 2 + 96, 46, 2.4, 40);
+    for (const m of marks) {
+      const dx = m.x - player.pos.x, dz = m.z - player.pos.z, x = X((Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360);
+      if (x < 6 || x > W - 6) continue;
+      g.globalAlpha = Math.min(1, Math.min(x, W - x) / 100); g.fillStyle = m.c;
+      g.beginPath(); g.moveTo(x, 40); g.lineTo(x + 9, 52); g.lineTo(x, 64); g.lineTo(x - 9, 52); g.fill();
+      if (m.label && Math.abs(x - W / 2) > 105) { g.font = '500 15px "Martian Mono", monospace'; g.fillText(m.label, x, 94); }
+    }
+    g.globalAlpha = 1; g.shadowBlur = 0;
+  }
+
   setPlayer(p) {
     $('pHp').style.width = (p.hp / p.maxHp * 100) + '%';
     $('pMp').style.width = (p.mp / p.maxMp * 100) + '%';
-    $('pHpT').textContent = `${Math.ceil(p.hp)} / ${p.maxHp}`;
-    $('pMpT').textContent = `${Math.floor(p.mp)} / ${p.maxMp}`;
+    $('pHpT').textContent = Math.ceil(p.hp); $('vitals').classList.toggle('low', p.hp < p.maxHp * 0.3);
+    $('pMpT').textContent = Math.floor(p.mp);
     $('pLvl').textContent = p.level;
     $('xp').style.width = (p.xp / p.xpToNext() * 100) + '%';
   }
@@ -60,10 +102,10 @@ export class UI {
   setTarget(t) {
     const tf = $('tf');
     if (!t) { tf.style.display = 'none'; return; }
-    tf.style.display = 'flex';
+    tf.style.display = 'block';
     tf.classList.toggle('elite', !!t.def?.elite);
     $('tName').textContent = t.name + (t.def?.elite ? ' (Elite)' : '');
-    $('tLvl').textContent = t.level ?? '';
+    $('tLvl').textContent = t.level ? 'ST ' + t.level : '';
     $('tHp').style.width = (t.hp / t.maxHp * 100) + '%';
     $('tHpT').textContent = t.alive ? `${Math.ceil(t.hp)} / ${t.maxHp}` : 'Tot';
   }
@@ -90,7 +132,7 @@ export class UI {
   }
 
   quests(list) {
-    const html = list.map((q) => `<div class="q ${q.ready ? 'ready' : ''}"><div class="t">${esc(q.title)}</div><div class="o">${esc(q.obj)}</div></div>`).join('');
+    const html = list.map((q, i) => `<div class="q ${q.ready ? 'ready' : ''}${i ? ' minor' : ''}"><div class="ic"></div><div><div class="t">${esc(q.title)}</div>${q.need && !q.ready ? `<div class="p"><i style="width:${q.count / q.need * 100}%"></i><b>${q.count}/${q.need}</b></div>` : ''}<div class="o">${esc(q.obj)}</div></div></div>`).join('');
     const el = $('qList');
     if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
   }
@@ -164,7 +206,6 @@ export class UI {
     const g = this.mini, S = 300, scale = 2.4; // px per metre on the 300px canvas
     g.save();
     g.clearRect(0, 0, S, S);
-    g.beginPath(); g.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); g.clip();
     g.imageSmoothingEnabled = false;
     // terrain colours come from the rolling ground field (1 px per metre)
     const f = this.game.field, span = S / scale;
@@ -176,7 +217,7 @@ export class UI {
     for (const d of dots) {
       const x = S / 2 + (d.x - player.pos.x) * scale, y = S / 2 + (d.z - player.pos.z) * scale;
       if (d.icon) {
-        g.font = '800 30px Alegreya Sans'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.font = '800 30px "Martian Mono"'; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.lineWidth = 5; g.strokeStyle = '#3a2405'; g.strokeText(d.icon, x, y); g.fillStyle = '#ffd23a'; g.fillText(d.icon, x, y);
       } else {
         g.fillStyle = d.c; g.beginPath(); g.arc(x, y, d.r || 5, 0, Math.PI * 2); g.fill();
@@ -189,6 +230,6 @@ export class UI {
     g.beginPath(); g.moveTo(0, -13); g.lineTo(9, 10); g.lineTo(0, 5); g.lineTo(-9, 10); g.closePath(); g.fill(); g.stroke();
     g.restore();
     // north marker
-    g.fillStyle = '#ffe9a0'; g.font = '800 22px Cinzel'; g.textAlign = 'center'; g.fillText('N', S / 2, 22);
+    g.fillStyle = '#c5f82a'; g.font = '700 20px "Martian Mono"'; g.textAlign = 'center'; g.fillText('N', S / 2, 22);
   }
 }

@@ -3,25 +3,54 @@
 // loaded once, merged to one mesh per material, and shared by all its copies in the world.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SITE_CELL, SITE_TYPES, GIANT } from '../gen/sites.js';
-import { addCloudShadows } from './shared.js';
+import { SITE_CELL, SITE_TYPES, SITE_INFO, GIANT } from '../gen/sites.js';
+import { TriGrid } from './trigrid.js';
+import { addCloudShadows, GLOBAL } from './shared.js';
 import { loadGLB } from './gltf.js';
 
 const VIEW = 7000;    // structures whose site is closer than this are shown
 const GRID = 1.0;     // collision grid (model metres)
 const SECTIONS = [0.2, 0.4, 0.65]; // heights (model metres) at which walls block the player
 
-// giants stay visible through the haze: thinner fog than the terrain (aerial perspective)
-function patch(mat) {
+const LAMPS = 12;     // lamps of an interior that light it at the same time (the nearest ones)
+const FLOOR = 0.06;   // enterable buildings sit this far above the levelled ground
+const scaleOf = (site) => (SITE_INFO[site.type].scale ?? GIANT) * site.s;
+
+const INSIDE = {
+  uLampPos: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -1e4, 0, 1)) }, // xyz, range
+  uLampCol: { value: Array.from({ length: LAMPS }, () => new THREE.Color(0, 0, 0)) },
+};
+// everything above this plane is hidden while the top-down camera looks into a building
+export const ROOF_PLANE = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
+
+// giants stay visible through the haze: thinner fog than the terrain (aerial perspective).
+// Interiors get their own lamps and only a little of the outdoor ambient light.
+function patch(mat, interior) {
   mat.onBeforeCompile = (sh) => {
     addCloudShadows(sh);
+    if (interior) {
+      Object.assign(sh.uniforms, INSIDE);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('void main() {', `uniform vec4 uLampPos[${LAMPS}]; uniform vec3 uLampCol[${LAMPS}];\nvoid main() {`)
+        .replace('#include <aomap_fragment>', `
+        reflectedLight.indirectDiffuse *= 0.22; reflectedLight.indirectSpecular *= 0.3;
+        reflectedLight.indirectDiffuse += BRDF_Lambert(material.diffuseColor) * vec3(0.30, 0.34, 0.40);
+        for (int i = 0; i < ${LAMPS}; i++) {
+          vec3 lv = (viewMatrix * vec4(uLampPos[i].xyz, 1.0)).xyz + vViewPosition;
+          float d2 = dot(lv, lv), w = clamp(1.0 - d2 * d2 / pow(uLampPos[i].w, 4.0), 0.0, 1.0);
+          if (w <= 0.0) continue;
+          IncidentLight lamp; lamp.visible = true; lamp.direction = lv * inversesqrt(d2); lamp.color = uLampCol[i] * w * w / max(d2, 0.35);
+          RE_Direct(lamp, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+        }
+        #include <aomap_fragment>`);
+    }
     sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `#ifdef USE_FOG
       float fdm = fogDensity * 0.42;
       float fogFactor = 1.0 - exp(-fdm * fdm * vFogDepth * vFogDepth);
       gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
     #endif`);
   };
-  mat.customProgramCacheKey = () => 'megastructure';
+  mat.customProgramCacheKey = () => 'megastructure' + (interior ? '-in' : '');
 }
 
 // Horizontal slices through the walls near the ground, rasterised to occupied grid cells.
@@ -63,7 +92,7 @@ export class Megastructures {
   // reflections for the metal hulls
   setEnvironment(tex) {
     this.env = tex;
-    for (const m of this.models.values()) if (m) for (const p of m.parts) { p.mat.envMap = tex; p.mat.needsUpdate = true; }
+    for (const m of this.models.values()) if (m) for (const p of m.parts) { if (!p.mat.envMap) p.mat.needsUpdate = true; p.mat.envMap = tex; }
   }
 
   shareTexture(tex) {
@@ -79,24 +108,35 @@ export class Megastructures {
     const root = await loadGLB(this.baseUrl + type + '.glb');
     let model = null;
     if (root) {
+      const enter = !!SITE_INFO[type].interior;
       root.updateMatrixWorld(true);
-      const byMat = new Map();
+      const groups = new Map(), lamps = [], rooms = [];
       root.traverse((o) => {
+        if (o.isLight) { lamps.push({ p: o.getWorldPosition(new THREE.Vector3()), color: o.color.clone().multiplyScalar(o.intensity * 0.26), range: o.distance || 8 }); return; }
         if (!o.isMesh) return;
+        // named parts such as "A1 | LABOR": rooms; numbered ones without a dot: other inner parts
+        let part = o; while (part.parent && part.parent !== root && part.parent.parent) part = part.parent;
+        const name = [o, o.parent, part].map((q) => q?.userData?.name || q?.name || '').find((q) => /^[A-Z0-9]{2}[ _]*\|/.test(q)) || '';
+        const inner = enter && name !== '';
         const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
-        if (!byMat.has(o.material)) byMat.set(o.material, []);
-        byMat.get(o.material).push(g);
+        if (inner) { g.computeBoundingBox(); const label = name.split('|')[1].replace(/_\d+$/, '').replace(/_/g, ' ').trim(), id = name.slice(0, 2); const room = rooms.find((q) => q.id === id); if (room) room.box.union(g.boundingBox); else rooms.push({ id, label: label[0] + label.slice(1).toLowerCase(), box: g.boundingBox.clone() }); }
+        const k = o.material.uuid + inner;
+        if (!groups.has(k)) groups.set(k, { mat: inner ? o.material.clone() : o.material, inner, geos: [] });
+        groups.get(k).geos.push(g);
       });
       const parts = [];
-      for (const [mat, geos] of byMat) {
-        for (const slot of ['map', 'roughnessMap', 'metalnessMap']) mat[slot] = this.shareTexture(mat[slot]);
+      for (const { mat, inner, geos } of groups.values()) {
+        for (const slot of ['map', 'roughnessMap', 'metalnessMap', 'emissiveMap']) mat[slot] = this.shareTexture(mat[slot]);
         mat.envMap = this.env; mat.envMapIntensity = 0.75;
-        patch(mat);
+        if (mat.transparent) mat.depthWrite = false;
+        if (enter) mat.clippingPlanes = [ROOF_PLANE];
+        patch(mat, inner);
         const geo = geos.length > 1 ? mergeGeometries(geos) : geos[0];
         geo.computeBoundingSphere(); geo.computeBoundingBox();
-        parts.push({ geo, mat });
+        parts.push({ geo, mat, inner });
       }
-      model = { parts, cells: footprint(parts.map((p) => p.geo)) };
+      const geos = parts.map((p) => p.geo);
+      model = { parts, lamps, rooms, cells: enter ? null : footprint(geos), grid: enter ? new TriGrid(geos) : null };
     }
     this.models.set(type, model);
     this.loading = false;
@@ -104,14 +144,15 @@ export class Megastructures {
 
   place(site, model) {
     const g = new THREE.Group();
-    for (const { geo, mat } of model.parts) {
+    for (const { geo, mat, inner } of model.parts) {
       const m = new THREE.Mesh(geo, mat);
-      m.castShadow = m.receiveShadow = true;
+      m.castShadow = !mat.transparent; m.receiveShadow = true;
+      m.userData.inner = inner;
       g.add(m);
     }
-    g.position.set(site.x, site.h - 0.3, site.z);
+    g.position.set(site.x, site.h + (model.grid ? FLOOR : -0.3), site.z);
     g.rotation.y = site.rot;
-    g.scale.setScalar(site.s * GIANT);
+    g.scale.setScalar(scaleOf(site));
     g.updateMatrixWorld(true);
     g.traverse((o) => { o.matrixAutoUpdate = false; });
     return { group: g, site, model, inv: g.matrixWorld.clone().invert() };
@@ -133,6 +174,7 @@ export class Megastructures {
       for (const [key, e] of this.live) if (!want.has(key)) { this.scene.remove(e.group); this.live.delete(key); } // geometry is shared
       this.queue.sort((a, b) => a.d - b.d);
     }
+    this.light(pos);
     // place what is loaded; fetch missing models one at a time, nearest first
     for (const q of this.queue) {
       if (this.live.has(q.key)) continue;
@@ -144,12 +186,60 @@ export class Megastructures {
 
   get ready() { return SITE_TYPES.every((t) => this.models.has(t)); }
 
-  // wall cells around (x, z) as circles
-  collidersNear(x, z) {
+  // the enterable building around a position, with the position in its own coordinates
+  building(p, reach = 34) {
+    for (const e of this.live.values()) {
+      if (!e.model.grid || Math.hypot(e.site.x - p.x, e.site.z - p.z) > reach) continue;
+      return { e, local: new THREE.Vector3(p.x, p.y, p.z).applyMatrix4(e.inv) };
+    }
+    return null;
+  }
+  // floor under (or up to one step above) a position
+  floorAt(p) {
+    const b = this.building(p); if (!b) return -Infinity;
+    const h = b.e.model.grid.floor(b.local.x, b.local.y + 0.5, b.local.z);
+    return h === -Infinity ? h : h + b.e.group.position.y;
+  }
+  // keep a standing person out of the walls
+  pushOut(p, r = 0.3) {
+    const b = this.building(p); if (!b) return;
+    const l = b.local, y = l.y;
+    for (let i = 0; i < 3; i++) { const a = b.e.model.grid.push(l, y + 0.86, r), c = b.e.model.grid.push(l, y + 1.4, r); if (!a && !c) break; }
+    l.applyMatrix4(b.e.group.matrixWorld); p.x = l.x; p.z = l.z;
+  }
+  // room at a position: { tower, room } or null; `room` is empty in corridors and stairs
+  roomAt(p) {
+    const b = this.building(p); if (!b) return null;
+    const l = b.local, q = new THREE.Vector3(l.x, l.y + 1, l.z);
+    if (l.y < -0.5 || Math.hypot(l.x, l.z) > 27) return null;
+    const m = b.e.model.rooms.filter((r) => r.box.containsPoint(q));
+    const hit = m.find((r) => /^[AB]/.test(r.id)) || m.find((r) => r.id === '30') || m.find((r) => r.id !== '40');
+    return hit ? { type: b.e.site.type, room: { '00': 'Südtor', '01': 'Treppenhaus', 10: 'Galerie', 20: 'Obere Galerie', 30: 'Panorama' }[hit.id] || hit.label } : null;
+  }
+  // hand the nearest lamps to the interior shader, fading the farthest so none pops
+  light(pos) {
+    for (const e of this.live.values()) if (e.model.grid) { // rooms are only drawn when one could see into them
+      const near = Math.hypot(e.site.x - pos.x, e.site.z - pos.z) < 160;
+      for (const m of e.group.children) if (m.userData.inner) m.visible = near;
+    }
+    const b = this.building(pos, 60); if (!b) return;
+    const L = b.e.model.lamps.map((l) => ({ l, d: Math.hypot(l.p.x - b.local.x, (l.p.y - b.local.y - 1) * 2.2, l.p.z - b.local.z) })).sort((x, y) => x.d - y.d);
+    const far = L[LAMPS]?.d ?? 99;
+    for (let i = 0; i < LAMPS; i++) {
+      const q = L[i], v = INSIDE.uLampPos.value[i], c = INSIDE.uLampCol.value[i];
+      if (!q) { c.setRGB(0, 0, 0); continue; }
+      const w = q.l.p.clone().applyMatrix4(b.e.group.matrixWorld); v.set(w.x, w.y, w.z, q.l.range);
+      c.copy(q.l.color).multiplyScalar(1 - THREE.MathUtils.smoothstep(q.d, far * 0.75, far));
+    }
+  }
+
+  // wall cells around (x, z) as circles. Animals treat an enterable building as solid.
+  collidersNear(x, z, forPlayer = false) {
     const out = [], v = new THREE.Vector3();
     for (const e of this.live.values()) {
       if (Math.hypot(e.site.x - x, e.site.z - z) > e.site.r + 30) continue;
-      const k = e.site.s * GIANT, r = GRID * 0.6 * k;
+      if (e.model.grid) { if (!forPlayer) out.push({ x: e.site.x, z: e.site.z, r: 29 }); continue; }
+      const k = scaleOf(e.site), r = GRID * 0.6 * k;
       v.set(x, 0, z).applyMatrix4(e.inv);
       const ci = Math.floor(v.x / GRID), cj = Math.floor(v.z / GRID);
       for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
@@ -167,6 +257,11 @@ export class Megastructures {
     let best = null;
     for (const e of this.live.values()) {
       if (Math.hypot(e.site.x - origin.x, e.site.z - origin.z) > e.site.r + maxDist) continue;
+      if (e.model.grid) {
+        const h = e.model.grid.ray(origin.clone().applyMatrix4(e.inv), dir.clone().transformDirection(e.inv), maxDist);
+        if (h !== null && h < maxDist && (best === null || h < best)) best = h;
+        continue;
+      }
       const h = this.ray.intersectObject(e.group, true)[0];
       if (h && (!best || h.distance < best)) best = h.distance;
     }

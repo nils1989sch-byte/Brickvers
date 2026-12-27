@@ -5,7 +5,7 @@
 //    absorption by water thickness, animated caustics on the bottom
 //  - fresnel reflection of the HDRI sky, sun glint, shore and crest foam
 import * as THREE from 'three';
-import { SKY_GLSL, SKY_ROT } from './hdri.js';
+import { SKY, SKY_GLSL } from './sky.js';
 import { GLOBAL, NOISE_GLSL } from './shared.js';
 
 // direction (x, z), wavelength (m), steepness (0..1)
@@ -57,8 +57,8 @@ const VERT = /* glsl */`
 const FRAG = /* glsl */`
   #include <common>
   #include <fog_pars_fragment>
-  uniform float uTime, uInnerHalf;
-  uniform vec3 uSunDir, uSunColor, uScatter, uCenter;
+  uniform float uTime, uInnerHalf, uRain, uWind;
+  uniform vec3 uSunDir, uSunColor, uScatter, uCenter; uniform float uSunPower;
   uniform vec2 uRes;
   uniform sampler2D tScene; // rgb: opaque scene, a: eye depth
   varying vec3 vWp, vN;
@@ -98,6 +98,8 @@ const FRAG = /* glsl */`
     #else
       g = ripple(vWp.xz * 0.45 + vec2(uTime * 0.21, uTime * 0.13)) * 0.12 + ripple(vWp.xz * 1.7 - vec2(uTime * 0.31, -uTime * 0.17)) * 0.06;
     #endif
+    g *= 0.75 + 0.25 * uWind;
+    g += ripple(vWp.xz * 5.5 + vec2(0.0, uTime * 5.0)) * ripple(vWp.zx * 4.7 - vec2(uTime * 6.0, 0.0)) * 0.22 * uRain; // pecked by rain
     g *= mix(1.0, 0.2, smoothstep(25.0, 300.0, dist));
     vec3 N = normalize(vN + vec3(-g.x, 0.0, -g.y));
 
@@ -116,10 +118,10 @@ const FRAG = /* glsl */`
     vec3 refr = behind.rgb * (1.0 + cs * 0.9);
     // absorption: red fades first, then green
     vec3 T = exp(-depthBelow * vec3(0.46, 0.11, 0.075));
-    vec3 inscatter = uScatter * (0.35 + 0.65 * max(uSunDir.y, 0.0));
+    vec3 inscatter = uScatter * (0.35 + 0.65 * max(uSunDir.y, 0.0)) * (0.06 + 0.94 * uSunPower);
     vec3 body = refr * T + inscatter * (1.0 - T);
     // light scattering through wave crests
-    body += uScatter * 1.6 * vCrest * pow(max(dot(-V, uSunDir), 0.0), 2.0);
+    body += uSunPower * uScatter * 1.6 * vCrest * pow(max(dot(-V, uSunDir), 0.0), 2.0);
 
     // reflection
     float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
@@ -139,7 +141,7 @@ const FRAG = /* glsl */`
     shore *= smoothstep(0.35, 0.65, fn + 0.25 * sin(uTime * 2.0 - depthBelow * 12.0));
     float crestFoam = smoothstep(0.42, 0.7, vCrest + fn * 0.12);
     float foam = clamp(max(shore, crestFoam * 0.8), 0.0, 1.0);
-    col = mix(col, vec3(0.92, 0.96, 1.0) * (0.6 + 0.5 * max(uSunDir.y, 0.0)), foam * 0.6);
+    col = mix(col, vec3(0.92, 0.96, 1.0) * (0.6 + 0.5 * max(uSunDir.y, 0.0)) * (0.05 + 0.95 * uSunPower), foam * 0.6);
     // soften the very edge so the water line is not a hard cut
     col = mix(behind.rgb, col, smoothstep(0.0, 0.08, depthBelow));
     gl_FragColor = vec4(col, 1.0);
@@ -147,12 +149,12 @@ const FRAG = /* glsl */`
   }`;
 
 export class WaterSystem {
-  constructor(skyTex, level) {
+  constructor(level) {
     this.level = level;
     this.scene = new THREE.Scene();
     this.shared = {
       uTime: GLOBAL.uTime, uSunDir: GLOBAL.uSunDir,
-      uSky: { value: skyTex }, uSkyRot: { value: SKY_ROT },
+      ...SKY, uSunPower: GLOBAL.uSunPower, uRain: GLOBAL.uRain, uWind: GLOBAL.uWind,
       uSunColor: { value: new THREE.Color(1.0, 0.9, 0.75) },
       uScatter: { value: new THREE.Color(0.02, 0.11, 0.12) },
       uRes: { value: new THREE.Vector2(1, 1) },
@@ -176,7 +178,6 @@ export class WaterSystem {
     Object.assign(uniforms, this.shared);
     return new THREE.ShaderMaterial({ uniforms, defines, vertexShader: VERT, fragmentShader: FRAG, fog: true });
   }
-  set sky(tex) { this.shared.uSky.value = tex; }
   addRiver(geo, position) {
     const m = new THREE.Mesh(geo, this.riverMaterial);
     m.position.copy(position);

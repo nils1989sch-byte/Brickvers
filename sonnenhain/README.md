@@ -10,10 +10,12 @@ Starten: `index.html` über einen beliebigen Webserver öffnen (ES-Module), z. B
 
 ## Steuerung
 - **WASD** laufen, **Maus** umsehen, **Shift** rennen, **Leertaste** springen
-- **Linksklick / 1 halten** Dauerfeuer, **Rechtsklick halten** durchs Visier zielen, **R** nachladen
-- **2** Stasisfeld, **3** Nanoheilung, **4** Impulswelle
-- **Tab** Ziel wechseln, **E** sprechen und Proben nehmen, **G** Lichtstrahlen an/aus, **M** Ton
-- Touch: links ziehen zum Laufen, rechts wischen zum Umsehen, Gegner antippen, erstes Feld der Leiste halten zum Schießen, „Visier“ zum Zielen
+- **Linksklick** schießen, **Rechtsklick halten** zielen, **R** nachladen
+- **Q halten** Hologramm-Schnellmenü: Maus zum Feld bewegen, loslassen wählt (Zeitlupe, Rechtsklick bricht ab)
+- **1 / Mausrad** nächste Waffe, **2** Stasisfeld, **3** Nanoheilung, **4** Impulswelle
+- **V** Iso-Ansicht: Maus zielt, **Y/X** dreht die Kamera, **Mausrad** zoomt
+- **L** Lampe, **B** nächstes Wetter, **N** Karte, **Tab** Ziel, **E** sprechen und sammeln, **G** Lichtstrahlen, **M** Ton
+- Touch: links ziehen zum Laufen, rechts wischen zum Umsehen, Knöpfe für Feuer, Visier, Sprung, Menü und Ziel
 
 ## Unendliche Welt: Architektur
 
@@ -32,10 +34,14 @@ Objekte, egal in welchem Thread und in welcher Reihenfolge die Chunks entstehen.
 | `js/engine/chunks.js` | `ChunkManager`: Streaming, LOD-Ringe, Fernebene, Laden/Entladen |
 | `js/engine/groundField.js` | Mitwanderndes 256-m-Bodenfeld (1 m) für GPU-Gras, Blumen und Minimap |
 | `js/engine/scatterRender.js` | Instanzierte Bäume, Felsen und Kakteen mit Wind-Shader und Kollidern |
-| `js/engine/hdri.js` | HDRI-Himmel, Sonnenrichtung, Image-Based Lighting (Spherical Harmonics) |
+| `js/engine/sky.js` | Himmel mit Tag und Nacht: Sonne, Mond, Sterne, Raymarching-Wolken, Umgebungslicht |
+| `js/engine/weather.js` | Wetter: Nebel, Regen, Sturm, Gewitter mit Blitzen; automatischer Wechsel |
+| `js/engine/trigrid.js` | Dreiecksgitter für begehbare Gebäude: Boden, Wände, Treffer |
 | `js/gen/sites.js` | Standorte der Megastrukturen: höchstens eine pro 1,5-km-Zelle, aus dem Seed |
 | `js/engine/megastructures.js` | Lädt die Türme aus `assets/structures/` (Horizon, Corona, Orbit, Monolith), verteilt sie, leitet Kollision aus dem Mesh ab |
-| `js/gun.js` | Sturmgewehr: Dauerfeuer, Magazin, Treffer, Leuchtspur, Mündungsfeuer, Hülsen |
+| `js/weapons.js` | Waffendaten (KITE K-17, HERON S-4, MERLIN P-9) und eingebaute Modelle |
+| `js/wheel.js`, `js/topdown.js` | Hologramm-Schnellmenü; Iso-Ansicht mit Spielfigur |
+| `js/gun.js` | Waffenverhalten: Feuerarten, Magazine, Treffer, Leuchtspur, Mündungsfeuer, Hülsen |
 | `js/engine/water.js` | Wassersystem: Gerstner-Wellen fürs Meer, fließender Fluss, Lichtbrechung, Absorption, Kaustiken |
 
 **Determinismus und Seed.** Ein globaler Seed (`world.js`, `SEED`) initialisiert acht unabhängige
@@ -64,9 +70,12 @@ gemischten Biomdichten ab. Danach wird gefiltert: keine Bäume an Steilhängen, 
 im Fluss oder im Dorf, und Schneegipfel tragen nur Felsen.
 
 ## Grafik
-- **HDRI-Himmel:** ein CC0-Foto-Himmel von Poly Haven (Kloofendal 48d Partly Cloudy, Pure Sky), als
-  log-kodiertes 8-Bit-PNG mit 630 KB. Er wird so gedreht, dass seine Sonne mit dem Richtungslicht übereinstimmt,
-  und liefert per Spherical Harmonics das Umgebungslicht.
+- **Himmel:** Ein Tag dauert 20 Minuten, die Nacht läuft doppelt so schnell. Die Wolken werden als Schicht
+  zwischen 900 und 1750 m durchlaufen; dasselbe Wolkenfeld wirft die Schatten am Boden und spiegelt sich im Wasser.
+- **Wetter:** Jede Wetterlage ist ein Satz Zahlen (Bewölkung, Nebel, Wind, Regen, Dunkelheit), der weich überblendet
+  wird. Himmel, Licht, Gras, Bäume, Wasser und Ton lesen sie. Nasse Flächen glänzen, auf Wegen stehen Pfützen,
+  Donner kommt je nach Entfernung verzögert. Im Orbit bleibt es trocken. Bei reduzierter Bewegung blitzt es sanft.
+- **Tilt-Shift:** Unschärfe-Pass, der ober- und unterhalb der Schärfezone zunimmt (nur Iso-Ansicht, abschaltbar).
 - **Volumetrisches Licht:** Raymarching von der Kamera durch die Schattenkarte der Sonne, mit
   Henyey-Greenstein-Phase und Jitter. Dazu Screen-Space-God-Rays vom Himmel und Bloom.
 - **Weiche Schatten:** PCF-Soft-Shadowmap, die dem Spieler texelgenau folgt; dazu ziehende Wolkenschatten.
@@ -74,10 +83,10 @@ im Fluss oder im Dorf, und Schneegipfel tragen nur Felsen.
   Gerstner-Wellen (echte Verschiebung und Normalen), dahinter eine flache Ebene. Der Fluss besteht aus
   Streifen pro Chunk mit Fließrichtung und Flow-Mapping. Beide lesen Farbe und Tiefe der Szene dahinter:
   Lichtbrechung, Absorption nach Wassertiefe (Rot verschwindet zuerst), Kaustiken am Grund,
-  Fresnel-Spiegelung des HDRI-Himmels, Sonnenglitzern, Ufer- und Wellenkamm-Schaum.
+  Fresnel-Spiegelung des Himmels, Sonnenglitzern, Ufer- und Wellenkamm-Schaum.
 - **Megastrukturen:** Standorte deterministisch aus dem Seed; das Terrain wird unter ihnen geebnet,
   Bäume halten Abstand. Die vier Modelle werden je einmal geladen, pro Material zusammengefasst
-  und dreifach vergrößert aufgestellt (480 bis 975 m hoch). Der HDRI-Himmel spiegelt sich in den Hüllen.
+  und dreifach vergrößert aufgestellt. Orbit steht im Maßstab 1:1 (205 m), weil seine Innenräume begehbar sind. Der Himmel spiegelt sich in den Hüllen.
   Von jedem Turm steht einer in Sichtweite des Startpunkts.
 - **Dynamische Shader:** Wind in Gras, Blumen und Bäumen, Wellen und Fresnel-Spiegelung im Wasser,
   Uferschaum, Schneeglitzern, Felsschichten an Steilhängen.

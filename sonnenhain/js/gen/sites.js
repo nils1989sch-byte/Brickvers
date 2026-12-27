@@ -10,7 +10,7 @@ export const SITE_TYPES = ['horizon', 'corona', 'orbit', 'monolith']; // assets/
 export const SITE_INFO = {
   horizon: { r: 210, flat: 1 },
   corona: { r: 300, flat: 1 },
-  orbit: { r: 110, flat: 1 },
+  orbit: { r: 50, flat: 1, scale: 1, interior: true }, // can be entered, so it stands at its true size
   monolith: { r: 156, flat: 1 },
 };
 const MARGIN = 700; // keeps every footprint + fade inside its own cell
@@ -20,7 +20,7 @@ export const FIXED_SITES = [
   { x: -1400, z: -1000, type: 'horizon', rot: 1.35, s: 1.0 },
   { x: 1300, z: -900, type: 'corona', rot: -0.95, s: 1.0 },
   { x: -900, z: 800, type: 'monolith', rot: 2.0, s: 1.0 },
-  { x: 700, z: 500, type: 'orbit', rot: -2.17, s: 1.0 },
+  { x: 430, z: 330, type: 'orbit', rot: -2.205, s: 1.0 },
 ];
 
 export const siteCell = (x, z) => [Math.floor(x / SITE_CELL), Math.floor(z / SITE_CELL)];
@@ -35,5 +35,5 @@ export function proposeSite(seed, ci, cj) {
   const x = ci * SITE_CELL + MARGIN + hash3(seed + 32, ci, cj) * span;
   const z = cj * SITE_CELL + MARGIN + hash3(seed + 33, ci, cj) * span;
   const type = SITE_TYPES[Math.floor(hash3(seed + 34, ci, cj) * SITE_TYPES.length)];
-  return { x, z, type, rot: hash3(seed + 35, ci, cj) * Math.PI * 2, s: 0.85 + hash3(seed + 36, ci, cj) * 0.4, ci, cj, fixed: false };
+  return { x, z, type, rot: hash3(seed + 35, ci, cj) * Math.PI * 2, s: SITE_INFO[type].interior ? 1 : 0.85 + hash3(seed + 36, ci, cj) * 0.4, ci, cj, fixed: false };
 }

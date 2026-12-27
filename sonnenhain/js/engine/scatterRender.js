@@ -142,15 +142,16 @@ function buildModel(type) {
 function makeMaterial() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = GLOBAL.uTime;
+    sh.uniforms.uTime = GLOBAL.uWindTime; sh.uniforms.uWind = GLOBAL.uWind;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aSway; uniform float uTime;')
+      .replace('#include <common>', '#include <common>\nattribute float aSway; uniform float uTime, uWind;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         {
           // per-instance phase from its world position; sway grows with height
           vec3 ip = vec3(instanceMatrix[3][0], 0.0, instanceMatrix[3][2]);
           float ph = ip.x * 0.31 + ip.z * 0.17;
-          float s = aSway * position.y * 0.035;
+          float s = aSway * position.y * 0.035 * (0.6 + 0.4 * uWind);
+          transformed.x += aSway * position.y * 0.012 * max(uWind - 1.0, 0.0);
           float gust = 0.6 + 0.4 * sin(uTime * 0.7 + ip.x * 0.02);
           transformed.x += s * (sin(uTime * 1.7 + ph) * 0.6 + sin(uTime * 3.1 + ph * 1.7 + position.y) * 0.25) * gust;
           transformed.z += s * (cos(uTime * 1.3 + ph) * 0.4) * gust;

@@ -23,6 +23,7 @@ export class Pipeline {
     // opaque scene colour + eye depth, read by the water pass for refraction and absorption
     this.copyRT = rt({ magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
     this.volRT = rt();
+    this.tiltRT = rt({ magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
     this.bloomA = [rt(), rt()]; // half res ping-pong
     this.bloomB = [rt(), rt()]; // quarter res ping-pong
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -120,6 +121,23 @@ export class Pipeline {
         gl_FragColor = vec4(c, 1.0);
       }`);
 
+    // --- tilt-shift: everything above and below the focus band melts away, as in macro photos of models ---
+    this.tiltMat = this.mat({ tColor: { value: this.sceneRT.texture }, tBloom: { value: this.bloomA[0].texture }, uRes: { value: new THREE.Vector2(1, 1) }, uFocus: { value: 0.5 }, uMax: { value: 8 } }, /* glsl */`
+      uniform sampler2D tColor; uniform vec2 uRes; uniform float uFocus, uMax; varying vec2 vUv;
+      void main(){
+        float k = smoothstep(0.13, 0.52, abs(vUv.y - uFocus));
+        float r = k * uMax * uRes.y / 430.0;
+        vec3 acc = texture2D(tColor, vUv).rgb; float w = 1.0;
+        if (r > 0.4) for (int i = 1; i < 36; i++) {
+          float a = float(i) * 2.399963, q = sqrt(float(i) / 36.0);
+          vec2 uv = clamp(vUv + vec2(cos(a), sin(a)) * q * r / uRes, vec2(0.001), vec2(0.999));
+          vec3 c = min(texture2D(tColor, uv).rgb, vec3(6.0));
+          float g = 1.0 + 1.5 * smoothstep(0.7, 2.0, max(c.r, max(c.g, c.b))); // bright spots open into discs
+          acc += c * g; w += g;
+        }
+        gl_FragColor = vec4(acc / w, 1.0);
+      }`);
+
     // --- composite ---
     this.compMat = this.mat({
       tColor: { value: this.sceneRT.texture }, tDepth: { value: this.sceneRT.depthTexture }, tRays: { value: this.raysRT.texture }, tVol: { value: this.volRT.texture },
@@ -127,10 +145,10 @@ export class Pipeline {
       uRayColor: { value: new THREE.Color(1.0, 0.86, 0.62) }, uRayStrength: { value: 0.7 },
       uVolColor: { value: new THREE.Color(1.0, 0.88, 0.68) }, uVolStrength: { value: 0.0 },
       uBloom: { value: 0.35 },
-      uExposure: { value: 1.0 }, uRes: { value: new THREE.Vector2(1, 1) }, uHurt: { value: 0 },
+      uExposure: { value: 1.0 }, uRes: { value: new THREE.Vector2(1, 1) }, uHurt: { value: 0 }, uSat: { value: 1.14 },
     }, /* glsl */`
       uniform sampler2D tColor, tDepth, tRays, tVol, tBloomA, tBloomB; uniform vec3 uRayColor, uVolColor;
-      uniform float uRayStrength, uVolStrength, uBloom, uExposure, uHurt; uniform vec2 uRes;
+      uniform float uRayStrength, uVolStrength, uBloom, uExposure, uHurt, uSat; uniform vec2 uRes;
       varying vec2 vUv;
       vec3 aces(vec3 x){ const float a=2.51,b=0.03,c=2.43,d=0.59,e=0.14; return clamp((x*(a*x+b))/(x*(c*x+d)+e),0.0,1.0); }
       vec3 toSRGB(vec3 c){ return mix(c*12.92, 1.055*pow(c, vec3(1.0/2.4)) - 0.055, step(0.0031308, c)); }
@@ -144,7 +162,7 @@ export class Pipeline {
         c *= uExposure;
         // warm painterly grade
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c = mix(vec3(l), c, 1.14);
+        c = mix(vec3(l), c, uSat);
         c *= vec3(1.05, 1.0, 0.92);
         c = aces(c);
         vec2 q = vUv - 0.5;
@@ -179,6 +197,7 @@ export class Pipeline {
     const qw = Math.max(2, Math.floor(w / 4)), qh = Math.max(2, Math.floor(h / 4));
     this.raysRT.setSize(hw, hh);
     this.volRT.setSize(hw, hh);
+    this.tiltRT.setSize(w, h); this.tiltMat.uniforms.uRes.value.set(w, h);
     for (const r of this.bloomA) r.setSize(hw, hh);
     for (const r of this.bloomB) r.setSize(qw, qh);
     this.halfTexel = new THREE.Vector2(1 / hw, 1 / hh);
@@ -232,7 +251,7 @@ export class Pipeline {
       vu.uFrame.value = this.frame % 64;
       this.pass(this.volMat, this.volRT);
     }
-    this.compMat.uniforms.uVolStrength.value = canVol ? 1.0 : 0;
+    this.compMat.uniforms.uVolStrength.value = canVol ? (this.volAmount ?? 1) : 0;
 
     // bloom: bright pass at half res, blurred, then again at quarter res
     if (this.bloom) {
@@ -242,7 +261,7 @@ export class Pipeline {
       bu.tSrc.value = this.bloomA[1].texture; bu.uDir.value.set(0, this.halfTexel.y); this.pass(this.blurMat, this.bloomA[0]);
       bu.tSrc.value = this.bloomA[0].texture; bu.uDir.value.set(this.quarterTexel.x * 1.5, 0); this.pass(this.blurMat, this.bloomB[1]);
       bu.tSrc.value = this.bloomB[1].texture; bu.uDir.value.set(0, this.quarterTexel.y * 1.5); this.pass(this.blurMat, this.bloomB[0]);
-      this.compMat.uniforms.uBloom.value = 0.35;
+      this.compMat.uniforms.uBloom.value = this.bloomAmount ?? 0.35;
     } else this.compMat.uniforms.uBloom.value = 0;
 
     // view model on top (after the passes that read the scene depth)
@@ -252,7 +271,10 @@ export class Pipeline {
       r.clearDepth();
       r.render(viewScene, viewCam);
       r.autoClear = true;
-    }
+    } else { r.setRenderTarget(this.sceneRT); r.clearDepth(); }
+    this.compMat.uniforms.tColor.value = this.tilt ? this.tiltRT.texture : this.sceneRT.texture;
+    this.compMat.uniforms.uSat.value = this.tilt ? 1.34 : 1.14;
+    if (this.tilt) this.pass(this.tiltMat, this.tiltRT);
     this.pass(this.compMat, null);
   }
 }
