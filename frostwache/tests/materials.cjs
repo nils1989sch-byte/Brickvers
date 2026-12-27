@@ -4,7 +4,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const context=vm.createContext({THREE:require('../game/world/three.min.js'),console,document:{createElement:()=>({getContext:()=>null})},navigator:{}});
 vm.runInContext('window=globalThis',context);
-for(const n of ['terrain','actors','materials'])vm.runInContext(fs.readFileSync(require.resolve('../game/world/'+n+'.js'),'utf8'),context,{filename:n+'.js'});
+for(const n of ['roads','terrain','actors','materials'])vm.runInContext(fs.readFileSync(require.resolve('../game/world/'+n+'.js'),'utf8'),context,{filename:n+'.js'});
 const {uniforms,shared}=vm.runInContext(`(()=>{
  const base=new THREE.MeshStandardMaterial(),make=()=>{const g=new THREE.Group();g.add(new THREE.Mesh(new THREE.BoxGeometry(),base));return g;};
  const a=make();Materials.hit(a);

@@ -87,3 +87,11 @@ Pinebrook liegt in einem frei erkundbaren, fiktiven Landstrich in Maine. Er enth
 - **Qualitätsstufen:** `v.low` (Telefone, Software-GL) behält `LOW`: ohne Refraktions-Abfrage, Kaustiken und Schneeflocken-Ringe, 3 Spotlights, 2 Höhenfeld-Schritte.
 - **Kosten (SwiftShader, 1280×720, gleiche Szene, Bestwert aus 2 Läufen):** Brücke Nacht ±0–4 %, Strand Tag +11 %, Strand Nacht +13 % (inkl. Strand-Terrain). Kein zusätzliches Shaderprogramm.
 - Quellen: GPU Gems 1 Kap. 1 (Gerstner); Catlike Coding, „Looking Through Water“ (Unterwassernebel/Tiefe, Konzept); Dan Greenheck, threejs-water-shader (Demo mit Fresnel, Umgebungsspiegelung, Kaustiken – nur als Ideenquelle, keine Lizenzdatei, daher kein Code übernommen; sein kommerzielles „Three.js Water Pro“ ebenfalls nicht); Evan Wallace, webgl-water (MIT, Kaustik-Konzept); Lagarde zu nassen Oberflächen; Hash von Dave Hoskins (MIT). Alle Shader sind eigene Umsetzungen.
+
+## Größeres County (v11)
+
+- **Straßennetz:** 26 Straßen (22 km) als Polylinien mit ausgerundeten Ecken, daraus rund 3.150 Segmente. Eine Zellentabelle (1024², 2 m) nennt pro Zelle die vier nächsten Segmente. JavaScript und Shader rechnen damit dieselbe Entfernung aus, Kosten unabhängig von der Zahl der Straßen.
+- **Gelände:** 2.048 m Kantenlänge. Höhen, Schnee und Brücken folgen dem Netz; Rampen sind so geglättet, dass keine Straße steiler als 28 % ist (Test).
+- **Hallen:** Der Schnitt-Shader kennt die Raumgröße (`roomCode`: halbe Breite und Tiefe in einer Zahl). Laternenlicht wird drinnen auf die drei nächsten Hallenlampen verteilt.
+- **Stau:** rund 400 Autos in wandernden Lücken. tests/world.cjs prüft per Flutfüllung, dass ein Auto von Rand zu Rand durchkommt.
+- **Kosten:** Zeichenaufrufe und Dreiecke in Pinebrook unverändert (526 zu 531 Aufrufe). Start im Software-Renderer 8,5 statt 6,5 s.

@@ -497,6 +497,6 @@ var Props=(() => {
   }
  }
 
- return {Yard,Smoke,busStop,snackShack,gasStation,carColors,car,tractor,hydrant,trashCans,trashCan,mailboxPost,pole,wires,stopSign,sawhorse,cone,snowman,
+ return {Yard,Smoke,solidMat,litMat,snowMat,busStop,snackShack,gasStation,carColors,car,tractor,hydrant,trashCans,trashCan,mailboxPost,pole,wires,stopSign,sawhorse,cone,snowman,
   propane,woodpile,shed,swingSet,picnic,bale,trough,log,stump,mound,traps,rowboat,lightTree,hash};
 })();

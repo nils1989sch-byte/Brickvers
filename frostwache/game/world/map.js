@@ -1,7 +1,7 @@
-/* Oak County survey. Coordinates are metres east/south, centre at Pinebrook. */
+/* Oak County survey. Coordinates are metres east/south of Pinebrook. */
 (() => {
   'use strict';
-  const EDGE=620, SIZE=2*EDGE, TAU=2*Math.PI;
+  const SIZE=WORLD.size, OX=WORLD.fx, OZ=WORLD.fz, EX=OX+SIZE, EZ=OZ+SIZE, TAU=2*Math.PI;
   const dark='#09141f', amber='#ffb659', gold='#ffda65', blue='#49acff';
   function disk(c,x,y,r,fill,line=null,w=1){
     c.beginPath();c.arc(x,y,r,0,TAU);
@@ -28,7 +28,7 @@
   function relief(c){
     const step=4,n=SIZE/step+1,grid=new Float32Array(n*n);
     for(let j=0;j<n;j++)for(let i=0;i<n;i++)
-      grid[j*n+i]=baseY(i*step-EDGE,j*step-EDGE);
+      grid[j*n+i]=baseY(i*step+OX,j*step+OZ);
     const img=c.createImageData(SIZE,SIZE),pixels=img.data;
     let seed=1199;
     for(let j=0;j<SIZE;j++){
@@ -55,7 +55,7 @@
     const sheet=document.createElement('canvas');sheet.width=sheet.height=SIZE;
     const c=sheet.getContext('2d',{alpha:false});
     relief(c);
-    c.translate(EDGE,EDGE);
+    c.translate(-OX,-OZ);
     for(const block of county.blocks.values())for(const f of block.flora){
       if(!isTree(f.type))continue;
       disk(c,f.x,f.z,f.s*5.5,'#0b292963');
@@ -63,7 +63,7 @@
     }
     // Trace river banks and coastline from the same functions as the world.
     const left=[],right=[],beach=[];
-    for(let z=-EDGE;z<=EDGE;z+=2){
+    for(let z=OZ;z<=EZ;z+=2){
       left.push(river(z)-widthRiver(z),z);
       right.push(river(z)+widthRiver(z),z);
       beach.push(east(z),z);
@@ -78,8 +78,8 @@
     c.closePath();c.fillStyle='#17576f';c.fill();
     c.beginPath();
     for(let j=0;j<beach.length;j+=2)c.lineTo(beach[j],beach[j+1]);
-    c.lineTo(EDGE,EDGE);c.lineTo(EDGE,-EDGE);c.closePath();
-    const sea=c.createLinearGradient(501,0,EDGE,0);
+    c.lineTo(EX,EZ);c.lineTo(EX,OZ);c.closePath();
+    const sea=c.createLinearGradient(501,0,EX,0);
     sea.addColorStop(0,'#1c6580');sea.addColorStop(1,'#0b344b');
     c.fillStyle=sea;c.fill();
     for(let j=1;j<=6;j++){
@@ -88,17 +88,16 @@
     }
     for(const edge of [left,right,beach])pathLine(c,edge,1.3,'#8bd5de');
     // Road casings first so intersections remain open.
-    for(const [w,col] of [[13,'#0a1a2c'],[10.5,'#78929d'],[8.3,'#526575']]){
-      for(const x of roadsX)pathLine(c,[x,-598,x,598],w,col);
-      for(const z of roadsZ)pathLine(c,[-598,z,east(z)-1,z],w,col);
-    }
+    const chain=r=>r.path.flat(),wide=r=>r.cls===1?2.3:r.cls===2?.55:1;
+    for(const a of Roads.areas)if(a.hw>10){c.fillStyle='#526575';c.fillRect(a.x-a.hw,a.z-a.hd,2*a.hw,2*a.hd);}
+    for(const [w,col] of [[13,'#0a1a2c'],[10.5,'#78929d'],[8.3,'#526575']])
+      for(const r of Roads.list)if(r.cls!==2)pathLine(c,chain(r),w*wide(r),r.cls===1&&col==='#526575'?'#6c5a48':col);
     c.setLineDash([6,7]);
-    for(const x of roadsX)pathLine(c,[x,-598,x,598],.98,'#a4b7c8b3');
-    for(const z of roadsZ)pathLine(c,[-598,z,east(z)-1,z],.98,'#b3c2cfc0');
+    for(const r of Roads.list)pathLine(c,chain(r),r.cls===2?2.4:.98,r.cls===1?'#ffc46a':r.cls===2?'#9fb3a7':'#a4b7c8b3');
     c.setLineDash([]);
-    for(const z of roadsZ)for(const s of [-1,1]){
+    for(const {z,hw} of bridges)for(const s of [-1,1]){
       const x=river(z);
-      pathLine(c,[x-22,z+s*4.8,x+22,z+s*4.8],1.75,'#dfebee');
+      pathLine(c,[x-22,z+s*hw,x+22,z+s*hw],1.75,'#dfebee');
     }
     for(const [x,z,w,d,barn] of county.homes){
       c.fillStyle='#0a1a29';c.fillRect(x-w/2-1,z-d/2-1,w+2,d+2);
@@ -108,52 +107,54 @@
       else c.fillRect(x-w/2,z,w,d/2);
     }
     c.fillStyle='#020d18aa';
-    c.fillRect(-620,-620,1240,22);c.fillRect(-620,598,1240,22);
-    c.fillRect(-620,-598,22,1196);
-    c.strokeStyle='#b8ddea8c';c.lineWidth=1.5;c.setLineDash([5,6]);
-    pathLine(c,[east(-597),-597,-597,-597,-597,597,east(597),597],1.5,'#bbd6e19a');
+    c.fillRect(OX,OZ,SIZE,WORLD.z0-OZ);c.fillRect(OX,WORLD.z1,SIZE,EZ-WORLD.z1);
+    c.fillRect(OX,WORLD.z0,WORLD.x0-OX,WORLD.z1-WORLD.z0);
+    c.setLineDash([7,8]);
+    pathLine(c,[east(WORLD.z0),WORLD.z0,WORLD.x0,WORLD.z0,WORLD.x0,WORLD.z1,east(WORLD.z1),WORLD.z1],2.2,'#bbd6e19a');
     return sheet;
   }
   function labels(c){
     const unit=1024/SIZE;
     c.save();c.lineWidth=1;c.strokeStyle='#b1dcf027';
     c.beginPath();
-    for(let i=-500;i<=500;i+=100){
-      const x=Math.round(i*unit)+.5;
-      c.moveTo(-512,x);c.lineTo(512,x);
-      c.moveTo(x,-512);c.lineTo(x,512);
+    for(let i=1;i<10;i++){
+      const x=Math.round(i*200*unit-512)+.5;
+      c.moveTo(-512,x);c.lineTo(512,x);c.moveTo(x,-512);c.lineTo(x,512);
     }
     c.stroke();
-    for(let i=0;i<6;i++){
-      const offset=(i*200-500)*unit;
+    for(let i=0;i<10;i++){
+      const offset=(i*200+100)*unit-512;
       text(c,String.fromCharCode(65+i),offset,-501.8,13,'#a7c3d5',600,0);
       text(c,''+(i+1),-502,offset,13,'#a7c3d5',600,0);
     }
     for(const [label,x,z,size,angle,col] of [
-      ['NORTH RIDGE',-208,-474,20,0,'#b1d0c8'],
-      ['SILVER PINES',-187,393,20,0,'#b1d0c8'],
-      ['OAK FARMS',-475,-96,21,0,'#edf2e8'],
-      ['PINEBROOK',0,-109,21,0,'#f3f9ff'],
-      ['EAST VALLEY',333,-362,19,0,'#cad9df'],
-      ['ELK RIVER',202,146,16,Math.PI/2,'#83dff5'],
-      ['CAPE HAVEN',499,-140,19,-Math.PI/2,'#ecf6fa'],
-      ['OCEAN BEACH',520,145,15,-Math.PI/2,'#8cd8ec']
+      ['NORTH RIDGE',-300,-440,17,0,'#b1d0c8'],
+      ['SILVER PINES',-250,560,17,0,'#b1d0c8'],
+      ['OAK COUNTY',-235,-70,16,0,'#edf2e8'],
+      ['WEST COUNTY',-900,190,17,0,'#b1d0c8'],
+      ['PINEBROOK',0,-112,18,0,'#f3f9ff'],
+      ['EAST VALLEY',300,-380,15,0,'#cad9df'],
+      ['ELK RIVER',210,150,13,Math.PI/2,'#83dff5'],
+      ['CAPE HAVEN',508,-140,15,-Math.PI/2,'#ecf6fa'],
+      ['OCEAN BEACH',528,150,12,-Math.PI/2,'#8cd8ec'],
+      ['INTERSTATE 95',-985,-120,14,-Math.PI/2+.06,'#ffc46a'],
+      ['ROUTE 9',-120,780,12,0,'#d5dfe6']
     ]){
-      c.save();c.translate(x*unit,z*unit);c.rotate(angle);
+      c.save();c.translate((x-OX)*unit-512,(z-OZ)*unit-512);c.rotate(angle);
       if('letterSpacing' in c)c.letterSpacing=label==='PINEBROOK'?'1px':'1.8px';
       text(c,label,0,0,size,col,700,5);c.restore();
     }
     // North arrow and metric reference.
-    c.translate(-452,-446);
+    c.translate(-450,-440);
     disk(c,0,0,29,'#081622e8','#bbe4f274',1.25);
     text(c,'N',0,-11,15,'#dcf8ff');
     c.beginPath();c.moveTo(0,-2);c.lineTo(8,15);c.lineTo(0,11);c.lineTo(-8,15);c.closePath();c.fillStyle='#86e8fa';c.fill();
     c.restore();
-    const x=-470,y=463;
-    c.fillStyle='#0a1723bc';c.fillRect(x-9,y-29,100*unit+18,44);
-    text(c,'100 m',x+unit*50,y-13,15,'#d7e5ef');
-    pathLine(c,[x,y-4,x,y,x+100*unit,y,x+100*unit,y-4],2,'#edf8ff');
-    pathLine(c,[x+unit*50,y-4,x+unit*50,y],2,'#edf8ff');
+    const x=-486,y=478;
+    c.fillStyle='#0a1723bc';c.fillRect(x-9,y-29,200*unit+18,44);
+    text(c,'200 m',x+unit*100,y-13,15,'#d7e5ef');
+    pathLine(c,[x,y-4,x,y,x+200*unit,y,x+200*unit,y-4],2,'#edf8ff');
+    pathLine(c,[x+unit*100,y-4,x+unit*100,y],2,'#edf8ff');
   }
   function dial(c,yaw){
     const fade=c.createRadialGradient(0,0,95,0,0,178);
@@ -173,17 +174,19 @@
     }
   }
   class CountyMap{
+    // Fractions of the county sheet to world metres (clicks on the map).
+    toWorld(u,v){return {x:OX+u*SIZE,z:OZ+v*SIZE};}
     constructor(county){
       this.county=county;this.sheet=null;this.overview=null;
     }
     // fleet: parked vehicles that can be entered, drawn as small squares.
     // horde: {x,z,count} of a marching horde (Horde.marker()), or null.
-    draw(canvas,player,car,enemies,azimuth=0,large=false,target=null,fleet=[],horde=null){
+    draw(canvas,player,car,enemies,azimuth=0,large=false,target=null,fleet=[],horde=null,seen=null){
       if(!this.sheet)this.sheet=drawTerrain(this.county);
       const c=canvas.getContext('2d'),side=large?1024:360,half=side/2;
       const yaw=large?0:azimuth,s=Math.sin(yaw),co=Math.cos(yaw);
       const k=large?side/SIZE:150/64;
-      const ox=large?0:player.x,oz=large?0:player.z;
+      const ox=large?OX+SIZE/2:player.x,oz=large?OZ+SIZE/2:player.z;
       const project=(p)=>{
         const x=(p.x-ox)*k,z=(p.z-oz)*k;
         return [co*x-s*z,s*x+co*z];
@@ -202,7 +205,7 @@
       }else{
         disk(c,0,0,179,dark);
         c.save();c.clip();c.rotate(yaw);c.scale(k,k);
-        c.drawImage(this.sheet,-EDGE-ox,-EDGE-oz);
+        c.drawImage(this.sheet,OX-ox,OZ-oz);
         c.restore();
         dial(c,yaw);
       }
@@ -233,6 +236,14 @@
           shown.push([x,y]);
         }
         diamond(c,x,y,large?5.3:6.7,amber,dark,large?1.6:2);
+      }
+      // Landmarks: a name once seen (or spotted from the lookout), else a hint.
+      // The bunker and the crash site are not hinted at.
+      if(large)for(const [name,px0,pz0] of places){
+        const known=!seen||seen.includes(name),[x,y]=project({x:px0,z:pz0});
+        if(!known&&['Hunter Woods','Crash Site'].includes(name))continue;
+        disk(c,x,y,known?6:12,known?'#ff8a4a':'#071522cc',known?dark:'#8fb4c6',2);
+        text(c,known?name.toUpperCase():'?',x,known?y-19:y+1,known?15:16,known?'#ffd9a8':'#c9e2ee');
       }
       // Horde members as small dots, so forty of them read as one mass.
       for(const e of enemies){

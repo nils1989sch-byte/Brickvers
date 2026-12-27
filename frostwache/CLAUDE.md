@@ -1,6 +1,6 @@
 # Frostwache · Übergabe an Claude Code
 
-Sprich mit dem Nutzer auf Deutsch. Aktueller Stand ist Pinebrook v7. Lies für Start, Build und Tests zuerst README.md. Technik.md beschreibt Rendering und Referenzen, Liesmich.txt die Spielersteuerung.
+Sprich mit dem Nutzer auf Deutsch. Aktueller Stand ist Pinebrook v11. Lies für Start, Build und Tests zuerst README.md. Technik.md beschreibt Rendering und Referenzen, Liesmich.txt die Spielersteuerung.
 
 ## Gestaltungsziele des Nutzers
 
@@ -20,13 +20,16 @@ Sprich mit dem Nutzer auf Deutsch. Aktueller Stand ist Pinebrook v7. Lies für S
 - physics.js enthält Verlet-Ragdolls (`Ragdoll`) und gepoolte Splitter (`Shards`). Die Fahrphysik mit Reifenmodell, Wandabprall und Schadenszonen (`car.damage`, `car.lights`) steht in play.js, das sichtbare Schadensmodell in `Actors.truck()`. Über `crashHandlers` in play.js hängen sich weitere Systeme an Unfälle, etwa die umknickenden Laternen (`county.knock`, `county.topple`, `county.restorePosts`).
 - Tageszeit: `Daycycle` in scene.js (`?zeit=12` in der Adresse, Taste N). Tiefschnee-API in terrain.js: `v.snow.cover/depthAt/sinkAt/floorAt/surfaceAt`. Fahrzeugklassen in play.js `CLASSES`, aktive Flotte in `fleet`, Speicherstand mit `active`, `fleet` und `day`.
 - deform.js verformt Karosserien ortsgenau (Dellen gespeichert als `dents`), eingeschneite fahrbare Autos haben IDs `snow:kind@x,z`. horde.js steuert Zombie-Typen und Horden. Kein Tank, kein Inventar; Magazin 30 mit Nachladen (R), Reserve unbegrenzt. Neues Spiel startet im Haus bei x=0, z=-13 mit weitester Zoomstufe (`homeStart`, Tests setzen es auf false). Zombies erscheinen nur außerhalb des Bildes (`inSight`, `spawnHidden`). Schneewälle sind Teil des Schneefelds (`Berms`, `bermDepth` in terrain.js). Umwerfbare Requisiten: `County.looseProp/sweep`, Starrkörper `Tumble` in physics.js, Test tests/knockdown.cjs.
+- **Straßen:** roads.js ist die einzige Quelle für das Straßennetz (`Roads.list`, Klassen 0 Straße, 1 Autobahn, 2 Waldweg; `Roads.areas` für Flächen). `roadDist` in JS und `roadAt()` in GLSL lesen dasselbe Zellgitter. Keine festen Straßenkoordinaten mehr annehmen, sondern `Roads.walk(road, schritt, cb)` benutzen. Weltgrenzen: `WORLD` in terrain.js, eingeebnete Baufelder: `sites`, benannte Orte: `places`.
+- **Orte:** places.js baut Millbrook (HELP-Dächer), Mall, Bunker, Feuerturm, Friedhof, Absturzstelle und den Stau (`County.jam`). Begehbare Hallen stehen in `county.halls` (`hall:true`, eigene Maße, `doors`, `crowd`), der Turm in `county.perches`, die zwei Upgrades in `county.gifts`. Materialien im Inneren dürfen nicht mit der Außenansicht geteilt werden (`insideMat`, `insideLit`), sonst blendet der Schnitt-Shader sie aus.
+- **Tage:** `dayCount()`, `pressure()`, `crowd()`, `lurkers()` und `newDay()` in play.js steuern den Zuwachs, horde.js skaliert Horden mit. Test: tests/world.cjs.
 - gore.js zeichnet Blutspritzer, Nebel, dauerhafte Bodenflecken und das Mündungsfeuer. scene.js bietet `v.shake(0..1)` für Kamerawackeln.
 - props.js baut Requisiten (eingeschneite Autos, Schneewälle, Strommasten, Tankstellen, Imbissbuden, Haltestellen, Farm- und Küstendetails) zellweise zusammengefasst. county.js platziert sie über `County.dress()` mit eigenem Zufall, damit Fundort-IDs stabil bleiben.
 - game/audio.js synthetisiert Geräusche mit Web Audio. game/world/engine.js steuert Motor und Brandung. HUD-Stile in game/world/ui.css ergänzen game/style.css.
 
 ## Prüfpunkte für die Weiterentwicklung
 
-- Speichern erfolgt im localStorage unter `frostwache.maine.1`. Der Standort und die stabilen IDs der Fundorte sind für ältere Spielstände relevant. Der Stand enthält 171 Außenfunde und 141 Innenfunde in 47 begehbaren Erdgeschossen. Scheunen haben noch keinen Innenraum.
+- Speichern erfolgt im localStorage unter `frostwache.maine.1`. Der Standort und die stabilen IDs der Fundorte sind für ältere Spielstände relevant. Die ersten 171 Außenfunde und 141 Innenfunde der 47 alten Häuser behalten ihre IDs; neue Funde werden nur angehängt. Insgesamt 65 begehbare Erdgeschosse und zwei Hallen. Scheunen haben noch keinen Innenraum.
 - Am frischen Start steht die Figur im Haus mit roter Tür (Mittelpunkt x = 0, z = -13), der Pickup steht draußen. Auf der Treppe E oder Kreuz drücken. Prüfe, dass das Dach verschwindet, Licht an Wänden stoppt, Vorräte erreichbar sind und beim Verlassen die Fassade zurückkommt.
 - Der linke Stick regelt das Tempo vom Schleichen bis zum Sprint. Der rechte Stick zielt. L1 oder T schaltet die Taschenlampe. R2 feuert oder gibt im Pickup Gas. Während der Fahrt ist die Handlampe aus. Steuerung inklusive Fokuswechsel, Reconnect und Menüs testen.
 - Als Ausgangslage wurden Logik, Hauszugänge, WebGPU im Testbrowser, WebGL, die Offline-Fassung und simulierte Controller-Eingaben geprüft. Ein physischer DualSense und die Bildrate auf dem Rechner des Nutzers wurden noch nicht geprüft.

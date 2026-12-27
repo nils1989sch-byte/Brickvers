@@ -18,7 +18,7 @@ const context=vm.createContext({
  innerWidth:1440,innerHeight:900,getComputedStyle:()=>({display:'none'}),requestAnimationFrame(){}
 });
 vm.runInContext('window=globalThis',context);
-for(const name of ['terrain','actors','materials','flora','props','houses','interiors','county','gamepad','input','deform','physics','horde','gore','play']){
+for(const name of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','horde','gore','play']){
  const filename=require.resolve('../game/world/'+name+'.js');
  const source=fs.readFileSync(filename,'utf8');
  vm.runInContext(name==='play'?source.replace(/boot\(\);\s*$/,''):source,context,{filename});
@@ -140,7 +140,8 @@ function scenarios(){
  }
  // 5. Heavy vehicles: a pickup needs about 25 km/h for a hydrant.
  {
-  const o=pick('hydrant');
+  // One with a clear run-up: no parked car or bank across the bonnet's path.
+  const o=pick('hydrant',o=>{const s=Math.sign(o.z);for(let k=2;k<8;k+=.5)if(!county.valid(o.x,o.z-s*k,1.04)||nearCar(o.x,o.z-s*k)||v.snow.depthAt(o.x,o.z-s*k)>.25)return false;return true;});
   ram('pickup',o,5,240,false);
   assert.ok(!o.down,'slow pickup does not topple the hydrant');
   const {before,after}=ram('pickup',o,12);

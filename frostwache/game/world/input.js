@@ -48,8 +48,8 @@ function controllerMap(dt){
  if(!mapCursor)mapCursor={x:focus().x,z:focus().z};
  const dx=pad.move.x+Number(pad.down(15))-Number(pad.down(14));
  const dz=pad.move.y+Number(pad.down(13))-Number(pad.down(12));
- mapCursor.x=clamp(mapCursor.x+dx*dt*455,-610,610);
- mapCursor.z=clamp(mapCursor.z+dz*dt*455,-610,610);
+ mapCursor.x=clamp(mapCursor.x+dx*dt*760,WORLD.fx,WORLD.fx+WORLD.size);
+ mapCursor.z=clamp(mapCursor.z+dz*dt*760,WORLD.fz,WORLD.fz+WORLD.size);
  if(pad.hit(0)){target={...mapCursor};save();}
  if(pad.hit(2)){target=null;save();}
  if(!dx&&!dz&&!pad.hit(0)&&!pad.hit(2)&&$('county').dataset.cursor==='on')return;
@@ -57,7 +57,7 @@ function controllerMap(dt){
  $('mapHint').textContent='Linker Stick · Bewegen    ✕ · Ziel setzen    □ · Löschen    ○ · Zurück';
  const canvas=$('county'),ctx=canvas.getContext('2d');
  canvas.dataset.cursor='on';ctx.save();
- ctx.translate((mapCursor.x/1240+.5)*canvas.width,(mapCursor.z/1240+.5)*canvas.height);
+ ctx.translate((mapCursor.x-WORLD.fx)/WORLD.size*canvas.width,(mapCursor.z-WORLD.fz)/WORLD.size*canvas.height);
  ctx.beginPath();ctx.arc(0,0,14,0,TAU);
  ctx.moveTo(-26,0);ctx.lineTo(26,0);ctx.moveTo(0,-26);ctx.lineTo(0,26);
  ctx.lineWidth=7;ctx.strokeStyle='#071321';ctx.stroke();ctx.lineWidth=3.5;ctx.strokeStyle='white';ctx.stroke();ctx.restore();

@@ -1,6 +1,6 @@
 # Frostwache · Pinebrook, Maine
 
-Dies ist das bearbeitbare Projekt zu Version 7. Der entpackte Ordner `Frostwache` ist der Projektordner. In ihm liegen diese Datei, `CLAUDE.md`, `game/`, `tests/` und `bundle.py`.
+Dies ist das bearbeitbare Projekt zu Version 11. Der entpackte Ordner `Frostwache` ist der Projektordner. In ihm liegen diese Datei, `CLAUDE.md`, `game/`, `tests/` und `bundle.py`.
 
 ## Mit Claude Code weiterarbeiten
 
@@ -49,6 +49,7 @@ Die Logiktests laufen direkt mit Node.js, getestet mit Node 24. Sie benötigen k
 node tests/dualpad.cjs
 node tests/controller.cjs
 node tests/county.cjs
+node tests/world.cjs
 node tests/snow.cjs
 node tests/gait.cjs
 ```

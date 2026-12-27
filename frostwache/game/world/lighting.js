@@ -72,7 +72,7 @@ class NightLights {
   hand.target.position.copy(hand.position).add(new T.Vector3(u*10,-1.85,v*10));
   const D=window.Daycycle,adapt=D?D.exposure:1;
   // Artificial light is authored for night eyes; by day the same lamps read weaker.
-  hand.intensity=on?(shade?14:43)*Math.max(adapt,shade?.6:.3):0;
+  hand.intensity=on?(shade?shade.hall?26:14:43)*Math.max(adapt,shade?.6:.3):0;
   hand.shadow.autoUpdate=on||!hand.shadow.map;
   const all=this.county.lamps,truck=this.truck;
   let pole=0,porch=0;
@@ -81,7 +81,7 @@ class NightLights {
    if(p.y>1&&pole<this.poles.length){
     const l=this.poles[pole++];
     l.position.set(p.x,floor+6.42,p.z);
-    l.target.position.set(p.x,floor,p.z-Math.sign(p.z)*.73);
+    l.target.position.set(p.x+p.lean[0],floor,p.z+p.lean[1]);
     // Photocells switch each lamp on between ~3° and 5.5° solar elevation.
     const lit=D?D.lampOn(p.x,p.z):1;
     l.intensity=105*(1-smooth(17,30,d))*(p.dim??1)*lit*Math.max(adapt,.5);
@@ -97,12 +97,13 @@ class NightLights {
    if(pole===2&&porch===3)break;
   }
   if(room){
+   const near=room.hall?room.lamps.slice().sort((a,b)=>hypot(a.x-x,a.z-z)-hypot(b.x-x,b.z-z)):room.lamps;
    for(let i=0;i<3;i++){
     const l=this.windows[i];
-    l.position.copy(room.lamps[i]);
-    l.color.setHex([0xffae5f,0xffcf96,0xb6cfff][i]);
-    l.distance=[5.7,4.7,4.2][i];
-    l.intensity=[4.2,3.8,2.8][i]*Math.max(adapt,.6);
+    l.position.copy(near[i]);
+    l.color.setHex(room.hall?0xffc07a:[0xffae5f,0xffcf96,0xb6cfff][i]);
+    l.distance=room.hall?[15,14,13][i]:[5.7,4.7,4.2][i];
+    l.intensity=(room.hall?[26,20,15]:[4.2,3.8,2.8])[i]*Math.max(adapt,.6);
    }
   }
   if(D){

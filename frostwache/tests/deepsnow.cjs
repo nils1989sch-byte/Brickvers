@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm');
 const assert=require('node:assert/strict');
 const THREE=require('../game/world/three.min.js');
-const src=fs.readFileSync('game/world/terrain.js','utf8');
+const src=fs.readFileSync('game/world/roads.js','utf8')+fs.readFileSync('game/world/terrain.js','utf8');
 vm.runInNewContext(src+`
 // Value noise reproduces the lattice at integer points and is continuous.
 assert.equal(valueNoise(3,7,2),LATTICE[(7*256+3)*4+2]/255);

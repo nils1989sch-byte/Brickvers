@@ -100,8 +100,8 @@ class SnowGPU{
      let fade=smoothstep(5.,9.,depth)*(1.-smoothstep(24.,34.,depth))*smoothstep(-.5,1.2,p.y-u.centre.y);
      let shimmer=.76+.24*facet;
      let under=p.xz-vec2f(p.y-u.shelter.y)-u.shelter.xz;
-     let h=clamp(min(5.29-under.x,4.34-under.y),0.,2.65);
-     let roof=select(1.,0.,u.shelter.w>.5 && all(abs(under+vec2f(h))<vec2f(5.3,4.35)));
+     let size=vec2f(floor(u.shelter.w)*.1+.25,fract(u.shelter.w)*100.+.28);let h=clamp(min(size.x-under.x,size.y-under.y),0.,2.65);
+     let roof=select(1.,0.,u.shelter.w>.5 && all(abs(under+vec2f(h))<size+vec2f(.01)));
      let opacity=roof*fade*shimmer*(.36+.34*f.p.w+.64*lit);
      return Out(position,vec4f(q,r,trail),vec4f(color,opacity),.32*face);
     }
@@ -229,8 +229,8 @@ class SnowGL{
      float lit=max(max(amber,beam),tail*.75);
      float fade=smoothstep(splitDepth,splitDepth+4.,depth)*(1.-smoothstep(48.,61.,depth));
      vec2 under=p.xz-(p.y-shelter.y)-shelter.xz;
-     float h=clamp(min(5.29-under.x,4.34-under.y),0.,2.65);
-     if(shelter.w>.5&&all(lessThan(abs(under+h),vec2(5.3,4.35))))fade=0.;
+     vec2 size=vec2(floor(shelter.w)*.1+.25,fract(shelter.w)*100.+.28);float h=clamp(min(size.x-under.x,size.y-under.y),0.,2.65);
+     if(shelter.w>.5&&all(lessThan(abs(under+h),size+.01)))fade=0.;
      chip=vec4(q,r,trail);
      skew=face*.32;
      light=vec4(tint*tint*(.81+1.6*lit),fade*(.76+.24*facet)*(.128+.21*flake.w+.54*lit));
@@ -266,7 +266,7 @@ class SnowGL{
   this.scale=clamp(Math.pow(height/world.frameHeight/36,.72),.76,1.88);
   this.geometry.instanceCount=gpu?Math.floor(this.count*.74):this.count;
   const room=world.county.openHouse,hand=world.localLights.hand;
-  if(room)u.shelter.value.set(room.x,room.floor,room.z,1);
+  if(room)u.shelter.value.set(room.x,room.floor,room.z,roomCode(room));
   else u.shelter.value.w=0;
   u.hand.value.copy(hand.position);u.hand.value.w=hand.intensity>0?1:0;
   u.aim.value.subVectors(hand.target.position,hand.position).normalize();

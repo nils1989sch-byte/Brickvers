@@ -270,7 +270,7 @@
         land=max(land,smoothstep(h-.25,h+.25,g));
       }
       vec2 q=P.xz+dir*(2.45-P.y);
-      float deck=(1.-smoothstep(25.,26.,abs(q.x-riverX(q.y))))*(1.-smoothstep(4.5,5.1,min(abs(q.y),abs(abs(q.y)-280.))));
+      float deck=(1.-smoothstep(25.,26.,abs(q.x-riverX(q.y))))*(1.-smoothstep(-.4,.2,min(min(abs(q.y),abs(abs(q.y)-280.))-4.9,min(abs(q.y-640.)-4.9,abs(q.y+640.)-10.3))));
       return vec2(land,deck);
     }
     // Snowflakes landing on open water: a speck, then a fading ring.

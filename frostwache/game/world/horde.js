@@ -28,8 +28,9 @@ var Horde=(()=>{
  // Members appear only off screen (play.js inSight), REACH metres out.
  const FIRST=[110,70],GAP=[[120,190],[70,115]],SIZE=[35,60],LIFE=180,REACH=60;
  const roll=(a,b)=>a+(b-a)*random();
+ // Later days bring more runners and brutes.
  function pick(night){
-  const r=random();
+  const r=random()/(1+.12*Math.min(6,typeof dayCount==='function'?dayCount():0));
   return night?(r<.3?'runner':r<.43?'brute':'shambler'):(r<.18?'runner':r<.27?'brute':'shambler');
  }
  // Tinted copies of the shared person materials, one per kind and material.
@@ -121,7 +122,9 @@ var Horde=(()=>{
    if(s>.95)break;
   }
   if(!best||score<.25)return false;
-  const size=Math.round(roll(SIZE[0],SIZE[1]));
+  // Hordes grow with the days: a fifth more each, up to twice the size.
+  const day=typeof dayCount==='function'?dayCount():0;
+  const size=Math.min(typeof v!=='undefined'&&v?.low?60:96,Math.round(roll(SIZE[0],SIZE[1])*Math.min(2,1+.2*day)));
   const members=[];
   for(let n=0,tries=0;n<size&&tries<size*6;tries++){
    // A loose blob, longer across the march than along it.
@@ -162,7 +165,7 @@ var Horde=(()=>{
     let alive=0;
     if(typeof enemies!=='undefined')for(const e of enemies)if(e.hp>0)alive++;
     if(county.roomAt(p.x,p.z))state.timer=8;
-    else if(alive>55)state.timer=15;
+    else if(alive>(typeof crowd==='function'?crowd(p)+15:55))state.timer=15;
     else if(!start())state.timer=20;
    }
    return;

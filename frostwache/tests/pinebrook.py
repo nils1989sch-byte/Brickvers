@@ -90,8 +90,8 @@ def run(page, gpu):
     assert page.evaluate('''(()=>{
         const h=county.openHouse;
         return h && h.inside.visible && !h.outside.visible && v.frameHeight<19.5*v.zoom*.75
-            && v.hero.position.y===h.floor && sound.indoors && v.flakes.uniforms.shelter.value.w===1
-            && v.localLights.hand.intensity>0 && v.cutaway.w===1
+            && v.hero.position.y===h.floor && sound.indoors && v.flakes.uniforms.shelter.value.w===roomCode(h)
+            && v.localLights.hand.intensity>0 && v.cutaway.w===roomCode(h)
             && h.inside.children.some(o=>o.castShadow&&!o.material.colorWrite);
     })()''')
     page.keyboard.press('e')

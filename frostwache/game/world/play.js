@@ -10,6 +10,8 @@ const isPhone=()=>getComputedStyle($('touch')).display!=='none';
 const HEAL=35,REGEN={wait:4,rate:12},DODGE_COOL=.6,MAG=30,RELOAD=1.6;
 // The camera opens at its widest step (scene.js: frame height × zoom); V,
 // ↓ and the mouse wheel change it afterwards.
+// Finds in the wild (places.js gifts) upgrade the rifle for good.
+const magSize=()=>player?.gifts?.includes('drum')?MAG*2:MAG,reloadTime=()=>player?.gifts?.includes('quick')?RELOAD*.5:RELOAD;
 const ZOOM_FAR=1.58,ZOOM_NEAR=.74;
 // Logic tests may set this false to begin on the street by the pickup as
 // before; a new game starts inside the house nearest the pickup.
@@ -49,7 +51,8 @@ function save(){
  try{localStorage.setItem('frostwache.maine.1',JSON.stringify(data));}catch{}
 }
 function reset(load=false){
- player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,kills:0,found:0,hordes:0,shots:0,phase:0,run:0,cool:0,inv:0,dash:0,rest:0,calm:0,mag:MAG,reload:0};
+ player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,kills:0,found:0,hordes:0,shots:0,phase:0,run:0,cool:0,inv:0,dash:0,rest:0,calm:0,mag:MAG,reload:0,gifts:[],seen:[]};
+ county.perch=null;fresh.clear();dawn=0;if(!load&&daycycle())Daycycle.days=0;
  let loaded=false;
  freshFleet();
  county.restorePosts();
@@ -63,9 +66,12 @@ function reset(load=false){
    Object.assign(player,data.player,{cool:0,inv:1,dash:0,rest:0,calm:0,run:0,vx:0,vz:0,pace:0});
    // Older saves carry stamina, reserve and backpack: dropped. The magazine
    // is kept when it is a sane count; a reload in progress restarts empty-handed.
+   player.gifts=Array.isArray(data.player.gifts)?data.player.gifts.slice():[];player.seen=Array.isArray(data.player.seen)?data.player.seen.slice():[];
    for(const k of ['sp','reserve','bag','reload','tired'])delete player[k];
-   player.mag=Number.isInteger(player.mag)&&player.mag>=0&&player.mag<=MAG?player.mag:MAG;player.reload=0;
+   player.mag=Number.isInteger(player.mag)&&player.mag>=0&&player.mag<=magSize()?player.mag:magSize();player.reload=0;
    loaded=true;
+   // Saved up on the fire lookout: still standing there.
+   if(player.tower){const t=county.perches.find(q=>dist(q,player)<4.2);county.perch=t||null;player.tower=!!t;}
    for(const k of ['kills','found','hordes','shots'])if(!Number.isFinite(player[k]))player[k]=0;
    if(!Number.isFinite(player.hp)||player.hp<=0)player.hp=100;
    // Saves from before the fleet hold only the pickup as car; a vehicle no
@@ -78,7 +84,7 @@ function reset(load=false){
    }
    revive(active,data.car);mount(active);driving=data.driving;
    target=data.target;played=data.played;
-   if(daycycle()&&data.day&&Number.isFinite(data.day.time)&&!/[?&]zeit=/.test(location.search)){Daycycle.set(data.day.time);Daycycle.days=data.day.days|0;}
+   if(daycycle()&&data.day&&Number.isFinite(data.day.time)&&!/[?&]zeit=/.test(location.search)){Daycycle.set(data.day.time);Daycycle.days=data.day.days|0;dawn=Daycycle.days;}
    for(let id of data.collected)if(county.items[id])county.items[id].collected=true;
   }
  }catch{}
@@ -137,16 +143,18 @@ function enter(){
   const S=spec(car),side=S.hw+.93,len=S.hl/2.62;
   for(let off of [1,-1,1.34,-1.34])for(let f of [.15,-1,1.2]){
    let x=car.x+cos(car.yaw)*off*side+f*len*sin(car.yaw),z=car.z-sin(car.yaw)*off*side+f*len*cos(car.yaw);
-   if(county.valid(x,z,.41)&&!county.roomAt(x,z)&&!nearCar(x,z)&&!spot)spot={x,z};
+   const room=county.roomAt(x,z);
+   if(county.valid(x,z,.41)&&(!room||room.hall)&&!nearCar(x,z)&&!spot)spot={x,z};
   }
   if(!spot){say('Kein Platz zum Aussteigen');return;}
   Object.assign(player,spot,{yaw:car.yaw,inv:1.5,run:0,vx:0,vz:0,pace:0});
   Object.assign(car,{speed:0,vx:0,vz:0,spin:0,ax:0,ay:0,slip:0});driving=false;
   car.pitchV-=.35;sound.play('door',0,.5);pad.rumble(.12,50);
  }else{
+  if(climb())return;
   const door=county.doorAt(player.x,player.z);
   if(door){transitionDoor(door);return;}
-  if(county.roomAt(player.x,player.z))return;
+  const room=county.roomAt(player.x,player.z);if(room&&!room.hall)return;
   const pick=reachable();
   if(!pick){say('Geh näher an ein Fahrzeug');return;}
   if(pick!==car)mount(pick);
@@ -158,6 +166,26 @@ function enter(){
   if(isPhone())say('Links lenken · Rechts Gas geben',2);
  }
  county.reveal(focus().x,focus().z,driving);clear();changeDash();save();
+}
+// ── The fire lookout ────────────────────────────────────────────────────────
+// Up on the deck nothing can reach the player; the view shows every landmark.
+const tower=()=>county.perches.find(p=>dist(p,player)<4.6);
+function climb(){
+ const p=county.perch||tower();
+ if(!p)return false;
+ if(player.tower){
+  for(let i=0;i<16;i++){
+   const a=i*TAU/16,x=p.x+sin(a)*4.4,z=p.z+cos(a)*4.4;
+   if(!county.valid(x,z,.4)||nearCar(x,z))continue;
+   Object.assign(player,{x,z,tower:false,vx:0,vz:0,inv:1});county.perch=null;p.top.visible=true;break;
+  }
+ }else{
+  Object.assign(player,{x:p.x,z:p.z+1.2,tower:true,vx:0,vz:0});county.perch=p;
+  const fresh=places.filter(([name])=>!player.seen.includes(name));
+  for(const [name] of fresh)player.seen.push(name);
+  say(fresh.length?'Weiter Blick · '+fresh.length+' Orte auf der Karte markiert':'Weiter Blick über Oak County',3);
+ }
+ sound.play('floor',0,.8);clear();save();return true;
 }
 // ── Vehicles ────────────────────────────────────────────────────────────────
 // Every drivable vehicle has its own state (pose, damage, lamps) in
@@ -370,6 +398,8 @@ function nearCar(x,z,skip=null){
 }
 caseLabel=function(){
  if(driving)return 'Aussteigen';
+ if(player.tower)return 'Hinunterklettern';
+ if(tower())return 'Turm besteigen';
  const door=county.doorAt(player.x,player.z);
  if(door)return county.roomAt(player.x,player.z)?'Haus verlassen':'Haus betreten';
  const s=reachable();
@@ -824,8 +854,11 @@ function walk(dt){
  if(abs(player.vx)<.008)player.vx=0;
  if(abs(player.vz)<.008)player.vz=0;
  const ox=player.x,oz=player.z;
- county.move(player,player.vx*dt,player.vz*dt);
- if(nearCar(player.x,player.z)){
+ if(player.tower&&county.perch){
+  const q=county.perch;
+  player.x=clamp(player.x+player.vx*dt,q.x-q.r,q.x+q.r);player.z=clamp(player.z+player.vz*dt,q.z-q.r,q.z+q.r);
+ }else county.move(player,player.vx*dt,player.vz*dt);
+ if(!player.tower&&nearCar(player.x,player.z)){
   if(!nearCar(ox,player.z))player.x=ox;
   else if(!nearCar(player.x,oz))player.z=oz;
   else{player.x=ox;player.z=oz;}
@@ -847,7 +880,7 @@ function walk(dt){
    const lead=Actors.footLead(pace),offset=step%2?-.11:.11;
    const facing=cos(angle-player.yaw)<0?angle+Math.PI:angle;
    const fx=player.x+offset*cos(facing)+lead*sin(angle),fz=player.z-offset*sin(facing)+lead*cos(angle);
-   const hard=county.roomAt(fx,fz)||county.porchAt(fx,fz);
+   const hard=player.tower||county.roomAt(fx,fz)||county.porchAt(fx,fz);
    sound.play(hard?'floor':'step',offset,.25+.54*clamp(pace/4));
    if(!hard){
     v.snow.stamp(fx,fz,facing);
@@ -857,14 +890,14 @@ function walk(dt){
  }
  if(!!onFloor!==!!county.roomAt(player.x,player.z))sound.play('door',0,.75);
  county.reveal(player.x,player.z,false);
- if(abs(player.x+597)<.25||abs(player.z)>596.8)say('Grenze von Oak County');
+ if(player.x<WORLD.x0+.3||player.z<WORLD.z0+.3||player.z>WORLD.z1-.3)say('Grenze von Oak County');
 }
 // Reload: R, □ or the touch button, and by itself when the trigger is pulled
 // on an empty magazine. Takes RELOAD seconds (counted down in tick); the
 // reserve never runs out. Sprinting and dodging do not interrupt it.
 function reload(){
- if(!player||player.reload>0||player.mag>=MAG||!['play','ready'].includes(mode))return false;
- player.reload=RELOAD;action=played;
+ if(!player||player.reload>0||player.mag>=magSize()||!['play','ready'].includes(mode))return false;
+ player.reload=reloadTime();action=played;
  sound.play('reload',0,.7);pad.rumble?.(.12,40);
  return true;
 }
@@ -897,7 +930,39 @@ function aim(){
 // Kinds and hordes live in horde.js. Living zombies kept around the player:
 // 26 by day, 40 at night, six more in Pinebrook; hordes come on top.
 const isNight=()=>{const d=daycycle();return !!d&&(d.time<6.5||d.time>19.5);};
-function crowd(p){return (isNight()?40:26)+(district(p.x,p.z)==='Pinebrook'?6:0);}
+// Every day that passes brings a quarter more, up to two and a half times the
+// first day's crowd; towns, the mall and the jammed interstate draw extra.
+const dayCount=()=>daycycle()?.days|0;
+const pressure=()=>min(2.5,1+.25*dayCount());
+const HOT={'Pinebrook':6,'Millbrook':12,'Pine Ridge Mall':12,'Interstate 95':10,'Old Cemetery':12};
+function crowd(p){return min(v.low?60:88,Math.round((isNight()?40:26)*pressure())+(HOT[district(p.x,p.z)]||0));}
+// Crowds that wait inside a hall, laid out the first time the player comes
+// near on a given day. They stand among the shops until something wakes them.
+const fresh=new Map();
+let dawn=0;
+function lurkers(p){
+ for(const h of county.halls){
+  if(!h.crowd||fresh.get(h)===dayCount()||hypot(h.x-p.x,h.z-p.z)>95)continue;
+  if(county.roomAt(p.x,p.z)===h){fresh.set(h,dayCount());continue;}
+  fresh.set(h,dayCount());
+  const want=min(v.low?26:44,Math.round(h.crowd*pressure()));
+  for(let n=0,k=0;n<want&&k<want*8;k++){
+   const x=h.x+range(-h.hw+1,h.hw-1),z=h.z+range(-h.hd+1,h.hd-1);
+   if(spawn(x,z,undefined,false,h))n++;
+  }
+ }
+}
+// First visits: name the place, remember it for the map.
+function discover(p){
+ const name=district(p.x,p.z);
+ if(player.seen.includes(name)||!places.some(q=>q[0]===name))return;
+ player.seen.push(name);say('Entdeckt · '+name,2.6);sound.play('win',0,.35);save();
+}
+// A new morning: the count goes up and so does the crowd.
+function newDay(){
+ const d=dayCount();if(d<=dawn)return;
+ dawn=d;say('Tag '+(d+1)+' · Es werden mehr',3.4);sound.play('distant',0,.7);save();
+}
 // ── Line of sight of the camera ─────────────────────────────────────────────
 // Zombies appear and are recycled only off screen. The orthographic camera
 // sits at target + 22·(1,1,1) looking at the target (scene.js), so a world
@@ -914,7 +979,7 @@ function viewFrame(){
 }
 function inSight(x,z,margin=3){
  const f=focus(),{h,w}=viewFrame(),y=county.walkY(x,z);
- const centres=[[f.x,county.walkY(f.x,f.z)+.83,f.z]];
+ const centres=[[f.x,county.standY(f.x,f.z)+.83,f.z]];
  if(v.target&&Number.isFinite(v.target.x))centres.push([v.target.x,v.target.y,v.target.z]);
  for(const [cx,cy,cz] of centres){
   const dx=x-cx,dz=z-cz;
@@ -943,13 +1008,14 @@ function spawnHidden(p,kind,rmin=24,rmax=62){
  }
  return null;
 }
-function spawn(x,z,kind,marching=false){
- if(!county.valid(x,z)||county.roomAt(x,z)||!land(x,z))return null;
+function spawn(x,z,kind,marching=false,hall=null){
+ if(!county.valid(x,z)||(county.roomAt(x,z)||null)!==hall||!land(x,z))return null;
  kind??=Horde.pick(isNight());
  const K=Horde.TYPES[kind]||Horde.TYPES.shambler;
  const m=Horde.dress(Actors.person(1+floor(random()*4)),kind);v.scene.add(m);
  const e={x,z,m,kind,yaw:Math.atan2(focus().x-x,focus().z-z),hp:K.hp,phase:range(0,TAU),speed:range(...(marching?K.march:K.speed)),
   cool:0,stagger:0,alert:false,walk:0,dead:0,think:random()*.3,acc:0,id:enemies.length+frameNo};
+ if(hall){e.hall=true;e.yaw=range(0,TAU);}
  enemies.push(e);
  return e;
 }
@@ -997,12 +1063,14 @@ function fire(){
  if(player.mag<=0){player.cool=.3;sound.play('empty',0,.6);reload();return;}
  player.shots++;player.mag--;player.cool=.112;action=played;pad.rumble(.28,65);sound.play('shoot');
  const u=sin(player.yaw),w=cos(player.yaw);
- let range=52,victim=null;
+ let range=player.tower?74:52,victim=null;
  for(const e of enemies){
   const x=e.x-player.x,z=e.z-player.z,d=x*u+z*w;
   if(e.hp>0&&d>0&&d<range&&abs(x*w-z*u)<.52+d*.018){range=d;victim=e;}
  }
- for(let d=.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)){range=d;victim=null;break;}
+
+ // From the lookout the shot clears its own railing and the undergrowth.
+ for(let d=player.tower?range:.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)){range=d;victim=null;break;}
  if(victim){
   const heavy=Horde.TYPES[victim.kind]?.heavy||0;
   sound.play('hit');victim.stagger=heavy?.07:.17;wake(victim);Materials.hit(victim.m);
@@ -1015,7 +1083,7 @@ function fire(){
   activeShot.frustumCulled=false;v.scene.add(activeShot);
  }
  const muzzle=clamp(range-.19,.06,1);
- const from=new T.Vector3(player.x+u*muzzle,county.walkY(player.x,player.z)+1.4,player.z+w*muzzle);
+ const from=new T.Vector3(player.x+u*muzzle,county.standY(player.x,player.z)+1.4,player.z+w*muzzle);
  v.torch.position.copy(from);flash=.067;
  const to=new T.Vector3(player.x+u*range,0,player.z+w*range);to.y=county.walkY(to.x,to.z)+1;
  const attr=activeShot.geometry.attributes.position;
@@ -1037,7 +1105,16 @@ function stride(e,dt,p,d){
   if(d<=1.06){e.walk=0;return;}
   goal=p;
   const house=county.openHouse;
-  if(house&&!county.roomAt(e.x,e.z)){
+  if(house?.hall){
+   // Into a hall through the nearest gate, then straight on.
+   if(county.roomAt(e.x,e.z)!==house){
+    let best=1e9;
+    for(const [u,w,nx,nz] of house.doors){
+     const gx=house.x+u,gz=house.z+w,out=(e.x-gx)*nx+(e.z-gz)*nz,side=abs((e.x-gx)*nz-(e.z-gz)*nx),len=hypot(e.x-gx,e.z-gz)+.6*hypot(p.x-gx,p.z-gz);
+     if(len<best){best=len;const k=side>1.6||out<0?2.6:-2.5;goal={x:gx+nx*k,z:gz+nz*k};}
+    }
+   }
+  }else if(house&&!county.roomAt(e.x,e.z)){
    const local=(e.z-house.z)*house.sign;
    if(local<4.2&&abs(e.x-house.x)>4.95||local< -4){
     goal={x:house.x+Math.sign(e.x-house.x||1)*5.85,z:house.z+house.sign*6.28};
@@ -1075,6 +1152,7 @@ function hostiles(dt){
  const p=focus();
  spawnTimer-=dt;
  if(spawnTimer<=0){
+  lurkers(p);discover(p);newDay();
   let alive=0;
   for(const e of enemies)if(e.hp>0&&!e.horde)alive++;
   // Refill quickly while far below the crowd size, then trickle.
@@ -1112,7 +1190,7 @@ function hostiles(dt){
     if(abs(car.speed)>3.2){runOver(e);continue;}
     const len=max(.01,d);county.move(e,(e.x-p.x)*dt*3/len,(e.z-p.z)*dt*3/len);
    }
-  }else if(d<1.38&&e.cool<0&&player.inv<=0&&county.clearPath(e,player)){
+  }else if(d<1.38&&!player.tower&&e.cool<0&&player.inv<=0&&county.clearPath(e,player)){
    pad.rumble(.83,180);
    e.cool=1.4;player.inv=.65;player.hp=max(0,player.hp-K.bite);player.calm=0;hit=.39;action=played;sound.play('hurt');
    if(!player.hp){dialog('dead');sound.play('loss');return;}
@@ -1125,14 +1203,19 @@ function hostiles(dt){
  enemies=enemies.filter(e=>{
   // The last 1.6 s a corpse burns away (materials.js dissolve) instead of popping out.
   // Far ones are recycled only while off screen.
-  if(e.dead<rot&&(dist(p,e)<(e.horde?90:67)||e.hp>0&&inSight(e.x,e.z,1))){if(e.dead>rot-1.6)Materials.dissolve(e.m,(e.dead-rot+1.6)/1.6);return true;}
+  if(e.dead<rot&&(dist(p,e)<(e.horde||e.hall?100:67)||e.hp>0&&inSight(e.x,e.z,1))){if(e.dead>rot-1.6)Materials.dissolve(e.m,(e.dead-rot+1.6)/1.6);return true;}
   v.scene.remove(e.m);Materials.release(e.m);return false;
  });
 }
 // Supply crates heal (+35) and count towards the crates found; collected ones
 // stay marked in the save, so every crate is a one-off.
 function collect(){
- if(driving)return;
+ if(driving||player.tower)return;
+ for(const g of county.gifts||[]){
+  if(player.gifts.includes(g.id)||dist(player,g)>1.6||county.roomAt(player.x,player.z)!==g.home)continue;
+  player.gifts.push(g.id);player.mag=magSize();player.reload=0;player.hp=100;
+  say(g.text,4);sound.play('win',0,.7);pad.rumble?.(.5,200);save();
+ }
  for(let d of county.items){
   if(!d.collected&&dist(player,d)<1.72&&(!d.home||county.roomAt(player.x,player.z)===d.home)&&county.clearPath(player,d)){
    d.collected=true;player.found++;
@@ -1143,7 +1226,8 @@ function collect(){
 }
 function showSupplies(){
  let i=0;
- for(const d of county.items){
+ const extra=(county.gifts||[]).filter(g=>!player.gifts.includes(g.id));
+ for(const d of [...extra,...county.items]){
   if(d.collected||d.home&&county.openHouse!==d.home||dist(focus(),d)>31)continue;
   if(!items[i]){
    const box=new T.Group();
@@ -1154,7 +1238,7 @@ function showSupplies(){
    const jewel=new T.Mesh(new T.OctahedronGeometry(.15),new T.MeshBasicMaterial({color:0xffb539}));
    box.add(jewel);box.userData.jewel=jewel;v.scene.add(box);items.push(box);
   }
-  let box=items[i++];box.position.set(d.x,d.y,d.z);box.visible=true;
+  let box=items[i++];box.position.set(d.x,d.y,d.z);box.visible=true;box.scale.setScalar(d.text?1.45:1);
   box.userData.jewel.position.y=1+.1*sin(clock*2.7);box.userData.jewel.rotation.y=clock*2;
  }
  for(;i<items.length;i++)items[i].visible=false;
@@ -1162,7 +1246,7 @@ function showSupplies(){
 function tick(dt){
  played+=dt;stashTimer+=dt;notice-=dt;flash-=dt;hit-=dt;
  player.inv-=dt;player.cool-=dt;player.dash-=dt;player.rest-=dt;player.calm+=dt;killPop-=dt;
- if(player.reload>0&&(player.reload-=dt)<=0){player.reload=0;player.mag=MAG;player.cool=max(player.cool,.08);pad.rumble?.(.18,45);}
+ if(player.reload>0&&(player.reload-=dt)<=0){player.reload=0;player.mag=magSize();player.cool=max(player.cool,.08);pad.rumble?.(.18,45);}
  // Health comes back quickly after a few seconds without a bite.
  if(player.calm>REGEN.wait&&player.hp>0&&player.hp<100)player.hp=min(100,player.hp+REGEN.rate*dt);
  if(driving)action=played;
@@ -1178,7 +1262,7 @@ function tick(dt){
  if(stashTimer>4){stashTimer=0;save();}
 }
 function atlas(){
- map.draw($('county'),focus(),car,enemies,v.yaw,true,target,fleet.filter(s=>s!==car),Horde.marker());
+ map.draw($('county'),focus(),car,enemies,v.yaw,true,target,fleet.filter(s=>s!==car),Horde.marker(),player.seen);
  $('removeTarget').hidden=!target;
  $('mapHint').textContent=target?'Wegpunkt · '+Math.round(dist(focus(),target))+' m':'Auf die Karte tippen, um ein Ziel zu markieren.';
 }
@@ -1288,7 +1372,7 @@ function bind(){
  $('radar').onclick=$('openMap').onclick=()=>dialog('map');
  $('county').onclick=e=>{
   let rect=$('county').getBoundingClientRect();
-  target={x:1240*((e.clientX-rect.left)/rect.width-.5),z:1240*((e.clientY-rect.top)/rect.height-.5)};atlas();
+  target=map.toWorld((e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height);atlas();
  };
  $('removeTarget').onclick=()=>{target=null;atlas();};
  window.addEventListener('resize',()=>{v.resize();redraw(.01,true);});
@@ -1315,7 +1399,7 @@ function hud(force=false){
  if($('help'))$('help').style.opacity=played<9?'1':'0';
  const label=caseLabel();$('enter').hidden=!label||driving&&abs(car.speed)>2.6;
  const prompt=$('enter').querySelector('span');if(prompt.textContent!==label)prompt.textContent=label;
- txt('region',(county.roomAt(p.x,p.z)?'IM HAUS':'MAINE · USA')+' · '+clockText());
+ txt('region',(player.tower?'AUF DEM TURM':county.roomAt(p.x,p.z)?.name||(county.roomAt(p.x,p.z)?'IM HAUS':'MAINE · USA'))+' · TAG '+(dayCount()+1)+' · '+clockText());
  if($('glass'))$('glass').style.boxShadow=hit>0?'inset 0 0 90px rgba(255,32,12,'+hit*1.6+')':'none';
  if(driving){
   txt('velocity',Math.round(abs(car.speed)*3.6));
@@ -1326,7 +1410,7 @@ function hud(force=false){
   const loading=player.reload>0;
   txt('ammo',player.mag);
   const bar=$('magBar');
-  if(bar)bar.style.width=((loading?clamp(1-player.reload/RELOAD):player.mag/MAG)*100).toFixed(1)+'%';
+  if(bar)bar.style.width=((loading?clamp(1-player.reload/reloadTime()):player.mag/magSize())*100).toFixed(1)+'%';
   mag.classList.toggle('loading',loading);
   mag.classList.toggle('low',!loading&&player.mag>0&&player.mag<=8);
   mag.classList.toggle('empty',!loading&&player.mag<=0);
@@ -1364,7 +1448,7 @@ function redraw(dt,snap=false){
  v.settle(v.hero,player.x,player.z,player.yaw);
  const drift=player.heading-player.yaw;
  // Reload pose: the rifle dips and comes back up over the reload.
- const loading=player.reload>0?sin(Math.PI*clamp(1-player.reload/RELOAD)):0;
+ const loading=player.reload>0?sin(Math.PI*clamp(1-player.reload/reloadTime())):0;
  v.hero.userData.animate(player.phase,player.run,flash>0?1:0,loading,
   {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace});
  v.lampOn=player.light&&!driving;

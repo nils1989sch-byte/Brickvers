@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert'),THREE=require('../game/world/three.min.js');
-const sources=['terrain','actors','materials','flora','props','houses','interiors','county','gamepad','input','deform','physics','horde','gore','play']
+const sources=['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','horde','gore','play']
  .map(k=>fs.readFileSync(require.resolve('../game/world/'+k+'.js'),'utf8')).join('\n').replace(/boot\(\);\s*$/,'');
 const events={},nodes={},listeners={};
 function addEventListener(name,fn){
@@ -45,12 +45,13 @@ reset();press('KeyP');nodes.again.onclick();resume();press('KeyP');nodes.again.o
 const houseChecks=`
 reset();
 const legacyCount=171,counts=[0,0,0,0];
-assert.equal(county.houses.length,36+farms.length);
-assert.equal(county.items.length,legacyCount+county.houses.length*3);
+const oldHouses=36+farms.length,oldItems=legacyCount+oldHouses*3;
+assert(county.houses.length>=oldHouses+14,'Millbrook has homes: '+(county.houses.length-oldHouses));
+assert(county.items.slice(0,legacyCount).every(d=>!d.home)&&county.items.slice(legacyCount,oldItems).every(d=>d.home),'old supply IDs keep their meaning');
+const outdoors=county.items.filter(d=>!d.home).length;assert(outdoors>legacyCount+20);
 let healed=false;
 for(const [id,d] of county.items.entries()){
  assert.equal(d.id,id);
- assert.equal(!!d.home,id>=legacyCount,'Changed legacy supply ID '+id);
  assert(county.valid(d.x,d.z,.33),'Blocked supply '+id);
  counts[d.kind]++;
  if(!d.home){
@@ -60,7 +61,7 @@ for(const [id,d] of county.items.entries()){
   assert(d.collected,'Cannot pick up supply '+id);
  }
 }
-assert.equal(player.found,legacyCount);
+assert.equal(player.found,outdoors);
 // Load an outdoor-only save from before the flashlight and gait changes.
 save();
 const saveKey='frostwache.maine.1',legacy=JSON.parse(localStorage.getItem(saveKey));
@@ -161,13 +162,45 @@ for(const h of county.houses){
  assert(!driving&&!county.openHouse&&!h.inside.visible&&h.outside.visible);
  assert(!county.roomAt(player.x,player.z)&&county.valid(player.x,player.z,.33));
 }
+// Halls (mall, bunker): walk in from outside, reach every crate and the find.
+for(const h of county.halls){
+ const [u,w,nx,nz]=h.doors[0],seen=new Set(),queue=[[h.x+u+nx*2.4,h.z+w+nz*2.4]];
+ assert(!county.roomAt(...queue[0])&&county.valid(...queue[0],.33),'open ground before '+h.name);
+ const at=(x,z)=>Math.round((x-h.x)*5)+','+Math.round((z-h.z)*5);seen.add(at(...queue[0]));
+ for(const [x,z] of queue)for(const [a,b] of [[.2,0],[-.2,0],[0,.2],[0,-.2]]){
+  const p=[x+a,z+b],k=at(...p);
+  if(seen.has(k)||abs(p[0]-h.x)>h.hw+3||abs(p[1]-h.z)>h.hd+3||!county.valid(...p,.33))continue;
+  seen.add(k);queue.push(p);
+ }
+ const goals=[...county.items.filter(d=>d.home===h),...county.gifts.filter(d=>d.home===h)];
+ assert(goals.length>=4);
+ for(const d of goals){
+  const near=queue.find(p=>hypot(p[0]-d.x,p[1]-d.z)<1.2&&county.clearPath({x:p[0],z:p[1]},d));
+  assert(near,'Unreachable in '+h.name+': '+[d.x-h.x,d.z-h.z]);
+  Object.assign(player,{x:near[0],z:near[1]});county.reveal(...near,false);
+  assert(county.openHouse===h&&h.inside.visible&&!h.outside.visible);
+  collect();assert(d.collected||player.gifts.includes(d.id),'Cannot take '+[h.name,d.id]);
+ }
+}
+assert.equal(player.gifts.length,2);assert.equal(magSize(),60);assert.equal(reloadTime(),RELOAD/2);
 assert.equal(player.found,county.items.length);
 // No ammunition to collect, no fuel or food: every crate is a heal kit and a
 // count. The magazine reloads from an endless reserve.
-assert(!('reserve' in player)&&!('bag' in player)&&!('sp' in player)&&player.mag===MAG);
+assert(!('reserve' in player)&&!('bag' in player)&&!('sp' in player)&&player.mag===magSize());
 save();reset(true);
+assert.equal(player.gifts.length,2,'finds are saved');
 assert.equal(player.found,county.items.length);
 assert(county.items.every(d=>d.collected));
+// Fire lookout: climb, shoot from it, nothing bites, climb down.
+{
+ const p=county.perches[0];Object.assign(player,{x:p.x,z:p.z+4});
+ assert.equal(caseLabel(),'Turm besteigen');press('KeyE');lift('KeyE');
+ assert(player.tower&&county.standY(player.x,player.z)>ground(p.x,p.z)+10&&county.walkY(p.x,p.z)<ground(p.x,p.z)+1&&player.seen.length>=5);
+ press('KeyW');for(let i=0;i<600;i++)walk(dt);lift('KeyW');
+ assert(abs(player.x-p.x)<=p.r+1e-6&&abs(player.z-p.z)<=p.r+1e-6,'stays on the deck');
+ save();reset(true);assert(player.tower&&county.perch===p);begin();
+ press('KeyE');lift('KeyE');assert(!player.tower&&!county.perch&&county.valid(player.x,player.z,.33));
+}
 console.log('Walked into and out of',county.houses.length,'houses. Reached, collected and restored',player.found,'supplies.');
 `;
 

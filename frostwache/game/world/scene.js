@@ -306,8 +306,9 @@ class Vista{
       // isometric view ray. Also clear the silhouettes of the high walls.
       vec3 local=(obstacle-cutaway.xyz)*mat3(viewMatrix);
       vec2 under=local.xz-local.y;
-      float t=clamp(min(5.15-under.x,4.15-under.y),0.,2.65);
-      if(local.y>-.08&&all(lessThanEqual(abs(under+t),vec2(5.16,4.16))))discard;
+      vec2 room=vec2(floor(cutaway.w)*.1,fract(cutaway.w)*100.)+.1;
+      float t=clamp(min(room.x-under.x,room.y-under.y),0.,2.65);
+      if(local.y>-.08&&all(lessThanEqual(abs(under+t),room+.01)))discard;
      }
      vec3 ahead=obstacle-avatar.xyz;
      if(ahead.z>.37){
@@ -322,9 +323,10 @@ class Vista{
  settle(m,x,z,yaw,car=false){
   const ridge=bridge(x,z)?0:.28*(1-smooth(0,1.15,abs(roadDist(x,z)-5.04)))*smooth(10,19,waterDist(x,z));
   const y=ground(x,z)+ridge*(car?.28:1),sink=this.snow.depth(x,z);
-  const hard=!car&&(this.county.roomAt(x,z)||this.county.porchAt(x,z));
+  const up=m===this.hero&&this.county.perch;
+  const hard=!car&&(up||this.county.roomAt(x,z)||this.county.porchAt(x,z));
   const sole=!car&&this.snow.floorAt?this.snow.floorAt(x,z):0;
-  m.position.set(x,hard?this.county.walkY(x,z):y+sole-sink*(car?.2:.53)-(car?.048:.032),z);
+  m.position.set(x,hard?(up?this.county.standY(x,z):this.county.walkY(x,z)):y+sole-sink*(car?.2:.53)-(car?.048:.032),z);
   m.rotation.order='YXZ';m.rotation.y=yaw;
   if(car){
    const u=sin(yaw),v=cos(yaw);
@@ -354,7 +356,7 @@ class Vista{
   for(let i=0;i<count&&this.motes.length<300;i++)this.motes.push({x,y:ground(x,z)+.045,z,dx:dx+range(-1.6,1.6),dz:dz+range(-1.6,1.6),dy:range(.35,2.66),t:range(.22,.6)});
  }
  paint(p,car,dt,time,driving=false,snap=false){
-  const x=p.x,z=p.z,y=this.county.walkY(x,z);
+  const x=p.x,z=p.z,y=this.county.standY(x,z);
   this.land.update(x,z,time);this.county.stream(x,z,this.land.uniforms);
   this.county.reveal(x,z,driving);
   const room=this.county.openHouse;
@@ -386,10 +388,10 @@ class Vista{
   this.sun.position.copy(anchor).addScaledVector(dir,69.4);
   // Orthographic ISO: equal foreshortening on X, Y, Z. Only the scale can change.
   const c=this.camera,k=snap?1:1-Math.exp(-dt*11);
-  const desired=(innerWidth<innerHeight?25.5:19.5)*this.zoom*(driving?1.19:room?.69:1);
+  const desired=(innerWidth<innerHeight?25.5:19.5)*this.zoom*(driving?1.19:room&&!room.hall?.69:room?.86:1)*(this.county.perch?1.75:1);
   this.frameHeight=mix(this.frameHeight,desired,k);this.frameCamera();
   const focus=this.focusPoint.set(x,y+.83,z);
-  if(room)focus.lerp(this.roomPoint.set(room.x,room.floor+.82,room.z),.64);
+  if(room&&!room.hall)focus.lerp(this.roomPoint.set(room.x,room.floor+.82,room.z),.64);
   this.target.lerp(focus,k);
   // Screen-space pan velocity of the camera for the motion-blur pass (uv/s).
   // The orthographic camera only translates, so one vector covers every static pixel.
@@ -413,7 +415,7 @@ class Vista{
   c.updateMatrixWorld();
   this.focusInView.set(x,y+.9,z,1).applyMatrix4(c.matrixWorldInverse);
   this.focusInView.w=driving?3.7:1.75;
-  if(room)this.cutaway.set(room.x,room.floor,room.z,1).applyMatrix4(c.matrixWorldInverse);
+  if(room){this.cutaway.set(room.x,room.floor,room.z,1).applyMatrix4(c.matrixWorldInverse);this.cutaway.w=roomCode(room);}
   else this.cutaway.w=0;
   this.fill.position.set(x,y+2.4,z+.62);this.fill.intensity=(driving?.12:room?.96:.59)*Math.max(Daycycle.exposure,.35);
   this.localLights.update(x,z,this.hero,!!this.lampOn);

@@ -11,14 +11,14 @@ function piece(root,x,y,z,w,h,d,color,lit=false){
  m.castShadow=!lit;m.receiveShadow=true;root.add(m);return m;
 }
 const isTree=type=>type<4||type===7||type===9;
-function makeBridge(){
- const b=new T.Group();
- piece(b,0,-.31,0,45,.58,10,0x596275);piece(b,0,-.025,0,45,.05,9.95,0xb7c4d2);
+function makeBridge(hw=4.9){
+ const b=new T.Group(),k=hw-.16;
+ piece(b,0,-.31,0,45,.58,hw*2+.2,0x596275);piece(b,0,-.025,0,45,.05,hw*2+.15,0xb7c4d2);
  for(let side of [-1,1]){
-  for(let i=-21;i<=21;i+=3)piece(b,i,.48,side*4.74,.22,1.12,.28,0x48515b);
-  for(let y of [.36,.93])piece(b,0,y,side*4.74,42,.14,.15,0x47505c);
-  piece(b,0,1.04,side*4.74,42,.12,.19,0xe5edff);
-  for(let j of [-7,7])piece(b,j,-2.14,side*3.86,1.05,4,1.4,0x555261);
+  for(let i=-21;i<=21;i+=3)piece(b,i,.48,side*k,.22,1.12,.28,0x48515b);
+  for(let y of [.36,.93])piece(b,0,y,side*k,42,.14,.15,0x47505c);
+  piece(b,0,1.04,side*k,42,.12,.19,0xe5edff);
+  for(let j of [-7,7])piece(b,j,-2.14,side*(k-.88),1.05,4,1.4,0x555261);
  }
  return b;
 }
@@ -82,7 +82,7 @@ class County{
  constructor(scene,low){
   this.scene=scene;this.low=low;this.blocks=new Map();this.meshes=[];this.items=[];this.homes=[];this.lamps=[];this.posts=[];this.batch=[];
   this.loose=[];this.looseCells=new Map();this.looseParts=new Map();
-  this.houses=[];this.openHouse=null;this.last={x:9999,z:9999};this.worldSeed=473;seed=this.worldSeed;
+  this.houses=[];this.halls=[];this.perches=[];this.openHouse=null;this.last={x:9999,z:9999};this.worldSeed=473;seed=this.worldSeed;
   // Batch types: 0-3 trees, 4 grass, 5 bush, 6 rock, 7 spruce, 8 snowy shrub, 9 bare street maple.
   const proto=[Flora.tree(0),Flora.tree(1),Flora.tree(2),Flora.tree(3),Flora.grass(),Flora.bush(),Flora.rock(),Flora.tree(7),Flora.shrub(),Flora.street()];
   for(let i=0;i<proto.length;i++){
@@ -94,10 +94,10 @@ class County{
    g.instanceColor=new T.InstancedBufferAttribute(new Float32Array(cap*3).fill(1),3);g.instanceColor.setUsage(T.DynamicDrawUsage);
    scene.add(g);this.batch.push(g);
   }
-  for(const z of roadsZ){
-   const x=river(z);this.put(makeBridge(),x,z,0,2.72).userData.bridge=true;
-   for(let s of [-1,1])this.solid(x,z+s*4.76,21,.14);
-   this.sign('ELK RIVER','Cape Haven →',x-27,-5.7+z,-.95);
+  for(const {z,hw} of bridges){
+   const x=river(z);this.put(makeBridge(hw),x,z,0,2.72).userData.bridge=true;
+   for(let s of [-1,1])this.solid(x,z+s*(hw-.14),21,.14);
+   this.sign('ELK RIVER','Cape Haven →',x-27,z-hw-.8,-.95);
   }
   for(let s of [-1,1])for(let row=0;row<2;row++)for(let j=-4;j<=4;j++){
    const x=j*17+2*(row?1:0),z=(13+row*34+(s>0?6:0))*s,angle=s<0?0:Math.PI;
@@ -136,21 +136,21 @@ class County{
   // Tree belts alternate with extensive clearings of dormant grass.
   for(let i=0;i<17500;i++){
    const x=range(-620,550),z=range(-620,620),r=roadDist(x,z);
-   if(r<6.4||bank(x,z)<.85||seaDist(x,z)<23||(abs(x)<88&&abs(z)<60)||this.nearFarm(x,z,27))continue;
+   if(r<6.4||this.onSite(x,z)||bank(x,z)<.85||seaDist(x,z)<23||(abs(x)<88&&abs(z)<60)||this.nearFarm(x,z,27))continue;
    const dense=sin(x*.029+z*.019)+sin(z*.054)*cos(.023*x)+sin(x*.081-z*.022)*.44;
    if(dense<.37&&abs(z)<437&&abs(x)<480&&random()>.034)continue;
    if(x>446&&x<497||abs(z)>477||dense>.4||random()<.58)this.plant(pick([0,0,1,1,2,3]),x,z,range(.66,1.48));
   }
-  for(let j=0;j<1250;j++){
-   const z=range(-590,590),s=pick([-1,1]),x=river(z)+s*(widthRiver(z)+range(.6,9));
+  for(let j=0;j<2000;j++){
+   const z=range(-990,990),s=pick([-1,1]),x=river(z)+s*(widthRiver(z)+range(.6,9));
    if(roadDist(x,z)>6.6)this.plant(pick([3,5,6,6]),x,z,range(.5,1.66));
   }
-  for(let i=0;i<350;i++){
-   const z=range(-591,591),x=east(z)-range(-1,30);
+  for(let i=0;i<580;i++){
+   const z=range(-990,990),x=east(z)-range(-1,30);
    if(roadDist(x,z)>6)this.plant(pick([6,5,6]),x,z,range(.55,1.6));
   }
   for(let i=0;i<70;i++){
-   const x=pick(roadsX)+pick([-7,7]),z=range(-510,510);
+   const x=pick([-370,-82,82,365,466])+pick([-7,7]),z=range(-510,510);
    if(land(x,z))this.item(x,z);
   }
   // Append interior stashes after all legacy IDs so old saves remain valid.
@@ -161,8 +161,11 @@ class County{
     const item=this.items[this.items.length-1];item.home=h;item.y=h.floor;
    }
   }
+  this.wildwood();
   this.grass=this.batch[4];
+  this.landmarks();
   this.dress();
+  this.jam();
   // From here on vehicles also stop at porches: with the yard fences
   // knockable a nose could otherwise wedge into the gap between the steps.
   // (Not during dress(), so every placement stays where it was.)
@@ -193,7 +196,7 @@ class County{
     // Footprint, and a clear walk from the front door out to the street.
     if(abs(u)<5.4+r&&abs(v)<4.4+r||abs(u)<2.7+r&&v>3&&v<10)return false;
    }
-   if(this.porchAt(x,z)||farms.some(([a,b])=>abs(x-a)<6.8+r&&abs(z-b)<8.6+r||hypot(x-a-10,z-b+3)<2.6+r))return false;
+   if(this.porchAt(x,z)||this.halls.some(h=>abs(h.x-x)<h.hw+3&&abs(h.z-z)<h.hd+6)||farms.some(([a,b])=>abs(x-a)<6.8+r&&abs(z-b)<8.6+r||hypot(x-a-10,z-b+3)<2.6+r))return false;
    if(loot.some(d=>abs(d.x-x)<item+r&&abs(d.z-z)<item+r))return false;
    return this.valid(x,z,r+.2);
   };
@@ -217,7 +220,7 @@ class County{
   const parked=this.parked=[],held=[];
   const CLASS=['sedan','suv','suv','police','wagon'];
   const gas=[[104,-17.5],[381,295],[-386,-17]],posts=[[-108,0],[150,0],[-82,-120]];
-  const drivable=(x,z)=>abs(x)<99&&abs(z)<82||gas.some(([a,b])=>hypot(x-a,z-b)<48)||posts.some(([a,b])=>hypot(x-a,z-b)<16);
+  const drivable=(x,z)=>abs(x)<99&&abs(z)<82||hypot(x+756,z-426)<150||gas.some(([a,b])=>hypot(x-a,z-b)<48)||posts.some(([a,b])=>hypot(x-a,z-b)<16);
   const parkCar=(x,z,yaw,road=6.6,kind=choose([0,0,0,1,1,2,4]),color=choose(Props.carColors))=>{
    const len=kind===2?5.2:4.6;
    if(!freeAlong(x,z,yaw,len,1,road))return false;
@@ -249,10 +252,10 @@ class County{
   };
 
   // Yards: driveways with snowed-in cars, bins, backyard clutter, shrubs.
-  const smoke=[];
+  const smoke=this.wreckSmoke?[this.wreckSmoke]:[];
   for(const [index,h] of this.houses.entries()){
    const {x,z,sign}=h,W=(u,v)=>[x+sign*u,z+sign*v],face=sign>0?0:Math.PI;
-   const farm=index>=36,side=rnd()<.5?-1:1;
+   const farm=index>=36&&index<36+farms.length,side=rnd()<.5?-1:1;
    if(rnd()<(farm?.75:.5)){
     const kind=choose(farm?[1,2,2,4]:[0,0,1,2,4]),turn=face+rnd(-.08,.08);
     for(const sd of [side,-side]){
@@ -288,27 +291,24 @@ class County{
   }
 
   // Utility poles carry sagging lines along every road; skip junctions and water.
-  const line=(points,yaw,ox,oz)=>{
+  const line=points=>{
    let prev=null;
-   for(const [x,z] of points){
+   for(const [x,z,yaw] of points){
+    const ox=cos(yaw),oz=-sin(yaw);
     const ok=prop(Props.pole,x,z,yaw,.2,7.6,true,8.6);
     const top=[x,ground(x,z)+8.25,z,ox,oz];
     if(ok&&prev&&hypot(prev[0]-x,prev[2]-z)<40){
      const mx=(prev[0]+x)/2,mz=(prev[2]+z)/2;
-     Props.wires(yard.at(mx,0,mz),[prev[0]-mx,prev[1],prev[2]-mz,ox,oz],[x-mx,top[1],z-mz,ox,oz]);
+     Props.wires(yard.at(mx,0,mz),[prev[0]-mx,prev[1],prev[2]-mz,prev[3],prev[4]],[x-mx,top[1],z-mz,ox,oz]);
     }
     prev=ok?top:null;
    }
   };
-  for(const rx of roadsX){
-   const pts=[];
-   for(let z=-586;z<=586;z+=34)if(min(abs(z),abs(abs(z)-280))>11)pts.push([rx+8.6,z]);
-   line(pts,0,1,0);
-  }
-  for(const rz of roadsZ){
-   const pts=[];
-   for(let x=-586;x<east(rz)-20;x+=34)if(roadsX.every(r=>abs(x-r)>11))pts.push([x,rz+8.6]);
-   line(pts,Math.PI/2,0,-1);
+  for(const road of Roads.list){
+   if(road.cls===2||road.len<220)continue;
+   const pts=[],off=road.cls===1?14.4:8.6;
+   Roads.walk(road,34,(x,z,yaw)=>pts.push([x+cos(yaw)*off,z-sin(yaw)*off,yaw]),17);
+   line(pts);
   }
   // Hydrants and stop signs in town.
   for(let x=-76;x<=76;x+=19)for(const s of [-1,1])loose('hydrant',Props.hydrant,x+rnd(-2,2),s*7.3,s<0?0:Math.PI,.22,7,true);
@@ -358,13 +358,12 @@ class County{
   for(const [x,z,yaw] of [[-30,-8.9,0],[46,9.3,Math.PI],[-60,9.3,Math.PI],[-379,30,Math.PI/2],[96,-160,-Math.PI/2],[-130,-9,0],[260,9.3,Math.PI],[-200,-271,0],[120,289,Math.PI],[475,-120,-Math.PI/2]])
    building(Props.busStop,x,z,yaw,null);
   // Abandoned traffic: cars left on the shoulders, some nosed into the ditch.
-  for(const rx of roadsX)for(let z=-580;z<580;z+=rnd(45,110)){
-   const s=choose([-1,1]),ditch=rnd()<.25;
-   parkCar(rx+s*(ditch?9.2:7.6),z,(rnd()<.5?0:Math.PI)+(ditch?s*rnd(.4,.8):rnd(-.12,.12)));
-  }
-  for(const rz of roadsZ)for(let x=-580;x<east(rz)-30;x+=rnd(45,110)){
-   const s=choose([-1,1]),ditch=rnd()<.25;
-   parkCar(x,rz+s*(ditch?9.2:7.6),Math.PI/2+(rnd()<.5?0:Math.PI)+(ditch?s*rnd(.4,.8):rnd(-.12,.12)));
+  for(const road of Roads.list){
+   if(road.cls)continue;
+   Roads.walk(road,()=>rnd(45,110),(x,z,yaw)=>{
+    const s=choose([-1,1]),ditch=rnd()<.25,off=s*(ditch?9.2:7.6);
+    parkCar(x+cos(yaw)*off,z-sin(yaw)*off,yaw+(rnd()<.5?0:Math.PI)+(ditch?s*rnd(.4,.8):rnd(-.12,.12)));
+   },rnd(10,60));
   }
   // Checkpoints: a cruiser, sawhorses and cones on the shoulders, lane open.
   for(const [x,z,s] of [[-108,0,1],[-108,0,-1],[150,0,-1],[150,0,1],[-82,-120,1],[82,140,-1]]){
@@ -376,9 +375,10 @@ class County{
    for(let i=0;i<4;i++)loose('cone',Props.cone,...P(-1.5+i*2.6,5.6),rnd(0,TAU),.15,5.3,false);
   }
   // Fallen trees and stumps where the woods meet the road.
-  for(let i=0;i<260;i++){
-   const rx=rnd()<.6,base=rx?choose(roadsX):choose(roadsZ),t=rnd(-580,560),off=choose([-1,1])*rnd(9,18);
-   const x=rx?base+off:t,z=rx?t:base+off,yaw=rnd(0,TAU),len=rnd(4.5,8);
+  for(let i=0;i<560;i++){
+   const road=choose(Roads.list),off=choose([-1,1])*rnd(9,18)*(road.cls===1?1.5:1),t=rnd(5,road.len-5);
+   let x,z;Roads.walk(road,1e9,(a,b,dir)=>{x=a+cos(dir)*off;z=b-sin(dir)*off;},t);
+   const yaw=rnd(0,TAU),len=rnd(4.5,8);
    if(abs(x)<100&&abs(z)<70)continue;
    if(i%3){prop(Props.stump,x,z,yaw,.3,8,true,rnd(.22,.38));continue;}
    if(!freeAlong(x,z,yaw,len,.45,8))continue;
@@ -393,7 +393,7 @@ class County{
    for(let tries=0;tries<4;tries++)if(parkCar(x+rnd(-14,-6),z+rnd(-12,-6),rnd(0,TAU),7,2))break;
   }
   // Cape Haven: lobster traps and upturned skiffs above the tide line.
-  for(let z=-580;z<580;z+=rnd(26,60)){
+  for(let z=-980;z<980;z+=rnd(26,60)){
    if(abs(z-0)<35)continue;
    const x=east(z)-rnd(15,26),yaw=rnd(-.5,.5)+Math.PI/2;
    if(rnd()<.55)prop(Props.traps,x,z,yaw,1.6,6.5,true,choose([3,6,6]));
@@ -412,30 +412,34 @@ class County{
    if(this.houses.some(h=>{const u=(x-h.x)*h.sign,v=(z-h.z)*h.sign;return abs(u)<5.4&&abs(v)<4.4||abs(u)<2.2+len/2&&v>3&&v<10;}))return;
    if(loot.some(d=>abs(d.x-x)<1.4+len/2&&abs(d.z-z)<2))return;
    // Nor over shelters, kiosks, rocks and parked cars (thin fences get buried).
-   const along=abs(sin(yaw))>.5,hx=along?len/2+1:2.2,hz=along?2.2:len/2+1;
+   const hx=abs(sin(yaw))*(len/2-1.2)+2.2,hz=abs(cos(yaw))*(len/2-1.2)+2.2;
    for(let i=floor((x-hx-3)/20);i<=floor((x+hx+3)/20);i++)for(let j=floor((z-hz-3)/20);j<=floor((z+hz+3)/20);j++)
     if(this.bucket(i*20,j*20,false)?.solid.some(o=>min(o.w,o.d)>=.3&&max(o.w,o.d)>=.45&&abs(o.x-x)<o.w+hx&&abs(o.z-z)<o.d+hz))return;
    Berms.paint(x,z,yaw,len,h*1.05+.05,roadDist(x,z)-.15,depth);
   };
   for(const s of [-1,1])for(let x=-88;x<=88;x+=2.7)plowBank(x+rnd(-.3,.3),s*rnd(6.5,7.1),Math.PI/2,2.8,rnd(.75,1.25),rnd(1.1,1.5));
-  for(const rx of roadsX)for(const s of [-1,1]){
-   let on=rnd()<.3;
-   for(let z=-590;z<590;z+=3.2){
-    if(rnd()<(on?.12:.05))on=!on;
-    if(on&&(abs(rx)>90||abs(z)>8))plowBank(rx+s*rnd(6.6,7.3),z,0,3.2,rnd(.55,1),rnd(.9,1.3));
-   }
-  }
-  for(const rz of roadsZ)for(const s of [-1,1]){
-   let on=rnd()<.3;
-   for(let x=-590;x<east(rz)-12;x+=3.2){
-    if(rnd()<(on?.12:.05))on=!on;
-    if(on&&abs(x)>92)plowBank(x,rz+s*rnd(6.6,7.3),Math.PI/2,3.2,rnd(.55,1),rnd(.9,1.3));
+  for(const road of Roads.list){
+   if(road.cls===2)continue;
+   const wide=road.cls===1?5.4:0;
+   for(const s of [-1,1]){
+    let on=rnd()<.3;
+    Roads.walk(road,3.2,(x,z,yaw)=>{
+     if(rnd()<(on?.12:.05))on=!on;
+     if(!on||abs(x)<92&&abs(z)<8)return;
+     const off=s*(wide+rnd(6.6,7.3)),a=x+cos(yaw)*off,b=z-sin(yaw)*off;
+     // Junction mouths stay open: only where this road is the nearest one.
+     const hit=Roads.at(a,b);if(hit&&hit.road!==road)return;
+     plowBank(a,b,yaw,3.2,rnd(.55,1),rnd(.9,1.3));
+    });
    }
   }
   for(const b of held)for(const blk of this.blocks.values())if(blk.solid.includes(b))blk.solid=blk.solid.filter(o=>o!==b);
   for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
   this.smoke=new Props.Smoke(this.scene,smoke,this.low);
   this.props=yard.tris;
+ }
+ onSite(x,z){
+  return sites.some(s=>s.id!=='town'&&abs(x-s.x)<s.hw+1&&abs(z-s.z)<s.hd+1)||this.townLots?.some(([a,b,w,d])=>abs(x-a)<w&&abs(z-b)<d);
  }
  nearFarm(x,z,r){return farms.some(([a,b])=>abs(x-a)<r&&abs(b-z)<r)}
  sign(name,second,x,z,yaw){
@@ -535,7 +539,7 @@ class County{
   this.homes.push([x,z,10,8,false]);this.lamps.push(new T.Vector3(x,.66,z+sign*5.8));
  }
  roomAt(x,z){
-  return this.houses.find(h=>abs(h.x-x)<5.05&&abs(h.z-z)<4.12);
+  return this.houses.find(h=>abs(h.x-x)<5.05&&abs(h.z-z)<4.12)||this.halls.find(h=>abs(h.x-x)<h.hw&&abs(h.z-z)<h.hd);
  }
  porchAt(x,z){
   return this.houses.find(h=>{
@@ -546,6 +550,11 @@ class County{
  doorAt(x,z){
   return this.houses.find(h=>abs(x-h.x)<1.76&&(z-h.z)*h.sign>2.42&&(z-h.z)*h.sign<7.56);
  }
+ // Where the player stands: the lookout deck while up there, else walkY().
+ standY(x,z){
+  const up=this.perch;
+  return up&&abs(x-up.x)<3.3&&abs(z-up.z)<3.3?up.floor:this.walkY(x,z);
+ }
  walkY(x,z){
   const room=this.roomAt(x,z);if(room)return room.floor;
   const porch=this.porchAt(x,z);
@@ -555,13 +564,16 @@ class County{
  reveal(x,z,driving){
   const old=this.openHouse;
   let next=null;
-  if(!driving){
+  // Cars may roll into a hall (the mall), never into a home.
+  if(driving)next=this.halls.find(h=>abs(h.x-x)<h.hw&&abs(h.z-z)<h.hd)||null;
+  else{
    next=this.roomAt(x,z);
    const p=this.porchAt(x,z);
    if(p&&abs(p.x-x)<1.95&&abs(p.z-z)<(old===p?5.83:5.35))next=p;
   }
   if(old&&old!==next){old.inside.visible=false;old.outside.visible=true;}
   this.openHouse=next;
+  for(const p of this.perches)if(p===this.perch)p.top.visible=false;
   if(next){next.inside.visible=true;next.outside.visible=false;}
  }
  clearPath(a,b){
@@ -574,6 +586,8 @@ class County{
   this.scene.add(mesh);this.meshes.push(mesh);return mesh;
  }
  item(x,z,kind=floor(random()*4)){
+  // Trees and bends may have claimed the spot: step aside in a spiral.
+  if(!this.roomAt(x,z))for(let k=1,a=x,b=z;k<120&&!this.valid(x,z,.45);k++){x=a+sin(k*2.4)*.25*k;z=b+cos(k*2.4)*.25*k;}
   this.items.push({x,z,kind,id:this.items.length,y:ground(x,z),collected:false});
  }
  bucket(x,z,create){
@@ -590,7 +604,8 @@ class County{
  }
  // Street lamp that a pickup can snap: mesh, light record and collider.
  post(x,z,yaw){
-  const mesh=this.put(Buildings.streetLamp(),x,z,yaw),lamp=new T.Vector3(x,1.22,Math.sign(z)*4.697);
+  const mesh=this.put(Buildings.streetLamp(),x,z,yaw),lamp=new T.Vector3(x+sin(yaw)*1.703,1.22,z+cos(yaw)*1.703);
+  lamp.lean=[sin(yaw)*.73,cos(yaw)*.73];
   this.lamps.push(lamp);
   this.posts.push({mesh,lamp,block:this.solid(x,z,.23,.23),x,z,yaw,t:-1,angle:0,spin:0,ax:0,az:0});
  }
@@ -671,8 +686,8 @@ class County{
   if(!force&&hypot(x-this.last.x,z-this.last.z)<2.7&&abs(w-this.last.w)<1.5&&abs(h-this.last.h)<1.5)return;
   if(!this.last.w)this.grass.material=grassMaterial(this.grass.material,uniforms);
   this.last={x,z,w,h};
-  const radius=max(this.low?43:64,hypot(w,h*1.732)+18);
-  for(let m of this.meshes)m.visible=hypot(m.position.x-x,m.position.z-z)<radius+(m.userData.bridge?20:m.userData.props?29:0);
+  const radius=min(150,max(this.low?43:64,hypot(w,h*1.732)+18));
+  for(let m of this.meshes)m.visible=hypot(m.position.x-x,m.position.z-z)<radius+(m.userData.reach??(m.userData.bridge?20:m.userData.props?29:0));
   const lights=uniforms.lightsPos.value;
   this.lamps.sort((a,b)=>((a.x-x)**2+(a.z-z)**2)-((b.x-x)**2+(b.z-z)**2));
   for(let i=0;i<lights.length;i++)lights[i].copy(this.lamps[i]);
@@ -702,7 +717,7 @@ class County{
    m.setColorAt(m.count,tint);m.setMatrixAt(m.count++,dummy.matrix);
   };
   for(let [d,f] of entries){
-   if(isTree(f.type)&&++trees>(this.low?67:145))continue;
+   if(isTree(f.type)&&++trees>(w>32?430:this.low?67:145))continue;
    add(f.type,f.x,f.y,f.z,f.s,f.ang,f.tint);
   }
   // Seed grass by cell rather than camera position so it stays rooted when streamed.

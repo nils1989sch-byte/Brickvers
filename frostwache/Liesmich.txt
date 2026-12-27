@@ -14,7 +14,7 @@ Haus mit einer roten Tür. Geh um den Pickup herum zur Treppe. Drücke
 E oder die Kreuz-Taste am Controller, sobald „Haus betreten“ erscheint.
 Du kannst auch direkt durch die Tür laufen. Im Haus hebt sich das Dach
 und die Kamera fährt näher heran. Die goldenen Rauten zeigen Vorräte an.
-Alle 47 Wohnhäuser haben ein begehbares Erdgeschoss. Scheunen bleiben zu.
+Alle 65 Wohnhäuser haben ein begehbares Erdgeschoss. Scheunen bleiben zu.
 
 Deine Taschenlampe folgt der Zielrichtung. Sie ist anfangs eingeschaltet.
 Wenn du langsam und ohne Licht gehst, bemerken dich Infizierte später.
@@ -33,6 +33,28 @@ Gesundheit lädt sich auch von selbst wieder auf. Das Magazin fasst 30
 Schuss, die Reserve ist unbegrenzt. Rote Punkte zeigen Infizierte an,
 ein roter Bogen am Radar eine heranziehende Horde. Mit dem Schneepflug
 fährst du Schilder, Hydranten und Laternen einfach um.
+
+Weiter nach Westen
+
+Das County ist jetzt rund viermal so groß. Die Straßen schwingen sich
+durch Hügel und Wälder. Auf der Interstate 95 stehen hunderte Autos im
+Stau, eine schmale Gasse bleibt aber immer frei. Fragezeichen auf der
+Karte sind Orte, die du noch nicht kennst:
+
+- Pine Ridge Mall: das Einkaufszentrum hinter dem Stau. Es ist voll.
+  Mit dem Auto kommst du durch die Tore im Westen und Osten hinein.
+- Millbrook: die kleine Stadt, in der HELP auf den Dächern steht.
+- Lookout Hill: der Feuerwachturm. Mit E hinauf. Oben kommt niemand
+  an dich heran, du triffst weiter und siehst alle Orte auf der Karte.
+- Old Cemetery: Kirche und Friedhof.
+
+Zwei weitere Orte stehen nicht auf der Karte. Wer sucht, findet dort
+und in der Mall auch etwas Besseres als eine Kiste.
+
+Von Tag zu Tag
+
+Oben steht, welcher Tag ist. Mit jedem Morgen werden es mehr Infizierte,
+die Horden größer und die schnellen und schweren unter ihnen häufiger.
 
 Tastatur und Maus
 

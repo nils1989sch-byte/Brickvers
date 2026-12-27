@@ -1,7 +1,7 @@
 const fs=require('node:fs'),vm=require('node:vm');
 const assert=require('node:assert/strict');
 const THREE=require('../game/world/three.min.js');
-const src=fs.readFileSync('game/world/terrain.js','utf8');
+const src=fs.readFileSync('game/world/roads.js','utf8')+fs.readFileSync('game/world/terrain.js','utf8');
 vm.runInNewContext(src+`
 const snow=new Snowpack();
 snow.follow(0,0,0);

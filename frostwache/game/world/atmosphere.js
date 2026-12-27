@@ -129,11 +129,11 @@ class Atmosphere {
      float density=(.004+.112*far+layer*(.008+.077*drift))*hazeScale;
      float warm=amber(w,lampA)*lampGlow.x+amber(w,lampB)*lampGlow.y;
      vec3 haze=hazeColor+warm*vec3(.42,.211,.093);
-     vec2 wall=abs(w.xz-shelter.xz)-vec2(5.1,4.15);
+     vec2 wall=abs(w.xz-shelter.xz)-vec2(floor(shelter.w)*.1+.05,fract(shelter.w)*100.+.09);float indoors=step(.5,shelter.w);
      float outside=smoothstep(.04,1.22,max(wall.x,wall.y));
-     float inside=shelter.w*(1.-outside);
+     float inside=indoors*(1.-outside);
      c=mix(c,haze,density*(1.-inside))+texture2D(fogBuffer,coord).rgb;
-     c*=1.-shelter.w*outside*.76;
+     c*=1.-indoors*outside*.76;
      gl_FragColor=vec4(grade(c),1.);
      #include <colorspace_fragment>
     }`
@@ -151,7 +151,7 @@ class Atmosphere {
   this.frame.setSize(width,height);
   const u=this.uniforms;
   const room=world.county.openHouse;
-  if(room)u.shelter.value.set(room.x,room.floor,room.z,1);
+  if(room)u.shelter.value.set(room.x,room.floor,room.z,roomCode(room));
   else u.shelter.value.w=0;
   u.clock.value=time;u.waterline.value=world.target.y-.83;
   u.toWorld.value.copy(camera.matrixWorld);
