@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Sonnenhain</title>
+<meta name="claude:search" content="Sonnenhain is a first-person fantasy roleplaying game in the browser, made with Three.js and WebGL2. You roam a golden meadow full of wind-blown grass and wildflowers under god rays, carry a magic staff, hunt bears and boars, gather herbs and take quests in a timber village. Its look is pixelated and painterly, like an indie voxel MMORPG.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700;800&family=Cinzel:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #f6ecd6; --soft: rgba(246, 236, 214, 0.72);
+    --panel: rgba(22, 19, 15, 0.62); --edge: rgba(232, 196, 120, 0.38); --gold: #e8c26a; --gold2: #ffdf8a;
+    --hp: #c8402e; --hp2: #e8654a; --mp: #2f6fd0; --mp2: #5a9af0; --xp: #8a5fd0; --leaf: #7fd65a;
+    --pad-t: env(safe-area-inset-top, 0px); --pad-b: env(safe-area-inset-bottom, 0px); --pad-l: env(safe-area-inset-left, 0px); --pad-r: env(safe-area-inset-right, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #b9c9de; color: var(--ink);
+    font: 600 15px/1.35 "Alegreya Sans", ui-rounded, system-ui, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
+  canvas#game { position: fixed; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+  body.title .hud > :not(.plates), body.title .tbtn { visibility: hidden; }
+  .hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 2px rgba(0,0,0,.7); }
+  .panel { background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.25); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+  svg { width: 100%; height: 100%; }
+
+  /* unit frames */
+  .frames { position: absolute; top: calc(12px + var(--pad-t)); left: calc(12px + var(--pad-l)); display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+  .unit { display: flex; gap: 8px; align-items: center; padding: 6px 10px 6px 6px; width: 232px; }
+  .por { width: 46px; height: 46px; flex: none; border-radius: 50%; border: 2px solid var(--gold); background: radial-gradient(circle at 40% 35%, #4b6b2e, #1c2a12); display: grid; place-items: center; position: relative; }
+  .por svg { width: 28px; height: 28px; }
+  .lvl { position: absolute; bottom: -4px; right: -6px; background: #241d14; border: 1px solid var(--gold); border-radius: 9px; font-size: 12px; padding: 0 5px; color: var(--gold2); }
+  .uinfo { flex: 1; min-width: 0; }
+  .uname { font-weight: 800; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { position: relative; height: 13px; border-radius: 3px; background: rgba(0,0,0,.55); overflow: hidden; margin-top: 3px; border: 1px solid rgba(0,0,0,.6); }
+  .bar i { position: absolute; inset: 0 auto 0 0; width: 100%; transition: width .15s; }
+  .bar.hp i { background: linear-gradient(var(--hp2), var(--hp)); }
+  .bar.mp i { background: linear-gradient(var(--mp2), var(--mp)); }
+  .bar b { position: absolute; inset: 0; font-size: 10.5px; line-height: 12px; text-align: center; font-weight: 700; }
+  #tf { display: none; }
+  #tf .por { background: radial-gradient(circle at 40% 35%, #6b3a22, #24130b); border-color: #c86a4a; }
+  #tf.elite .por { border-color: var(--gold2); box-shadow: 0 0 0 2px #7a5a1a; }
+
+  /* minimap */
+  .map { position: absolute; top: calc(12px + var(--pad-t)); right: calc(12px + var(--pad-r)); width: 158px; text-align: center; }
+  .map canvas { width: 150px; height: 150px; border-radius: 50%; border: 2px solid var(--gold); box-shadow: 0 4px 16px rgba(0,0,0,.35); display: block; margin: 0 auto; background: #3c4a26; }
+  .zone { margin-top: 4px; font: 800 14px "Cinzel", serif; color: var(--gold2); }
+  .coords { font-size: 12px; color: var(--soft); }
+  .menu-btn { position: absolute; top: 0; right: 0; width: 34px; height: 34px; border-radius: 50%; pointer-events: auto; cursor: pointer; display: grid; place-items: center; padding: 7px; color: var(--ink); }
+
+  /* quests */
+  .quests { position: absolute; right: calc(14px + var(--pad-r)); top: calc(222px + var(--pad-t)); width: 230px; padding: 9px 12px; }
+  .quests h3 { margin: 0 0 4px; font: 800 13px "Cinzel", serif; color: var(--gold2); letter-spacing: .02em; }
+  .q { margin: 6px 0 0; }
+  .q .t { font-weight: 800; color: #ffe9b0; font-size: 14px; }
+  .q .o { font-size: 13px; color: var(--soft); }
+  .q.ready .t::after { content: "  ✔"; color: var(--leaf); }
+
+  /* hotbar */
+  .bottom { position: absolute; left: 50%; bottom: calc(14px + var(--pad-b)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .slots { display: flex; gap: 8px; padding: 7px; }
+  .slot { position: relative; width: 54px; height: 54px; border-radius: 7px; border: 1px solid var(--edge); background: rgba(0,0,0,.45); pointer-events: auto; cursor: pointer; overflow: hidden; }
+  .slot svg { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); }
+  .slot .key { position: absolute; top: 2px; left: 4px; font-size: 11px; color: var(--gold2); }
+  .slot .cost { position: absolute; bottom: 1px; right: 4px; font-size: 10px; color: #9cc4ff; }
+  .slot .cd { position: absolute; inset: 0; background: conic-gradient(rgba(0,0,0,.72) var(--p, 0%), transparent 0); }
+  .slot .cdn { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; font-size: 17px; }
+  .slot.oom svg { filter: grayscale(1) brightness(.6); }
+  .slot.flash { box-shadow: inset 0 0 0 2px var(--gold2); }
+  .xp { width: 300px; height: 8px; border-radius: 4px; background: rgba(0,0,0,.5); overflow: hidden; border: 1px solid rgba(0,0,0,.5); }
+  .xp i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #6a42b8, #b48aff); transition: width .3s; }
+
+  /* log */
+  .log { position: absolute; left: calc(12px + var(--pad-l)); bottom: calc(14px + var(--pad-b)); width: 330px; font-size: 13.5px; display: flex; flex-direction: column; gap: 2px; }
+  .log div { transition: opacity 1s; }
+  .log .warn { color: #ff9b7a; } .log .good { color: #b6f08a; } .log .gold { color: var(--gold2); } .log .sys { color: #b9d4ff; }
+
+  .cross { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; transform: translate(-50%,-50%); }
+  .cross::before, .cross::after { content: ""; position: absolute; background: rgba(255,255,255,.85); box-shadow: 0 0 2px #000; }
+  .cross::before { left: 6px; top: 0; width: 2px; height: 14px; } .cross::after { top: 6px; left: 0; height: 2px; width: 14px; }
+  .cross.on::before, .cross.on::after { background: #ff7a5a; }
+
+  .prompt { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); padding: 6px 12px; font-weight: 800; display: none; pointer-events: auto; cursor: pointer; }
+  .prompt kbd { font: inherit; color: var(--gold2); border: 1px solid var(--edge); border-radius: 4px; padding: 0 6px; margin-right: 6px; }
+
+  .banner { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity .6s; }
+  .banner .b1 { font: 800 38px/1.05 "Cinzel", serif; color: var(--gold2); text-shadow: 0 2px 10px rgba(0,0,0,.6), 0 0 2px #000; }
+  .banner .b2 { font-size: 17px; color: var(--ink); margin-top: 4px; }
+  .banner.on { opacity: 1; }
+
+  .plates { position: absolute; inset: 0; overflow: hidden; }
+  .plate { position: absolute; transform: translate(-50%, -100%); text-align: center; white-space: nowrap; font-size: 13px; font-weight: 800; }
+  .plate .pb { width: 74px; height: 6px; margin: 2px auto 0; background: rgba(0,0,0,.6); border: 1px solid rgba(0,0,0,.7); border-radius: 2px; overflow: hidden; }
+  .plate .pb i { display: block; height: 100%; background: #d84a32; }
+  .plate.hostile { color: #ff8f6e; } .plate.neutral { color: #ffe16a; } .plate.friend { color: #a6f07a; }
+  .plate.sel .pn { text-decoration: underline; text-decoration-color: var(--gold2); text-underline-offset: 3px; }
+  .plate small { display: block; font-size: 11px; color: var(--soft); font-weight: 700; }
+  .ft { position: absolute; font: 800 18px "Alegreya Sans"; transform: translate(-50%, -50%); pointer-events: none; color: #ffe46a; text-shadow: 0 2px 0 #000, 0 0 3px #000; }
+  .ft.me { color: #ff5a44; } .ft.heal { color: #8cff6a; } .ft.xp { color: #c9a2ff; font-size: 15px; }
+
+  /* dialog */
+  .dialog { position: absolute; left: 50%; bottom: calc(110px + var(--pad-b)); transform: translateX(-50%); width: min(520px, calc(100vw - 24px)); padding: 14px 16px; display: none; pointer-events: auto; }
+  .dialog h2 { margin: 0 0 2px; font: 800 19px "Cinzel", serif; color: var(--gold2); }
+  .dialog .sub { font-size: 13px; color: var(--soft); margin-bottom: 8px; }
+  .dialog p { margin: 0 0 10px; font-size: 15.5px; font-weight: 500; line-height: 1.45; }
+  .dialog .rew { font-size: 13.5px; color: #c9a2ff; margin-bottom: 10px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { font: 800 15px "Alegreya Sans", sans-serif; color: #241a0c; background: linear-gradient(#ffe29a, #d9a640); border: 1px solid #7a5a1a; border-radius: 7px; padding: 10px 16px; min-height: 44px; cursor: pointer; pointer-events: auto; }
+  button.alt { background: rgba(255,255,255,.1); color: var(--ink); border-color: var(--edge); }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+  /* overlays */
+  .overlay { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: auto; }
+  #start { background: linear-gradient(180deg, rgba(20,30,50,.05) 0%, rgba(20,14,8,.15) 50%, rgba(20,14,8,.65) 100%); align-content: end; padding: 0 16px calc(40px + var(--pad-b)); }
+  #start .card { text-align: center; max-width: 640px; }
+  #start h1 { margin: 0; font: 800 clamp(44px, 9vw, 84px)/1 "Cinzel", serif; color: #fff6dc; text-shadow: 0 3px 0 #6a4a1a, 0 8px 30px rgba(0,0,0,.5); letter-spacing: .02em; }
+  #start .tag { font-size: 19px; margin: 8px 0 20px; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+  #start .keys { margin-top: 16px; font-size: 14px; color: var(--soft); text-shadow: 0 1px 2px #000; }
+  #start .keys b { color: var(--gold2); }
+  #start button.play { font-size: 20px; padding: 14px 40px; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #b9c9de; color: #2a2a2a; font: 800 22px "Cinzel", serif; z-index: 20; }
+  #dead { display: none; background: rgba(40, 10, 5, .45); }
+  #dead h2 { font: 800 40px "Cinzel", serif; margin: 0 0 14px; color: #ffd9c8; text-align: center; }
+  #settings { display: none; background: rgba(0,0,0,.35); z-index: 10; }
+  #settings .panel { width: min(380px, calc(100vw - 24px)); padding: 16px; }
+  #settings h2 { margin: 0 0 10px; font: 800 20px "Cinzel", serif; color: var(--gold2); }
+  .opt { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 10px 0; }
+  .seg { display: flex; border: 1px solid var(--edge); border-radius: 7px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: transparent; color: var(--ink); padding: 8px 10px; min-height: 40px; font-size: 14px; }
+  .seg button.on { background: linear-gradient(#ffe29a, #d9a640); color: #241a0c; }
+  input[type=range] { width: 140px; accent-color: var(--gold); }
+
+  /* touch */
+  #touch { position: fixed; inset: 0; display: none; pointer-events: auto; }
+  .touch #touch { display: block; }
+  .touch .cross { display: none; }
+  #stick { position: fixed; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(0,0,0,.18); display: none; }
+  #stick.on { display: block; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; border-radius: 50%; background: rgba(255,240,210,.55); transform: translate(-50%,-50%); }
+  .tbtn { position: fixed; width: 62px; height: 62px; border-radius: 50%; display: none; place-items: center; font-weight: 800; pointer-events: auto; font-size: 13px; }
+  .touch .tbtn { display: grid; }
+  #jumpBtn { right: calc(20px + var(--pad-r)); bottom: calc(150px + var(--pad-b)); }
+  #tabBtn { right: calc(92px + var(--pad-r)); bottom: calc(190px + var(--pad-b)); width: 52px; height: 52px; }
+  .touch .log { display: none; }
+  .touch .quests { top: calc(74px + var(--pad-t)); left: calc(12px + var(--pad-l)); right: auto; width: 190px; padding: 6px 9px; }
+  .touch .quests h3 { display: none; }
+  .touch .q { margin: 0; } .touch .q .t { font-size: 12.5px; } .touch .q .o { font-size: 11.5px; line-height: 1.25; }
+  .touch #tf + .quests, .touch .frames:has(#tf[style*=flex]) ~ .quests { top: calc(130px + var(--pad-t)); }
+
+  @media (max-width: 700px) {
+    .unit { width: 190px; padding: 4px 8px 4px 4px; }
+    .por { width: 38px; height: 38px; }
+    .map { width: 110px; } .map canvas { width: 104px; height: 104px; }
+    .quests { top: calc(170px + var(--pad-t)); width: 190px; }
+    .slot { width: 50px; height: 50px; }
+    .xp { width: 220px; }
+    .banner .b1 { font-size: 28px; }
+    .log { width: 240px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .banner, .bar i, .xp i { transition: none; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body class="title">
+<div id="loading">Das Ährenland erwacht …</div>
+<canvas id="game"></canvas>
+
+<div class="hud" id="hud">
+  <div class="plates" id="plates"></div>
+  <div class="frames">
+    <div class="unit panel" id="pf">
+      <div class="por"><svg viewBox="0 0 24 24" fill="none" stroke="#9fe87a" stroke-width="1.8" stroke-linecap="round"><path d="M5 19c8 0 13-6 14-14-8 1-14 6-14 14z"/><path d="M5 19 13 11"/></svg><span class="lvl" id="pLvl">1</span></div>
+      <div class="uinfo"><div class="uname">Wanderin des Hains</div>
+        <div class="bar hp"><i id="pHp"></i><b id="pHpT"></b></div>
+        <div class="bar mp"><i id="pMp"></i><b id="pMpT"></b></div></div>
+    </div>
+    <div class="unit panel" id="tf">
+      <div class="por"><svg viewBox="0 0 24 24" fill="none" stroke="#f0b090" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="7" r="2"/><circle cx="16" cy="7" r="2"/><circle cx="5" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/><path d="M7 17c0-3 2.5-5 5-5s5 2 5 5c0 2-2 3-5 3s-5-1-5-3z"/></svg><span class="lvl" id="tLvl">1</span></div>
+      <div class="uinfo"><div class="uname" id="tName"></div>
+        <div class="bar hp"><i id="tHp"></i><b id="tHpT"></b></div></div>
+    </div>
+  </div>
+  <div class="map">
+    <canvas id="mini" width="300" height="300"></canvas>
+    <div class="zone" id="zone">Ährenfeld</div>
+    <div class="coords" id="coords"></div>
+    <div class="menu-btn panel" id="menuBtn" role="button" aria-label="Einstellungen" tabindex="0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></div>
+  </div>
+  <div class="quests panel" id="quests"><h3>Aufgaben</h3><div id="qList"></div></div>
+  <div class="cross" id="cross"></div>
+  <div class="prompt panel" id="prompt"></div>
+  <div class="banner" id="banner"><div class="b1" id="b1"></div><div class="b2" id="b2"></div></div>
+  <div class="log" id="log"></div>
+  <div class="bottom">
+    <div class="slots panel" id="slots"></div>
+    <div class="xp" title="Erfahrung"><i id="xp"></i></div>
+  </div>
+  <div class="dialog panel" id="dialog">
+    <h2 id="dName"></h2><div class="sub" id="dSub"></div>
+    <p id="dText"></p><div class="rew" id="dRew"></div>
+    <div class="row" id="dBtns"></div>
+  </div>
+</div>
+
+<div id="touch"><div id="stick"><div id="knob"></div></div></div>
+<div class="tbtn panel" id="jumpBtn">Sprung</div>
+<div class="tbtn panel" id="tabBtn">Ziel</div>
+
+<div class="overlay" id="start">
+  <div class="card">
+    <h1>Sonnenhain</h1>
+    <div class="tag">Goldene Wiesen, ein Dorf am Silberbach und ein Stab voller Waldmagie.</div>
+    <button class="play" id="playBtn">Spielen</button>
+    <div class="keys" id="keysHelp"><b>WASD</b> laufen · <b>Maus</b> umsehen · <b>Linksklick / 1</b> Dornenblitz · <b>2–4</b> Zauber · <b>Tab</b> Ziel wählen · <b>E</b> sprechen &amp; sammeln · <b>Leertaste</b> springen · <b>Shift</b> rennen · <b>G</b> Lichtstrahlen</div>
+  </div>
+</div>
+<div class="overlay" id="dead"><div style="text-align:center"><h2>Du bist gefallen</h2><button id="reviveBtn">Am Dorfbrunnen erwachen</button></div></div>
+<div class="overlay" id="settings">
+  <div class="panel">
+    <h2>Einstellungen</h2>
+    <div class="opt"><span>Pixelgröße</span><div class="seg" id="optPixel"><button data-v="fine">Fein</button><button data-v="medium">Mittel</button><button data-v="coarse">Grob</button><button data-v="off">Aus</button></div></div>
+    <div class="opt"><span>Lichtstrahlen</span><div class="seg" id="optRays"><button data-v="on">An</button><button data-v="off">Aus</button></div></div>
+    <div class="opt"><span>Grasdichte</span><div class="seg" id="optQuality"><button data-v="high">Hoch</button><button data-v="low">Niedrig</button></div></div>
+    <div class="opt"><span>Ton</span><div class="seg" id="optSound"><button data-v="on">An</button><button data-v="off">Aus</button></div></div>
+    <div class="opt"><span>Mausempfindlichkeit</span><input type="range" id="optSens" min="0.6" max="2.4" step="0.1" value="1"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="alt" id="resetBtn">Neu beginnen</button><button id="closeSettings">Weiter</button></div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
