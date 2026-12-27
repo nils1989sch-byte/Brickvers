@@ -13,13 +13,19 @@ import { mulberry32 } from '../gen/simplex.js';
 import { SITE_CELL, GIANT } from '../gen/sites.js';
 import { addCloudShadows } from './shared.js';
 
-const VIEW = 4200; // build structures whose site is closer than this
+const VIEW = 7000; // build structures whose site is closer than this
 
 // ---------- panelled hull material ----------
 function hullMaterial() {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.2, roughness: 0.62 });
   mat.onBeforeCompile = (sh) => {
     addCloudShadows(sh);
+    // giants stay visible through the haze: thinner fog than the terrain (aerial perspective)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `#ifdef USE_FOG
+      float fdm = fogDensity * 0.42;
+      float fogFactor = 1.0 - exp(-fdm * fdm * vFogDepth * vFogDepth);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+    #endif`);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMWN;\nvarying float vLocalY;')
       .replace('#include <fog_vertex>', '#include <fog_vertex>\nvMWN = normalize(mat3(modelMatrix) * objectNormal);\nvLocalY = position.y;');
@@ -107,7 +113,7 @@ class Kit {
 
 // ---------- the structures (local units: metres, origin at ground centre) ----------
 const PAL = {
-  hull: '#b8b4ac', hullL: '#cfccc5', hullD: '#8f8b84', dark: '#3c3f44', darker: '#26282c',
+  hull: '#b4b6b8', hullL: '#cdd0d2', hullD: '#8a8e93', dark: '#3c3f44', darker: '#26282c',
   rust: '#9a5a36', rustL: '#b8774a', white: '#d9d6cf', orange: '#d0702c', concrete: '#6b6d72',
 };
 const LIGHT_W = new THREE.Color(3.2, 2.4, 1.4), LIGHT_C = new THREE.Color(0.8, 2.6, 3.4), LIGHT_R = new THREE.Color(3.6, 0.5, 0.3);
@@ -265,7 +271,88 @@ function spire(K, rng) {
   K.collider(0, 0, 16);
 }
 
-const BUILD = { bell, wedge, wreck, monolith, spire };
+// ---------- extra detail passes ----------
+// radius of the bell's main cone at height y
+const BELL_PROFILE = [[30, 64], [40, 52], [70, 46], [105, 38], [124, 30]];
+function bellRadius(y) {
+  for (let i = 0; i < BELL_PROFILE.length - 1; i++) {
+    const [y0, r0] = BELL_PROFILE[i], [y1, r1] = BELL_PROFILE[i + 1];
+    if (y <= y1) return r0 + (r1 - r0) * (y - y0) / (y1 - y0);
+  }
+  return 30;
+}
+function bellDetail(K, rng) {
+  // vertical ribs following the cone
+  for (let i = 0; i < 20; i++) {
+    const a = i / 20 * Math.PI * 2;
+    for (let k = 0; k < BELL_PROFILE.length - 1; k++) {
+      const [y0, r0] = BELL_PROFILE[k], [y1, r1] = BELL_PROFILE[k + 1];
+      const len = Math.hypot(y1 - y0, r1 - r0), tilt = Math.atan2(r0 - r1, y1 - y0);
+      const rm = (r0 + r1) / 2 + 0.7, ym = (y0 + y1) / 2;
+      K.box(1.4, len, 1.6, Math.cos(a) * rm, ym, Math.sin(a) * rm, k % 2 ? PAL.hullD : PAL.dark, -tilt, -a + Math.PI / 2, 0);
+    }
+  }
+  // patchwork of contrasting hull plates (light, dark, rust, checker)
+  for (let i = 0; i < 70; i++) {
+    const a = rng() * Math.PI * 2, y = 42 + rng() * 78, r = bellRadius(y) + 0.5;
+    const w = 3 + rng() * 9, h = 2 + rng() * 8, c = rng();
+    const col = c < 0.35 ? PAL.white : c < 0.6 ? PAL.hullD : c < 0.8 ? PAL.dark : PAL.rust;
+    K.box(w, h, 0.8, Math.cos(a) * r, y, Math.sin(a) * r, col, -0.12, -a + Math.PI / 2, 0);
+    if (c > 0.92) for (let q = 0; q < 4; q++) K.box(w / 4, h / 4, 0.9, Math.cos(a) * r, y + (q - 1.5) * h / 4, Math.sin(a) * r, q % 2 ? PAL.white : PAL.darker, -0.12, -a + Math.PI / 2, 0);
+  }
+  // window bands, some lit
+  for (const y of [56, 84, 112]) {
+    const r = bellRadius(y) + 0.45, n = Math.round(r * 1.4);
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2;
+      if (rng() < 0.25) K.glow(1.6, 0.9, 0.7, Math.cos(a) * (r + 0.1), y, Math.sin(a) * (r + 0.1), LIGHT_W, 0, -a + Math.PI / 2, 0);
+      else K.box(1.6, 0.9, 0.7, Math.cos(a) * r, y, Math.sin(a) * r, PAL.darker, 0, -a + Math.PI / 2, 0);
+    }
+    K.lathe([[bellRadius(y - 3) + 0.3, y - 3], [bellRadius(y - 3) + 1.2, y - 2.5], [bellRadius(y + 3) + 1.2, y + 2.5], [bellRadius(y + 3) + 0.3, y + 3]], 40, PAL.dark);
+  }
+  // sensor mast and dish array on top
+  K.cyl(1.2, 2, 26, 8, 0, 194, 0, PAL.hullD);
+  for (let i = 0; i < 3; i++) { const a = i * 2.1; K.cyl(5, 0.8, 2.5, 14, Math.cos(a) * 9, 186, Math.sin(a) * 9, PAL.white, 0.5, -a, 0); }
+  for (let i = 0; i < 8; i++) K.box(0.4, 8 + rng() * 10, 0.4, (rng() - 0.5) * 22, 185, (rng() - 0.5) * 22, PAL.dark);
+  // pipes and conduits on the skirt
+  for (let i = 0; i < 12; i++) { const a = rng() * Math.PI * 2; K.cyl(1.1, 1.1, 30, 8, Math.cos(a) * 60, 34, Math.sin(a) * 60, PAL.hullD, 0.5, -a, 0); }
+}
+function wedgeDetail(K, rng) {
+  const W = 48, top = (x) => 92 + (330 - 92) * (96 - x) / 176;
+  for (const side of [-1, 1]) {
+    const z = side * (W / 2 + 0.9);
+    // large recessed / raised panels
+    for (let i = 0; i < 26; i++) {
+      const x = -76 + rng() * 166, y = 46 + rng() * (top(x) - 56), w = 8 + rng() * 22, h = 6 + rng() * 26;
+      if (y + h / 2 > top(x) - 4) continue;
+      K.box(w, h, 0.8, x, y, z, rng() < 0.6 ? PAL.hullD : PAL.dark);
+    }
+    // rows of window slits
+    for (let y = 60; y < 300; y += 13) for (let x = -76; x < 92; x += 5.5) {
+      if (y > top(x) - 10 || rng() < 0.35) continue;
+      if (rng() < 0.07) K.glow(3, 1, 0.6, x, y, z + side * 0.5, LIGHT_W);
+      else K.box(3, 1, 0.6, x, y, z + side * 0.5, PAL.darker);
+    }
+    // catwalks with railings
+    for (const y of [70, 140, 210]) { K.box(160, 0.8, 3, 4, y, side * (W / 2 + 2.4), PAL.dark); K.box(160, 0.3, 0.3, 4, y + 1.6, side * (W / 2 + 3.8), PAL.hullD); }
+    // orange hazard stripe along the base
+    K.box(176, 3, 0.6, 8, 43, side * (W / 2 + 1.0), PAL.orange);
+  }
+  // pipes running up the back
+  for (let i = 0; i < 6; i++) K.cyl(1.4, 1.4, 280, 8, -81.5, 180, -20 + i * 8, i % 2 ? PAL.hullD : PAL.dark);
+  // beacons along the top edge
+  for (let i = 0; i < 6; i++) { const x = 90 - i * 32; K.glow(2, 2, 2, x, top(x) + 3, 0, i ? LIGHT_W : LIGHT_R); }
+}
+function monolithDetail(K, rng) {
+  for (let i = 0; i < 40; i++) {
+    const x = -32 + rng() * 64, y = rng() * 220, w = 2 + rng() * 10, h = 2 + rng() * 14;
+    K.box(w, h, 0.6, x, y, 12.2, rng() < 0.5 ? '#4f5156' : '#76787d');
+  }
+  for (let y = 14; y < 210; y += 9) if (rng() < 0.5) K.glow(30, 0.4, 0.4, 0, y, 12.5, LIGHT_C);
+}
+const withDetail = (base, detail) => (K, rng) => { base(K, rng); detail(K, rng); };
+
+const BUILD = { bell: withDetail(bell, bellDetail), wedge: withDetail(wedge, wedgeDetail), wreck, monolith: withDetail(monolith, monolithDetail), spire };
 
 // ---------- manager ----------
 export class Megastructures {

@@ -64,6 +64,14 @@ class Game {
 
     this.buildWorld();
     this.player = new Player();
+    // reflections for the (metal) weapon view model
+    import('three/addons/environments/RoomEnvironment.js').then(({ RoomEnvironment }) => {
+      const pm = new THREE.PMREMGenerator(renderer);
+      this.player.viewScene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+      pm.dispose();
+    }).catch(() => {});
+    // a custom weapon model, if assets/weapon.glb exists
+    this.player.loadWeapon(new URL('../assets/weapon.glb', import.meta.url).href).then((ok) => { if (ok) this.ui.log('Eigenes Waffenmodell geladen.', 'sys'); });
     this.pipeline = new Pipeline(renderer);
     this.pipeline.godRays = this.pipeline.volumetric = this.settings.rays;
     this.input = new Input(this.canvas);

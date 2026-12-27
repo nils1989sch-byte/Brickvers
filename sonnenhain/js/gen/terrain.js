@@ -147,7 +147,7 @@ export class TerrainGenerator {
     if (st) {
       const d = Math.hypot(x - st.x, z - st.z) - st.r;
       o.site = d;
-      if (d < 80) h = lerp(h, st.h, (1 - smoothstep(-st.r * 0.25, 80, d)) * st.flat);
+      if (d < 160) h = lerp(h, st.h, (1 - smoothstep(-st.r * 0.25, 160, d)) * st.flat);
     }
     // village plateau
     const dv = Math.hypot(x - VILLAGE.x, z - VILLAGE.z);
@@ -193,9 +193,9 @@ export class TerrainGenerator {
           sum += v; n++; mn = Math.min(mn, v); mx = Math.max(mx, v);
         }
         st.h = sum / n - (st.type === 'wreck' ? 2 : 0.5);
-        const nearVillage = Math.hypot(st.x - VILLAGE.x, st.z - VILLAGE.z) < st.r + 260;
-        const nearRiver = riverMask(st.x) > 0 && Math.abs(st.z - streamZ(st.x)) < st.r + 90;
-        if (!st.fixed && (mn < SEA + 3 || st.h > 140 || mx - mn > 70 || nearVillage || nearRiver)) st = null;
+        const nearVillage = Math.hypot(st.x - VILLAGE.x, st.z - VILLAGE.z) < st.r + 500;
+        const nearRiver = riverMask(st.x) > 0 && Math.abs(st.z - streamZ(st.x)) < st.r + 180;
+        if (!st.fixed && (mn < SEA + 3 || st.h > 140 || mx - mn > 140 || nearVillage || nearRiver)) st = null;
       }
       c.set(key, st);
     }
