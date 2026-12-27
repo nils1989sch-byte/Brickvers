@@ -3,24 +3,24 @@
 import { hash3 } from './simplex.js';
 
 export const SITE_CELL = 2600;
-// structures are modelled at 1/GIANT of their size
+// the models are in metres (160-325 m tall); the world shows them this much larger
 export const GIANT = 3.0;
-export const SITE_TYPES = ['bell', 'wedge', 'wreck', 'monolith', 'spire'];
-// footprint radius (m, before scale) and how strongly the ground is levelled under it
+export const SITE_TYPES = ['horizon', 'corona', 'orbit', 'monolith']; // assets/structures/<type>.glb
+// footprint radius (m, before per-site scale); the ground is level inside it
 export const SITE_INFO = {
-  bell: { r: 240, flat: 1 },
-  wedge: { r: 330, flat: 1 },
-  wreck: { r: 375, flat: 0.55 },
-  monolith: { r: 165, flat: 0.8 },
-  spire: { r: 135, flat: 1 },
+  horizon: { r: 210, flat: 1 },
+  corona: { r: 300, flat: 1 },
+  orbit: { r: 110, flat: 1 },
+  monolith: { r: 156, flat: 1 },
 };
 const MARGIN = 700; // keeps every footprint + fade inside its own cell
 
 // hand-placed landmarks visible from the start
 export const FIXED_SITES = [
-  { x: -1400, z: -1000, type: 'wreck', rot: 0.9, s: 1.0 },
-  { x: 1300, z: -900, type: 'bell', rot: 2.1, s: 1.0 },
-  { x: -900, z: 800, type: 'wedge', rot: -0.7, s: 1.0 },
+  { x: -1400, z: -1000, type: 'horizon', rot: 1.35, s: 1.0 },
+  { x: 1300, z: -900, type: 'corona', rot: -0.95, s: 1.0 },
+  { x: -900, z: 800, type: 'monolith', rot: 2.0, s: 1.0 },
+  { x: 700, z: 500, type: 'orbit', rot: -2.17, s: 1.0 },
 ];
 
 export const siteCell = (x, z) => [Math.floor(x / SITE_CELL), Math.floor(z / SITE_CELL)];

@@ -11,6 +11,7 @@ import { WaterSystem } from './engine/water.js';
 import { GLOBAL } from './engine/shared.js';
 import { Grass, Flowers, MAX_PUSHERS } from './vegetation.js';
 import { buildVillage } from './village.js';
+import { Gun } from './gun.js';
 import { Creature, Villager, questMarker } from './creatures.js';
 import { Particles, Motes } from './fx.js';
 import { Pipeline } from './post.js';
@@ -23,13 +24,13 @@ const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'sonnenhain-save-v1';
 
 const SPELLS = [
-  { id: 'bolt', name: 'Plasmaschuss', desc: 'Ein schneller Energieschuss aus dem Gewehr.', cost: 6, cd: 0 },
+  { id: 'bolt', name: 'KITE K-17', desc: 'Dauerfeuer, solange du gedrückt hältst. 30 Schuss, R lädt nach.', cost: 0, cd: 0 },
   { id: 'root', name: 'Stasisfeld', desc: 'Ein Stasisfeld hält das Ziel 4 Sekunden fest.', cost: 18, cd: 10 },
   { id: 'heal', name: 'Nanoheilung', desc: 'Medi-Naniten heilen 45 % deines Lebens.', cost: 25, cd: 8 },
   { id: 'burst', name: 'Impulswelle', desc: 'Eine Druckwelle trifft alle Gegner im Umkreis.', cost: 32, cd: 12 },
 ];
 
-const MEGA_NAMES = { bell: 'Gelandeter Frachter', wedge: 'Der Keil', wreck: 'Ringwrack', monolith: 'Die Monolithen', spire: 'Nadelturm' };
+const MEGA_NAMES = { horizon: 'Horizon', corona: 'Corona', orbit: 'Orbit', monolith: 'Monolith' };
 const COL = {
   green: new THREE.Color(0.45, 1.7, 2.8), leaf: new THREE.Color(0.2, 0.8, 1.8), gold: new THREE.Color(2.6, 1.3, 0.45),
   white: new THREE.Color(1.6, 1.6, 1.4), heal: new THREE.Color(0.5, 2.2, 1.4), purple: new THREE.Color(1.4, 0.6, 2.0), ember: new THREE.Color(2.4, 1.0, 0.3),
@@ -64,6 +65,7 @@ class Game {
 
     this.buildWorld();
     this.player = new Player();
+    this.gun = new Gun(this);
     // reflections for the (metal) weapon view model
     import('three/addons/environments/RoomEnvironment.js').then(({ RoomEnvironment }) => {
       const pm = new THREE.PMREMGenerator(renderer);
@@ -79,9 +81,7 @@ class Game {
     this.input.onTap = (x, y) => this.tapSelect(x, y);
     this.ui = new UI(this);
     this.spells = SPELLS.map((s) => ({ ...s, cdLeft: 0, flash: 0 }));
-    this.gcd = 0;
-    this.ui.buildHotbar(this.spells, (i) => this.cast(i));
-    this.projectiles = [];
+    this.ui.buildHotbar(this.spells, (i) => { this.cast(i); if (i === 0) this.input.keys.add('HoldFire'); }, () => this.input.keys.delete('HoldFire'));
     this.target = null;
     this.combatT = 99;
     this.zone = '';
@@ -118,6 +118,10 @@ class Game {
     loadSkyTexture(new URL('../assets/sky.png', import.meta.url).href).then((tex) => {
       this.skyTex = tex;
       this.sky = buildSkyDome(tex); s.add(this.sky);
+      { // the same sky as reflections for the towers
+        const es = new THREE.Scene(), dome = buildSkyDome(tex), pm = new THREE.PMREMGenerator(this.renderer);
+        es.add(dome); this.mega.setEnvironment(pm.fromScene(es, 0, 0.1, 2000).texture); pm.dispose();
+      }
       this.water.sky = tex;
       s.add(buildLightProbe(tex, new THREE.Color(0.26, 0.22, 0.12), 0.85));
       this.hemi.intensity = 0.15;
@@ -129,7 +133,7 @@ class Game {
     this.field = new GroundField(this.pool);
     this.water = new WaterSystem(blank, W.SEA);
     this.scatter = new ScatterRenderer(s, 64, this.settings.quality === 'high' ? 1 : 0);
-    this.mega = new Megastructures(s, W.gen);
+    this.mega = new Megastructures(s, W.gen, new URL('../assets/structures/', import.meta.url).href);
     W.setDynamicColliders((x, z) => { const a = this.scatter.collidersNear(x, z), b = this.mega.collidersNear(x, z); return b.length ? a.concat(b) : a; });
     this.chunks = new ChunkManager(s, this.pool, this.scatter, this.water, this.settings.quality === 'high' ? 6 : 4);
     this.village = buildVillage(s);
@@ -257,7 +261,7 @@ class Game {
       else if (Q.elite.state === 'ready') d = { text: 'Graufell ist gefallen? Das kommt ins Logbuch des Außenpostens. Ab heute bist du hier keine Neue mehr.', reward: `Belohnung: ${Q.elite.xp} EP`, buttons: [{ label: 'Belohnung annehmen', fn: turnIn('elite') }] };
       else if (Q.bears.state === 'available') d = { text: 'Willkommen auf Sonnenhain, Kundschafterin. Seit der Sommer so heiß ist, kommen die Wildbären bis an den Bach und reißen unsere Messsonden um. Vertreibe vier von ihnen, bevor sie den Zaun erreichen.', reward: `Belohnung: ${Q.bears.xp} EP`, buttons: [{ label: 'Ich kümmere mich darum', fn: accept('bears') }, { label: 'Später', alt: true, fn: close }] };
       else if (Q.elite.state === 'available') d = { text: 'Bei den Graufelsen im Osten haust ein alter Keiler, Graufell. Er ist stärker als alles, was du bisher gesehen hast. Lade deine Naniten auf, bevor du gehst.', reward: `Belohnung: ${Q.elite.xp} EP`, buttons: [{ label: 'Ich stelle mich ihm', fn: accept('elite') }, { label: 'Noch nicht', alt: true, fn: close }] };
-      else d = { text: Q.bears.state === 'active' ? 'Die Bären streifen durch das hohe Gras südlich des Bachs. Sei vorsichtig: Ein gereizter Bär schlägt hart zu.' : Q.elite.state === 'active' ? 'Graufell wartet im Osten, folge dem Pfad an den großen Felsen vorbei.' : 'Ruh dich aus. Und sieh dir das Ringwrack im Nordwesten an, wenn du Zeit hast. Niemand weiß, wer es gebaut hat.', buttons: [{ label: 'Leb wohl', fn: close }] };
+      else d = { text: Q.bears.state === 'active' ? 'Die Bären streifen durch das hohe Gras südlich des Bachs. Sei vorsichtig: Ein gereizter Bär schlägt hart zu.' : Q.elite.state === 'active' ? 'Graufell wartet im Osten, folge dem Pfad an den großen Felsen vorbei.' : 'Ruh dich aus. Und sieh dir den Zwillingsturm Horizon im Nordwesten an, wenn du Zeit hast. Niemand weiß, wer es gebaut hat.', buttons: [{ label: 'Leb wohl', fn: close }] };
       d.name = 'Ältester Bram'; d.sub = 'Dorfvorsteher von Sonnenhain';
     } else if (npc === this.healer) {
       if (Q.herbs.state === 'ready') d = { text: 'Perfekt, sechs saubere Proben! Aus dem Glimmkraut gewinnen wir die Grundstoffe für unsere Naniten. Hier, für deine Mühe.', reward: `Belohnung: ${Q.herbs.xp} EP`, buttons: [{ label: 'Belohnung annehmen', fn: turnIn('herbs') }] };
@@ -266,7 +270,7 @@ class Game {
       d.name = 'Linde'; d.sub = 'Medikerin';
     } else {
       const lines = {
-        'Hanna': 'Siehst du den Frachter im Osten? Er ist vor dreihundert Jahren gelandet und nie wieder gestartet.',
+        'Hanna': 'Siehst du die roten Lichter im Nordosten? Das ist Corona. Der Turm leuchtet seit dreihundert Jahren, und niemand war je drin.',
         'Händler Otto': 'Energiezellen, Filter, Dosenbrot! Na ja, heute nur zum Anschauen. Der Versorgungsflug kommt erst morgen.',
         'Wachposten Ulf': 'Halt die Augen offen da draußen. Und wenn du Graufell siehst: Lauf. Oder auch nicht, du hast ja das Gewehr.',
       };
@@ -281,29 +285,11 @@ class Game {
   cast(i) {
     const s = this.spells[i], p = this.player;
     if (!this.started || !p.alive || this.ui.dialogOpen) return;
-    if (s.cdLeft > 0 || (s.id === 'bolt' && this.gcd > 0)) return;
+    if (s.id === 'bolt') { this.tapFire = true; return; } // the rifle fires in Gun.update
+    if (s.cdLeft > 0) return;
     if (p.mp < s.cost) { this.ui.log('Nicht genug Energie.', 'warn'); return; }
     const tgt = this.target && this.target.alive ? this.target : null;
-    const from = p.crystalWorld();
-    if (s.id === 'bolt') {
-      const dir = new THREE.Vector3(); p.camera.getWorldDirection(dir);
-      let homing = null;
-      if (tgt && tgt.center().distanceTo(p.camera.position) < 50) {
-        const to = tgt.center().sub(p.camera.position).normalize();
-        if (to.dot(dir) > 0.55) homing = tgt;
-      }
-      if (!homing) {
-        // aim assist: creature closest to the crosshair
-        homing = this.pickCreature(p.camera.position, dir, 0.12, 50);
-        if (homing && !this.target) this.setTarget(homing);
-      }
-      // aim point straight ahead
-      const aim = p.camera.position.clone().addScaledVector(dir, 60);
-      const vel = aim.sub(from).normalize().multiplyScalar(58);
-      this.projectiles.push({ pos: from.clone(), vel, target: homing, life: 1.4, dmg: (18 + Math.random() * 9) * this.dmgMul() });
-      this.gcd = 0.55;
-      this.audio.cast();
-    } else if (s.id === 'root') {
+    if (s.id === 'root') {
       if (!tgt || tgt.pos.distanceTo(p.pos) > 36) { this.ui.log('Kein Ziel in Reichweite.', 'warn'); return; }
       tgt.rooted = 4;
       this.hurtCreature(tgt, 10 * this.dmgMul());
@@ -496,6 +482,7 @@ class Game {
     $('playBtn').addEventListener('click', () => this.start());
     $('reviveBtn').addEventListener('click', () => this.revive());
     $('jumpBtn').addEventListener('touchstart', (e) => { e.preventDefault(); this.input.pressed.add('Jump'); }, { passive: false });
+    $('aimBtn').addEventListener('touchstart', (e) => { e.preventDefault(); const k = this.input.keys; if (!k.delete('AimToggle')) k.add('AimToggle'); $('aimBtn').classList.toggle('on', k.has('AimToggle')); }, { passive: false });
     $('tabBtn').addEventListener('touchstart', (e) => { e.preventDefault(); this.cycleTarget(); }, { passive: false });
     $('prompt').addEventListener('click', () => this.interact());
     $('prompt').addEventListener('touchstart', (e) => { e.preventDefault(); this.interact(); }, { passive: false });
@@ -551,9 +538,9 @@ class Game {
     this.canvas.style.height = (h * p / dpr) + 'px';
     this.canvas.style.imageRendering = this.settings.pixel === 'off' ? 'auto' : 'pixelated';
     this.pipeline.setSize(w, h);
-    const cam = this.player.camera; cam.aspect = w / h; cam.fov = w < h ? 82 : 68; cam.updateProjectionMatrix();
-    this.player.viewCam.aspect = w / h; this.player.viewCam.fov = w < h ? 80 : 55; this.player.viewCam.updateProjectionMatrix();
-    this.fx.setScale(h, cam.fov);
+    const cam = this.player.camera; cam.aspect = w / h; this.player.fov = cam.fov = w < h ? 82 : 68; cam.updateProjectionMatrix();
+    this.player.viewCam.aspect = w / h; this.player.viewFov = this.player.viewCam.fov = w < h ? 80 : 55; this.player.viewCam.updateProjectionMatrix();
+    this.renderH = h; this.fx.setScale(h, cam.fov);
     this.motes.mat.size = Math.max(1, Math.round(h / 300));
   }
 
@@ -570,7 +557,8 @@ class Game {
       // keys
       for (let i = 0; i < 4; i++) if (input.consume('Digit' + (i + 1))) this.cast(i);
       if (input.consume('Mouse0')) this.cast(0);
-      if (input.consume('Tab') || input.consume('Mouse2')) this.cycleTarget();
+      if (input.consume('Tab')) this.cycleTarget();
+      if (input.consume('KeyR')) this.gun.reload();
       if (input.consume('KeyE') || input.consume('KeyF')) this.interact();
       if (input.consume('Escape')) { if (this.ui.dialogOpen) { this.ui.dialog(null); } else this.setTarget(null); }
       if (input.consume('KeyG')) { this.settings.rays = !this.settings.rays; this.applySettings('rays'); this.ui.log(`Lichtstrahlen ${this.settings.rays ? 'an' : 'aus'}`, 'sys'); this.save(); }
@@ -584,7 +572,6 @@ class Game {
     input.endFrame();
 
     // cooldowns, regen
-    this.gcd = Math.max(0, this.gcd - dt);
     for (const s of this.spells) s.cdLeft = Math.max(0, s.cdLeft - dt);
     this.combatT += dt;
     if (p.alive) {
@@ -601,8 +588,10 @@ class Game {
       if (Math.random() < dt * 4 && h.pos.distanceTo(p.pos) < 60) this.fx.emit(h.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.3 + Math.random() * 1.2, (Math.random() - 0.5) * 0.8)), new THREE.Vector3(0, 0.4, 0), COL.purple, 0.06, 1.2, { drag: 0.2 });
     }
 
-    // projectiles
-    this.updateProjectiles(dt);
+    // rifle
+    const k = input.keys, canFire = this.started && p.alive && !this.ui.dialogOpen;
+    this.gun.update(dt, canFire && (this.tapFire || k.has('Mouse0') || k.has('Digit1') || k.has('HoldFire')));
+    this.tapFire = false;
 
     // torch embers
     for (const f of this.village.flames) if (Math.random() < dt * 6) this.fx.emit(f, new THREE.Vector3((Math.random() - 0.5) * 0.4, 1.2 + Math.random(), (Math.random() - 0.5) * 0.4), COL.ember, 0.06, 1.0, { drag: 0.5 });
@@ -636,45 +625,16 @@ class Game {
     this.ui.setPlayer(p);
     if (this.target && !this.target.alive && this.target.deadT > 2) this.target = null;
     this.ui.setTarget(this.target);
-    this.ui.updateHotbar(this.spells, p, this.gcd);
-    $('cross').classList.toggle('on', !!this.pickCreature(p.camera.position, p.camera.getWorldDirection(new THREE.Vector3()), 0.03, 50));
+    this.ui.updateHotbar(this.spells, p, this.gun);
+    this.fx.setScale(this.renderH, p.camera.fov);
+    $('cross').classList.toggle('aim', p.aim > 0.6);
+    $('cross').classList.toggle('on', !!this.pickCreature(p.camera.position, p.camera.getWorldDirection(new THREE.Vector3()), p.aim > 0.5 ? 0.004 : 0.02, 150));
     this.ui.frame(dt, p.camera, this.plateUnits());
     if ((this.frameN = (this.frameN || 0) + 1) % 3 === 0) {
       $('coords').textContent = `${Math.round(p.pos.x)}, ${Math.round(-p.pos.z)}`;
       this.ui.drawMinimap(p, this.mapDots());
     }
     if (this.frameN % 120 === 0 && this.started) this.save();
-  }
-
-  updateProjectiles(dt) {
-    const fx = this.fx;
-    this.projectiles = this.projectiles.filter((pr) => {
-      pr.life -= dt;
-      if (pr.target && pr.target.alive) {
-        const want = pr.target.center().sub(pr.pos).normalize().multiplyScalar(58);
-        pr.vel.lerp(want, Math.min(1, dt * 7));
-      }
-      const steps = 3;
-      for (let s = 0; s < steps; s++) {
-        pr.pos.addScaledVector(pr.vel, dt / steps);
-        fx.emit(pr.pos, new THREE.Vector3((Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6), s % 2 ? COL.green : COL.leaf, 0.11, 0.35, { drag: 3 });
-      }
-      fx.emit(pr.pos, new THREE.Vector3(), COL.white, 0.22, 0.05, {});
-      for (const cr of this.creatures) {
-        if (!cr.alive) continue;
-        if (cr.center().distanceTo(pr.pos) < cr.radius * 1.1 + 0.3) {
-          this.hurtCreature(cr, pr.dmg);
-          fx.burst(pr.pos, COL.green, 26, 5, 0.12, 0.6, { drag: 3 });
-          fx.burst(pr.pos, COL.leaf, 10, 3, 0.18, 0.8, { grav: 6 });
-          return false;
-        }
-      }
-      if (pr.pos.y < this.groundAt(pr.pos.x, pr.pos.z) || pr.life <= 0) {
-        fx.burst(pr.pos, COL.green, 14, 3, 0.1, 0.5, { drag: 3 });
-        return false;
-      }
-      return true;
-    });
   }
 
   zoneAt(p) {

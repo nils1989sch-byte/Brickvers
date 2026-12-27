@@ -53,6 +53,18 @@ export class Audio {
   jump() { this.noiseHit(0.12, 900, 0.7, 0.06); }
   land() { this.noiseHit(0.18, 300, 0.7, 0.2, 'lowpass'); }
   cast() { this.noiseHit(0.35, 600, 2, 0.22, 'bandpass', 2400); this.tone(520, 0.25, 'triangle', 0.06, 380); }
+  shot() {
+    const v = 0.9 + Math.random() * 0.2;
+    this.noiseHit(0.05, 2800 * v, 0.6, 0.2, 'highpass');            // crack
+    this.noiseHit(0.15, 750 * v, 0.7, 0.42, 'lowpass', -450);       // body
+    this.tone(150 * v, 0.09, 'square', 0.07, -95);                  // thump
+    this.noiseHit(0.4, 1100, 0.4, 0.035, 'bandpass', -700);         // tail over the plain
+  }
+  reload() {
+    if (!this.ctx) return;
+    const click = (at, f) => setTimeout(() => { this.noiseHit(0.05, f, 3, 0.25); this.tone(f * 0.3, 0.04, 'square', 0.03); }, at);
+    click(120, 1500); click(850, 1100); click(1400, 2100); click(1480, 1500);
+  }
   hit() { this.noiseHit(0.2, 400, 1, 0.3, 'lowpass'); this.tone(160, 0.15, 'square', 0.05, -80); }
   heal() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.4, 'sine', 0.06, 0, i * 0.07)); }
   burst() { this.noiseHit(0.7, 200, 0.6, 0.45, 'lowpass', 1200); this.tone(196, 0.6, 'sawtooth', 0.05, -90); }

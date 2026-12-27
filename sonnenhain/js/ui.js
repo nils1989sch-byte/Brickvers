@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export const ICONS = {
-  bolt: '<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="4" fill="#10222c"/><path d="M5 20h14l4-3h4v-3h-6l-3-2H9l-4 3z" fill="#d36d27"/><path d="M9 20l-1 5h3l1-5" fill="#2a2d33"/><circle cx="27" cy="15.5" r="2.4" fill="#9ff0ff"/><path d="M27 15.5H31" stroke="#e8fdff" stroke-width="1.4"/></svg>',
+  bolt: '<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="4" fill="#10222c"/><path d="M5 20h14l4-3h4v-3h-6l-3-2H9l-4 3z" fill="#d36d27"/><path d="M9 20l-1 5h3l1-5" fill="#2a2d33"/><circle cx="27" cy="15.5" r="2.4" fill="#ffc46a"/><path d="M27 15.5H31" stroke="#fff0d0" stroke-width="1.4"/></svg>',
   root: '<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="4" fill="#122230"/><ellipse cx="16" cy="24" rx="10" ry="3" fill="none" stroke="#7fe6ff" stroke-width="1.6"/><ellipse cx="16" cy="16" rx="8" ry="2.4" fill="none" stroke="#7fe6ff" stroke-width="1.4" opacity=".8"/><ellipse cx="16" cy="9" rx="6" ry="1.8" fill="none" stroke="#7fe6ff" stroke-width="1.2" opacity=".6"/><path d="M8 24V9M24 24V9" stroke="#bff4ff" stroke-width="1" opacity=".5"/></svg>',
   heal: '<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="4" fill="#11291f"/><path d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z" fill="#5fe0a0" stroke="#d8ffe8" stroke-width="1.2"/><g fill="#d8ffe8"><circle cx="7" cy="8" r="1"/><circle cx="25" cy="25" r="1"/><circle cx="26" cy="7" r=".8"/></g></svg>',
   burst: '<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="4" fill="#2e1a0c"/><circle cx="16" cy="16" r="4" fill="#ffb15a"/><circle cx="16" cy="16" r="8" fill="none" stroke="#ff9a3a" stroke-width="1.8"/><circle cx="16" cy="16" r="12" fill="none" stroke="#ffd2a0" stroke-width="1.2" opacity=".7"/></svg>',
@@ -23,21 +23,24 @@ export class UI {
     this.logEls = [];
   }
 
-  buildHotbar(spells, onUse) {
+  buildHotbar(spells, onUse, onRelease) {
     $('slots').innerHTML = spells.map((s, i) => `<div class="slot" id="slot${i}" title="${esc(s.name)}: ${esc(s.desc)}"><span class="key">${i + 1}</span>${ICONS[s.id]}<span class="cost">${s.cost}</span><div class="cd"></div><div class="cdn"></div></div>`).join('');
     spells.forEach((s, i) => {
       const el = $('slot' + i);
       const fire = (e) => { e.preventDefault(); e.stopPropagation(); onUse(i); };
       el.addEventListener('touchstart', fire, { passive: false });
       el.addEventListener('mousedown', fire);
+      for (const ev of ['touchend', 'touchcancel', 'mouseup']) el.addEventListener(ev, onRelease);
     });
   }
 
-  updateHotbar(spells, player, gcd) {
+  updateHotbar(spells, player, gun) {
+    const ammo = gun.reloading ? 'lädt …' : `${gun.mag} / ${gun.size}`;
+    if (ammo !== this.ammo) { this.ammo = ammo; $('ammo').textContent = ammo; $('ammo').classList.toggle('low', gun.mag <= 6); $('slot0').querySelector('.cost').textContent = gun.mag; }
     spells.forEach((s, i) => {
       const el = $('slot' + i);
-      const rem = Math.max(s.cdLeft, s.id === 'bolt' ? gcd : 0);
-      const total = s.id === 'bolt' ? Math.max(s.cd, 0.6) : s.cd;
+      const rem = Math.max(s.cdLeft, s.id === 'bolt' ? gun.reloadT : 0);
+      const total = s.id === 'bolt' ? 1.7 : s.cd;
       el.querySelector('.cd').style.setProperty('--p', rem > 0 ? (rem / total * 100).toFixed(1) + '%' : '0%');
       el.querySelector('.cdn').textContent = rem > 1 ? Math.ceil(rem) : '';
       el.classList.toggle('oom', player.mp < s.cost);

@@ -347,6 +347,7 @@ export function buildVillage(scene) {
   });
 
   return {
+    group,
     bridgeHeight,
     gate: new THREE.Vector3(gx, gy, gz),
     elderSpot: new THREE.Vector3(gx + 2.6, 0, gz - 5),

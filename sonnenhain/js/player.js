@@ -1,5 +1,6 @@
 // First-person player: input (mouse/keyboard/touch), movement, and the rifle view model.
 import * as THREE from 'three';
+import { loadGLB } from './engine/gltf.js';
 
 export class Input {
   constructor(canvas, ui) {
@@ -21,7 +22,7 @@ export class Input {
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
-    document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; });
+    document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === canvas; if (!this.locked) { this.keys.delete('Mouse0'); this.keys.delete('Mouse2'); } });
     addEventListener('mousemove', (e) => {
       if (!this.locked) return;
       this.look.x += e.movementX * this.sens; this.look.y += e.movementY * this.sens;
@@ -29,9 +30,10 @@ export class Input {
     canvas.addEventListener('mousedown', (e) => {
       if (this.touch) return;
       if (!this.locked) { this.requestLock(); return; }
-      if (e.button === 0) this.pressed.add('Mouse0');
-      if (e.button === 2) this.pressed.add('Mouse2');
+      if (e.button === 0) { this.pressed.add('Mouse0'); this.keys.add('Mouse0'); }
+      if (e.button === 2) this.keys.add('Mouse2');
     });
+    addEventListener('mouseup', (e) => { this.keys.delete('Mouse' + e.button); this.keys.delete('HoldFire'); });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
     if (this.touch) this.setupTouch();
@@ -187,20 +189,33 @@ export class Player {
     this.viewScene = new THREE.Scene();
     const hemi = new THREE.HemisphereLight('#dfe8ff', '#6b5a3a', 0.9); this.viewScene.add(hemi);
     this.viewSun = new THREE.DirectionalLight('#fff0d6', 1.3); this.viewScene.add(this.viewSun);
-    this.viewGlow = new THREE.PointLight('#6fd8ff', 0.05, 0.8, 2); this.viewScene.add(this.viewGlow);
+    this.viewGlow = new THREE.PointLight('#ffb45a', 0, 0.8, 2); this.viewScene.add(this.viewGlow);
     this.staff = rifleModel();
     this.staff.group.scale.setScalar(0.42);
     this.viewScene.add(this.staff.group);
     this.sway = new THREE.Vector2();
     this.castAnim = 0;
+    this.aim = 0;                                  // 0 = hip, 1 = looking through the optic
+    this.reloadAnim = 0;                           // 0..1 while reloading
+    this.fov = 68; this.viewFov = 55;              // hip fire; set by resize()
+    this.kickP = 0; this.kickY = 0;                // recoil, recovers by itself
     this.stepDist = 0;
     this.inWater = false;
   }
+  kick(pitch, yaw) { this.kickP = Math.min(0.09, this.kickP + pitch); this.kickY += yaw; this.castAnim = Math.max(this.castAnim, 0.62); }
   xpToNext() { return Math.round(120 * Math.pow(this.level, 1.45)); }
 
   update(dt, input, game) {
     // look
-    this.yaw -= input.look.x; this.pitch -= input.look.y;
+    const wantAim = this.alive && !game.ui.dialogOpen && this.reloadAnim === 0 && (input.keys.has('Mouse2') || input.keys.has('AimToggle'));
+    this.aim += ((wantAim ? 1 : 0) - this.aim) * Math.min(1, dt * 13);
+    if (Math.abs(this.aim - (wantAim ? 1 : 0)) < 0.004) this.aim = wantAim ? 1 : 0;
+    const az = this.aim * this.aim * (3 - 2 * this.aim);
+    const zoom = 1 - az * 0.42;
+    this.camera.fov = this.fov * zoom; this.camera.updateProjectionMatrix();
+    this.viewCam.fov = this.viewFov + (34 - this.viewFov) * az; this.viewCam.updateProjectionMatrix();
+    const rec = Math.max(0, 1 - dt * 7); this.kickP *= rec; this.kickY *= rec;
+    this.yaw -= input.look.x * zoom; this.pitch -= input.look.y * zoom;
     this.pitch = Math.max(-1.45, Math.min(1.45, this.pitch));
     this.sway.x += input.look.x * 0.6; this.sway.y += input.look.y * 0.6;
     this.sway.multiplyScalar(Math.max(0, 1 - dt * 7));
@@ -218,7 +233,7 @@ export class Player {
     const ml = Math.hypot(mx, mz);
     if (ml > 1) { mx /= ml; mz /= ml; }
     const sprint = input.keys.has('ShiftLeft') || input.keys.has('ShiftRight') || (input.touch && ml > 0.92);
-    let speed = sprint ? 7.6 : 4.4;
+    let speed = wantAim ? 2.8 : sprint ? 7.6 : 4.4;
     if (this.inWater) speed *= 0.55;
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     const wx = (mx * c + mz * s) * speed, wz = (-mx * s + mz * c) * speed;
@@ -245,10 +260,10 @@ export class Player {
     }
     const by = Math.abs(Math.sin(this.bob)) * 0.06 * this.bobAmt;
     this.camera.position.set(this.pos.x, this.pos.y + this.eye + by - (this.alive ? 0 : 1.2), this.pos.z);
-    this.camera.rotation.set(this.pitch, this.yaw, Math.sin(this.bob) * 0.006 * this.bobAmt + (this.alive ? 0 : 0.4));
+    this.camera.rotation.set(this.pitch + this.kickP, this.yaw + this.kickY, Math.sin(this.bob) * 0.006 * this.bobAmt + (this.alive ? 0 : 0.4));
 
     // view model: hip-fire pose, sway, bob, recoil kick
-    this.castAnim = Math.max(0, this.castAnim - dt * 5);
+    this.castAnim = Math.max(0, this.castAnim - dt * 7);
     const k = this.castAnim * this.castAnim;
     const g = this.staff.group;
     const near = this.staff.shouldered ? 1 : 0; // custom models sit at the shoulder, stock out of frame
@@ -259,15 +274,29 @@ export class Player {
       -0.5 + near * 0.15 + k * 0.05,
     );
     g.rotation.set(0.05 + k * 0.16 + this.sway.y * 0.12, 0.1 + this.sway.x * 0.15, -0.04 + Math.sin(this.bob) * 0.012 * this.bobAmt);
+    // aiming: bring the optic onto the view axis, straight and steady
+    if (az > 0 && this.staff.sight) {
+      const e = this.staff.sight, sc = g.scale.x, still = 1 - az * 0.85;
+      this._ads = this._ads || new THREE.Vector3();
+      this._ads.set(-e.x * sc + Math.sin(this.bob) * 0.0016 * this.bobAmt, -e.y * sc + Math.abs(Math.cos(this.bob)) * 0.0016 * this.bobAmt, -e.z * sc - 0.15 / Math.min(1, Math.max(0.5, this.viewCam.aspect)) + k * 0.022);
+      g.position.lerp(this._ads, az);
+      g.rotation.set(g.rotation.x * (1 - az), g.rotation.y * (1 - az), g.rotation.z * (1 - az) * still);
+    }
+    // reloading: the rifle dips and rolls to the side
+    if (this.reloadAnim > 0) {
+      const r = Math.min(1, Math.sin(this.reloadAnim * Math.PI) * 1.6);
+      g.position.y -= r * 0.07; g.rotation.x -= r * 0.3; g.rotation.z += r * 0.5;
+    }
+    if (this.staff.glass) for (const m of this.staff.glass) m.mat.opacity = m.base * (1 - az * 0.85);
     g.visible = this.alive;
     const t = performance.now() * 0.001;
     const pulse = 1 + Math.sin(t * 2.4) * 0.15 + k * 2.5;
     this.staff.crystalMat.color.setRGB(0.25 * pulse, 1.2 * pulse, 1.9 * pulse);
     this.staff.coreMat.color.setRGB(0.4 + k * 3, 1.6 + k * 3, 2.4 + k * 3);
-    if (this.staff.cell) this.staff.cell.mat.emissiveIntensity = this.staff.cell.base * pulse;
+    if (this.staff.cell) this.staff.cell.mat.emissiveIntensity = this.staff.cell.base * (1 + Math.sin(t * 2.4) * 0.15);
     this.staff.led.visible = Math.sin(t * 3) > -0.6;
     this.viewGlow.position.copy(this.staff.muzzle).multiplyScalar(g.scale.x).applyEuler(g.rotation).add(g.position);
-    this.viewGlow.intensity = 0.02 + k * 1.2;
+    this.viewGlow.intensity = k * 1.6;
   }
 
   // Replace the built-in rifle with a model file (glTF binary). Only up = +Y is required:
@@ -275,22 +304,13 @@ export class Player {
   //    (Muzzle/Emitter/Barrel in front, Stock/Butt behind), else the barrel is taken to be -Z
   //  - any size: the model is scaled to the built-in rifle's length
   //  - shots leave at a node called "Muzzle", else at the front of the emitter/barrel or the model
-  //  - emissive materials feed the bloom; "Cell" (else the first bluish glow) pulses when firing
+  //  - emissive materials feed the bloom; "Cell" (else the first bluish glow) pulses softly
+  //  - aiming looks through the transparent glass of a part called "Optic"/"Scope"/"Sight"
   //  - gloves are fitted to a part called "Grip" unless the model brings its own Hands/Arms
   async loadWeapon(url) {
-    let gltf;
-    try {
-      const res = await fetch(url);
-      if (!res.ok) return false; // no custom weapon: keep the built-in rifle
-      const buf = await res.arrayBuffer();
-      const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'); // only loaded when needed
-      const loader = new GLTFLoader();
-      // decode textures through <img> instead of fetch(blob:), which strict page policies block
-      loader.register((parser) => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'img-textures' }; });
-      gltf = await loader.parseAsync(buf, '');
-    } catch (e) { console.warn('Waffenmodell konnte nicht geladen werden:', e); return false; }
-
-    const model = new THREE.Group(); model.add(gltf.scene);
+    const scene = await loadGLB(url);
+    if (!scene) return false; // no custom weapon: keep the built-in rifle
+    const model = new THREE.Group(); model.add(scene);
     const find = (re) => { let r = null; model.traverse((o) => { if (!r && re.test(o.name)) r = o; }); return r; };
     const bounds = (o) => { model.updateMatrixWorld(true); return new THREE.Box3().setFromObject(o); };
     const marker = find(/muzzle/i), front = marker || find(/emitter|barrel|lauf/i), back = find(/stock|butt|schaft/i);
@@ -320,6 +340,15 @@ export class Player {
     });
     cell = cell || blue;
 
+    // sight line: the centre of the glass in the optic (or of the optic itself)
+    const optic = find(/optic|scope|sight|visier/i), glass = [];
+    if (optic) {
+      const gl = new THREE.Box3();
+      model.updateMatrixWorld(true);
+      optic.traverse((o) => { if (o.isMesh && o.material.transparent) { gl.expandByObject(o); if (!glass.some((x) => x.mat === o.material)) glass.push({ mat: o.material, base: o.material.opacity }); } });
+      this.staff.sight = (gl.isEmpty() ? bounds(optic) : gl).getCenter(new THREE.Vector3());
+      this.staff.glass = glass;
+    }
     const g = this.staff.group;
     for (const c of [...g.children]) c.visible = false;
     const grip = find(/grip|griff/i);

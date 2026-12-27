@@ -78,6 +78,10 @@
   .cross { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; transform: translate(-50%,-50%); }
   .cross::before, .cross::after { content: ""; position: absolute; background: rgba(255,255,255,.85); box-shadow: 0 0 2px #000; }
   .cross::before { left: 6px; top: 0; width: 2px; height: 14px; } .cross::after { top: 6px; left: 0; height: 2px; width: 14px; }
+  .cross.aim::before { left: 5px; top: 5px; width: 4px; height: 4px; border-radius: 50%; background: #ff3b2a; box-shadow: 0 0 6px #ff3b2a; } .cross.aim::after { display: none; }
+  .ammo { position: absolute; right: calc(20px + var(--pad-r)); bottom: calc(18px + var(--pad-b)); font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px #000; }
+  .ammo.low { color: #ff8a5a; }
+  .touch .ammo { display: none; }
   .cross.on::before, .cross.on::after { background: #ff7a5a; }
 
   .prompt { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); padding: 6px 12px; font-weight: 800; display: none; pointer-events: auto; cursor: pointer; }
@@ -140,6 +144,8 @@
   .tbtn { position: fixed; width: 62px; height: 62px; border-radius: 50%; display: none; place-items: center; font-weight: 800; pointer-events: auto; font-size: 13px; }
   .touch .tbtn { display: grid; }
   #jumpBtn { right: calc(20px + var(--pad-r)); bottom: calc(150px + var(--pad-b)); }
+  #aimBtn { right: calc(20px + var(--pad-r)); bottom: calc(222px + var(--pad-b)); }
+  #aimBtn.on { outline: 2px solid #ff8a5a; }
   #tabBtn { right: calc(92px + var(--pad-r)); bottom: calc(190px + var(--pad-b)); width: 52px; height: 52px; }
   .touch .log { display: none; }
   .touch .quests { top: calc(74px + var(--pad-t)); left: calc(12px + var(--pad-l)); right: auto; width: 190px; padding: 6px 9px; }
@@ -193,6 +199,7 @@
   </div>
   <div class="quests panel" id="quests"><h3>Aufgaben</h3><div id="qList"></div></div>
   <div class="cross" id="cross"></div>
+  <div class="ammo" id="ammo"></div>
   <div class="prompt panel" id="prompt"></div>
   <div class="banner" id="banner"><div class="b1" id="b1"></div><div class="b2" id="b2"></div></div>
   <div class="log" id="log"></div>
@@ -208,6 +215,7 @@
 </div>
 
 <div id="touch"><div id="stick"><div id="knob"></div></div></div>
+<div class="tbtn panel" id="aimBtn">Visier</div>
 <div class="tbtn panel" id="jumpBtn">Sprung</div>
 <div class="tbtn panel" id="tabBtn">Ziel</div>
 
@@ -216,7 +224,7 @@
     <h1>Sonnenhain</h1>
     <div class="tag">Ein endloser Planet, goldene Felder und Bauwerke, die niemand mehr versteht.</div>
     <button class="play" id="playBtn">Spielen</button>
-    <div class="keys" id="keysHelp"><b>WASD</b> laufen · <b>Maus</b> umsehen · <b>Linksklick / 1</b> Plasmaschuss · <b>2–4</b> Fähigkeiten · <b>Tab</b> Ziel wählen · <b>E</b> sprechen &amp; sammeln · <b>Leertaste</b> springen · <b>Shift</b> rennen · <b>G</b> Lichtstrahlen</div>
+    <div class="keys" id="keysHelp"><b>WASD</b> laufen · <b>Maus</b> umsehen · <b>Linksklick halten</b> Dauerfeuer · <b>Rechtsklick halten</b> Visier · <b>R</b> nachladen · <b>2–4</b> Fähigkeiten · <b>Tab</b> Ziel wählen · <b>E</b> sprechen &amp; sammeln · <b>Leertaste</b> springen · <b>Shift</b> rennen · <b>G</b> Lichtstrahlen</div>
   </div>
 </div>
 <div class="overlay" id="dead"><div style="text-align:center"><h2>Du bist gefallen</h2><button id="reviveBtn">Am Dorfbrunnen erwachen</button></div></div>
