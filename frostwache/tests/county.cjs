@@ -26,7 +26,7 @@ map={draw(){}};bind();
 const dt=1/120;
 const press=code=>events.keydown({code,preventDefault(){}}),lift=code=>events.keyup({code});
 const step=t=>{for(let i=0;i<Math.round(t/dt);i++)if(mode==='play')tick(dt)};
-const summary=()=>({mode,driving,pos:[focus().x,focus().z],district:district(focus().x,focus().z),speed:car.speed,fuel:car.fuel,hp:player.hp,kills:player.kills});
+const summary=()=>({mode,driving,pos:[focus().x,focus().z],district:district(focus().x,focus().z),speed:car.speed,hp:player.hp,kills:player.kills});
 reset();
 console.log('Spawn',summary(),'entry distance',dist(player,car));
 press('KeyE');lift('KeyE');assert(driving);
@@ -37,7 +37,7 @@ let atShore=car.x;press('KeyS');step(1.5);lift('KeyS');console.log('Back out',su
 console.log('Walk',summary());save();let old=JSON.stringify(summary());reset(true);assert.equal(mode,'ready');begin();assert.equal(old,JSON.stringify(summary()));
 console.log('Saved & resumed car + walk.');
 reset();press('KeyE');press('KeyW');step(12);events.blur();assert.equal(mode,'pause');assert.equal(pressed.size,0);events.focus();
-const beforePause={x:car.x,z:car.z,trip:car.trip,fuel:car.fuel};reset(true);assert(driving);assert.equal(mode,'ready');assert.equal(car.speed,0);for(const k in beforePause)assert.equal(car[k],beforePause[k]);
+const beforePause={x:car.x,z:car.z,trip:car.trip};reset(true);assert(driving);assert.equal(mode,'ready');assert.equal(car.speed,0);for(const k in beforePause)assert.equal(car[k],beforePause[k]);
 console.log('Save/load driving passed');
 reset();press('KeyP');nodes.again.onclick();resume();press('KeyP');nodes.again.onclick();assert.equal(nodes.again.dataset.confirm,'yes');assert.equal(mode,'pause');
 `;
@@ -47,13 +47,16 @@ reset();
 const legacyCount=171,counts=[0,0,0,0];
 assert.equal(county.houses.length,36+farms.length);
 assert.equal(county.items.length,legacyCount+county.houses.length*3);
+let healed=false;
 for(const [id,d] of county.items.entries()){
  assert.equal(d.id,id);
  assert.equal(!!d.home,id>=legacyCount,'Changed legacy supply ID '+id);
  assert(county.valid(d.x,d.z,.33),'Blocked supply '+id);
  counts[d.kind]++;
  if(!d.home){
-  player.x=d.x;player.z=d.z;collect();
+  player.x=d.x;player.z=d.z;
+  if(!healed){player.hp=40;collect();assert.equal(player.hp,75,'a crate heals 35');healed=true;}
+  else collect();
   assert(d.collected,'Cannot pick up supply '+id);
  }
 }
@@ -159,8 +162,8 @@ for(const h of county.houses){
  assert(!county.roomAt(player.x,player.z)&&county.valid(player.x,player.z,.33));
 }
 assert.equal(player.found,county.items.length);
-assert.equal(player.reserve,90+counts[1]*30);
-assert.deepEqual(player.bag,[counts[0],0,counts[2],counts[3]]);
+// No ammunition, fuel or food any more: every crate is a heal kit and a count.
+assert(!('reserve' in player)&&!('bag' in player)&&!('mag' in player)&&!('sp' in player));
 save();reset(true);
 assert.equal(player.found,county.items.length);
 assert(county.items.every(d=>d.collected));

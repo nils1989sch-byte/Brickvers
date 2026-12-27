@@ -54,7 +54,7 @@ function scenarios(){
   assert.ok(!loot.some(d=>dist(d,s)<S.hl+1.5),s.id+' not on a supply');
   assert.ok(!county.roomAt(s.x,s.z),s.id+' not indoors');
   for(const o of fleet)if(o!==s)assert.ok(!overlap(s,o),s.id+' overlaps '+o.id);
-  assert.ok(s.fuel>10&&s.fuel<90,'found vehicles carry some fuel');
+  assert.ok(!('fuel' in s),'no fuel to manage');
  }
  const near=fleet.slice(1).filter(s=>dist(s,{x:0,z:0})<90).map(s=>s.kind);
  console.log('Fleet',fleet.length,'vehicles; within 90 m of the start:',near.join(', '));
@@ -86,14 +86,15 @@ function scenarios(){
   v.truck.position.set(0,0,0);v.truck.rotation.set(0,0,0);v.truck.updateMatrixWorld(true);
   p.applyMatrix4(v.truck.matrixWorld);
   assert.ok(Math.abs(p.x-lamp[0])+Math.abs(p.y-lamp[1])+Math.abs(p.z-lamp[2])<1e-6,'headlamp frame follows the '+k);
-  const start={x:car.x,z:car.z},fuel=car.fuel;
+  const start={x:car.x,z:car.z};
   pressed.add('KeyW');for(let i=0;i<120;i++)tick(dt);pressed.clear();
   pressed.add('Space');for(let i=0;i<360&&abs(car.speed)>.05;i++)tick(dt);pressed.clear();
   assert.ok(Number.isFinite(car.x+car.z+car.yaw));
   enter();
   assert.ok(!driving,'got out of the '+k);
   assert.ok(!nearCar(player.x,player.z),'exit beside, not inside');
-  console.log(k.padEnd(8),'moved',dist(car,start).toFixed(1),'m, fuel',fuel,'→',car.fuel.toFixed(1));
+  assert.ok(!('fuel' in car),'driving uses no fuel');
+  console.log(k.padEnd(8),'moved',dist(car,start).toFixed(1),'m');
  }
 
  // 3. Handling per class on an open course (map collisions off, same ground).
@@ -101,7 +102,7 @@ function scenarios(){
  const home=new Map(fleet.map(s=>[s,{x:s.x,z:s.z,yaw:s.yaw}]));
  const run=(k,setup,steps,input)=>{
   const s=fleet.find(o=>o.kind===k);mount(s);driving=true;
-  Object.assign(car,{damage:[0,0,0,0],fuel:100,speed:0,vx:0,vz:0,spin:0,ax:0,ay:0,turn:0,roll:0,pitch:0,rollV:0,pitchV:0,slip:0},setup);
+  Object.assign(car,{damage:[0,0,0,0],speed:0,vx:0,vz:0,spin:0,ax:0,ay:0,turn:0,roll:0,pitch:0,rollV:0,pitchV:0,slip:0},setup);
   car.vx=sin(car.yaw)*(setup.v||0);car.vz=cos(car.yaw)*(setup.v||0);
   pressed.clear();for(const c of input)pressed.add(c);
   let top=0,far=0,lateral=0,slide=0;const from={x:car.x,z:car.z},ax=sin(car.yaw),az=cos(car.yaw);
@@ -184,27 +185,28 @@ function scenarios(){
  county.valid=valid;
  assert.equal(victim.hp,0,'run over by the SUV');assert.ok(victim.rag,'ragdoll started');
 
- // 6. Save and load: the driven class, the others' poses, fuel and damage.
+ // 6. Save and load: the driven class, the others' poses and damage.
  reset();
  const wagon=fleet.find(o=>o.kind==='wagon');
  Object.assign(player,seat(wagon));enter();assert.equal(car,wagon);
  pressed.add('KeyW');for(let i=0;i<90;i++)tick(dt);pressed.clear();
  pressed.add('Space');for(let i=0;i<360&&abs(car.speed)>.05;i++)tick(dt);pressed.clear();
- wagon.damage=[.5,0,.2,0];wagon.lights=[false,true];wagon.fuel=33;
- const pick=fleet[0];pick.x+=3;pick.fuel=61;pick.damage=[0,.4,0,0];
- const snap={x:wagon.x,z:wagon.z,yaw:wagon.yaw,fuel:33};
+ wagon.damage=[.5,0,.2,0];wagon.lights=[false,true];
+ const pick=fleet[0];pick.x+=3;pick.damage=[0,.4,0,0];const pickX=pick.x;
+ const snap={x:wagon.x,z:wagon.z,yaw:wagon.yaw};
  save();reset(true);
  assert.ok(driving&&car.kind==='wagon'&&car.id===wagon.id,'still driving the wagon');
  for(const k in snap)assert.equal(car[k],snap[k]);
  assert.deepEqual(car.damage,[.5,0,.2,0]);assert.deepEqual(car.lights,[false,true]);
- assert.equal(fleet[0].fuel,61);assert.deepEqual(fleet[0].damage,[0,.4,0,0]);
+ assert.equal(fleet[0].x,pickX);assert.ok(!('fuel' in fleet[0]));assert.deepEqual(fleet[0].damage,[0,.4,0,0]);
  assert.equal(v.truck.userData.kind,'wagon');
  assert.ok(garage.get('pickup').parent===scene,'the parked pickup stands in the scene');
  // A save from before the fleet: car only, the pickup; everything else parked as new.
  const old=JSON.parse(localStorage['frostwache.maine.1']);
  old.car={x:5,z:.48,yaw:Math.PI/2,fuel:55,trip:3,speed:0,turn:0};delete old.fleet;delete old.active;old.driving=false;
  localStorage['frostwache.maine.1']=JSON.stringify(old);reset(true);
- assert.equal(car.kind,'pickup');assert.equal(car.fuel,55);assert.deepEqual(car.damage,[0,0,0,0]);
+ // The old save's fuel is ignored.
+ assert.equal(car.kind,'pickup');assert.equal(car.x,5);assert.ok(!('fuel' in car));assert.deepEqual(car.damage,[0,0,0,0]);
  assert.equal(v.truck.userData.kind,'pickup');
  assert.ok(fleet.slice(1).every(s=>s.damage.every(d=>d===0)),'others parked as new');
  console.log('Vehicles: placement, entering, handling, impacts, run-over and save/load passed.');

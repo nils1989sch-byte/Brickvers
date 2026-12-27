@@ -177,7 +177,8 @@
       this.county=county;this.sheet=null;this.overview=null;
     }
     // fleet: parked vehicles that can be entered, drawn as small squares.
-    draw(canvas,player,car,enemies,azimuth=0,large=false,target=null,fleet=[]){
+    // horde: {x,z,count} of a marching horde (Horde.marker()), or null.
+    draw(canvas,player,car,enemies,azimuth=0,large=false,target=null,fleet=[],horde=null){
       if(!this.sheet)this.sheet=drawTerrain(this.county);
       const c=canvas.getContext('2d'),side=large?1024:360,half=side/2;
       const yaw=large?0:azimuth,s=Math.sin(yaw),co=Math.cos(yaw);
@@ -233,12 +234,27 @@
         }
         diamond(c,x,y,large?5.3:6.7,amber,dark,large?1.6:2);
       }
+      // Horde members as small dots, so forty of them read as one mass.
       for(const e of enemies){
         if(e.hp<=0)continue;
         const [x,y]=project(e);
         if(!large&&x*x+y*y>146*146)continue;
+        if(e.horde){disk(c,x,y,large?2.6:4.6,'#ff5148');continue;}
         disk(c,x,y,large?7.5:12,'#ff553837');
         disk(c,x,y,large?4.7:7.8,'#ff5148','#350e17',large?1.5:2.1);
+      }
+      if(horde){
+        let [x,y]=project(horde);const d=Math.hypot(x,y),pulse=.5+.5*Math.sin(performance.now()/180);
+        if(!large&&d>128){
+          // Off the radar: a red arc on the rim towards the horde.
+          const a=Math.atan2(y,x);
+          c.beginPath();c.arc(0,0,166,a-.32,a+.32);c.lineWidth=10;c.strokeStyle='rgba(255,70,55,'+(.45+.45*pulse)+')';c.stroke();
+          c.beginPath();c.moveTo(Math.cos(a)*150,Math.sin(a)*150);
+          c.lineTo(Math.cos(a-.09)*136,Math.sin(a-.09)*136);c.lineTo(Math.cos(a+.09)*136,Math.sin(a+.09)*136);
+          c.closePath();c.fillStyle='#ff5148';c.fill();
+        }else{
+          disk(c,x,y,(large?16:24)+pulse*6,null,'rgba(255,70,55,'+(.4+.4*pulse)+')',large?2.5:3.5);
+        }
       }
       for(const v of fleet){
         const [x,y]=project(v);

@@ -23,7 +23,7 @@ function element(){
 const document={hidden:false,addEventListener,createElement:element,querySelector:element,
  getElementById(id){return nodes[id]??=element()}};
 document.getElementById('overlay').querySelectorAll=()=>[
- ...(nodes.inventory.hidden?[]:nodes.items.children.map(row=>row.children[1])),nodes.resume,nodes.again
+ nodes.resume,nodes.again
 ];
 const context=vm.createContext({
  THREE,assert,console,sim,device,document,addEventListener,dispatch,
@@ -74,13 +74,16 @@ function scenarios(){
   assert.ok(abs(wrap(player.yaw-v.yaw-Math.PI))<.001,'right stick should point up-screen');
   assert.ok(abs(gait.forward)<.01&&abs(gait.side)>.99,'sideways gait while aiming');
   assert.equal(gait.pace,player.pace);
-  assert.equal(player.mag,30,'aim alone must not fire');
-  return {distance:dist(origin,player),speed:player.pace,phase:player.phase,energy:player.sp};
+  assert.equal(player.shots,0,'aim alone must not fire');
+  return {distance:dist(origin,player),speed:player.pace,phase:player.phase};
  }
  const slow=strafe(.25),walk=strafe(.57),run=strafe(1);
  for(const k of ['distance','speed','phase'])assert.ok(slow[k]<walk[k]&&walk[k]<run[k],k);
  assert.ok(slow.speed>0&&walk.speed>1.8&&walk.speed<2.3&&run.speed>6);
- assert.equal(walk.energy,100);assert.ok(run.energy<100);
+ // No stamina: a long sprint keeps its pace.
+ device.axes=[-1,0,0,-1];
+ for(let i=0;i<10;i++){player.x=-2.7;player.z=2.55;frames(60);assert.ok(player.pace>6,'sprint without end');}
+ device.axes.fill(0);frames();
  console.log('Strafe speed (m/s):',...[slow,walk,run].map(s=>s.speed.toFixed(2)));
  button(L2);device.axes[3]=0;const yaw=player.yaw;frames(4);
  assert.equal(player.yaw,yaw,'L2 holds aim while moving');
@@ -93,13 +96,14 @@ function scenarios(){
  assert.equal($('light')['aria-pressed'],'false');
  button(L1,0);frames();tap(L1);assert.ok(v.lampOn);
  device.axes[2]=1;button(R2,.15);frames(4);
- assert.equal(player.mag,30,'light trigger pressure');
- button(R2);frames();assert.equal(player.mag,29);assert.ok(activeShot.visible);
- frames(10);assert.ok(player.mag<29,'sustained fire');
+ assert.equal(player.shots,0,'light trigger pressure');
+ button(R2);frames();assert.equal(player.shots,1);assert.ok(activeShot.visible);
+ frames(10);assert.ok(player.shots>1,'sustained fire');
+ // Endless magazine: four seconds of fire never pause for a reload.
+ const burst=player.shots;frames(240);
+ assert.ok(player.shots-burst>=32,'fire rate holds without reloading');
  button(R2,0);device.axes[2]=0;
- const spent=30-player.mag;
- tap(square);assert.ok(player.reload>0);frames(90);
- assert.equal(player.mag,30);assert.equal(player.reserve,90-spent);
+ tap(square);assert.ok(!('mag' in player)&&!('reserve' in player)&&!('reload' in player),'no ammunition to manage');
  tap(down);assert.notEqual(v.zoom,1);
 
  tap(options);assert.equal(mode,'pause');assert.equal(document.activeElement,$('resume'));
@@ -107,10 +111,15 @@ function scenarios(){
  tap(up);assert.equal(document.activeElement,$('resume'));
  button(cross);frames(5);assert.equal(mode,'play');assert.ok(!driving,'resume is not enter');
  button(cross,0);frames();
- player.hp=42;player.bag[0]=1;
- tap(triangle);assert.equal(mode,'bag');
- tap(cross);assert.equal(player.hp,92);assert.equal(player.bag[0],0);
- tap(circle);assert.equal(mode,'play');assert.ok(player.dash<=0);
+ // No backpack: △ does nothing; health returns on its own after four quiet seconds.
+ for(const e of enemies)scene.remove(e.m);enemies.length=0;spawnTimer=99;Horde.state.timer=999;
+ player.hp=42;player.calm=0;
+ tap(triangle);assert.equal(mode,'play');
+ frames(180);assert.equal(player.hp,42,'no regeneration while hurt recently');
+ frames(120);assert.ok(player.hp>42&&player.hp<100,'regeneration started');
+ frames(600);assert.equal(player.hp,100,'back to full health');
+ tap(circle);assert.equal(mode,'play');assert.ok(player.dash>0||player.rest>0,'circle dodges');
+ frames(60);assert.ok(player.dash<=0);
  tap(up);assert.equal(mode,'map');
  const x=player.x;
  device.axes[0]=.65;frames(10);device.axes[0]=0;
@@ -130,7 +139,7 @@ function scenarios(){
   start();tap(cross);
   assert.ok(driving&&!v.hero.visible&&!v.lampOn&&$('light').hidden);
   button(R2,pressure);frames(30);
-  assert.equal(player.mag,30);assert.ok(car.trip>0&&car.fuel<100);
+  assert.equal(player.shots,0);assert.ok(car.trip>0);
   return car.speed;
  }
  const half=driveForHalfSecond(.52),full=driveForHalfSecond(1);
@@ -147,10 +156,10 @@ function scenarios(){
  // Input held through a disconnect or a focus change must be released first.
  device.connected=false;frames();assert.equal(mode,'pause');
  device.connected=true;button(R2);frames(4);assert.equal(mode,'pause');
- tap(options);frames(10);assert.equal(mode,'play');assert.equal(player.mag,30);
- button(R2,0);frames();button(R2);frames();assert.equal(player.mag,29);
+ tap(options);frames(10);assert.equal(mode,'play');assert.equal(player.shots,0);
+ button(R2,0);frames();button(R2);frames();assert.equal(player.shots,1);
  dispatch('blur');assert.equal(mode,'pause');dispatch('focus');frames();
- tap(circle);frames(10);assert.equal(mode,'play');assert.equal(player.mag,29);
+ tap(circle);frames(10);assert.equal(mode,'play');assert.equal(player.shots,1);
  console.log('Controller integration passed: movement, aim, light, combat, menus, doors, pickup, reconnect and focus.');
 }
 vm.runInContext('('+scenarios.toString()+')()',context,{filename:'controller-scenarios.js'});

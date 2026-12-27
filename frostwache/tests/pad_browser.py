@@ -27,11 +27,11 @@ with sync_playwright() as pw:
     page.evaluate('readStick();deviceSim.axes[0]=.57;deviceSim.axes[3]=-1;readStick();for(let i=0;i<60;i++)tick(1/120);redraw(.01,true)')
     assert page.evaluate("pad.active&&!$('controller').hidden&&mode==='play'&&player.pace>2&&player.pace<2.1")
     assert page.evaluate("""$('keys').innerText.includes('L1')&&$('enter').querySelector('kbd').textContent==='✕'
-        &&$('keys').getBoundingClientRect().right < document.querySelector('.weapon').getBoundingClientRect().left""")
+        &&$('keys').getBoundingClientRect().right < (document.querySelector('.weapon')?.getBoundingClientRect().left??innerWidth)""")
     page.evaluate('deviceSim.axes.fill(0);readStick();tapButton(4)')
     assert page.evaluate("!player.light&&$('light').getAttribute('aria-pressed')==='false'")
     page.evaluate('tapButton(9)')
-    assert page.evaluate("mode==='pause'&&document.activeElement===$('resume')&&$('guide').innerText.includes('Rechter Stick')")
+    assert page.evaluate("mode==='pause'&&document.activeElement===$('resume')&&$('guide').innerText.includes('Zielen')")
     page.evaluate('tapButton(0);tapButton(12)')
     assert page.evaluate("mode==='map'&&$('county').dataset.cursor==='on'")
     page.evaluate('tapButton(0)')

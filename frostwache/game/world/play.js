@@ -5,10 +5,13 @@ const wrap=a=>Math.atan2(sin(a),cos(a));
 const sound=new GameAudio(),engine=new DriveAudio(sound);
 const pressed=new Set(),sticks={move:{x:0,y:0},fire:{x:0,y:0}},cursor={x:0,y:0,held:false,active:false};
 const isPhone=()=>getComputedStyle($('touch')).display!=='none';
-const lootNames=['Verbandskasten','Munition','Benzin','Proviant'];
+// Supply crates heal; no ammo, fuel, food or stamina to manage.
+const HEAL=35,REGEN={wait:4,rate:12},DODGE_COOL=.6;
 let v,county,map,player,car,driving,mode='loading',before='ready',items=[],enemies=[],target=null;
 let clock=0,played=0,flash=0,notice=0,hit=0,wheel=0,spawnTimer=0,stashTimer=0,radarTimer=0;
 let touchInput=false,activeShot=null,last=0,slowmo=0,rumbleTimer=0,smokeTimer=0;
+// Crowd bookkeeping: grid rebuild timer, last hit-stop, last moment of action (calm HUD), frame counter for LOD.
+let gridTimer=0,lastStop=-9,action=0,frameNo=0,killPop=0;
 const debris=[];
 const focus=()=>driving?car:player;
 const key=(a,b)=>Number(pressed.has(a)||pressed.has(b));
@@ -39,16 +42,21 @@ function save(){
  try{localStorage.setItem('frostwache.maine.1',JSON.stringify(data));}catch{}
 }
 function reset(load=false){
- player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,sp:100,mag:30,reserve:90,bag:[0,0,0,0],kills:0,found:0,phase:0,run:0,cool:0,reload:0,inv:0,dash:0};
+ player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,kills:0,found:0,hordes:0,shots:0,phase:0,run:0,cool:0,inv:0,dash:0,rest:0,calm:0};
  freshFleet();
  county.restorePosts();
- driving=false;target=null;clock=played=wheel=notice=flash=hit=stashTimer=radarTimer=0;spawnTimer=6;
+ driving=false;target=null;clock=played=wheel=notice=flash=hit=stashTimer=radarTimer=gridTimer=action=0;spawnTimer=3;lastStop=-9;
+ Horde.reset();
  if(!load){v.snow.tiles.clear();v.snow.data.fill(0);v.snow.time=v.snow.next=0;v.snow.tex.needsUpdate=true;}
  for(let d of county.items)d.collected=false;
  if(load)try{
   const data=JSON.parse(localStorage.getItem('frostwache.maine.1'));
   if(data&&land(data.player.x,data.player.z)&&land(data.car.x,data.car.z)){
-   Object.assign(player,data.player,{cool:0,reload:0,inv:1,dash:0,run:0,vx:0,vz:0,pace:0});
+   Object.assign(player,data.player,{cool:0,inv:1,dash:0,rest:0,calm:0,run:0,vx:0,vz:0,pace:0});
+   // Older saves carry stamina, magazine, reserve and backpack: dropped.
+   for(const k of ['sp','mag','reserve','bag','reload','tired'])delete player[k];
+   for(const k of ['kills','found','hordes','shots'])if(!Number.isFinite(player[k]))player[k]=0;
+   if(!Number.isFinite(player.hp)||player.hp<=0)player.hp=100;
    // Saves from before the fleet hold only the pickup as car; a vehicle no
    // longer parked in this world falls back to the pickup.
    const byId=id=>fleet.find(s=>s.id===id);
@@ -103,17 +111,17 @@ function enter(){
   const pick=reachable();
   if(!pick){say('Geh näher an ein Fahrzeug');return;}
   if(pick!==car)mount(pick);
-  driving=true;player.reload=0;
+  driving=true;
   // Settle into the seat: the body dips on its springs.
   Object.assign(car,{vx:car.vx||0,vz:car.vz||0,spin:car.spin||0});car.pitchV+=.45;car.rollV+=.3;
   sound.play('door',0,.6);pad.rumble(.18,70);
-  if(car.kind!=='pickup')say(spec(car).name+' · Tank '+Math.ceil(car.fuel)+' %',1.6);
+  if(car.kind!=='pickup')say(spec(car).name,1.4);
   if(isPhone())say('Links lenken · Rechts Gas geben',2);
  }
  county.reveal(focus().x,focus().z,driving);clear();changeDash();save();
 }
 // ── Vehicles ────────────────────────────────────────────────────────────────
-// Every drivable vehicle has its own state (pose, fuel, damage, lamps) in
+// Every drivable vehicle has its own state (pose, damage, lamps) in
 // `fleet`; `car` is the one currently driven or last driven. Models live in
 // `garage`; the driven one is mounted in the rig v.truck (Actors.truck), which
 // lighting.js, beams.js and weather.js follow for headlamps and beams.
@@ -128,7 +136,7 @@ let garageRig=null;
 // factor [road, snow and ice], rear extra rear-axle grip (<1 tail-happy),
 // drag coasting drag [road, snow], sink extra drag ploughing through snow
 // under power, assist drift-assist rate, mass t (vehicle impacts), armor
-// damage factor, thirst fuel factor, wheels [along, lateral, wide] rear first,
+// damage factor, thirst (unused since fuel was removed), wheels [along, lateral, wide] rear first,
 // tc traction control (drive force capped at this share of axle grip).
 // Winter vs. all-season vs. summer tyre grip on packed snow follows measured
 // stopping distances (winter ~35 % shorter than all-season, ~50 % shorter than summer).
@@ -167,8 +175,9 @@ function probes(s){
  const S=spec(s),r=S.hw+.01,f=S.hl-.86*S.hw/1.02;
  return {r,f:[-f,0,f]};
 }
-function freshCar(kind='pickup',id='pickup',x=1.1,z=.48,yaw=Math.PI*.5,fuel=100){
- return {id,kind,x,z,yaw,speed:0,fuel,turn:0,trip:0,rearTrip:0,braking:false,
+// Vehicles have no fuel: every one drives as long as it holds together.
+function freshCar(kind='pickup',id='pickup',x=1.1,z=.48,yaw=Math.PI*.5){
+ return {id,kind,x,z,yaw,speed:0,turn:0,trip:0,rearTrip:0,braking:false,
   vx:0,vz:0,spin:0,ax:0,ay:0,slip:0,roll:0,pitch:0,rollV:0,pitchV:0,damage:[0,0,0,0],lights:[true,true]};
 }
 // Parking places, fixed per county: driveways, police posts, gas station
@@ -182,6 +191,8 @@ function parking(){
  const out=[],loot=county.items.filter(d=>!d.home);
  // Spawn and the lanes the start-up checks drive stay clear.
  const keep=[[1.1,.48],[-2.7,2.55],[-2,27],[9,-4],[7,4]];
+ // Snowed-in cars County.dress() left drivable (Pinebrook, gas stations, checkpoints).
+ const snowed=county.parked||[];
  const ok=(kind,x,z,yaw)=>{
   const S=Actors.VEHICLES[kind],ax=sin(yaw),az=cos(yaw),r=max(.8,S.hw+.15),f=S.hl-S.hw*.8;
   if(keep.some(([a,b])=>hypot(x-a,z-b)<34))return false;
@@ -195,6 +206,7 @@ function parking(){
    if(abs(u)<2.7+S.hl&&w>3&&w<11)return false; // walk from the front door
   }
   if(loot.some(d=>hypot(d.x-x,d.z-z)<S.hl+1.8))return false;
+  if(snowed.some(o=>hypot(o.x-x,o.z-z)<S.hl+Actors.VEHICLES[o.kind].hl+1))return false;
   return !out.some(o=>hypot(o.x-x,o.z-z)<S.hl+Actors.VEHICLES[o.kind].hl+1);
  };
  const place=(kind,x,z,yaw)=>{
@@ -203,7 +215,8 @@ function parking(){
    for(const turn of [0,Math.PI,Math.PI/2,-Math.PI/2]){
     const y=yaw+turn;
     if(!ok(kind,px,pz,y))continue;
-    out.push({id:kind+'@'+Math.round(px)+','+Math.round(pz),kind,x:px,z:pz,yaw:y,variant:floor(hash()*4),fuel:Math.round(18+hash()*67)});
+    out.push({id:kind+'@'+Math.round(px)+','+Math.round(pz),kind,x:px,z:pz,yaw:y,variant:floor(hash()*4)});
+    hash(); // the former fuel draw, kept so every later place and variant stays the same
     return true;
    }
   }
@@ -236,21 +249,37 @@ function parking(){
  for(const [x,z,yaw] of [[-73,-62,0],[73,64,Math.PI],[-91,206,0]])place('plow',x,z,yaw);
  for(const [x,z] of [[22,-78],[-58,76]])place('sled',x,z,hash()*Math.PI*2);
  place('suv',-92,22,0);
+ for(const p of snowed){
+  let id='snow:'+p.kind+'@'+Math.round(p.x)+','+Math.round(p.z);
+  while(out.some(o=>o.id===id))id+="'";
+  out.push({id,kind:p.kind,x:p.x,z:p.z,yaw:p.yaw,variant:p.paint||0,snow:p.snow});
+ }
  parkCache.set(county,out);
  return out;
 }
-// Build the models once per rig (scene); the pickup model is the one in v.truck.
+// Plan the models once per rig (scene); the pickup model is the one in v.truck.
+// Parked models are built on first use (near the view, entered or hit), so a
+// large fleet costs nothing until the player gets close.
+const garagePlan=new Map();
 function stockGarage(){
  if(garageRig===v.truck)return;
- garageRig=v.truck;garage.clear();
+ garageRig=v.truck;garage.clear();garagePlan.clear();
  garage.set('pickup',v.truck.userData.model||v.truck);
- for(const p of parking()){
-  const m=Actors.vehicle(p.kind,p.variant);m.visible=false;v.scene.add(m);garage.set(p.id,m);
- }
+ for(const p of parking())garagePlan.set(p.id,p);
 }
+garage.get=function(id){
+ let m=Map.prototype.get.call(this,id);
+ if(m||!garagePlan.has(id))return m;
+ const p=garagePlan.get(id);
+ m=Actors.vehicle(p.kind,p.variant);m.visible=false;v.scene.add(m);this.set(id,m);
+ m.userData.power?.(false);
+ const s=fleet.find(o=>o.id===id);
+ if(s)rebuildWreck(s);
+ return m;
+};
 function freshFleet(){
  stockGarage();
- fleet=[freshCar()].concat(parking().map(p=>freshCar(p.kind,p.id,p.x,p.z,p.yaw,p.fuel)));
+ fleet=[freshCar()].concat(parking().map(p=>Object.assign(freshCar(p.kind,p.id,p.x,p.z,p.yaw),p.snow?{snow:p.snow}:{})));
  mount(fleet[0]);
 }
 // Put a vehicle in the rig; every other model stands in the scene, lamps dark.
@@ -259,6 +288,8 @@ function mount(s){
  v.truck.userData.mount?.(garage.get(s.id));
  for(const o of fleet){
   if(o===s)continue;
+  o.placed=false;
+  if(!garage.has(o.id))continue;
   const m=garage.get(o.id);
   if(m.parent!==v.scene)v.scene.add(m);
   m.userData.power?.(false);o.placed=false;
@@ -269,14 +300,15 @@ function mount(s){
 function revive(s,data){
  const {id,kind}=s;
  Object.assign(s,data,{id,kind,speed:0,turn:0,braking:false,vx:0,vz:0,spin:0,ax:0,ay:0,roll:0,pitch:0,rollV:0,pitchV:0,slip:0});
- if(!Number.isFinite(s.fuel))s.fuel=100;
+ delete s.fuel; // older saves
  if(!Number.isFinite(s.trip))s.trip=0;
  if(!Array.isArray(s.damage)||s.damage.length!==4||!s.damage.every(Number.isFinite))s.damage=[0,0,0,0];
  s.damage=s.damage.map(d=>clamp(d));
  if(!Array.isArray(s.lights)||s.lights.length!==2)s.lights=[true,true];
  if(!Number.isFinite(s.rearTrip))s.rearTrip=s.trip;
+ if(!Array.isArray(s.dents))s.dents=[];
 }
-const slim=s=>({id:s.id,kind:s.kind,x:s.x,z:s.z,yaw:s.yaw,fuel:s.fuel,trip:s.trip,rearTrip:s.rearTrip,damage:s.damage,lights:s.lights});
+const slim=s=>({id:s.id,kind:s.kind,x:s.x,z:s.z,yaw:s.yaw,trip:s.trip,rearTrip:s.rearTrip,damage:s.damage,lights:s.lights,dents:s.dents,snow:s.snow});
 // The vehicle within reach of the player, nearest body edge first (pickup: 5.35 m from its centre).
 function reachable(){
  let best=null,score=Infinity;
@@ -333,16 +365,14 @@ function drive(dt){
  car.turn=mix(car.turn,steer,1-Math.exp(-(steer?7.5:10)*dt));
  const delta=clamp(car.turn+pull*min(1,abs(u)/6),-1,1)*C.lock/(1+(u/12)**2);
  let push=0,stop=0;
- const fuel=car.fuel>0;
  if(gas>0){
   if(u<-.5)stop=max(stop,gas*C.brake);
-  else if(fuel&&!park)push+=gas*C.power*health*(road?C.roadPower??1:C.offPower)*clamp(1-(max(0,u)/limit)**4);
+  else if(!park)push+=gas*C.power*health*(road?C.roadPower??1:C.offPower)*clamp(1-(max(0,u)/limit)**4);
  }
  if(brake>0){
   if(u>.5)stop=max(stop,brake*C.brake);
-  else if(fuel&&!park)push-=brake*C.reverse*health*clamp(1-(max(0,-u)/C.back)**4);
+  else if(!park)push-=brake*C.reverse*health*clamp(1-(max(0,-u)/C.back)**4);
  }
- if(!fuel&&gas)say('Tank leer · Benzin im Rucksack nutzen');
  car.braking=Boolean(stop>0||park);
  // Weight moves to the front axle under braking and to the rear under power.
  const L=C.a+C.b,g=9.81;
@@ -506,8 +536,9 @@ function bump(){
   const lever=(o.x-car.x)*nz-(o.z-car.z)*nx;
   o.spin=(o.spin||0)+clamp(lever*J/mb*.08,-2,2);car.spin-=clamp(lever*J/ma*.05,-1.5,1.5);
   const speed=-vn;
-  impact(speed*clamp(2*share,.25,1.6),nx,nz,hit.at,car);
-  if(back)impact(speed*clamp(2*(1-share),.25,1.6),back.nx,back.nz,back.at,o);
+  const h=min(spec(car).h,spec(o).h);
+  impact(speed*clamp(2*share,.25,1.6),nx,nz,hit.at,car,h,o);
+  if(back)impact(speed*clamp(2*(1-share),.25,1.6),back.nx,back.nz,back.at,o,h,car);
  }
 }
 // Vehicles knocked loose roll out against parking-brake friction.
@@ -546,10 +577,12 @@ function onCrash(x,z,speed,normal){
 }
 // Damage per zone from the impact speed, dents and feedback. s is the
 // vehicle hit (default: the one driven); feedback only for the driven one.
-function impact(speed,nx,nz,at,s=car){
+function impact(speed,nx,nz,at,s=car,height,other=null){
  if(speed<1.4)return;
  const S=spec(s),ax=sin(s.yaw),az=cos(s.yaw),own=s===car;
  const hx=s.x+ax*at-nx*S.hw*1.03,hz=s.z+az*at-nz*S.hw*1.03;
+ // Locate the contact on the body before crash handlers move the obstacle (snapped posts).
+ const spot=other?toward(s,S,other.x,other.z):own?touched(s,S):null;
  if(own)onCrash(hx,hz,speed,{x:nx,z:nz});
  const front=-(nx*ax+nz*az),left=-(nx*az-nz*ax);
  const zone=front>.55?0:front<-.55?1:left>0?2:3;
@@ -559,19 +592,21 @@ function impact(speed,nx,nz,at,s=car){
   const side=left>.2?0:left<-.2?1:energy>.22?-1:(s.trip*7|0)%2;
   if(side<0)s.lights=[false,false];else s.lights[side]=false;
  }
- const len=S.hl*.973,wide=S.hw*.96,y=S.h*.66;
- const lx=zone<2?clamp(left*1.1+range(-.35,.35),-.85,.85)*wide/.98:zone===2?wide:-wide;
- const lz=zone===0?len:zone===1?-len:clamp(at,-len*.86,len*.86);
- garage.get(s.id)?.userData.dent?.(lx,y,lz,zone<2?0:zone===2?-1:1,zone===0?-1:zone===1?1:0,min(.34,energy*.55+.02));
+ // Dent exactly where it struck (deform.js): contact and direction in body space.
+ const hit=Deform.local(s,S,spot?spot.at:at,nx,nz,clamp(min(S.h,height??S.h)*.5,.42,1.05),spot?.side||0);
+ crushAt(s,hit.x,hit.y,hit.z,hit.dx,hit.dz,energy);
  refreshWreck(true,s);
  // Splinters at the contact, snow shaken off the roof.
  const g=ground(s.x,s.z);
  Shards.burst(hx,g+.7,hz,(s.vx||0)+nx*speed*.3,(s.vz||0)+nz*speed*.3,min(26,floor(4+energy*45)));
  Shards.burst(s.x,g+S.h*1.45,s.z,s.vx||0,s.vz||0,min(22,floor(3+speed*1.1)),true);
  if(!own)return;
+ // Feedback in tiers: a knock is sound and rumble, a crash adds camera
+ // trauma, a smash a short hit-stop that grows with the closing speed.
  sound.play('hurt',0,min(.7,.18+speed*.03));pad.rumble(min(1,.25+speed*.05),min(400,90+speed*14));
  shake(-nx,-nz,min(.6,speed*.035));
- if(speed>9)slowmo=max(slowmo,.07);
+ if(speed>5)v.shake?.(min(.5,(speed-5)*.04));
+ if(speed>9)slowmo=max(slowmo,min(.12,.05+(speed-9)*.006));
  if(speed>7)say('Aufprall · '+S.name+' beschädigt',1.4);
 }
 // Apply zone state to a model; parts that come off become debris.
@@ -588,14 +623,46 @@ function refreshWreck(loose=false,s=car){
   if(debris.length>14)v.scene.remove(debris.shift().m);
  }
 }
-// After loading or resetting, rebuild dents from the saved zone damage.
+// Where on the body a crash touched, in body space {side,at}: the other
+// vehicle's centre seen from this one, or the blocked points just outside
+// the body outline against the map.
+function toward(s,S,x,z){
+ const ax=sin(s.yaw),az=cos(s.yaw),dx=x-s.x,dz=z-s.z;
+ return {side:clamp(dx*az-dz*ax,-S.hw*.8,S.hw*.8),at:clamp(dx*ax+dz*az,-S.hl,S.hl)};
+}
+function touched(s,S){
+ const ax=sin(s.yaw),az=cos(s.yaw),W=S.hw+.22,L=S.hl+.22;
+ let n=0,side=0,at=0;
+ for(let i=0;i<44;i++){
+  // Walk the outline: front, left, rear, right.
+  const t=i/44*4,e=t%1,k=t|0;
+  const u=k===0?mix(-W,W,e):k===1?W:k===2?mix(W,-W,e):-W,w=k===0?L:k===1?mix(L,-L,e):k===2?-L:mix(-L,L,e);
+  if(county.valid(s.x+u*az+w*ax,s.z-u*ax+w*az,.28))continue;
+  n++;side+=u;at+=w;
+ }
+ return n?{side:clamp(side/n,-S.hw*.85,S.hw*.85),at:clamp(at/n,-S.hl,S.hl)}:null;
+}
+// Dent a vehicle body at a local point and keep the hit for the save.
+function crushAt(s,x,y,z,dx,dz,energy){
+ const rec=garage.get(s.id)?.userData.crush?.(x,y,z,dx,dz,energy);
+ if(!rec)return;
+ (s.dents??=[]).push(rec);
+ if(s.dents.length>24)s.dents.splice(s.dents.findIndex(h=>h[5]===min(...s.dents.map(d=>d[5]))),1);
+}
+// After loading or resetting, replay the recorded dents; saves from before
+// local dents only carry zone damage, which dents the middle of each zone.
 function rebuildWreck(s=car){
+ if(!garage.has(s.id))return; // built later, on first use
  const ud=garage.get(s.id)?.userData;
  if(!ud?.restore)return;
  ud.restore();
- const S=spec(s),len=S.hl*.973,wide=S.hw*.96,y=S.h*.66;
- const at=[[0,y,len,0,-1],[0,y,-len,0,1],[wide,y,.3,-1,0],[-wide,y,.3,1,0]];
- s.damage.forEach((d,i)=>{if(d>.02)ud.dent(...at[i],min(.34,d*.4));});
+ ud.snowCap?.(s.snow||0);
+ if(Array.isArray(s.dents)&&s.dents.length){for(const h of s.dents)if(Array.isArray(h)&&h.length===6)ud.crush?.(...h,true);}
+ else{
+  const S=spec(s),len=S.hl*.973,wide=S.hw*.96,y=S.h*.5;
+  const at=[[0,y,len,0,-1],[0,y,-len,0,1],[wide,y,.3,-1,0],[-wide,y,.3,1,0]];
+  s.damage.forEach((d,i)=>{if(d>.02)ud.crush?.(...at[i],min(1,d*.8),true);});
+ }
  refreshWreck(false,s);
 }
 function tumble(dt){
@@ -612,14 +679,13 @@ function tumble(dt){
   }
  }
 }
-// Advance along the resolved pose: odometer, fuel, tyre tracks and spray.
+// Advance along the resolved pose: odometer, tyre tracks and spray.
 function travel(x,z,yaw,dt){
  const C=handling(car),dx=x-car.x,dz=z-car.z,ds=hypot(dx,dz);
  const ax=sin(yaw),az=cos(yaw),forward=dx*ax+dz*az;
  const road=roadDist(x,z)<4.4,park=pressed.has('Space')||pad.down(1);
  car.x=x;car.z=z;car.yaw=yaw;car.trip+=forward;
  if(!park)car.rearTrip=(car.rearTrip??car.trip)+forward;
- car.fuel=max(0,car.fuel-ds*(road?.025:.034)*C.thirst);
  wheel+=ds;
  // Denser stamps while sliding so the swept tyre footprints form a wide drift track.
  if(wheel>(car.slip>.12?.035:.089)){
@@ -663,18 +729,16 @@ function controls(){
  return {x:(x*cos(v.yaw)+y*sin(v.yaw))/len,z:(-x*sin(v.yaw)+y*cos(v.yaw))/len,analog:!keyboard};
 }
 function dodge(){
- if(player.sp<32||driving||player.dash>0)return;
+ if(driving||player.dash>0||player.rest>0)return;
  const m=controls(),n=hypot(m.x,m.z);
  player.dodge=n<.2?{x:sin(player.yaw),z:cos(player.yaw)}:{x:m.x/n,z:m.z/n};
- player.dash=.215;player.inv=.42;player.sp-=32;sound.play('dodge');
+ player.dash=.215;player.inv=.42;player.rest=DODGE_COOL;sound.play('dodge');
 }
 function walk(dt){
  const dash=player.dash>0,m=dash?player.dodge:controls(),power=clamp(hypot(m.x,m.z));
  const onFloor=county.roomAt(player.x,player.z);
  let sprint=m.analog?smooth(.72,1,power):Number(pressed.has('ShiftLeft'));
- if(player.sp<1)player.tired=true;
- if(player.sp>28)player.tired=false;
- if(player.tired||onFloor)sprint=0;
+ if(onFloor)sprint=0; // no stamina: sprint as long as you like
  // Deep powder slows the next step (measured ahead, so trodden furrows are quick again).
  const ahead=Math.atan2(m.x,m.z),deep=onFloor||!power?0:v.snow.depthAt?.(player.x+sin(ahead)*.5,player.z+cos(ahead)*.5)||0;
  player.deep=mix(player.deep||0,deep,1-Math.exp(-dt*6));
@@ -716,16 +780,12 @@ function walk(dt){
    }
   }
  }
- if(!dash)player.sp=clamp(player.sp+dt*(pace>2.9&&sprint>0?-22*sprint*(1+1.5*(player.deep||0)):pace>.5&&player.deep>.25?-4*player.deep:13),0,100);
  if(!!onFloor!==!!county.roomAt(player.x,player.z))sound.play('door',0,.75);
  county.reveal(player.x,player.z,false);
  if(abs(player.x+597)<.25||abs(player.z)>596.8)say('Grenze von Oak County');
 }
-function reload(){
- if(driving||player.mag>=30||player.reload)return;
- if(!player.reserve){say('Keine Munition · Suche Vorräte');return;}
- player.reload=1.36;sound.play('reload');
-}
+// The magazine never runs dry. Kept as a no-op for bindings that still call it.
+function reload(){}
 const ray=new T.Raycaster(),aimPlane=new T.Plane(new T.Vector3(0,1,0),0),aimPoint=new T.Vector3();
 function aim(){
  const auto=pressed.has('KeyF')||sticks.fire.id!=null&&hypot(sticks.fire.x,sticks.fire.y)<.2;
@@ -751,40 +811,63 @@ function aim(){
  if(best)player.yaw=Math.atan2(best.x-player.x,best.z-player.z);
  return !auto||!!best;
 }
-function spawn(x,z){
- if(!county.valid(x,z)||county.roomAt(x,z))return;
- let m=Actors.person(1+floor(random()*4));v.scene.add(m);
- enemies.push({x,z,m,yaw:Math.atan2(focus().x-x,focus().z-z),hp:3,phase:range(0,TAU),speed:range(.84,1.71),cool:0,stagger:0,alert:false,walk:0,dead:0});
+// ── Zombies ─────────────────────────────────────────────────────────────────
+// Kinds and hordes live in horde.js. Living zombies kept around the player:
+// 14 by day, 22 at night, two more in Pinebrook; hordes come on top.
+const isNight=()=>{const d=daycycle();return !!d&&(d.time<6.5||d.time>19.5);};
+function crowd(p){return (isNight()?22:14)+(district(p.x,p.z)==='Pinebrook'?2:0);}
+function spawn(x,z,kind,marching=false){
+ if(!county.valid(x,z)||county.roomAt(x,z)||!land(x,z))return null;
+ kind??=Horde.pick(isNight());
+ const K=Horde.TYPES[kind]||Horde.TYPES.shambler;
+ const m=Horde.dress(Actors.person(1+floor(random()*4)),kind);v.scene.add(m);
+ const e={x,z,m,kind,yaw:Math.atan2(focus().x-x,focus().z-z),hp:K.hp,phase:range(0,TAU),speed:range(...(marching?K.march:K.speed)),
+  cool:0,stagger:0,alert:false,walk:0,dead:0,think:random()*.3,acc:0,id:enemies.length+frameNo};
+ enemies.push(e);
+ return e;
 }
 function kill(e){
- e.hp=0;player.kills++;sound.play('hit',0,.45);e.walk=0;
+ e.hp=0;e.killed=true;e.m.visible=true;player.kills++;killPop=.35;action=played;sound.play('hit',0,.45);e.walk=0;
 }
-// Bumper hit: the body takes the pickup's velocity plus a sideways deflection and
-// a lift, the pickup loses a little speed. Juice: rumble, hit-stop, camera kick.
+// A ragdoll while the budget allows (physics.js simulates eight); past it the
+// body simply topples and slides (see hostiles and redraw), which stays cheap
+// when a vehicle ploughs through a horde.
+function ragdoll(e,impulse){
+ let awake=0;
+ for(const b of Ragdoll.bodies)if(!b.asleep)awake++;
+ if(awake<6&&Ragdoll.start(e,impulse))return true;
+ e.vx=impulse.x*.55;e.vz=impulse.z*.55;e.yaw=Math.atan2(impulse.x,impulse.z);
+ return false;
+}
+// Bumper hit: the body takes the vehicle's velocity plus a sideways deflection and
+// a lift, the vehicle loses a little speed (a brute a lot). Juice: rumble,
+// hit-stop (at most every .45 s, so a horde does not turn into slow motion), camera kick.
 function runOver(e){
  const speed=max(.01,hypot(car.vx,car.vz)),ax=sin(car.yaw),az=cos(car.yaw),S=spec(car);
  const side=(e.x-car.x)*az-(e.z-car.z)*ax,along=(e.x-car.x)*ax+(e.z-car.z)*az,away=Math.sign(side)||1;
+ const heavy=Horde.TYPES[e.kind]?.heavy||0;
  kill(e);
- Ragdoll.start(e,{x:car.vx*1.05+az*away*speed*.2,y:1.4+speed*.14,z:car.vz*1.05-ax*away*speed*.2,low:true});
- const keep=1-min(.1,.03+speed*.002);
- car.vx*=keep;car.vz*=keep;car.spin-=away*min(.06,speed*.003)*Math.sign(along||1);
+ ragdoll(e,{x:car.vx*1.05+az*away*speed*.2,y:1.4+speed*.14,z:car.vz*1.05-ax*away*speed*.2,low:true});
+ const keep=1-(heavy?min(.3,.12+speed*.006):min(.06,.02+speed*.0015));
+ car.vx*=keep;car.vz*=keep;car.spin-=away*min(.06,speed*.003)*(1+heavy)*Math.sign(along||1);
  const zone=along>S.hl*.57?0:along<-S.hl*.57?1:side>0?2:3;
- car.damage[zone]=min(1,car.damage[zone]+min(.05,.008+speed*.0018)*handling(car).armor);
- if(zone<2)garage.get(car.id)?.userData.dent?.(clamp(side,-.8,.8)*S.hw/1.02,S.h*.59,(zone?-1:1)*S.hl*.973,0,zone?1:-1,.035+speed*.0025,.6*S.hl/2.62);
+ // Small dents per body, so a run through forty zombies scuffs but does not wreck the vehicle.
+ car.damage[zone]=min(1,car.damage[zone]+(heavy?min(.08,.02+speed*.003):min(.012,.002+speed*.0005))*handling(car).armor);
+ if(zone<2)crushAt(car,clamp(side,-.8,.8)*S.hw/1.02,S.h*.5,(zone?-1:1)*S.hl*.973,0,zone?1:-1,.01+speed*.003);
  Gore.splat(e.x,e.z,car.vx/speed,car.vz/speed,clamp(speed/18,.25,1));
- sound.play('hurt',0,.32);pad.rumble(min(1,.45+speed*.025),150);
- shake(car.vx/speed,car.vz/speed,min(.45,.12+speed*.012));
- if(speed>7)slowmo=max(slowmo,.055);
+ sound.play('hurt',0,.32);pad.rumble(min(1,.45+speed*.025+heavy*.2),150);
+ shake(car.vx/speed,car.vz/speed,min(.45,.12+speed*.012+heavy*.1));
+ if(speed>7&&played-lastStop>.45){slowmo=max(slowmo,.055);lastStop=played;}
 }
 // Nudge the camera target; scene.js eases it back on its own.
 function shake(dx,dz,amount){
  if(!v.target)return;
  v.target.x+=dx*amount;v.target.z+=dz*amount;v.target.y-=amount*.35;
 }
+// Endless ammunition: the fire rate is the only limit.
 function fire(){
- if(driving||player.cool>0||player.reload>0)return;
- if(player.mag===0){reload();player.cool=.3;return;}
- player.mag--;player.cool=.112;pad.rumble(.28,65);sound.play('shoot');
+ if(driving||player.cool>0)return;
+ player.shots++;player.cool=.112;action=played;pad.rumble(.28,65);sound.play('shoot');
  const u=sin(player.yaw),w=cos(player.yaw);
  let range=52,victim=null;
  for(const e of enemies){
@@ -793,9 +876,10 @@ function fire(){
  }
  for(let d=.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)){range=d;victim=null;break;}
  if(victim){
-  sound.play('hit');victim.stagger=.17;victim.alert=true;
-  const dead=--victim.hp===0;
-  if(dead){kill(victim);Ragdoll.start(victim,{x:u*3.4,y:1.3,z:w*3.4});pad.rumble(.4,70);}
+  const heavy=Horde.TYPES[victim.kind]?.heavy||0;
+  sound.play('hit');victim.stagger=heavy?.07:.17;wake(victim);
+  const dead=--victim.hp<=0;
+  if(dead){kill(victim);ragdoll(victim,{x:u*3.4,y:1.3,z:w*3.4});pad.rumble(.4,70);}
   Gore.shot({x:victim.x,y:county.walkY(victim.x,victim.z)+1.25,z:victim.z,dx:u,dz:w,kill:dead,indoor:!!county.roomAt(victim.x,victim.z)});
  }
  if(!activeShot){
@@ -809,64 +893,114 @@ function fire(){
  const attr=activeShot.geometry.attributes.position;
  if(!attr)activeShot.geometry.setFromPoints([from,to]);
  else{attr.setXYZ(0,from.x,from.y,from.z);attr.setXYZ(1,to.x,to.y,to.z);attr.needsUpdate=true;}
- if(!player.mag)reload();
 }
+// A zombie that notices the player alerts its close neighbours too (one hop, from the grid).
+function wake(e){
+ if(e.alert)return;
+ e.alert=true;
+ Horde.neighbours(e,5,o=>{o.alert=true;});
+}
+// Walk towards the goal: the player (and into an open house through its door),
+// the zombie's place in a marching horde, or nowhere. Separation from the grid
+// keeps a body width between zombies so a crowd reads as a mass, not a single file.
+function stride(e,dt,p,d){
+ let goal=null;
+ if(e.alert){
+  if(d<=1.06){e.walk=0;return;}
+  goal=p;
+  const house=county.openHouse;
+  if(house&&!county.roomAt(e.x,e.z)){
+   const local=(e.z-house.z)*house.sign;
+   if(local<4.2&&abs(e.x-house.x)>4.95||local< -4){
+    goal={x:house.x+Math.sign(e.x-house.x||1)*5.85,z:house.z+house.sign*6.28};
+   }else if(abs(e.x-house.x)>.46&&local>4.12)goal={x:house.x,z:house.z+house.sign*6.24};
+   else goal={x:house.x,z:house.z+house.sign*3.51};
+  }
+ }else if(e.horde&&e.slot)goal=Horde.slot(e);
+ if(!goal){e.walk=0;return;}
+ let gx=goal.x-e.x,gz=goal.z-e.z;
+ const gl=hypot(gx,gz);
+ if(gl<.35&&!e.alert){e.walk=0;return;}
+ gx/=gl||1;gz/=gl||1;
+ const push=Horde.separate(e);
+ gx+=push.x*1.4;gz+=push.z*1.4;
+ e.yaw+=wrap(Math.atan2(gx,gz)-e.yaw)*min(1,dt*10);
+ // Stragglers hurry to their place in the horde.
+ const hurry=!e.alert&&e.horde&&gl>4?1.35:1;
+ const x=e.x,z=e.z,step=e.speed*hurry*dt;
+ county.move(e,step*sin(e.yaw),step*cos(e.yaw));
+ if(nearCar(e.x,e.z,driving?car:null)){e.x=x;e.z=z;}
+ if(hypot(e.x-x,e.z-z)<step*.22)county.move(e,step*cos(e.yaw),-step*sin(e.yaw));
+ e.walk=hypot(e.x-x,e.z-z);e.phase+=e.walk*5.8;
+ if(e.phase>TAU){e.phase-=TAU;if(d<40&&!county.roomAt(e.x,e.z))v.snow.stamp(e.x,e.z,e.yaw);}
+}
+// Per tick: spawning, senses and movement staggered by distance (near every
+// tick, mid at 30 Hz, far at 12 Hz), contact with the vehicle and bites every tick.
 function hostiles(dt){
  const p=focus();
  spawnTimer-=dt;
  if(spawnTimer<=0){
-  spawnTimer=driving?1.5:4;
-  if(enemies.length<7){
-   const a=range(0,TAU),r=range(19,38);
-   spawn(p.x+r*sin(a),p.z+r*cos(a));
+  spawnTimer=driving?1:2;
+  let alive=0;
+  for(const e of enemies)if(e.hp>0&&!e.horde)alive++;
+  if(alive<crowd(p)&&!Horde.busy()){
+   for(let k=0;k<4;k++){const a=range(0,TAU),r=range(21,40);if(spawn(p.x+r*sin(a),p.z+r*cos(a)))break;}
   }
  }
+ Horde.update(dt,p);
+ if((gridTimer-=dt)<=0){gridTimer=1/30;Horde.build(enemies);}
+ const heard=driving?21:player.pace>4.4?15:player.pace>2.2?9:4.7;
  for(const e of enemies){
-  if(e.hp<=0){e.dead+=dt;continue;}
-  e.cool-=dt;e.stagger-=dt;
-  const d=dist(e,p);const hears=driving?21:player.pace>4.4?15:player.pace>2.2?9:4.7;
-  if(d<hears||flash>0&&d<29||!driving&&player.light&&d<11&&county.clearPath(e,p))e.alert=true;
-  if(e.stagger>0)continue;
-  if(e.alert&&d>1.06){
-   const house=county.openHouse;
-   let goal=p;
-   if(house&&!county.roomAt(e.x,e.z)){
-    const local=(e.z-house.z)*house.sign;
-    if(local<4.2&&abs(e.x-house.x)>4.95||local< -4){
-     goal={x:house.x+Math.sign(e.x-house.x||1)*5.85,z:house.z+house.sign*6.28};
-    }else if(abs(e.x-house.x)>.46&&local>4.12)goal={x:house.x,z:house.z+house.sign*6.24};
-    else goal={x:house.x,z:house.z+house.sign*3.51};
+  if(e.hp<=0){
+   e.dead+=dt;
+   // Toppled bodies (no ragdoll) slide out on the snow.
+   if(e.vx||e.vz){
+    e.x+=e.vx*dt;e.z+=e.vz*dt;const k=max(0,1-4*dt);e.vx*=k;e.vz*=k;
+    if(abs(e.vx)+abs(e.vz)<.05)e.vx=e.vz=0;
    }
-   e.yaw=Math.atan2(goal.x-e.x,goal.z-e.z);const x=e.x,z=e.z;
-   const step=e.speed*dt;
-   county.move(e,step*sin(e.yaw),step*cos(e.yaw));
-   if(nearCar(e.x,e.z,driving?car:null)){e.x=x;e.z=z;}
-   if(hypot(e.x-x,e.z-z)<step*.22)county.move(e,step*cos(e.yaw),-step*sin(e.yaw));
-   e.walk=hypot(e.x-x,e.z-z);e.phase+=e.walk*5.8;
-   if(e.phase>TAU){e.phase-=TAU;if(!county.roomAt(e.x,e.z))v.snow.stamp(e.x,e.z,e.yaw);}
-  }else e.walk=0;
-  if(driving&&inside(car,e.x,e.z)){
-   if(abs(car.speed)>3.2){runOver(e);continue;}
-   else{const len=max(.01,dist(e,p));county.move(e,(e.x-p.x)*dt*3/len,(e.z-p.z)*dt*3/len);}
-  }else if(!driving&&d<1.38&&e.cool<0&&player.inv<=0&&county.clearPath(e,player)){
+   continue;
+  }
+  e.cool-=dt;e.stagger-=dt;e.think-=dt;
+  const d=dist(e,p),K=Horde.TYPES[e.kind]||Horde.TYPES.shambler;
+  if(flash>0&&d<29)wake(e);
+  if(e.think<=0){
+   e.think=d<20?.15:d<45?.4:.8;
+   if(!e.alert&&(d<heard*K.hear||e.horde&&d<26||!driving&&player.light&&d<11&&county.clearPath(e,p)))wake(e);
+  }
+  if(e.stagger>0)e.acc=0;
+  else{
+   e.acc+=dt;
+   if(e.acc>=(d<24?0:d<45?1/30:1/12)){stride(e,e.acc,p,d);e.acc=0;}
+  }
+  if(driving){
+   if(abs(e.x-car.x)<7&&abs(e.z-car.z)<7&&inside(car,e.x,e.z)){
+    if(abs(car.speed)>3.2){runOver(e);continue;}
+    const len=max(.01,d);county.move(e,(e.x-p.x)*dt*3/len,(e.z-p.z)*dt*3/len);
+   }
+  }else if(d<1.38&&e.cool<0&&player.inv<=0&&county.clearPath(e,player)){
    pad.rumble(.83,180);
-   e.cool=1.4;player.inv=.65;player.hp=max(0,player.hp-13);hit=.39;sound.play('hurt');
+   e.cool=1.4;player.inv=.65;player.hp=max(0,player.hp-K.bite);player.calm=0;hit=.39;action=played;sound.play('hurt');
    if(!player.hp){dialog('dead');sound.play('loss');return;}
   }
+  if(e.alert&&d<15)action=played;
   if(d<9&&random()<.09*dt)sound.play('growl',0,.38);
  }
+ // Many bodies on the ground: clear them sooner.
+ const rot=enemies.length>40?5:9;
  enemies=enemies.filter(e=>{
-  if(e.dead<9&&dist(p,e)<67)return true;
+  if(e.dead<rot&&dist(p,e)<(e.horde?90:67))return true;
   v.scene.remove(e.m);return false;
  });
 }
+// Supply crates heal (+35) and count towards the crates found; collected ones
+// stay marked in the save, so every crate is a one-off.
 function collect(){
  if(driving)return;
  for(let d of county.items){
   if(!d.collected&&dist(player,d)<1.72&&(!d.home||county.roomAt(player.x,player.z)===d.home)&&county.clearPath(player,d)){
-   d.collected=true;player.found++;player.bag[d.kind]++;
-   if(d.kind===1){player.reserve+=30;player.bag[1]--;if(!player.mag)reload();}
-   say(d.kind===1?'+30 Patronen':'+1 '+lootNames[d.kind]);sound.play('pickup');save();
+   d.collected=true;player.found++;
+   const gain=min(HEAL,100-player.hp);player.hp=min(100,player.hp+HEAL);
+   say((gain>=1?'+'+Math.round(gain)+' Gesundheit · ':'')+'Kiste '+player.found+' / '+county.items.length);sound.play('pickup');save();
   }
  }
 }
@@ -890,14 +1024,10 @@ function showSupplies(){
 }
 function tick(dt){
  played+=dt;stashTimer+=dt;notice-=dt;flash-=dt;hit-=dt;
- player.inv-=dt;player.cool-=dt;player.dash-=dt;
- if(player.reload>0){
-  player.reload=max(0,player.reload-dt);
-  if(player.reload===0){
-   const n=min(player.reserve,30-player.mag);player.reserve-=n;player.mag+=n;
-  }
- }
- if(driving)player.sp=min(100,player.sp+dt*13);
+ player.inv-=dt;player.cool-=dt;player.dash-=dt;player.rest-=dt;player.calm+=dt;killPop-=dt;
+ // Health comes back quickly after a few seconds without a bite.
+ if(player.calm>REGEN.wait&&player.hp>0&&player.hp<100)player.hp=min(100,player.hp+REGEN.rate*dt);
+ if(driving)action=played;
 
  if(driving)drive(dt);
  else{
@@ -909,54 +1039,30 @@ function tick(dt){
  if(target&&dist(focus(),target)<5){target=null;say('Ziel erreicht');}
  if(stashTimer>4){stashTimer=0;save();}
 }
-function inventory(){
- $('items').replaceChildren();
- for(let [i,label] of lootNames.entries()){
-  let row=document.createElement('div');row.className='stock';
-  let name=document.createElement('span');name.textContent=label+'  × '+(i===1?player.reserve:player.bag[i]);row.append(name);
-  let btn=document.createElement('button');btn.textContent=['Heilen','Nachladen','Tanken','Essen'][i];
-  btn.disabled=i===1?!player.reserve||player.mag===30||driving||player.reload>0:!player.bag[i];row.append(btn);
-  btn.onclick=()=>{
-   let msg='';
-   if(i===1){reload();resume();return;}
-   if(i===0&&player.hp>=100)msg='Du bist bereits gesund.';
-   const tank=driving?car:reachable();
-   if(i===2&&!tank)msg='Geh zu einem Fahrzeug, um zu tanken.';
-   else if(i===2&&tank.fuel>=99.95)msg='Der Tank ist voll.';
-   else if(i===3&&player.hp>=100&&player.sp>=100)msg='Gesundheit und Ausdauer sind voll.';
-   if(!msg){
-    if(i===0)player.hp=min(100,player.hp+50);
-    if(i===2)tank.fuel=min(100,tank.fuel+42);
-    if(i===3){player.hp=min(100,player.hp+16);player.sp=100;}
-    player.bag[i]--;save();inventory();return;
-   }
-   $('feedback').textContent=msg;
-  };
-  $('items').append(row);
- }
- const near=driving?car:reachable()||car;
- $('feedback').textContent='Gesundheit '+player.hp+' % · '+spec(near).name+' '+Math.round(near.fuel)+' %';
-}
 function atlas(){
- map.draw($('county'),focus(),car,enemies,v.yaw,true,target,fleet.filter(s=>s!==car));
+ map.draw($('county'),focus(),car,enemies,v.yaw,true,target,fleet.filter(s=>s!==car),Horde.marker());
  $('removeTarget').hidden=!target;
  $('mapHint').textContent=target?'Wegpunkt · '+Math.round(dist(focus(),target))+' m':'Auf die Karte tippen, um ein Ziel zu markieren.';
 }
+const minutes=s=>{const m=floor(s/60);return m<1?'weniger als einer Minute':m===1?'einer Minute':m+' Minuten';};
 function dialog(type){
- if(!['play','ready'].includes(mode))return;
+ // Pause, map and the end screen; the backpack is gone (older bindings still ask for 'bag').
+ if(!['play','ready'].includes(mode)||!['pause','map','dead'].includes(type))return;
  delete $('again').dataset.confirm;
  before=mode;mode=type;clear();padRow=repeatDirection=0;mapCursor=null;delete $('county').dataset.cursor;sound.pause(mode!=='dead');save();
  $('overlay').hidden=false;$('hud').hidden=true;$('loader').hidden=true;
- $('outcome').textContent={pause:'PAUSE',bag:'RUCKSACK',map:'KARTE',dead:'ÜBERRANNT'}[mode];
- $('pauseInfo').hidden=mode==='map'||mode==='bag';$('inventory').hidden=mode!=='bag';$('atlas').hidden=mode!=='map';
+ $('outcome').textContent={pause:'PAUSE',map:'KARTE',dead:'ÜBERRANNT'}[mode];
+ $('pauseInfo').hidden=mode==='map';$('atlas').hidden=mode!=='map';
+ if($('inventory'))$('inventory').hidden=true;
  document.querySelector('#overlay section').classList.toggle('mapPanel',mode==='map');
  $('resume').hidden=mode==='dead';$('again').hidden=!['pause','dead'].includes(mode);$('again').textContent='NEU STARTEN';
- $('objective').textContent=mode==='dead'?'Dein Streifzug ist zu Ende.':'Erkunde Oak County. Sammle die Vorräte an den goldenen Markierungen zu Fuß ein.';
- $('stats').textContent=player.found+' VORRÄTE · '+player.kills+' ERLEDIGT';
+ $('objective').textContent=mode==='dead'?'Nach '+minutes(played)+' überrannt.':
+  'Fahr, erkunde, halte Horden stand. Goldene Kisten heilen.';
+ $('stats').textContent=player.kills+' ERLEDIGT · '+(player.hordes|0)+' HORDEN · '+player.found+'/'+county.items.length+' KISTEN';
  controlHints();
- if(mode==='bag')inventory();if(mode==='map')atlas();
+ if(mode==='map')atlas();
  const name=v.gpu?'WebGPU + Three.js':'Three.js · WebGL';
- document.querySelector('.eyebrow').textContent='FROSTWACHE   /   '+name;
+ const eyebrow=document.querySelector('.eyebrow');if(eyebrow)eyebrow.textContent='FROSTWACHE   /   '+name;
 }
 function resume(){
  if(mode==='dead'||mode==='loading'||mode==='play'||mode==='ready')return;
@@ -972,18 +1078,17 @@ function bind(){
   pad.deactivate();
   const code=e.code;
   if(code==='KeyT'){toggleLight();return;}
-  if(['Escape','KeyP','KeyM','KeyB'].includes(code)){
-   if(mode==='ready'||mode==='play')dialog(code==='KeyM'?'map':code==='KeyB'?'bag':'pause');
+  if(['Escape','KeyP','KeyM'].includes(code)){
+   if(mode==='ready'||mode==='play')dialog(code==='KeyM'?'map':'pause');
    else resume();
    return;
   }
   if(code==='KeyV'&&(mode==='play'||mode==='ready')){changeZoom();return;}
  // N skips an hour ahead, Shift+N one back.
  if(code==='KeyN'&&daycycle()&&(mode==='play'||mode==='ready')){Daycycle.set((Daycycle.time+(e.shiftKey?23:1))%24);say(clockText());return;}
-  if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowUp','ArrowDown','ArrowRight','KeyF','Space','KeyR','ShiftLeft','KeyE'].includes(code)||!begin())return;
+  if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowUp','ArrowDown','ArrowRight','KeyF','Space','ShiftLeft','KeyE'].includes(code)||!begin())return;
   e.preventDefault();pressed.add(code);
   if(code==='KeyE')enter();
-  if(code==='KeyR')reload();
   if(code==='Space')dodge();
  });
  window.addEventListener('keyup',e=>pressed.delete(e.code));
@@ -1031,7 +1136,7 @@ function bind(){
   btn.onlostpointercapture=btn.onpointercancel=btn.onpointerup=()=>{pressed.delete(id);btn.classList.remove('held');};
  }
  $('light').onclick=toggleLight;$('enter').onclick=enter;$('camera').onclick=changeZoom;
- $('evade').onpointerdown=()=>{if(begin())dodge();};$('reload').onpointerdown=()=>{if(begin())reload();};
+ if($('evade'))$('evade').onpointerdown=()=>{if(begin())dodge();};
  $('sound').onclick=()=>{
   sound.setMuted(!sound.muted);$('sound').querySelector('use').setAttribute('href',sound.muted?'#soundOff':'#soundOn');
   $('sound').title=sound.muted?'Ton einschalten':'Ton ausschalten';$('sound').setAttribute('aria-label',$('sound').title);
@@ -1039,7 +1144,7 @@ function bind(){
  $('pause').onclick=()=>dialog('pause');$('resume').onclick=resume;
  $('again').onclick=()=>{if(mode==='dead'||$('again').dataset.confirm==='yes'){delete $('again').dataset.confirm;reset();}
  else{$('again').dataset.confirm='yes';$('again').textContent='SPIELSTAND ZURÜCKSETZEN?';}};
- $('bag').onclick=()=>dialog('bag');$('radar').onclick=$('openMap').onclick=()=>dialog('map');
+ $('radar').onclick=$('openMap').onclick=()=>dialog('map');
  $('county').onclick=e=>{
   let rect=$('county').getBoundingClientRect();
   target={x:1240*((e.clientX-rect.left)/rect.width-.5),z:1240*((e.clientY-rect.top)/rect.height-.5)};atlas();
@@ -1054,45 +1159,75 @@ function bind(){
  window.addEventListener('pagehide',save);
 }
 function hud(force=false){
- const p=focus(),txt=(id,value)=>{if($(id).textContent!==String(value))$(id).textContent=value;};
+ // Tolerant of missing elements, so older and newer HUD markup both work.
+ const p=focus(),txt=(id,value)=>{const el=$(id);if(el&&el.textContent!==String(value))el.textContent=value;};
  txt('district',district(p.x,p.z));txt('target',target?'◆ '+Math.round(dist(p,target))+' m':'');
- txt('hp',player.hp);txt('sp',Math.ceil(player.sp));txt('mag',player.mag);txt('reserve',player.reserve);txt('loot',player.bag.reduce((n,x)=>n+x,0));
- $('hpBar').style.width=player.hp+'%';$('spBar').style.width=player.sp+'%';$('shells').firstElementChild.style.width=player.mag/30*100+'%';
- $('reloadbar').hidden=!player.reload;$('reloadbar').firstElementChild.style.width=(1-player.reload/1.36)*100+'%';
- $('toast').style.opacity=notice>0?'1':'0';
- $('help').style.opacity=played<9?'1':'0';
+ const hp=Math.ceil(player.hp);
+ txt('hp',hp);txt('kills',player.kills);
+ if($('hpBar'))$('hpBar').style.width=hp+'%';
+ $('kills')?.classList.toggle('pop',killPop>0);
+ const banner=$('horde');
+ if(banner){const label=Horde.banner();txt('horde',label);banner.classList.toggle('on',!!label);}
+ // Nothing going on for a while: the HUD may fade back.
+ $('hud').classList.toggle('calm',played-action>8&&!Horde.busy()&&player.hp>=100);
+ if($('toast'))$('toast').style.opacity=notice>0?'1':'0';
+ if($('help'))$('help').style.opacity=played<9?'1':'0';
  const label=caseLabel();$('enter').hidden=!label||driving&&abs(car.speed)>2.6;
  const prompt=$('enter').querySelector('span');if(prompt.textContent!==label)prompt.textContent=label;
  txt('region',(county.roomAt(p.x,p.z)?'IM HAUS':'MAINE · USA')+' · '+clockText());
- $('glass').style.boxShadow=hit>0?'inset 0 0 90px rgba(255,32,12,'+hit*1.6+')':'none';
+ if($('glass'))$('glass').style.boxShadow=hit>0?'inset 0 0 90px rgba(255,32,12,'+hit*1.6+')':'none';
  if(driving){
-  txt('velocity',Math.round(abs(car.speed)*3.6));txt('fuel','Tank '+Math.ceil(car.fuel)+' %');document.querySelector('.fuel i').style.width=car.fuel+'%';
+  txt('velocity',Math.round(abs(car.speed)*3.6));
  }
- if(clock>radarTimer||force){map.draw($('radar'),p,car,enemies,v.yaw,false,target,fleet.filter(s=>s!==car));radarTimer=clock+.085;}
+ if(clock>radarTimer||force){map.draw($('radar'),p,car,enemies,v.yaw,false,target,fleet.filter(s=>s!==car),Horde.marker());radarTimer=clock+.085;}
+}
+// Zombie level of detail: off-screen ones are hidden and not posed, distant
+// ones are posed every second or fourth frame, and only those within 25 m
+// cast shadows (each shadow map renders every caster again).
+const viewBox=new T.Frustum(),viewMatrix=new T.Matrix4(),viewSphere=new T.Sphere(new T.Vector3(),1.4);
+function crowdLOD(f){
+ frameNo++;
+ const cam=v.camera;
+ if(cam){cam.updateMatrixWorld();viewBox.setFromProjectionMatrix(viewMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));}
+ for(const e of enemies){
+  if(e.rag)continue;
+  const d=dist(e,f);
+  if(cam){
+   viewSphere.center.set(e.x,(e.m.position.y||0)+.9,e.z);
+   const seen=viewSphere.center.y===viewSphere.center.y&&viewBox.intersectsSphere(viewSphere);
+   if(e.m.visible!==seen)e.m.visible=seen;
+   if(!seen){e.pose=0;continue;}
+  }
+  const cast=d<25;
+  if(e.cast!==cast){e.cast=cast;e.m.traverse(o=>{if(o.isMesh)o.castShadow=cast;});}
+  v.settle(e.m,e.x,e.z,e.yaw);
+  const every=e.hp<=0||d<18?1:d<32?2:4;
+  if(!e.pose||(frameNo+e.id)%every===0){e.m.userData.animate(e.phase,e.walk>.001?1:0,e.cool>1?1:0,0);e.pose=1;}
+  e.m.rotation.x=e.hp<=0?min(1.48,e.dead*6):e.stagger>0?-.3:0;
+  if(e.hp<=0)e.m.position.y+=.17;
+ }
 }
 function redraw(dt,snap=false){
  v.settle(v.hero,player.x,player.z,player.yaw);
  const drift=player.heading-player.yaw;
- v.hero.userData.animate(player.phase,player.run,flash>0?1:0,player.reload>0?sin(player.reload/1.36*Math.PI):0,
+ v.hero.userData.animate(player.phase,player.run,flash>0?1:0,0,
   {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace});
  v.lampOn=player.light&&!driving;
  v.settle(v.truck,car.x,car.z,car.yaw,true);
+ // A snowed-in car sheds its load once it gets going.
+ if(car.snow&&driving&&abs(car.speed)>1.2){car.snow=0;v.truck.userData.shedSnow?.();}
  v.truck.userData.animate(car.trip,car.turn,car.braking,car.roll||0,car.pitch||0,car.rearTrip??car.trip,clock,driving);
  // Parked vehicles: only those near the view are drawn; re-seat them when moved.
  const f=focus();
  for(const s of fleet){
   if(s===car)continue;
-  const m=garage.get(s.id),near=abs(s.x-f.x)<80&&abs(s.z-f.z)<80;
+  const near=abs(s.x-f.x)<80&&abs(s.z-f.z)<80;
+  if(!near&&!garage.has(s.id))continue;
+  const m=garage.get(s.id);
   m.visible=near;
   if(near&&!s.placed){v.settle(m,s.x,s.z,s.yaw,true);m.userData.animate(s.trip||0,0,false,0,0,s.rearTrip??s.trip??0);s.placed=true;}
  }
- for(let e of enemies){
-  if(e.rag)continue;
-  v.settle(e.m,e.x,e.z,e.yaw);
-  e.m.userData.animate(e.phase,e.walk>.001?1:0,e.cool>1?1:0,0);
-  e.m.rotation.x=e.hp<=0?min(1.48,e.dead*6):e.stagger>0?-.3:0;
-  if(e.hp<=0)e.m.position.y+=.17;
- }
+ crowdLOD(f);
  Ragdoll.sync();Shards.sync();county.topple(dt);
  showSupplies();Gore.update(dt,focus());
  v.torch.intensity=max(0,flash)*85;if(activeShot)activeShot.visible=flash>.019;
