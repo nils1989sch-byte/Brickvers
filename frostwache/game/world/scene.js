@@ -233,6 +233,8 @@ class Vista{
   this.torch=new T.PointLight(0xffac4d,0,6);scene.add(this.torch);
   this.beams=new Beams(scene,this.truck,this.county);
   this.localLights=new NightLights(scene,this.county,this.truck,low);
+  // Four shadowless point lights for beacons, fires and sparks (materials.js).
+  Lights.init(scene);
   this.atmosphere=new Atmosphere(renderer,low,this.beams);
   this.fill=new T.PointLight(0xc8dcff,2,4,2);scene.add(this.fill);
   this.trauma=0;this.shakeTime=0;
@@ -415,6 +417,7 @@ class Vista{
   else this.cutaway.w=0;
   this.fill.position.set(x,y+2.4,z+.62);this.fill.intensity=(driving?.12:room?.96:.59)*Math.max(Daycycle.exposure,.35);
   this.localLights.update(x,z,this.hero,!!this.lampOn);
+  Materials.frame(dt,time,this,x,z);
   this.beams.update(x,z,time,this.localLights,this.land.uniforms.randMap.value);
   this.flakes.update(this,time,!!this.gpu);
   this.atmosphere.draw(this,time);

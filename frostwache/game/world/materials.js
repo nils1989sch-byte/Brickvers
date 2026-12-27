@@ -1,0 +1,468 @@
+'use strict';
+/* Materials and Lights: shader extensions for the stock Three.js materials and
+   a fixed pool of dynamic point lights. Loaded right after actors.js.
+
+   Materials.snowify(mat,opts)  world-space snow layer on upward faces (opts:
+                                amount GLSL expr, detail 'house'|'props'|null,
+                                wind true for vegetation). Chains onBeforeCompile.
+   Materials.vehicle(root,kind) per-vehicle clearcoat paint and trim (snow load,
+                                rime on the glass, sky and lamp reflections).
+   Materials.hit(root,k)        short white hit flash on an actor (zombie).
+   Materials.dissolve(root,k)   0..1 burn-away of a corpse; release(root) frees it.
+   Materials.frame(dt,time,vista,x,z)  per-frame update (scene.js).
+   Materials.uniforms           shared uniforms (snow cover, wind, clock, sky).
+
+   Lights.init(scene)           adds 4 shadowless PointLights once. The count
+                                never changes, so no program is recompiled.
+   Lights.request(x,y,z,color,intensity,radius,priority)  per frame; the
+                                strongest nearby requests get the pool.
+   Lights.flicker(x,z,t)        0..1 output of a street lamp (a few flicker).
+
+   Works without WebGL/DOM (Node tests): textures are only loaded in a browser. */
+var Materials=(()=>{
+ const T=THREE;
+ const browser=typeof Image!=='undefined'&&typeof document!=='undefined';
+ // Small tileable detail maps (game/assets/textures, CC0 from ambientCG):
+ // R albedo detail around .5, G/B normal x/y. bundle.py inlines these paths.
+ const SOURCES={
+  asphalt:'assets/textures/asphalt.jpg',siding:'assets/textures/siding.jpg',
+  shingles:'assets/textures/shingles.jpg',bricks:'assets/textures/bricks.jpg',rust:'assets/textures/rust.jpg'
+ };
+ const U={
+  fwSnowCover:{value:.6},fwClock:{value:0},fwWind:{value:new T.Vector3(.985,.7,.17)},fwDetailReady:{value:0},
+  fwAsphalt:{value:null},fwSiding:{value:null},fwShingles:{value:null},fwBricks:{value:null},fwRust:{value:null},
+  // Environment seen in glossy paint (was lighting.js finishTruck): sky
+  // gradient, frosty horizon band and the two nearest street bulbs.
+  fwSkyLow:{value:new T.Color()},fwSkyHigh:{value:new T.Color()},fwSkyFrost:{value:new T.Color()},
+  fwBulbPower:{value:new T.Vector2(1,1)},fwBulbs:{value:[new T.Vector3(0,-99,0),new T.Vector3(0,-99,0)]}
+ };
+ if(browser){
+  let loaded=0;const keys=Object.keys(SOURCES);
+  for(const k of keys){
+   const t=new T.Texture();
+   t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;t.colorSpace=T.NoColorSpace;
+   t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;
+   const img=new Image();
+   img.onload=()=>{t.image=img;t.needsUpdate=true;if(++loaded===keys.length)U.fwDetailReady.value=1;};
+   img.onerror=()=>console.warn('Detailtextur fehlt: '+k);
+   img.src=SOURCES[k];
+   U['fw'+k[0].toUpperCase()+k.slice(1)].value=t;
+  }
+ }
+ // Point lights out of range (or switched off, like unused pool slots) have a
+ // zero colour: skip their BRDF. Same result, less work per fragment.
+ {
+  const C=T.ShaderChunk,src=C.lights_fragment_begin;
+  const out=src.replace(/(getPointLightInfo\( pointLight, geometryPosition, directLight \);[\s\S]*?)(RE_Direct\( directLight,)/,'$1if ( directLight.visible ) $2');
+  if(out!==src&&!src.includes('if ( directLight.visible ) RE_Direct'))C.lights_fragment_begin=out;
+ }
+ const lin=hex=>{const c=new T.Color(hex);return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`;};
+
+ // ---------- GLSL building blocks ----------
+ const VERT_HEAD=`varying vec3 fwWorld,fwLocal;uniform float fwClock;uniform vec3 fwWind;\n`;
+ const VERT_WORLD=`
+  {vec4 fwW=vec4(transformed,1.);
+  #ifdef USE_INSTANCING
+   fwW=instanceMatrix*fwW;
+  #endif
+  fwWorld=(modelMatrix*fwW).xyz;fwLocal=transformed;}`;
+ // Vegetation sway after GPU Gems 3 ch. 16 (Sousa): a main bend along the
+ // wind that grows with height, plus a smaller phase-shifted flutter. The
+ // offset is built in world space and rotated back into the instance frame.
+ const VERT_WIND=`
+  {
+  #ifdef USE_INSTANCING
+   vec3 fwBase=instanceMatrix[3].xyz;mat3 fwB=mat3(instanceMatrix);
+  #else
+   vec3 fwBase=modelMatrix[3].xyz;mat3 fwB=mat3(1.);
+  #endif
+   float fwS2=max(dot(fwB[0],fwB[0]),1e-4);
+   float h=max(0.,transformed.y*sqrt(fwS2)-.35);
+   float ph=dot(fwBase.xz,vec2(.37,.23));
+   float gust=fwWind.y*(.55+.45*sin(fwClock*.64+fwBase.x*.15+fwBase.z*.09))+.22*fwWind.y*sin(fwClock*1.33+fwBase.z*.32);
+   float bend=gust*.0032*h*h;
+   vec2 sway=fwWind.xz*bend+vec2(sin(fwClock*1.9+ph),cos(fwClock*1.6+ph*1.3))*.007*h*(.35+gust)
+     +fwWind.xz*sin(fwClock*4.1+dot(transformed,vec3(2.1,1.7,2.3)))*.01*smoothstep(1.,3.,h)*gust;
+   vec3 off=vec3(sway.x,-.2*bend*bend/max(h,.5),sway.y);
+   transformed+=(off*fwB)/fwS2;
+  }`;
+ const FRAG_HEAD=`varying vec3 fwWorld,fwLocal;uniform float fwSnowCover,fwClock,fwDetailReady;
+  float fwHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+  float fwNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+   return mix(mix(fwHash(i),fwHash(i+vec2(1.,0.)),f.x),mix(fwHash(i+vec2(0.,1.)),fwHash(i+1.),f.x),f.y);}
+ `;
+ // World normal from the (perturbed) view-space normal.
+ const WORLD_N=`vec3 fwN=normalize((vec4(normal,0.)*viewMatrix).xyz);float fwSnow=0.,fwGlint=0.,fwFrost=0.;\n`;
+ // Snow on faces whose world normal points up; a noisy, soft edge. Already
+ // white (bluish) vertex colours are modelled snow and stay as they are.
+ const snowBlock=(amount,kind)=>`
+  {
+   float amt=clamp(${amount},0.,1.);
+   // Walls and undersides never hold snow: skip the noise there.
+   if(fwN.y>.2&&amt>.02){
+   float n=fwNoise(fwWorld.xz*2.1)*.62+fwNoise(fwWorld.xz*6.3+fwWorld.y*3.)*.38;
+   float k=fwN.y+(n-.5)*.55;
+   fwSnow=smoothstep(.93-.5*amt,1.03-.45*amt,k);
+   vec3 b=diffuseColor.rgb;
+   fwSnow*=1.-smoothstep(.40,.58,min(b.r,min(b.g,b.b)))*step(b.r,b.b+.03);
+   diffuseColor.rgb=mix(b,vec3(.80,.86,.95)*(.93+.1*n),fwSnow);
+   fwGlint=step(.991,fwHash(floor(fwWorld.xz*34.)+floor(fwWorld.y*34.)*7.13))*fwSnow;
+   ${kind==='standard'?'roughnessFactor=mix(roughnessFactor,.62,fwSnow);metalnessFactor*=1.-fwSnow;':''}
+   ${kind==='phong'?'specularStrength*=1.-.85*fwSnow;':''}
+   }
+  }`;
+ // Detail maps: a vertical projection along the face for walls, top-down for
+ // roofs. Only modulates the authored vertex colours and bends the normal.
+ const CHIMNEY=[0x884a39,0xb47c62,0x64382d].map(lin);
+ const HOUSE_DETAIL=`
+  if(fwDetailReady>.5){
+   vec3 b=diffuseColor.rgb;
+   float vert=1.-smoothstep(.3,.5,abs(fwN.y));
+   vec3 Tn=normalize(vec3(-fwN.z,0.,fwN.x)+vec3(1e-5,0.,0.));
+   vec2 uvV=vec2(dot(fwWorld,Tn),fwWorld.y);
+   float chimney=min(distance(b,${CHIMNEY[0]}),min(distance(b,${CHIMNEY[1]}),distance(b,${CHIMNEY[2]})));
+   float snowy=smoothstep(.40,.58,min(b.r,min(b.g,b.b)))*step(b.r,b.b+.03);
+   vec3 d=vec3(.5);float k=0.;vec3 pert=vec3(0.);
+   if(vert>.5){
+    if(chimney<.03){d=texture2D(fwBricks,uvV/1.3).rgb;k=1.1;}
+    else if(fwLocal.y<.66){d=texture2D(fwAsphalt,uvV/1.8).rgb;k=.6;}
+    else{d=texture2D(fwSiding,uvV*vec2(.4,.5)).rgb;k=.75;}
+    pert=Tn*(d.g-.5)+vec3(0.,d.b-.5,0.);
+   }else if(fwN.y<.96&&snowy<.5){
+    d=texture2D(fwShingles,fwWorld.xz/1.5).rgb;k=.6;
+    pert=vec3(d.g-.5,0.,d.b-.5);
+   }
+   diffuseColor.rgb*=1.+(d.r-.5)*k;
+   normal=normalize(normal+mat3(viewMatrix)*pert*k*.8);
+  }`;
+ const PROPS_DETAIL=`
+  if(fwDetailReady>.5){
+   vec3 b=diffuseColor.rgb;
+   float vert=1.-smoothstep(.3,.5,abs(fwN.y));
+   vec3 Tn=normalize(vec3(-fwN.z,0.,fwN.x)+vec3(1e-5,0.,0.));
+   vec2 uv=vert>.5?vec2(dot(fwWorld,Tn),fwWorld.y):fwWorld.xz;
+   vec3 d=texture2D(fwRust,uv/1.2).rgb;
+   float snowy=smoothstep(.40,.58,min(b.r,min(b.g,b.b)))*step(b.r,b.b+.03);
+   float k=.42*(1.-snowy);
+   diffuseColor.rgb*=1.+(d.r-.5)*k;
+  }`;
+
+ // ---------- chaining onto existing onBeforeCompile ----------
+ const sigs=new WeakMap();
+ function patch(mat,sig,fn){
+  const prev=mat.onBeforeCompile;
+  mat.onBeforeCompile=function(shader,renderer){prev.call(this,shader,renderer);fn.call(this,shader,renderer);};
+  const list=sigs.get(mat)||[];list.push(sig);sigs.set(mat,list);
+  // The default key is onBeforeCompile.toString(), the same text for every
+  // wrapper; append the feature list so different variants never share a program.
+  mat.customProgramCacheKey=function(){return T.Material.prototype.customProgramCacheKey.call(this)+'|fw:'+(sigs.get(this)||[]).join(',');};
+  return mat;
+ }
+ const kindOf=m=>m.isMeshStandardMaterial?'standard':m.isMeshPhongMaterial?'phong':'lambert';
+ function common(shader,wind){
+  Object.assign(shader.uniforms,U);
+  shader.vertexShader=VERT_HEAD+shader.vertexShader
+   .replace('#include <begin_vertex>','#include <begin_vertex>'+(wind?VERT_WIND:''))
+   .replace('#include <project_vertex>','#include <project_vertex>'+VERT_WORLD);
+  shader.fragmentShader=FRAG_HEAD+`uniform sampler2D fwAsphalt,fwSiding,fwShingles,fwBricks,fwRust;\n`+shader.fragmentShader;
+ }
+ const GLINT_OUT=`outgoingLight+=fwGlint*reflectedLight.directDiffuse*5.;\n#include <opaque_fragment>`;
+
+ function snowify(mat,opts={}){
+  if(!mat||sigs.get(mat)?.includes('snow'))return mat;
+  const kind=kindOf(mat),amount=opts.amount||'fwSnowCover',detail=opts.detail||'',wind=!!opts.wind;
+  patch(mat,'snow'+(detail?'-'+detail:'')+(wind?'-wind':''),function(shader){
+   common(shader,wind);
+   const extra=detail==='house'?HOUSE_DETAIL:detail==='props'?PROPS_DETAIL:'';
+   shader.fragmentShader=shader.fragmentShader
+    .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+WORLD_N+extra+snowBlock(amount,kind))
+    .replace('#include <opaque_fragment>',GLINT_OUT);
+  });
+  if(wind)mat.userData.fwWind=true;
+  return mat;
+ }
+ // Shadow casters that sway need the same displacement in the depth pass.
+ function windDepth(){
+  const m=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});
+  patch(m,'wind-depth',shader=>{
+   Object.assign(shader.uniforms,U);
+   shader.vertexShader=VERT_HEAD+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>'+VERT_WIND)
+    .replace('#include <project_vertex>','#include <project_vertex>'+VERT_WORLD);
+   shader.fragmentShader='varying vec3 fwWorld,fwLocal;\n'+shader.fragmentShader;
+  });
+  return m;
+ }
+
+ // ---------- vehicles ----------
+ const GLASS=[0x243849,0x6f8ea8,0x203045].map(lin);
+ // Reflection of a cold sky, the horizon band and nearby bulbs, evaluated in
+ // world space (fixed isometric eye) so they slide over turning panels.
+ const reflect=gloss=>`
+  {
+   vec3 eyeRay=normalize(vec3(1.));
+   vec3 R=reflect(-eyeRay,fwN);
+   float rim=pow(1.-clamp(dot(eyeRay,fwN),0.,1.),4.);
+   float frostBand=exp(-19.*abs(R.y-.06));
+   vec3 sky=mix(fwSkyLow,fwSkyHigh,smoothstep(-.19,.4,R.y))+fwSkyFrost*frostBand;
+   vec3 body=(vec4(fwWorld-modelMatrix[3].xyz,0.)*modelMatrix).xyz;
+   sky*=.86+.14*sin(9.*R.x+2.6*R.z+body.x*.69+body.z*.48+1.6*body.y);
+   float gloss=${gloss};
+   for(int i=0;i<2;i++){
+    vec3 L=fwBulbs[i]-fwWorld;
+    float d2=max(dot(L,L),.01);
+    float facing=clamp(dot(R,L*inversesqrt(d2)),0.,1.);
+    sky+=vec3(1.,.73,.39)*(.045*pow(facing,4.)+1.6*pow(facing,67.))*(95./(11.+d2))*fwBulbPower[i];
+   }
+   outgoingLight+=sky*(gloss+.47*rim)*(1.-fwSnow)*(1.-.75*fwFrost);
+  }`;
+ const SKY_HEAD='uniform mat4 modelMatrix;uniform vec3 fwSkyLow,fwSkyHigh,fwSkyFrost,fwBulbs[2];uniform vec2 fwBulbPower;uniform float fwLoad,fwRime;\n';
+ const own=new WeakMap(); // material -> private uniforms
+ function paintCompile(shader){
+  const u=own.get(this);common(shader,false);Object.assign(shader.uniforms,u);
+  shader.fragmentShader=SKY_HEAD+shader.fragmentShader
+   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+    ${WORLD_N}
+    // Road salt and grime on the lower body (rust detail map).
+    if(fwDetailReady>.5){
+     vec3 body=(vec4(fwWorld-modelMatrix[3].xyz,0.)*modelMatrix).xyz;
+     vec3 d=texture2D(fwRust,vec2(fwWorld.x+fwWorld.z,fwWorld.y)*.9).rgb;
+     float grime=(1.-smoothstep(.3,.78,body.y))*smoothstep(.35,.65,d.r+.15);
+     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.5+vec3(.05,.045,.04),grime*.55);
+     roughnessFactor=mix(roughnessFactor,.85,grime*.6);
+    }
+    ${snowBlock('fwLoad*(.45+.55*fwSnowCover)','standard')}`)
+   .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n material.clearcoat*=1.-fwSnow;\n#endif')
+   .replace('#include <opaque_fragment>',reflect('.07')+'\n'+GLINT_OUT);
+ }
+ function trimCompile(shader){
+  const u=own.get(this);common(shader,false);Object.assign(shader.uniforms,u);
+  shader.fragmentShader=SKY_HEAD+shader.fragmentShader
+   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+    ${WORLD_N}
+    {
+     // Rime on the glass: ridged value noise grows from patches into a
+     // crystalline crust; the tilted windscreen catches the most.
+     vec3 b=diffuseColor.rgb;
+     float glass=1.-smoothstep(.015,.05,min(distance(b,${GLASS[0]}),min(distance(b,${GLASS[1]}),distance(b,${GLASS[2]}))));
+     vec3 body=(vec4(fwWorld-modelMatrix[3].xyz,0.)*modelMatrix).xyz;
+     float n=fwNoise(body.xz*5.+body.y*3.)*.5+fwNoise(body.zy*17.+body.x*9.)*.3+fwNoise(body.xy*53.+body.z*31.)*.2;
+     float ridge=1.-abs(n*2.-1.);
+     float up=clamp(fwN.y*1.5+.25,0.,1.);
+     float amt=fwRime*(.3+.7*up);
+     fwFrost=glass*smoothstep(1.-amt,1.12-amt,n*.65+ridge*.35+.12*up);
+     diffuseColor.rgb=mix(b,vec3(.52,.6,.68)*(.85+.3*ridge),fwFrost*.88);
+     specularStrength*=1.-.7*fwFrost;
+    }
+    ${snowBlock('fwLoad*(.45+.55*fwSnowCover)','phong')}`)
+   .replace('#include <opaque_fragment>',reflect('mix(.22,.31,smoothstep(.001,.027,diffuseColor.b-diffuseColor.r))*smoothstep(.68,1.93,body.y)')+'\n'+GLINT_OUT);
+ }
+ const vehicles=[];
+ const hash=(a,b)=>{const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s);};
+ function vehicle(root,kind){
+  if(!root||root.userData.fwPaint)return root;
+  const u={fwLoad:{value:.3+.35*Math.random()},fwRime:{value:.55+.35*Math.random()}};
+  const swap=new Map();
+  root.traverse(m=>{
+   if(!m.isMesh||!m.material)return;
+   const role=m.material.userData.role;
+   if(role!=='paint'&&role!=='trim')return;
+   if(!swap.has(m.material)){
+    let c;
+    if(role==='paint'){
+     c=new T.MeshPhysicalMaterial({vertexColors:true,roughness:.5,metalness:.15,clearcoat:.9,clearcoatRoughness:.09});
+     c.onBeforeCompile=paintCompile;
+    }else{c=m.material.clone();c.onBeforeCompile=trimCompile;}
+    c.userData.role=role;own.set(c,u);
+    c.customProgramCacheKey=()=>'fw-'+role;
+    swap.set(m.material,c);
+   }
+   m.material=swap.get(m.material);
+  });
+  root.userData.fwPaint=u;
+  vehicles.push({root,kind,u,last:null,smoke:0,fire:0,phase:Math.random()});
+  return root;
+ }
+
+ // ---------- actors: hit flash and dissolve ----------
+ const ACTOR_HEAD='uniform float fwHit,fwBurn;\n';
+ function actorCompile(shader){
+  const u=own.get(this);common(shader,false);Object.assign(shader.uniforms,u);
+  shader.fragmentShader=ACTOR_HEAD+shader.fragmentShader
+   .replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+    // Dissolve: threshold world-anchored noise, keep a thin glowing rim.
+    float fwEdge=0.;
+    if(fwBurn>0.){
+     float dn=fwNoise(fwWorld.xz*9.+fwWorld.y*6.)*.6+fwNoise(fwWorld.xy*23.+fwWorld.z*11.)*.4;
+     float cut=fwBurn*1.12-.06;
+     if(dn<cut)discard;
+     fwEdge=1.-smoothstep(cut,cut+.08,dn);
+    }`)
+   .replace('#include <opaque_fragment>',`
+    outgoingLight=mix(outgoingLight,vec3(1.35,1.3,1.22),fwHit*.8);
+    outgoingLight+=vec3(1.,.36,.08)*fwEdge*2.6;
+    #include <opaque_fragment>`);
+ }
+ const actors=new Map(),pool=new Map();
+ function actor(root){
+  let a=actors.get(root);if(a)return a;
+  const u={fwHit:{value:0},fwBurn:{value:0}},mats=[];
+  const swap=new Map();
+  root.traverse(m=>{
+   if(!m.isMesh||!m.material||!m.material.isMeshStandardMaterial)return;
+   if(!swap.has(m.material)){
+    const key=m.material.uuid;let c=pool.get(key)?.pop();
+    if(!c){c=m.material.clone();c.onBeforeCompile=actorCompile;c.customProgramCacheKey=()=>'fw-actor';c.userData.fwBase=key;}
+    own.set(c,u);swap.set(m.material,c);mats.push([c,m.material]);
+   }
+   m.material=swap.get(m.material);
+  });
+  a={u,mats,root,cast:true};actors.set(root,a);
+  return a;
+ }
+ function hit(root,k=1){if(root)actor(root).u.fwHit.value=Math.max(actor(root).u.fwHit.value,k);}
+ function dissolve(root,k){
+  if(!root)return;
+  const a=actor(root);k=Math.max(0,Math.min(1,k));a.u.fwBurn.value=k;
+  if(k>0&&a.cast){a.cast=false;root.traverse(m=>{if(m.isMesh)m.castShadow=false;});}
+  // A few embers and ash flakes rise from the burning rim.
+  if(k>.02&&k<.95&&typeof Fx!=='undefined'&&Math.random()<.5){
+   const p=root.position;
+   Fx.emit('ember',p.x+(Math.random()-.5)*.8,p.y+.2+Math.random()*.5,p.z+(Math.random()-.5)*.8,0,.6,0);
+  }
+ }
+ function release(root){
+  const a=actors.get(root);if(!a)return;
+  actors.delete(root);
+  for(const [c] of a.mats){
+   own.delete(c);const key=c.userData.fwBase;
+   if(!pool.has(key))pool.set(key,[]);
+   const list=pool.get(key);if(list.length<48)list.push(c);else c.dispose();
+  }
+ }
+
+ // ---------- per frame ----------
+ const tmp=new T.Vector3(),tmp2=new T.Vector3();
+ const night=()=>{const D=typeof Daycycle!=='undefined'?Daycycle:null;return D?1-D.daylight:1;};
+ let started=false;
+ function frame(dt,time,vista,x,z){
+  const D=typeof Daycycle!=='undefined'?Daycycle:null,snowfall=D?D.snowfall:.6;
+  M.clock+=dt;U.fwClock.value=M.clock;
+  // Cover grows while it snows harder than a light flurry and recedes slowly.
+  if(!started){U.fwSnowCover.value=.4+.45*snowfall;started=true;}
+  U.fwSnowCover.value=Math.max(.25,Math.min(1,U.fwSnowCover.value+(snowfall-.32)*dt/420));
+  // Wind strength from the same gust pattern as the flakes (weather.js).
+  const t=M.clock,gust=.55+.35*snowfall+.25*Math.sin(.64*t)+.1*Math.sin(1.33*t+1.7);
+  U.fwWind.value.set(.985,Math.max(.15,gust),.17);
+  for(const a of actors.values())if(a.u.fwHit.value>0)a.u.fwHit.value=Math.max(0,a.u.fwHit.value-dt*7.5);
+  const dark=night();
+  for(const s of vehicles){
+   const r=s.root;
+   if(!r.parent){s.last=null;continue;}
+   r.getWorldPosition(tmp);
+   const speed=s.last&&dt>0?tmp.distanceTo(s.last)/dt:0;
+   (s.last||(s.last=new T.Vector3())).copy(tmp);
+   const ud=r.userData,live=!!ud.live,u=s.u;
+   // Driving blows the dusting off and the heater clears the glass; a parked
+   // car slowly collects snow and rime again.
+   if(speed>1.5)u.fwLoad.value=Math.max(0,u.fwLoad.value-dt*Math.min(1,speed/9)*.09);
+   else u.fwLoad.value=Math.min(1,u.fwLoad.value+dt*snowfall/520);
+   if(live)u.fwRime.value=Math.max(0,u.fwRime.value-dt/22);
+   else u.fwRime.value=Math.min(.95,u.fwRime.value+dt*(.25+.75*dark)/700);
+   if(!r.visible)continue;
+   const dx=tmp.x-x,dz=tmp.z-z;if(dx*dx+dz*dz>48*48)continue;
+   // Light bars: driven, or parked at night (police only).
+   if(ud.beacons){
+    const on=live||(s.kind==='police'&&dark>.55);
+    ud.beacon?.(M.clock+s.phase,on);
+    if(on)for(const b of ud.beacons)if(b.lit){
+     r.localToWorld(tmp2.set(...b.at));
+     Lights.request(tmp2.x,tmp2.y+.5,tmp2.z,b.on,s.kind==='police'?6:4,s.kind==='police'?10:8,2);
+    }
+   }
+   // A heavily damaged vehicle burns under the hood.
+   const zones=ud.zones;
+   const heavy=zones&&(zones[0]>=.85||zones[0]+zones[1]+zones[2]+zones[3]>=2.2);
+   if(heavy&&typeof Fx!=='undefined'){
+    const S=Actors.VEHICLES[s.kind]||Actors.VEHICLES.pickup;
+    r.localToWorld(tmp2.set(0,S.h*.7,S.hl*.6));
+    s.fire+=dt;
+    Fx.fire(tmp2.x,tmp2.y,tmp2.z,dt);
+    const f=.72+.18*Math.sin(M.clock*17+s.fire)+.1*Math.sin(M.clock*31.7);
+    Lights.request(tmp2.x,tmp2.y+.5,tmp2.z,0xff7a2a,8*f,9,3);
+   }
+   // Exhaust of the running engine in the cold air.
+   if(live&&typeof Fx!=='undefined'){
+    const S=Actors.VEHICLES[s.kind]||Actors.VEHICLES.pickup;
+    s.smoke+=dt*(9+Math.min(18,speed*1.5));
+    while(s.smoke>1){
+     s.smoke--;
+     r.localToWorld(tmp2.set(-S.hw*.45,.34,-S.hl-.05));
+     r.localToWorld(tmp.set(-S.hw*.45,.34,-S.hl-1.2));
+     Fx.emit('smoke',tmp2.x,tmp2.y,tmp2.z,(tmp.x-tmp2.x)*.7,.25,(tmp.z-tmp2.z)*.7);
+    }
+   }
+  }
+  // Some street lamps flicker; their output (spot, beam, halo) follows lamp.dim.
+  const county=vista&&vista.county;
+  if(county)for(const p of county.posts){
+   if(p.t>=0||p.lamp.broken)continue;
+   if(Math.abs(p.x-x)>45||Math.abs(p.z-z)>45)continue;
+   const f=Lights.flicker(p.x,p.z,M.clock);
+   if(f>=1&&p.fwDim===undefined)continue;
+   if(f>=1){delete p.lamp.dim;p.fwDim=undefined;}else{p.lamp.dim=Math.max(.04,f);p.fwDim=f;}
+   if(p.dayOn)p.mesh.traverse(m=>{if(m.isSprite)m.visible=f>.3;});
+  }
+  if(typeof Fx!=='undefined')Fx.update(dt,vista);
+  Lights.flush(x,z);
+ }
+ const M={uniforms:U,snowify,windDepth,vehicle,hit,dissolve,release,frame,clock:0,
+  // lighting.js hands over the two nearest street bulbs.
+  bulbs(list){U.fwBulbs.value=list;}};
+ return M;
+})();
+
+var Lights=(()=>{
+ const T=THREE,N=4,MAX=48;
+ const reqs=Array.from({length:MAX},()=>({x:0,y:0,z:0,color:0,i:0,r:8,p:1,s:0}));
+ let count=0,pool=[];
+ const hash=(a,b)=>{const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s);};
+ const noise1=t=>{const i=Math.floor(t),f=t-i,u=f*f*(3-2*f);return hash(i,3.7)*(1-u)+hash(i+1,3.7)*u;};
+ function init(scene){
+  if(pool.length)return pool;
+  for(let i=0;i<N;i++){
+   const l=new T.PointLight(0xffffff,0,8,2);l.castShadow=false;l.position.set(0,-50,0);
+   scene.add(l);pool.push(l);
+  }
+  return pool;
+ }
+ function request(x,y,z,color,intensity,radius=8,priority=1){
+  if(count>=MAX||!(intensity>0))return;
+  const q=reqs[count++];q.x=x;q.y=y;q.z=z;q.color=color;q.i=intensity;q.r=radius;q.p=priority;
+ }
+ // Pick the strongest requests near the focus; unused lights go dark but stay
+ // in the scene (same NUM_POINT_LIGHTS, no recompilation).
+ function flush(fx,fz){
+  const D=typeof Daycycle!=='undefined'?Daycycle:null,adapt=D?Math.max(D.exposure,.25):1;
+  for(let i=0;i<count;i++){const q=reqs[i],d2=(q.x-fx)**2+(q.z-fz)**2;q.s=q.p*q.i/(1+d2/300);}
+  for(let k=0;k<pool.length;k++){
+   let best=-1,score=0;
+   for(let i=0;i<count;i++)if(reqs[i].s>score){score=reqs[i].s;best=i;}
+   const l=pool[k];
+   if(best<0){l.intensity=0;continue;}
+   const q=reqs[best];q.s=0;
+   l.position.set(q.x,q.y,q.z);l.color.setHex(q.color);l.distance=q.r;l.intensity=q.i*adapt;
+  }
+  count=0;
+ }
+ // About one lamp in seven has a failing ballast: mostly on, now and then a
+ // burst of rapid dropouts. Returns 1 for steady lamps.
+ function flicker(x,z,t){
+  const h=hash(x*.71,z*.37);
+  if(h>.15)return 1;
+  if(noise1(t*.4+h*61)<.62)return 1;
+  const f=noise1(t*21+h*13);
+  return f>.52?1:f>.3?.4:.06;
+ }
+ return {init,request,flush,flicker,get pool(){return pool;}};
+})();
+if(typeof window!=='undefined'){window.Materials=Materials;window.Lights=Lights;}

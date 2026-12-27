@@ -8,9 +8,10 @@ ROOT = Path(__file__).resolve().parent
 GAME = ROOT / "game"
 HTML = ROOT / "Frostwache.html"
 ARCHIVE = GAME / "Frostwache.zip"
-LICENSES = (GAME / "world/THREE-LICENSE.txt", GAME / "assets/OFL.txt")
+LICENSES = (GAME / "world/THREE-LICENSE.txt", GAME / "assets/OFL.txt", GAME / "assets/textures/LICENSE.txt")
 MIME = {".ttf": "font/ttf", ".woff": "font/woff", ".woff2": "font/woff2",
-        ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml"}
+        ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml",
+        ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
 
 
 def asset(base, path):
@@ -34,13 +35,26 @@ def stylesheet(match):
     return f"<style>\n{source}\n</style>"
 
 
+def inline_texture(match):
+    """Detail textures referenced as quoted paths in scripts (materials.js)."""
+    file = asset(GAME, match[2])
+    encoded = b64encode(file.read_bytes()).decode("ascii")
+    return f'{match[1]}data:{MIME[file.suffix.lower()]};base64,{encoded}{match[1]}'
+
+
 def script(match):
     source = asset(GAME, match[1]).read_text("utf-8")
+    source = re.sub(r"(['\"])(assets/textures/[\w.-]+\.(?:jpg|jpeg|png|webp))\1", inline_texture, source)
     # The optional previous edition is served separately on the website.
     source = source.replace('<a href="kreuzung.html">Zur klassischen Version</a>',
                             '<a href="">Erneut versuchen</a>')
     source = re.sub(r"</script", r"<\\/script", source, flags=re.I)
     return f"<script>\n{source}\n</script>"
+
+
+def notice_id(file):
+    # Generic names (LICENSE.txt) take their folder name, e.g. textures-LICENSE.
+    return f"{file.parent.name}-{file.stem}" if file.stem == "LICENSE" else file.stem
 
 
 def build():
@@ -49,7 +63,7 @@ def build():
     source, scripts = re.subn(r'<script src="([^"]+)"></script>', script, source)
     if not styles or not scripts or re.search(r'<script\s+src=|<link rel="stylesheet"', source):
         raise ValueError("Unvollständige Einbettung der Skripte oder Stylesheets")
-    notices = "\n".join(f'<script type="text/plain" id="{f.stem}">\n{f.read_text("utf-8")}\n</script>'
+    notices = "\n".join(f'<script type="text/plain" id="{notice_id(f)}">\n{f.read_text("utf-8")}\n</script>'
                         for f in LICENSES)
     source = source.replace("</body>", notices + "\n</body>")
     HTML.write_bytes(source.encode("utf-8"))
@@ -59,7 +73,7 @@ def build():
         files.append(tech)
     with ZipFile(ARCHIVE, "w", compression=ZIP_DEFLATED, compresslevel=8) as archive:
         for file in files:
-            archive.write(file, file.name)
+            archive.write(file, f"{notice_id(file)}{file.suffix}" if file.stem == "LICENSE" else file.name)
     with ZipFile(ARCHIVE) as archive:
         if archive.testzip() or archive.read(HTML.name) != HTML.read_bytes():
             raise ValueError("Fehler beim Prüfen des ZIP-Archivs")

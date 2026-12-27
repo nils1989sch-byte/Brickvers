@@ -5,6 +5,9 @@
     enamel=new T.MeshStandardMaterial({vertexColors:true,roughness:.46,metalness:.18}),
     trim=new T.MeshPhongMaterial({vertexColors:true,specular:0x848893,shininess:54}),
     lamps=new T.MeshBasicMaterial({vertexColors:true});
+  // materials.js swaps these for per-vehicle clearcoat paint and trim.
+  enamel.userData.role='paint';trim.userData.role='trim';
+  const dress=(root,kind)=>typeof Materials!=='undefined'?Materials.vehicle(root,kind):root;
   const cube=new T.BoxGeometry(), orb=new T.SphereGeometry(1,10,7), cylinder=new T.CylinderGeometry(1,1,1,16);
   const white=0xeaf4ff, coal=0x171b22, steel=0x5b6268, black=0x101419;
   const group=(parent,x=0,y=0,z=0)=>{
@@ -538,7 +541,7 @@
       rear.rotation.set(-.15*ease(.4,.75,b),0,-.2*ease(.4,.75,b));rear.position.y=.52-.08*ease(.4,.75,b);
       lose('bumper0',b>.85);
       lose('mirror1',l>.4);lose('mirror-1',r>.4);
-      root.userData.lights=[!!lights[0],!!lights[1]];shine();
+      root.userData.lights=[!!lights[0],!!lights[1]];shine();root.userData.zones=[f,b,l,r];
       crack.visible=f>.45;
       return shed;
     }
@@ -563,8 +566,9 @@
       tail.material.color.setHex(brake?0xff2411:0x94180e);
     };
     Object.assign(root.userData,{dent,crush,restore,wreck,detach,parts,power,kind:'pickup',lamp:[.757,.99,2.677]});
+    root.userData.animate=(a=>(...args)=>{root.userData.live=!!args[7];return a(...args);})(root.userData.animate);
     root.userData.animate(0,0,false);
-    return root;
+    return dress(root,'pickup');
   }
   // Drivable classes. lamp is the left (+x) headlamp centre in model space; the
   // tail lamps follow from it (see tailOf). hl/hw/h: half length, half width and
@@ -679,7 +683,7 @@
       if(cop){
         part(shell,tag+'-bar',({box})=>box(black,0,1.39,-.3,1.3,.05,.3),trim);
         for(const [s,on,off,phase] of [[1,0xff3020,0x3a0c0a,0],[-1,0x3060ff,0x0c1636,.5]])
-          beacons.push({m:part(shell,tag+'-beacon'+s,({box})=>box(0xffffff,s*.32,1.46,-.3,.52,.1,.24),lamps.clone()),on,off,phase});
+          beacons.push({m:part(shell,tag+'-beacon'+s,({box})=>box(0xffffff,s*.32,1.46,-.3,.52,.1,.24),lamps.clone()),on,off,phase,at:[s*.32,1.5,-.3]});
       }
     }else if(kind==='suv'){
       screen=[1.47,.74,-.5,.95];
@@ -755,7 +759,7 @@
       blade.rotation.y=.12;
       loose('bumper0',0,.7,-2.95,({box})=>box(black,0,.7,-2.97,2.2,.16,.12));
       for(const s of sides)loose('mirror'+s,s*1.2,2.0,1.7,({box,rod})=>{rod(black,[s*1.16,1.8,1.7],[s*1.42,2.0,1.72],.02);box(black,s*1.45,2.1,1.72,.08,.42,.16);});
-      beacons.push({m:part(shell,tag+'-beacon',({box})=>{for(const s of sides)box(0xffffff,s*.7,2.7,1.0,.2,.14,.2);},lamps.clone()),on:0xffa020,off:0x4a2a08,phase:0});
+      beacons.push({m:part(shell,tag+'-beacon',({box})=>{for(const s of sides)box(0xffffff,s*.7,2.7,1.0,.2,.14,.2);},lamps.clone()),on:0xffa020,off:0x4a2a08,phase:0,at:[0,2.8,1.0]});
       crumple.push(part(shell,tag+'-frost',({ball})=>{ball(white,0,2.65,1.22,1.0,.06,.62);ball(snow,0,1.8,2.42,.7,.04,.4);ball(snow,0,2.15,-1.6,1.0,.06,1.2);}));
     }else if(kind==='tractor'){
       screen=[2.1,-.02,0,.7];
@@ -784,7 +788,7 @@
       loose('bumper1',0,.7,2.35,({box})=>{box(coal,0,.68,2.4,.82,.36,.26);box(paint,0,.88,2.42,.84,.06,.28);});
       loose('bumper0',0,.75,-1.95,({box})=>box(black,0,.75,-1.95,.5,.18,.3));
       for(const s of sides)loose('mirror'+s,s*.62,2.5,-.05,({box,rod})=>{rod(black,[s*.64,2.5,-.05],[s*.95,2.4,.05],.015);box(black,s*.97,2.3,.05,.05,.24,.14);});
-      beacons.push({m:part(shell,tag+'-beacon',({box})=>box(0xffffff,.55,2.9,-.2,.16,.14,.16),lamps.clone()),on:0xffa020,off:0x4a2a08,phase:0});
+      beacons.push({m:part(shell,tag+'-beacon',({box})=>box(0xffffff,.55,2.9,-.2,.16,.14,.16),lamps.clone()),on:0xffa020,off:0x4a2a08,phase:0,at:[.55,3,-.2]});
       crumple.push(part(shell,tag+'-frost',({ball})=>{ball(white,0,2.86,-.72,.7,.05,.75);ball(snow,0,1.58,1.22,.36,.04,.9);}));
     }else if(kind==='sled'){
       screen=[1.12,.62,-.5,.42];
@@ -881,7 +885,7 @@
       droop('bumper0',ease(.4,.75,b),-1);lose('bumper0',b>.85);
       lose('mirror1',l>.4);lose('mirror-1',r>.4);
       glow=[!!lights[0],!!lights[1]];shine();
-      root.userData.lights=glow.slice();
+      root.userData.lights=glow.slice();root.userData.zones=[f,b,l,r];
       crack.visible=f>.45;
       return shed;
     }
@@ -907,14 +911,20 @@
         if(k>=1)dropSnow();
       }
       tail.material.color.setHex(brake?0xff2411:lit?0x94180e:0x3a0d08);
-      for(const k of beacons){
-        const t=(time*(S.flash||1)+k.phase)%1,on=live&&(kind==='police'?t<.16||t>.3&&t<.46:t<.35);
-        k.m.material.color.setHex(on?k.on:k.off);
-      }
+      root.userData.live=!!live;beacon(time,live);
     };
+    // Light bar pattern; materials.js also runs it for parked police cars at night.
+    function beacon(time,on){
+      for(const k of beacons){
+        const t=(time*(S.flash||1)+k.phase)%1;
+        k.lit=!!on&&(kind==='police'?t<.16||t>.3&&t<.46:t<.35);
+        k.m.material.color.setHex(k.lit?k.on:k.off);
+      }
+    }
     Object.assign(root.userData,{dent,crush,restore,wreck,detach,parts,power,kind,lamp:L,variant,snowCap,shedSnow});
+    if(beacons.length)Object.assign(root.userData,{beacons,beacon});
     wreck([0,0,0,0]);root.userData.animate(0,0,false);
-    return root;
+    return dress(root,kind);
   }
   // The scene's single "truck" is a rig that carries whichever vehicle is
   // driven. Its scale maps the pickup's lamp frame onto the mounted model, so

@@ -156,7 +156,11 @@
       return this.group;
     }
   }
+  // materials.js loads after this file: add the snow layer and the siding,
+  // brick and shingle detail on first use (before county.js wraps the shaders).
+  let dressed=false;
   function model(key,build){
+    if(!dressed&&typeof Materials!=='undefined'){dressed=true;Materials.snowify(solidMat,{detail:'house'});}
     if(!cache.has(key)){
       const b=new Builder();build(b);
       const g=b.finish();g.name=key;cache.set(key,g);

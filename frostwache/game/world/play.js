@@ -75,10 +75,10 @@ function reset(load=false){
  clear();cursor.active=false;mode='ready';$('overlay').hidden=true;$('hud').hidden=false;
  sound.pause(false);flash=0;v.torch.intensity=0;v.motes.length=0;
  if(activeShot)activeShot.visible=false;
- for(let e of enemies)v.scene.remove(e.m);
+ for(let e of enemies){v.scene.remove(e.m);Materials.release(e.m);}
  enemies=[];Ragdoll.clear();
  for(const d of debris)v.scene.remove(d.m);
- debris.length=0;for(const s of fleet)rebuildWreck(s);Shards.clear();
+ debris.length=0;for(const s of fleet)rebuildWreck(s);Shards.clear();Fx.clear();
  for(const [x,z] of [[-13,-.7],[15,3],[24,-3],[-32,4],[4,-23]])if(hypot(focus().x-x,focus().z-z)>8)spawn(x,z);
  for(let i=0;i<11;i++)v.snow.stamp(-2.7-i*.47,2.55+i*.145+(i%2?.13:-.13),1.87,false);
  county.reveal(focus().x,focus().z,driving);
@@ -572,6 +572,8 @@ crashHandlers.push((x,z,speed,n)=>{
  Shards.burst(post.x,county.walkY(post.x,post.z)+.6,post.z,-n.x*2,-n.z*2,10);
  sound.play('hurt',0,.5);v.shake?.(.35);
 });
+// Sparks fly where metal scrapes (physics.js Fx, lit by a Lights pool slot).
+crashHandlers.push((x,z,speed,n)=>{if(speed>2.5)Fx.sparks(x,ground(x,z)+.55,z,n.x,n.z,speed);});
 function onCrash(x,z,speed,normal){
  for(const fn of crashHandlers){try{fn(x,z,speed,normal);}catch(err){console.error(err);}}
 }
@@ -878,7 +880,7 @@ function fire(){
  for(let d=.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)){range=d;victim=null;break;}
  if(victim){
   const heavy=Horde.TYPES[victim.kind]?.heavy||0;
-  sound.play('hit');victim.stagger=heavy?.07:.17;wake(victim);
+  sound.play('hit');victim.stagger=heavy?.07:.17;wake(victim);Materials.hit(victim.m);
   const dead=--victim.hp<=0;
   if(dead){kill(victim);ragdoll(victim,{x:u*3.4,y:1.3,z:w*3.4});pad.rumble(.4,70);}
   Gore.shot({x:victim.x,y:county.walkY(victim.x,victim.z)+1.25,z:victim.z,dx:u,dz:w,kill:dead,indoor:!!county.roomAt(victim.x,victim.z)});
@@ -989,8 +991,9 @@ function hostiles(dt){
  // Many bodies on the ground: clear them sooner.
  const rot=enemies.length>40?5:9;
  enemies=enemies.filter(e=>{
-  if(e.dead<rot&&dist(p,e)<(e.horde?90:67))return true;
-  v.scene.remove(e.m);return false;
+  // The last 1.6 s a corpse burns away (materials.js dissolve) instead of popping out.
+  if(e.dead<rot&&dist(p,e)<(e.horde?90:67)){if(e.dead>rot-1.6)Materials.dissolve(e.m,(e.dead-rot+1.6)/1.6);return true;}
+  v.scene.remove(e.m);Materials.release(e.m);return false;
  });
 }
 // Supply crates heal (+35) and count towards the crates found; collected ones

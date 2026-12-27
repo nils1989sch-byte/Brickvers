@@ -42,45 +42,13 @@ class NightLights {
    m.onAfterShadow=(renderer,mesh)=>mesh.count=saved;
   }
  }
- // The pickup sees a cold horizon and two moving reflections of nearby fixtures.
- // Evaluate the reflections in world space so they move over rotating panels.
+ // Vehicle paint sees a cold horizon and moving reflections of the two nearest
+ // fixtures. The shader lives in materials.js (per-vehicle clearcoat paint);
+ // this class only feeds it the bulb positions and the Daycycle sky colours.
  finishTruck(){
-  const fixture={value:this.poles.map(l=>l.position)};
-  // Sky and horizon seen in the paint follow the Daycycle; bulbs reflect only when lit.
-  const env=this.paintSky={low:{value:new T.Color()},high:{value:new T.Color()},frost:{value:new T.Color()},bulbs:{value:new T.Vector2(1,1)}};
-  this.truck.traverse(m=>{
-   const mat=m.material;
-   if(!mat||(!mat.isMeshPhongMaterial&&!mat.metalness))return;
-   const chrome=mat.isMeshPhongMaterial;
-   mat.onBeforeCompile=shader=>{
-    shader.uniforms.streetBulbs=fixture;
-    shader.uniforms.skyLow=env.low;shader.uniforms.skyHigh=env.high;shader.uniforms.skyFrost=env.frost;shader.uniforms.bulbPower=env.bulbs;
-    shader.vertexShader='varying vec3 panelPosition;\n'+shader.vertexShader.replace(
-     '#include <project_vertex>','#include <project_vertex>\n panelPosition=(modelMatrix*vec4(transformed,1.)).xyz;');
-    shader.fragmentShader='varying vec3 panelPosition;uniform vec3 streetBulbs[2];uniform mat4 modelMatrix;uniform vec3 skyLow,skyHigh,skyFrost;uniform vec2 bulbPower;\n'+shader.fragmentShader
-     .replace('#include <opaque_fragment>',`
-      vec3 panelNormal=normalize((vec4(normal,0.)*viewMatrix).xyz);
-      vec3 eyeRay=normalize(vec3(1.));
-      vec3 R=reflect(-eyeRay,panelNormal);
-      float rim=pow(1.-clamp(dot(eyeRay,panelNormal),0.,1.),4.);
-      float frost=exp(-19.*abs(R.y-.06));
-      vec3 sky=mix(skyLow,skyHigh,smoothstep(-.19,.4,R.y));
-      sky+=skyFrost*frost;
-      vec3 body=(vec4(panelPosition-modelMatrix[3].xyz,0.)*modelMatrix).xyz;
-      float horizon=sin(9.*R.x+2.6*R.z+body.x*.69+body.z*.48+1.6*body.y);
-      sky*=.86+.14*horizon;
-      float gloss=${chrome?'mix(.22,.31,smoothstep(.001,.027,diffuseColor.b-diffuseColor.r)) * smoothstep(.68,1.93,body.y)':'.058'};
-      for(int i=0;i<2;i++){
-       vec3 L=streetBulbs[i]-panelPosition;
-       float d2=max(dot(L,L),.01);
-       float facing=clamp(dot(R,L*inversesqrt(d2)),0.,1.);
-       sky+=vec3(1.,.73,.39)*(.045*pow(facing,4.)+1.6*pow(facing,67.))*(95./(11.+d2))*bulbPower[i];
-      }
-      outgoingLight+=sky*(gloss+.47*rim);
-      #include <opaque_fragment>
-     `);
-   };
-  });
+  const U=Materials.uniforms;
+  Materials.bulbs(this.poles.map(l=>l.position));
+  this.paintSky={low:U.fwSkyLow,high:U.fwSkyHigh,frost:U.fwSkyFrost,bulbs:U.fwBulbPower};
  }
  update(x,z,hero,on){
   // Use the animated lens, backed up towards the player if the gun crosses

@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert'),THREE=require('../game/world/three.min.js');
-const sources=['terrain','actors','flora','props','houses','interiors','county','gamepad','input','deform','physics','horde','gore','play']
+const sources=['terrain','actors','materials','flora','props','houses','interiors','county','gamepad','input','deform','physics','horde','gore','play']
  .map(k=>fs.readFileSync(require.resolve('../game/world/'+k+'.js'),'utf8')).join('\n').replace(/boot\(\);\s*$/,'');
 const events={},nodes={},listeners={};
 function addEventListener(name,fn){

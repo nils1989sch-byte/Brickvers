@@ -10,6 +10,8 @@ var Props=(() => {
  const litMat=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
  // Packed, wind-polished snow: a little smoother so lamps leave a soft sheen.
  const snowMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.5,metalness:0});
+ // Fresh snow settles on cars, bins and fences; a rust and grime detail map.
+ if(typeof Materials!=='undefined')Materials.snowify(solidMat,{detail:'props'});
  const snow=0xf2f8ff, rubber=0x1b1c1f, steel=0x3b4249, wood=0x6a4a36, glassDark=0x142030;
  const C=new T.Color(), V=new T.Vector3(), N=new T.Vector3();
  const M=new T.Matrix4(), P=new T.Matrix4(), NM=new T.Matrix3(), Q=new T.Quaternion(), E=new T.Euler(), S=new T.Vector3();

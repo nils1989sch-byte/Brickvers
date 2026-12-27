@@ -1,0 +1,19 @@
+Detail textures for Frostwache (game/assets/textures)
+
+All five source materials come from ambientCG (https://ambientcg.com) and are
+released under Creative Commons CC0 1.0 Universal (public domain dedication,
+https://creativecommons.org/publicdomain/zero/1.0/). No attribution is required;
+it is given here as a courtesy.
+
+File          Source material (1K-JPG)                        Size
+asphalt.jpg   Asphalt 031     https://ambientcg.com/a/Asphalt031       512 px
+siding.jpg    Wood Siding 008 https://ambientcg.com/a/WoodSiding008    256 px
+shingles.jpg  Roofing Tiles 006 https://ambientcg.com/a/RoofingTiles006 256 px
+bricks.jpg    Bricks 105      https://ambientcg.com/a/Bricks105        256 px
+rust.jpg      Rust 009        https://ambientcg.com/a/Rust009          256 px
+
+Each file was repacked for the game (downscaled, re-encoded):
+  R = colour luminance x ambient occlusion, normalised to a mean of 0.5
+  G = normal map X (OpenGL convention), B = normal map Y
+The shaders use them only as subtle detail (albedo and normal modulation) on
+top of the vertex colours; the colours of the game remain the authored ones.

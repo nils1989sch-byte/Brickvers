@@ -2,7 +2,11 @@
 const boxGeo=new T.BoxGeometry(),mats=new Map();
 function piece(root,x,y,z,w,h,d,color,lit=false){
  const key=lit?'lit'+color:color;
- if(!mats.has(key))mats.set(key,lit?new T.MeshBasicMaterial({color}):new T.MeshLambertMaterial({color}));
+ if(!mats.has(key)){
+  const m=lit?new T.MeshBasicMaterial({color}):new T.MeshLambertMaterial({color});
+  if(!lit&&typeof Materials!=='undefined')Materials.snowify(m);
+  mats.set(key,m);
+ }
  const m=new T.Mesh(boxGeo,mats.get(key));m.scale.set(w,h,d);m.position.set(x,y,z);
  m.castShadow=!lit;m.receiveShadow=true;root.add(m);return m;
 }
@@ -75,7 +79,9 @@ class County{
   const proto=[Flora.tree(0),Flora.tree(1),Flora.tree(2),Flora.tree(3),Flora.grass(),Flora.bush(),Flora.rock(),Flora.tree(7),Flora.shrub(),Flora.street()];
   for(let i=0;i<proto.length;i++){
    const p=proto[i],cap=i===4?(low?2400:3800):i===8?320:i===9?160:230,g=new T.InstancedMesh(p.geometry,p.material,cap);
-   g.count=0;g.castShadow=isTree(i)||i===6||i===8;g.receiveShadow=true;g.frustumCulled=false;g.instanceMatrix.setUsage(T.DynamicDrawUsage);
+   g.count=0;g.castShadow=isTree(i)||i===6||i===8;
+   // Swaying trees cast swaying shadows.
+   if(p.material.userData.fwWind&&g.castShadow&&typeof Materials!=='undefined')g.customDepthMaterial=(this.windDepth??=Materials.windDepth());g.receiveShadow=true;g.frustumCulled=false;g.instanceMatrix.setUsage(T.DynamicDrawUsage);
    // Per-instance tint keeps repeated species from reading as copies.
    g.instanceColor=new T.InstancedBufferAttribute(new Float32Array(cap*3).fill(1),3);g.instanceColor.setUsage(T.DynamicDrawUsage);
    scene.add(g);this.batch.push(g);

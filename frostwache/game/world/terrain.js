@@ -452,6 +452,8 @@ function makeTerrain(scene,snow,low){
  const mat=new T.MeshPhongMaterial({color:0xffffff,specular:0x0b111a,shininess:48});
  mat.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,uniforms);
+  // Asphalt detail map from materials.js (CC0, ambientCG), sampled only on roads.
+  if(typeof Materials!=='undefined')Object.assign(shader.uniforms,{fwAsphalt:Materials.uniforms.fwAsphalt,fwDetailReady:Materials.uniforms.fwDetailReady});
   shader.vertexShader=shared+snowGLSL+`
    varying vec3 worldV,snowSlope;
    vec3 snowNow;
@@ -487,6 +489,16 @@ function makeTerrain(scene,snow,low){
   // Reuse visibility already computed by Three's PCF light loop. Specular
   // highlights on wet roads and backscatter from snow obey the same shadows.
   const lightLoop=T.ShaderChunk.lights_fragment_begin.replace(
+   /(getPointLightInfo\( pointLight[\s\S]*?)((?:if \( directLight\.visible \) )?RE_Direct\( directLight,)/,
+   `$1
+    if(directLight.visible){
+     vec3 L=(vec4(directLight.direction,0.)*viewMatrix).xyz;
+     vec2 error=L.xz-reflectedSky.xz;
+     float perp=dot(error,vec2(.7071,-.7071)),para=dot(error,vec2(.7071,.7071));
+     float stretch=exp(-perp*perp*(50.+54.*ice.r)-para*para*12.-pow(abs(L.y-reflectedSky.y),2.)*4.);
+     reflectedLamps+=directLight.color*stretch*(.16+rough*.36)*clamp(dot(directLight.direction,normal)+.3,0.,1.);
+    }
+    $2`).replace(
    /(#undef SPOT_LIGHT_MAP_INDEX[\s\S]*?)(RE_Direct\( directLight,)/,
    `$1
     if(directLight.visible){
@@ -506,7 +518,7 @@ function makeTerrain(scene,snow,low){
      directLight.color*=1.+carSpot*(1.14*(1.-nDotL)+.92*used+.54*asphalt);
     }
     $2`);
-  shader.fragmentShader=shared+snowGLSL+'varying vec3 worldV,snowSlope;\n'+shader.fragmentShader
+  shader.fragmentShader=shared+snowGLSL+'varying vec3 worldV,snowSlope;uniform sampler2D fwAsphalt;uniform float fwDetailReady;\n'+shader.fragmentShader
    .replace('#include <lights_phong_pars_fragment>',`
     #include <lights_phong_pars_fragment>
     // Snow lighting: wrap diffuse and a blue scatter term for light that
@@ -565,6 +577,12 @@ function makeTerrain(scene,snow,low){
     float wear=clamp(.18+snowNoise*.9+rough*2.,0.,1.);
     roadCol=mix(roadCol,vec3(.88,.9,.91),edge*wear);
     roadCol=mix(roadCol,vec3(.94,.64,.26),line*wear);
+    // Grain of the asphalt, and shallow slush puddles in the dips of
+    // ploughed, unsalted lanes: darker, and almost mirror-like (see wet below).
+    float aDetail=fwDetailReady>.5?texture2D(fwAsphalt,p*.42).r:.5;
+    roadCol*=1.+(aDetail-.5)*.55;
+    float puddle=smoothstep(.6,.7,grain(p*.19+3.1)*.8+aDetail*.2)*(1.-smoothstep(.22,.5,salt))*asphalt;
+    roadCol*=1.-.4*puddle;
     vec3 col=mix(snowCol,roadCol,asphalt);
     float muddiness=smoothstep(.54,.76,snowNoise+.04*ice.b)*smoothstep(6.,9.,d);
     col=mix(col,vec3(.32,.23,.135),muddiness*.42);
@@ -614,7 +632,7 @@ function makeTerrain(scene,snow,low){
     vec3 extra=vec3(0.);
     vec3 N=surfaceN;vec3 R=reflectedSky;
     float wetSand=sand*(1.-smoothstep(.255,.31,e.b+.012*sin(elapsed*1.27+p.y*.47)+.008*ice.r));
-    float wet=asphalt*(.17+.85*used+grooves*.55+rough)+state.a*.98+wetSand*.84;
+    float wet=asphalt*(.17+.85*used+grooves*.55+rough)+state.a*.98+wetSand*.84+puddle*1.4;
     outgoingLight+=vec3(.032,.056,.095)*pow(max(0.,R.y),2.)*(wetSand+state.a*.64);
     outgoingLight+=state.g*vec3(.05,.074,.11)*max(0.,N.y);
     for(int i=0;i<6;i++){

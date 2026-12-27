@@ -10,6 +10,9 @@
  const tint=(color,k)=>color.clone().multiplyScalar(k);
  const cached=new Map();
  const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+ // Branches sway in the wind (materials.js); rocks share the snow layer only.
+ const stillMat=mat.clone();
+ if(typeof Materials!=='undefined'){Materials.snowify(mat,{wind:true,amount:'fwSnowCover*.5'});Materials.snowify(stillMat);}
  let seed,pos,norm,col,idx;
  function rnd(a=0,b=1) {
    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
@@ -271,7 +274,7 @@
      cached.set(key,g);
      pos=norm=col=idx=null;
    }
-   const m=new T.Mesh(cached.get(key),mat);
+   const m=new T.Mesh(cached.get(key),key===6?stillMat:mat);
    m.castShadow=key!==4;m.receiveShadow=true;
    return m;
  }

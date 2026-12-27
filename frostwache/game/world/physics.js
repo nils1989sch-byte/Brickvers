@@ -320,3 +320,134 @@ var Shards=(()=>{
  function clear(){if(!mesh)return;for(let i=0;i<MAX;i++)s[i*10+7]=LIFE;live=0;dirty=true;sync();}
  return {burst,step,sync,clear};
 })();
+
+// Small pooled effects for Materials/Lights (materials.js): flames, embers and
+// sparks (additive, HDR) and exhaust or fire smoke (alpha blended). Three
+// draws at most, nothing allocated per frame, hidden while empty.
+// Fx.emit(kind,x,y,z,vx,vy,vz) kind 'flame'|'ember'|'smoke'|'soot';
+// Fx.fire(x,y,z,dt) a burning engine bay; Fx.sparks(x,y,z,nx,nz,speed);
+// Fx.update(dt,vista) simulate, upload and request the spark light.
+var Fx=(()=>{
+ const T=THREE;
+ const sys={};let ready=false,flashLeft=0,flashAt=[0,0,0],flashPow=0;
+ function points(max,additive){
+  const g=new T.BufferGeometry();
+  const pos=new Float32Array(max*3),tint=new Float32Array(max*4),size=new Float32Array(max);
+  g.setAttribute('position',new T.BufferAttribute(pos,3).setUsage(T.DynamicDrawUsage));
+  g.setAttribute('tint',new T.BufferAttribute(tint,4).setUsage(T.DynamicDrawUsage));
+  g.setAttribute('size',new T.BufferAttribute(size,1).setUsage(T.DynamicDrawUsage));
+  const m=new T.ShaderMaterial({transparent:true,depthWrite:false,toneMapped:false,
+   blending:additive?T.AdditiveBlending:T.NormalBlending,uniforms:{scale:{value:30}},
+   vertexShader:`attribute vec4 tint;attribute float size;uniform float scale;varying vec4 vTint;
+    void main(){vTint=tint;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=max(1.,size*scale);}`,
+   fragmentShader:`varying vec4 vTint;
+    void main(){vec2 c=gl_PointCoord*2.-1.;float r=dot(c,c);if(r>1.)discard;float a=1.-r;a*=a;
+     ${additive?'gl_FragColor=vec4(vTint.rgb*a*vTint.a,1.);':'gl_FragColor=vec4(vTint.rgb,a*vTint.a);'}}`});
+  const mesh=new T.Points(g,m);mesh.frustumCulled=false;mesh.renderOrder=3;mesh.visible=false;
+  // x y z vx vy vz age life size kind
+  return {mesh,max,s:new Float32Array(max*10).fill(0).map((v,i)=>i%10===6?9:v),next:0,live:0,pos,tint,size};
+ }
+ function ensure(){
+  if(ready)return true;
+  if(typeof v==='undefined'||!v?.scene)return false;
+  sys.glow=points(260,true);sys.smoke=points(220,false);
+  const g=new T.BufferGeometry(),MAXS=90;
+  g.setAttribute('position',new T.BufferAttribute(new Float32Array(MAXS*6),3).setUsage(T.DynamicDrawUsage));
+  g.setAttribute('color',new T.BufferAttribute(new Float32Array(MAXS*6),3).setUsage(T.DynamicDrawUsage));
+  const lines=new T.LineSegments(g,new T.LineBasicMaterial({vertexColors:true,transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}));
+  lines.frustumCulled=false;lines.visible=false;lines.renderOrder=3;
+  sys.spark={mesh:lines,max:MAXS,s:new Float32Array(MAXS*10).fill(0).map((x,i)=>i%10===6?9:x),next:0,live:0};
+  for(const k in sys)v.scene.add(sys[k].mesh);
+  ready=true;return true;
+ }
+ const R=(a,b)=>a+(b-a)*Math.random();
+ const KIND={flame:0,ember:1,smoke:2,soot:3,spark:4};
+ function emit(kind,x,y,z,vx=0,vy=0,vz=0,size=0){
+  if(!ensure())return;
+  const k=KIND[kind],p=k===4?sys.spark:k>=2?sys.smoke:sys.glow,j=p.next*10;
+  p.next=(p.next+1)%p.max;
+  const s=p.s;s[j]=x;s[j+1]=y;s[j+2]=z;s[j+3]=vx;s[j+4]=vy;s[j+5]=vz;s[j+6]=0;
+  s[j+7]=k===0?R(.35,.6):k===1?R(1,2.2):k===2?R(1.3,2.1):k===3?R(2.2,3.4):R(.25,.6);
+  s[j+8]=k===0?R(.5,.85):k===1?R(.04,.07):k===2?R(.22,.36):k===3?R(.4,.7):1;
+  if(size>0)s[j+8]=size;
+  s[j+9]=k;p.live=Math.max(p.live,s[j+7]);
+ }
+ function fire(x,y,z,dt){
+  if(!ensure())return;
+  const n=Math.floor(dt*50+Math.random());
+  for(let i=0;i<n;i++)emit('flame',x+R(-.35,.35),y+R(-.05,.1),z+R(-.35,.35),R(-.15,.15),R(.9,1.6),R(-.15,.15));
+  if(Math.random()<dt*9)emit('ember',x+R(-.3,.3),y+.2,z+R(-.3,.3),R(-.4,.4)+.4,R(1.5,2.8),R(-.4,.4));
+  if(Math.random()<dt*7)emit('soot',x+R(-.2,.2),y+.5,z+R(-.2,.2),.35,R(.8,1.2),.06);
+ }
+ function sparks(x,y,z,nx,nz,speed){
+  if(!ensure())return;
+  const n=Math.min(40,8+Math.floor(speed*2.2));
+  for(let i=0;i<n;i++){
+   const a=R(-1.3,1.3),c=Math.cos(a),s=Math.sin(a),sp=R(2,4.5+speed*.35);
+   emit('spark',x,y+R(-.2,.25),z,(nx*c-nz*s)*sp,R(.8,3.2),(nz*c+nx*s)*sp);
+   if(i%2===0)emit('ember',x,y,z,(nx*c-nz*s)*sp*.8,R(1,3),(nz*c+nx*s)*sp*.8,R(.08,.14));
+  }
+  flashLeft=.16;flashAt=[x,y+.4,z];flashPow=Math.min(14,4+speed*.7);
+ }
+ const glowCol=(k,t)=>k===0?[3.4-1.6*t,1.5-1.1*t,.35-.28*t]:[3,1.05,.25];
+ function update(dt,vista){
+  if(!ready)return;
+  const D=typeof Daycycle!=='undefined'?Daycycle:null,day=D?D.daylight:0;
+  const wind=typeof Materials!=='undefined'?Materials.uniforms.fwWind.value:{x:.985,y:.6,z:.17};
+  const cam=vista&&vista.camera,rd=vista&&vista.renderer;
+  const scale=cam&&rd?rd.getContext().drawingBufferHeight/((cam.top-cam.bottom)/(cam.zoom||1)):30;
+  for(const key of ['glow','smoke']){
+   const p=sys[key];
+   if(p.live<=0){p.mesh.visible=false;continue;}
+   p.live-=dt;p.mesh.visible=true;p.mesh.material.uniforms.scale.value=scale;
+   const s=p.s;
+   for(let i=0;i<p.max;i++){
+    const j=i*10,age=s[j+6];
+    if(age>=s[j+7]){p.size[i]=0;p.tint[i*4+3]=0;continue;}
+    s[j+6]=age+dt;const k=s[j+9],t=age/s[j+7];
+    // Smoke and flames lean downwind; embers wander.
+    const push=k===1?.35:k>=2?.55*wind.y:.25;
+    s[j+3]+=(wind.x*push-s[j+3]*.6)*dt;s[j+5]+=(wind.z*push-s[j+5]*.6)*dt;
+    s[j+4]+=(k===1?-.4:k>=2?.15:.6)*dt;
+    if(k===1){s[j+3]+=Math.sin(age*9+i)*1.5*dt;s[j+5]+=Math.cos(age*7+i)*1.5*dt;}
+    s[j]+=s[j+3]*dt;s[j+1]+=s[j+4]*dt;s[j+2]+=s[j+5]*dt;
+    p.pos[i*3]=s[j];p.pos[i*3+1]=s[j+1];p.pos[i*3+2]=s[j+2];
+    let r,g,b,a,sz;
+    if(k===0){[r,g,b]=glowCol(0,t);a=Math.sin(Math.PI*Math.min(1,t*1.4+.1));sz=s[j+8]*(1-.55*t);}
+    else if(k===1){[r,g,b]=glowCol(1,t);a=(1-t)*(.6+.4*Math.sin(age*25+i));sz=s[j+8];}
+    else{
+     // Lit by the sky by day, a cold grey at night; soot is darker.
+     const base=k===3?.14:.62,lit=.05+base*(.08+.92*day);
+     r=lit*.95;g=lit;b=lit*1.08;a=(k===3?.55:.42)*Math.sin(Math.PI*Math.min(1,t*1.2+.05))*(1-t*.3);sz=s[j+8]*(1+t*2.2);
+    }
+    p.tint[i*4]=r;p.tint[i*4+1]=g;p.tint[i*4+2]=b;p.tint[i*4+3]=Math.max(0,a);p.size[i]=sz;
+   }
+   const g=p.mesh.geometry;
+   g.attributes.position.needsUpdate=g.attributes.tint.needsUpdate=g.attributes.size.needsUpdate=true;
+  }
+  const p=sys.spark;
+  if(p.live>0){
+   p.live-=dt;p.mesh.visible=true;
+   const s=p.s,pos=p.mesh.geometry.attributes.position.array,col=p.mesh.geometry.attributes.color.array;
+   for(let i=0;i<p.max;i++){
+    const j=i*10,age=s[j+6],o=i*6;
+    if(age>=s[j+7]){pos.fill(0,o,o+6);col.fill(0,o,o+6);continue;}
+    s[j+6]=age+dt;s[j+4]-=9.81*dt;
+    const floor=typeof ground==='function'?ground(s[j],s[j+2]):-99;
+    s[j]+=s[j+3]*dt;s[j+1]+=s[j+4]*dt;s[j+2]+=s[j+5]*dt;
+    if(s[j+1]<floor){s[j+1]=floor;s[j+4]*=-.3;s[j+3]*=.5;s[j+5]*=.5;}
+    const t=age/s[j+7],h=(1-t)*6;
+    // A short streak along the velocity: hot head, cooler tail.
+    pos[o]=s[j];pos[o+1]=s[j+1];pos[o+2]=s[j+2];
+    pos[o+3]=s[j]-s[j+3]*.06;pos[o+4]=s[j+1]-s[j+4]*.06;pos[o+5]=s[j+2]-s[j+5]*.06;
+    col[o]=h*1.2;col[o+1]=h*.85;col[o+2]=h*.45;col[o+3]=h*.6;col[o+4]=h*.2;col[o+5]=0;
+   }
+   p.mesh.geometry.attributes.position.needsUpdate=p.mesh.geometry.attributes.color.needsUpdate=true;
+  }else p.mesh.visible=false;
+  if(flashLeft>0&&typeof Lights!=='undefined'){
+   flashLeft-=dt;Lights.request(flashAt[0],flashAt[1],flashAt[2],0xffc27a,flashPow*Math.max(0,flashLeft/.16),7,4);
+  }
+ }
+ function clear(){if(!ready)return;for(const k in sys){const p=sys[k];for(let i=0;i<p.max;i++)p.s[i*10+6]=9;p.live=0;p.mesh.visible=false;}}
+ return {emit,fire,sparks,update,clear};
+})();
