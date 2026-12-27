@@ -31,7 +31,8 @@ function scenarios(){
   motes:[],spray(){},paint(){},target:new T.Vector3()};
  map={draw(){}};
  Gore.splat=(...a)=>splats.push(a);
- bind();reset();
+ bind();homeStart=false; // street start by the pickup
+ reset();
  const dt=1/120;
  const finite=b=>b.p.every(Number.isFinite);
  const lengths=b=>Array.from({length:b.rest.length},(_,i)=>Math.hypot(

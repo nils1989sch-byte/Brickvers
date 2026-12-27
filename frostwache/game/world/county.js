@@ -70,10 +70,18 @@ function grassMaterial(base,{elapsed,focusPos,autoPos,packMap,packOrigin}){
  };
  return material;
 }
+// Street furniture a vehicle can knock over (see County.sweep and play.js
+// sweep): tier 0 gives way to any vehicle, tiers 1 and 2 only to the plough
+// or a heavy vehicle at speed. m is the mass in tonnes, for the momentum the
+// vehicle loses.
+const LOOSE={cone:{tier:0,m:.004},can:{tier:0,m:.03},sawhorse:{tier:0,m:.02},mailbox:{tier:1,m:.03},stop:{tier:1,m:.05},
+ fence:{tier:1,m:.1},sign:{tier:1,m:.12},hydrant:{tier:2,m:.3}};
+const _box=new T.Box3();
 const _postAxis=new T.Vector3(),_postUp=new T.Vector3(0,1,0),_postYaw=new T.Quaternion(),_postDark=new T.MeshBasicMaterial({color:0x2a2722});
 class County{
  constructor(scene,low){
   this.scene=scene;this.low=low;this.blocks=new Map();this.meshes=[];this.items=[];this.homes=[];this.lamps=[];this.posts=[];this.batch=[];
+  this.loose=[];this.looseCells=new Map();this.looseParts=new Map();
   this.houses=[];this.openHouse=null;this.last={x:9999,z:9999};this.worldSeed=473;seed=this.worldSeed;
   // Batch types: 0-3 trees, 4 grass, 5 bush, 6 rock, 7 spruce, 8 snowy shrub, 9 bare street maple.
   const proto=[Flora.tree(0),Flora.tree(1),Flora.tree(2),Flora.tree(3),Flora.grass(),Flora.bush(),Flora.rock(),Flora.tree(7),Flora.shrub(),Flora.street()];
@@ -94,9 +102,8 @@ class County{
   for(let s of [-1,1])for(let row=0;row<2;row++)for(let j=-4;j<=4;j++){
    const x=j*17+2*(row?1:0),z=(13+row*34+(s>0?6:0))*s,angle=s<0?0:Math.PI;
    this.home(x,z,angle,Math.abs((j+row*2+(s>0?2:0)+4)%4),this.look(x,z,x===0&&z===-13?0:.72));
-   this.put(Buildings.mailbox(),x-3.6,z-s*6.86,angle);this.solid(x-3.6,z-s*7.05,.17,.3);
-   this.put(Buildings.fence(5),x+4.4,z-s*6.32);
-   this.solid(x+4.4,z-s*6.32,2.5,.1);
+   this.loosen('mailbox',this.put(Buildings.mailbox(),x-3.6,z-s*6.86,angle),[this.solid(x-3.6,z-s*7.05,.17,.3)]);
+   this.loosen('fence',this.put(Buildings.fence(5),x+4.4,z-s*6.32),[this.solid(x+4.4,z-s*6.32,2.5,.1)]);
    this.plant(pick([0,2,3]),x+6.6,z-s*4.8,range(.72,1.2));
    this.plant(1,x-6.63,z+2,range(.74,1.14));
    if(!row&&j%2===0){
@@ -156,6 +163,10 @@ class County{
   }
   this.grass=this.batch[4];
   this.dress();
+  // From here on vehicles also stop at porches: with the yard fences
+  // knockable a nose could otherwise wedge into the gap between the steps.
+  // (Not during dress(), so every placement stays where it was.)
+  this.porches=true;
  }
  // Siding palette and holiday decoration for a home, hashed from its lot.
  // The first house keeps its original colours and red door.
@@ -223,6 +234,19 @@ class County{
    if(!free(x,z,r,road))return false;
    fn(at(x,z,yaw),...args);if(solid)this.solid(x,z,r,r);return true;
   };
+  // Same footprint and collider as prop(), but built as its own object that
+  // a vehicle can knock over. A row of bins shares the one collider.
+  const loose=(kind,fn,x,z,yaw,r,road,solid=true,...args)=>{
+   if(!free(x,z,r,road))return false;
+   const block=solid?this.solid(x,z,r,r):null,blocks=block?[block]:[];
+   if(fn===Props.trashCans){
+    for(let i=0;i<args[0];i++){
+     const lx=i*.72-(args[0]-1)*.36,cx=x+lx*cos(yaw),cz=z-lx*sin(yaw);
+     this.loosen(kind,this.looseProp(kind,Props.trashCan,cx,cz,yaw,i%2?0x2f4d3a:0x3a3f45),blocks,[{x:cx,z:cz,w:.36,d:.36}]);
+    }
+   }else this.loosen(kind,this.looseProp(kind,fn,x,z,yaw,...args),blocks,[{x,z,w:max(r,.2),d:max(r,.2)}]);
+   return true;
+  };
 
   // Yards: driveways with snowed-in cars, bins, backyard clutter, shrubs.
   const smoke=[];
@@ -239,7 +263,7 @@ class County{
      break;
     }
    }
-   if(rnd()<.75)prop(Props.trashCans,...W(-side*6.05,rnd(-1.5,1.5)),face+Math.PI/2*side,.55,6.5,true,choose([1,2,2]));
+   if(rnd()<.75)loose('can',Props.trashCans,...W(-side*6.05,rnd(-1.5,1.5)),face+Math.PI/2*side,.55,6.5,true,choose([1,2,2]));
    if(rnd()<.55)prop(Props.propane,...W(side*rnd(-3,3),-5.4),face,.8,6.5);
    const back=[[Props.shed,1.7,choose([0x7a2f28,0x5e6a58,0xb9b2a0,0x51606e])],[Props.woodpile,1.3,rnd(1.8,3)],[Props.swingSet,1.4],[Props.picnic,1.1],[Props.snowman,.38,rnd()<.6]];
    for(let k=0;k<2;k++){
@@ -287,10 +311,10 @@ class County{
    line(pts,Math.PI/2,0,-1);
   }
   // Hydrants and stop signs in town.
-  for(let x=-76;x<=76;x+=19)for(const s of [-1,1])prop(Props.hydrant,x+rnd(-2,2),s*7.3,s<0?0:Math.PI,.22,7,true);
+  for(let x=-76;x<=76;x+=19)for(const s of [-1,1])loose('hydrant',Props.hydrant,x+rnd(-2,2),s*7.3,s<0?0:Math.PI,.22,7,true);
   for(const rx of [-82,82])for(const [dx,dz] of [[-1,-1],[1,1]]){
-   prop(Props.stopSign,rx+dx*7.2,dz*7.3,dx<0?Math.PI/2:-Math.PI/2,.15,7,true);
-   prop(Props.stopSign,rx-dx*7.2,dz*7.4,dz<0?0:Math.PI,.15,7,true);
+   loose('stop',Props.stopSign,rx+dx*7.2,dz*7.3,dx<0?Math.PI/2:-Math.PI/2,.15,7,true);
+   loose('stop',Props.stopSign,rx-dx*7.2,dz*7.4,dz<0?0:Math.PI,.15,7,true);
   }
 
   // Bare street maples between the town lots; their twigs throw long
@@ -348,8 +372,8 @@ class County{
    const P=(a,b)=>alongX?[x+a,z+s*b]:[x+s*b,z+a];
    const yaw=alongX?0:Math.PI/2;
    if(s>0)parkCar(...P(-6,7.8),alongX?Math.PI/2:0,6.6,3,0);
-   for(let i=0;i<3;i++)prop(Props.sawhorse,...P(i*2.3,6.3),yaw,.35,5.6,true,i!==1);
-   for(let i=0;i<4;i++)prop(Props.cone,...P(-1.5+i*2.6,5.6),rnd(0,TAU),.15,5.3,false);
+   for(let i=0;i<3;i++)loose('sawhorse',Props.sawhorse,...P(i*2.3,6.3),yaw,.35,5.6,true,i!==1);
+   for(let i=0;i<4;i++)loose('cone',Props.cone,...P(-1.5+i*2.6,5.6),rnd(0,TAU),.15,5.3,false);
   }
   // Fallen trees and stumps where the woods meet the road.
   for(let i=0;i<260;i++){
@@ -376,10 +400,22 @@ class County{
    else prop(Props.rowboat,x,z,yaw+rnd(-.4,.4),1.5,6.5,true,choose([0x2a5f86,0xb8392b,0x3d6b4f,0xd9d4c4]));
   }
   // Plow banks: a continuous, uneven wall along the town curbs, broken
-  // stretches out in the county. Purely visual, the lanes stay drivable.
+  // stretches out in the county. They are raised into the deep-snow field
+  // (terrain.js Berms): walkers wade, cars drag their bellies, the plough
+  // clears them. Not solid. The rnd() draw stays as before so every later
+  // placement is unchanged.
   const plowBank=(x,z,yaw,len,h,depth)=>{
-   if(!free(x,z,.55,5.9,1.3))return;
-   Props.berm(at(x,z,yaw),len,h,depth,floor(rnd(0,97)));
+   if(free(x,z,.55,5.9,1.3))rnd(0,97);
+   // Banks bury posts and hydrants but leave gaps for front walks, porches,
+   // supplies and junctions.
+   if(!land(x,z)||roadDist(x,z)<5.9||seaDist(x,z)<7||bank(x,z)<3||this.porchAt(x,z)||hypot(x-1.1,z-.48)<11)return;
+   if(this.houses.some(h=>{const u=(x-h.x)*h.sign,v=(z-h.z)*h.sign;return abs(u)<5.4&&abs(v)<4.4||abs(u)<2.2+len/2&&v>3&&v<10;}))return;
+   if(loot.some(d=>abs(d.x-x)<1.4+len/2&&abs(d.z-z)<2))return;
+   // Nor over shelters, kiosks, rocks and parked cars (thin fences get buried).
+   const along=abs(sin(yaw))>.5,hx=along?len/2+1:2.2,hz=along?2.2:len/2+1;
+   for(let i=floor((x-hx-3)/20);i<=floor((x+hx+3)/20);i++)for(let j=floor((z-hz-3)/20);j<=floor((z+hz+3)/20);j++)
+    if(this.bucket(i*20,j*20,false)?.solid.some(o=>min(o.w,o.d)>=.3&&max(o.w,o.d)>=.45&&abs(o.x-x)<o.w+hx&&abs(o.z-z)<o.d+hz))return;
+   Berms.paint(x,z,yaw,len,h*1.05+.05,roadDist(x,z)-.15,depth);
   };
   for(const s of [-1,1])for(let x=-88;x<=88;x+=2.7)plowBank(x+rnd(-.3,.3),s*rnd(6.5,7.1),Math.PI/2,2.8,rnd(.75,1.25),rnd(1.1,1.5));
   for(const rx of roadsX)for(const s of [-1,1]){
@@ -403,9 +439,89 @@ class County{
  }
  nearFarm(x,z,r){return farms.some(([a,b])=>abs(x-a)<r&&abs(b-z)<r)}
  sign(name,second,x,z,yaw){
-  this.put(roadSign(name,second),x,z,yaw);
+  const g=this.put(roadSign(name,second),x,z,yaw),blocks=[];
   // Follow the rotated face without blocking the road beside the sign.
-  for(let i=-4;i<=4;i++)this.solid(x+i*.33*cos(yaw),z-i*.33*sin(yaw),.17,.17);
+  for(let i=-4;i<=4;i++)blocks.push(this.solid(x+i*.33*cos(yaw),z-i*.33*sin(yaw),.17,.17));
+  this.loosen('sign',g,blocks);
+ }
+ // Register a knockable object; rects are its hit areas (default: copies of
+ // its colliders, which are released while it lies on the ground).
+ loosen(kind,obj,blocks,rects=blocks.map(({x,z,w,d})=>({x,z,w,d}))){
+  const o={kind,...LOOSE[kind],obj,blocks,rects,x:obj.position.x,z:obj.position.z,yaw:obj.rotation.y,y:obj.position.y,down:false,body:null};
+  for(const b of blocks)b.orig??={x:b.x,z:b.z,w:b.w,d:b.d};
+  this.loose.push(o);
+  const key=this.cellKey(o.x,o.z);
+  if(!this.looseCells.has(key))this.looseCells.set(key,[]);
+  this.looseCells.get(key).push(o);
+  return o;
+ }
+ cellKey(x,z){return (floor(x/20)+100)*250+floor(z/20)+100}
+ // A prop from props.js as a standalone object; one geometry per variant.
+ looseProp(kind,fn,x,z,yaw,...args){
+  const key=kind+':'+args.join(',');
+  let parts=this.looseParts.get(key);
+  if(!parts){
+   const yard=new Props.Yard(4096);fn(yard.at(0,0,0,0),...args);
+   parts=yard.meshes();
+   for(const m of parts){m.geometry.translate(m.position.x,0,m.position.z);m.position.set(0,0,0);}
+   this.looseParts.set(key,parts);
+  }
+  const g=new T.Group();
+  for(const m of parts){const c=new T.Mesh(m.geometry,m.material);c.castShadow=m.castShadow;c.receiveShadow=true;g.add(c);}
+  return this.put(g,x,z,yaw);
+ }
+ // Knock over what the vehicle's probe circles (points, radius r) touch, up
+ // to the given tier, plus lamp posts from tier 2. Returns what fell.
+ sweep(points,r,tier,vx,vz,speed){
+  const out=[],[cx,cz]=points[points.length>>1];
+  const touch=o=>points.some(([px,pz])=>abs(px-o.x)<o.w+r&&abs(pz-o.z)<o.d+r);
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+   const list=this.looseCells.get(this.cellKey(cx+i*20,cz+j*20));
+   if(list)for(const o of list){
+    if(o.down||o.tier>tier||!o.rects.some(touch))continue;
+    this.fell(o,vx,vz,speed,cx,cz);out.push(o);
+   }
+  }
+  if(tier>=2)for(const p of this.posts){
+   if(p.t>=0||abs(p.x-cx)>8||abs(p.z-cz)>8||!touch({x:p.x,z:p.z,w:.23,d:.23}))continue;
+   if(this.knock(p.x,p.z,vx,vz,speed)===p)out.push({kind:'lamp',tier:2,m:.4,x:p.x,z:p.z,post:p});
+  }
+  return out;
+ }
+ // Launch a loose prop: it flies off ahead and to the side of the vehicle,
+ // tipping over forward, and frees its collider.
+ fell(o,vx,vz,speed,cx,cz){
+  o.down=true;
+  for(const b of o.blocks){
+   const rest=this.loose.filter(k=>!k.down&&k.blocks.includes(b));
+   if(!rest.length){b.x=b.z=1e9;continue;}
+   const r=rest.flatMap(k=>k.rects),x0=min(...r.map(q=>q.x-q.w)),x1=max(...r.map(q=>q.x+q.w)),z0=min(...r.map(q=>q.z-q.d)),z1=max(...r.map(q=>q.z+q.d));
+   Object.assign(b,{x:(x0+x1)/2,z:(z0+z1)/2,w:(x1-x0)/2,d:(z1-z0)/2});
+  }
+  const obj=o.obj;
+  if(!o.box){
+   const p=obj.position.clone(),q=obj.quaternion.clone();
+   obj.position.set(0,0,0);obj.quaternion.identity();obj.updateMatrixWorld(true);
+   o.box=_box.setFromObject(obj).clone();
+   obj.position.copy(p);obj.quaternion.copy(q);obj.updateMatrixWorld(true);
+  }
+  const s=max(.1,hypot(vx,vz)),dx=vx/s,dz=vz/s,side=(o.x-cx)*dz-(o.z-cz)*dx;
+  // Faster than the vehicle so the blade does not run it over again.
+  const k=[1.15,1.1,1.05][o.tier],lat=Math.sign(side||1)*speed*(o.tier?.3:.4)*(.6+.4*Math.random());
+  const up=min(6,o.tier?.6+speed*.08:1.2+speed*.22)*(.8+.4*Math.random());
+  const h=max(.4,o.box.max.y-o.box.min.y),tip=min(7,speed/h*(o.tier?.7:1.1));
+  o.body=Tumble.start(obj,o.box,{x:dx*speed*k+dz*lat,y:up,z:dz*speed*k-dx*lat},
+   {x:dz*tip+(Math.random()-.5)*2,y:(Math.random()-.5)*(o.tier?2:7),z:-dx*tip+(Math.random()-.5)*2});
+  obj.visible=true;
+ }
+ // Stand every knocked prop back up (new game or reload; not saved).
+ restoreLoose(){
+  for(const o of this.loose){
+   if(!o.down)continue;
+   o.down=false;o.body=null;
+   o.obj.position.set(o.x,o.y,o.z);o.obj.quaternion.setFromAxisAngle(_postUp,o.yaw);
+   for(const b of o.blocks)Object.assign(b,b.orig);
+  }
  }
  home(x,z,yaw,style,look=0){
   const outside=this.put(Buildings.house(style,look),x,z,yaw);
@@ -498,9 +614,11 @@ class County{
    p.mesh.quaternion.setFromAxisAngle(_postUp,p.yaw);
    p.mesh.traverse(m=>{if(m.isSprite)m.visible=true;else if(m.userData.lit)m.material=m.userData.lit;});
   }
+  this.restoreLoose();
  }
  // Animate snapped lamp posts: fall about the base, bounce, flicker, go dark.
  topple(dt){
+  if(dt>0)for(const o of this.loose)if(o.body&&!Tumble.step(o.body,min(dt,1/30),this.floorAt))o.body=null;
   for(const p of this.posts){
    if(p.t<0||p.t>4)continue;
    p.t+=dt;
@@ -522,6 +640,11 @@ class County{
    p.mesh.quaternion.setFromAxisAngle(_postAxis.set(p.ax,0,p.az),p.angle).multiply(_postYaw.setFromAxisAngle(_postUp,p.yaw));
   }
  }
+ // Height a tumbling prop rests at: ground plus the snow surface, sunk in a little.
+ floorAt(x,z){
+  const snow=typeof v!=='undefined'&&v?.snow?.surfaceAt?v.snow.surfaceAt(x,z):0;
+  return ground(x,z)+max(0,snow)*.8;
+ }
  plant(type,x,z,s,ang=range(0,TAU)){
   // Some tall pines become spruce, hashed so the shared seed is untouched.
   if(type===0&&Props.hash(x*.71,z*.43)<.34)type=7;
@@ -531,7 +654,7 @@ class County{
   if(type===6&&s>1.3)this.solid(x,z,.37*s,.34*s);
  }
  valid(x,z,r=.32){
-  if(!land(x,z)||r>.78&&this.houses.some(h=>abs(h.x-x)<5+r&&abs(h.z-z)<4.25+r))return false;
+  if(!land(x,z)||r>.78&&this.houses.some(h=>abs(h.x-x)<5+r&&(abs(h.z-z)<4.25+r||this.porches&&abs(h.x-x)<2.2+r&&(z-h.z)*h.sign>0&&(z-h.z)*h.sign<6.1+r)))return false;
   for(let i=floor((x-r)/20);i<=floor((x+r)/20);i++)for(let j=floor((z-r)/20);j<=floor((z+r)/20);j++){
    let b=this.bucket(i*20,j*20,false);if(!b)continue;
    for(let o of b.solid)if(abs(x-o.x)<o.w+r&&abs(z-o.z)<o.d+r)return false;

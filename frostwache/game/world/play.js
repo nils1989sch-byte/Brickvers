@@ -5,8 +5,15 @@ const wrap=a=>Math.atan2(sin(a),cos(a));
 const sound=new GameAudio(),engine=new DriveAudio(sound);
 const pressed=new Set(),sticks={move:{x:0,y:0},fire:{x:0,y:0}},cursor={x:0,y:0,held:false,active:false};
 const isPhone=()=>getComputedStyle($('touch')).display!=='none';
-// Supply crates heal; no ammo, fuel, food or stamina to manage.
-const HEAL=35,REGEN={wait:4,rate:12},DODGE_COOL=.6;
+// Supply crates heal; no fuel, food or stamina to manage. The rifle holds
+// MAG rounds and takes RELOAD seconds to refill; the reserve is endless.
+const HEAL=35,REGEN={wait:4,rate:12},DODGE_COOL=.6,MAG=30,RELOAD=1.6;
+// The camera opens at its widest step (scene.js: frame height × zoom); V,
+// ↓ and the mouse wheel change it afterwards.
+const ZOOM_FAR=1.58,ZOOM_NEAR=.74;
+// Logic tests may set this false to begin on the street by the pickup as
+// before; a new game starts inside the house nearest the pickup.
+let homeStart=true;
 let v,county,map,player,car,driving,mode='loading',before='ready',items=[],enemies=[],target=null;
 let clock=0,played=0,flash=0,notice=0,hit=0,wheel=0,spawnTimer=0,stashTimer=0,radarTimer=0;
 let touchInput=false,activeShot=null,last=0,slowmo=0,rumbleTimer=0,smokeTimer=0;
@@ -42,7 +49,8 @@ function save(){
  try{localStorage.setItem('frostwache.maine.1',JSON.stringify(data));}catch{}
 }
 function reset(load=false){
- player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,kills:0,found:0,hordes:0,shots:0,phase:0,run:0,cool:0,inv:0,dash:0,rest:0,calm:0};
+ player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,kills:0,found:0,hordes:0,shots:0,phase:0,run:0,cool:0,inv:0,dash:0,rest:0,calm:0,mag:MAG,reload:0};
+ let loaded=false;
  freshFleet();
  county.restorePosts();
  driving=false;target=null;clock=played=wheel=notice=flash=hit=stashTimer=radarTimer=gridTimer=action=0;spawnTimer=3;lastStop=-9;
@@ -53,8 +61,11 @@ function reset(load=false){
   const data=JSON.parse(localStorage.getItem('frostwache.maine.1'));
   if(data&&land(data.player.x,data.player.z)&&land(data.car.x,data.car.z)){
    Object.assign(player,data.player,{cool:0,inv:1,dash:0,rest:0,calm:0,run:0,vx:0,vz:0,pace:0});
-   // Older saves carry stamina, magazine, reserve and backpack: dropped.
-   for(const k of ['sp','mag','reserve','bag','reload','tired'])delete player[k];
+   // Older saves carry stamina, reserve and backpack: dropped. The magazine
+   // is kept when it is a sane count; a reload in progress restarts empty-handed.
+   for(const k of ['sp','reserve','bag','reload','tired'])delete player[k];
+   player.mag=Number.isInteger(player.mag)&&player.mag>=0&&player.mag<=MAG?player.mag:MAG;player.reload=0;
+   loaded=true;
    for(const k of ['kills','found','hordes','shots'])if(!Number.isFinite(player[k]))player[k]=0;
    if(!Number.isFinite(player.hp)||player.hp<=0)player.hp=100;
    // Saves from before the fleet hold only the pickup as car; a vehicle no
@@ -71,7 +82,8 @@ function reset(load=false){
    for(let id of data.collected)if(county.items[id])county.items[id].collected=true;
   }
  }catch{}
- v.yaw=Math.PI/4;v.zoom=1;
+ if(!loaded&&homeStart)moveIn();
+ v.yaw=Math.PI/4;v.zoom=ZOOM_FAR;
  clear();cursor.active=false;mode='ready';$('overlay').hidden=true;$('hud').hidden=false;
  sound.pause(false);flash=0;v.torch.intensity=0;v.motes.length=0;
  if(activeShot)activeShot.visible=false;
@@ -79,10 +91,37 @@ function reset(load=false){
  enemies=[];Ragdoll.clear();
  for(const d of debris)v.scene.remove(d.m);
  debris.length=0;for(const s of fleet)rebuildWreck(s);Shards.clear();Fx.clear();
- for(const [x,z] of [[-13,-.7],[15,3],[24,-3],[-32,4],[4,-23]])if(hypot(focus().x-x,focus().z-z)>8)spawn(x,z);
- for(let i=0;i<11;i++)v.snow.stamp(-2.7-i*.47,2.55+i*.145+(i%2?.13:-.13),1.87,false);
  county.reveal(focus().x,focus().z,driving);
+ // A few zombies already about, all beyond the edge of the (widest) view.
+ for(let n=0,k=0;n<8&&k<40;k++)if(spawnHidden(focus()))n++;
+ if(!loaded){
+  // Footprints from the pickup's door to the porch (or the old street start).
+  const from={x:car.x-1.7,z:car.z-.6},to=homeStart&&homeDoor?homeDoor:{x:-2.7-10*.47,z:2.55+10*.145};
+  const n=max(2,Math.round(dist(from,to)/.72)),a=Math.atan2(to.x-from.x,to.z-from.z);
+  for(let i=0;i<=n;i++){
+   const x=mix(from.x,to.x,i/n)+(i%2?.12:-.12)*cos(a),z=mix(from.z,to.z,i/n)-(i%2?.12:-.12)*sin(a);
+   if(!county.roomAt(x,z)&&!county.porchAt(x,z))v.snow.stamp(x,z,a,false);
+  }
+ }
  changeDash();redraw(.01,true);save();
+}
+// New game: indoors, in the house nearest the pickup, facing its front door.
+// The pickup waits on the street outside (house x=0, z=-13 in Pinebrook).
+let homeDoor=null;
+function moveIn(){
+ homeDoor=null;
+ const houses=county.houses.slice().sort((a,b)=>dist(a,car)-dist(b,car));
+ for(const h of houses.slice(0,6))for(const d of [1.9,2.6,3.29])for(const a of [0,.8,-.8,1.6,-1.6]){
+  const x=h.x+a,z=h.z+h.sign*d;
+  if(county.roomAt(x,z)!==h||!county.valid(x,z,.34)||nearCar(x,z))continue;
+  // Not on top of a supply crate: the first find should be a find.
+  if(county.items.some(d=>d.home===h&&hypot(d.x-x,d.z-z)<2.4))continue;
+  const yaw=h.sign>0?0:Math.PI;
+  Object.assign(player,{x,z,yaw,heading:yaw});
+  homeDoor={x:h.x,z:h.z+h.sign*6.6};
+  return true;
+ }
+ return false;
 }
 function changeDash(){
  $('hud').classList.toggle('driving',driving);$('dash').hidden=!driving;v.hero.visible=!driving;
@@ -410,6 +449,8 @@ function drive(dt){
  if(!road&&!C.plough&&C.mass>.5&&v.snow.depthAt){
   const fx=sin(car.yaw),fz=cos(car.yaw),clear=C.mass>4?.5:.25;
   belly=max(0,v.snow.depthAt(car.x+fx*C.a,car.z+fz*C.a)-clear)+max(0,v.snow.depthAt(car.x-fx*C.b,car.z-fz*C.b)-clear);
+  // Capped so a pickup can always rock itself out of a plough bank.
+  belly=min(belly,.55);
  }
  const drag=(push||stop?.25+(road?0:C.sink):road?C.drag[0]:C.drag[1])+.0012*u*u+(u>limit?4:0)+belly*9;
  au-=Math.sign(u)*min(abs(u)/dt,drag);
@@ -443,6 +484,7 @@ function drive(dt){
 }
 function move(dt){
  const yaw=car.yaw+car.spin*dt,x=car.x+car.vx*dt,z=car.z+car.vz*dt;
+ sweep(x,z,yaw);
  if(fits(x,z,yaw)){travel(x,z,yaw,dt);return;}
  crash(x,z,yaw);
  const dx=car.vx*dt,dz=car.vz*dt;
@@ -562,6 +604,31 @@ function coast(dt){
 // the obstacle side, speed the closing speed in m/s, normal points from the
 // obstacle towards the vehicle.
 const crashHandlers=[];
+// Street furniture in the path (county.loose, lamp posts): the plough and
+// heavy vehicles from about 25 km/h knock it flying and drive on, light cars
+// only cones, bins and sawhorses. Anything else stays and blocks (crash()).
+function sweep(x,z,yaw,s=car){
+ const C=handling(s),speed=hypot(s.vx,s.vz);
+ if(speed<1)return;
+ const tier=C.plough?(speed>1.5?2:0):C.mass>=2.2&&speed>=6.9?2:0;
+ const {r,f}=probes(s),ax=sin(yaw),az=cos(yaw);
+ const fell=county.sweep(f.map(t=>[x+ax*t,z+az*t]),r,tier,s.vx,s.vz,speed);
+ for(const o of fell){
+  // Momentum handed to the prop, capped so nothing stops the vehicle dead.
+  const keep=1-min(.35,o.m/C.mass*1.3);
+  s.vx*=keep;s.vz*=keep;
+  const g=county.walkY(o.x,o.z),dx=s.vx/speed,dz=s.vz/speed;
+  Shards.burst(o.x,g+.5,o.z,s.vx*.5,s.vz*.5,o.tier?14:7,true);
+  if(o.post){Shards.burst(o.x,g+6.6,o.z,dx*3,dz*3,18,true);Shards.burst(o.x,g+6.4,o.z,dx*2,dz*2,10,'glass');}
+  else if(o.tier)Shards.burst(o.x,g+.6,o.z,s.vx*.4,s.vz*.4,6);
+  if(s===car){
+   sound.play(o.tier?'hurt':'hit',0,o.tier?.35:.2);pad.rumble(o.tier?.45:.2,o.tier?140:70);
+   if(o.tier)v.shake?.(o.post?.3:.12);
+  }
+  // A post or hydrant still dents the bumper of anything but the plough.
+  if(o.tier&&!C.plough)impact(speed*.3,-dx,-dz,spec(s).hl*.9,s);
+ }
+}
 // A hard hit snaps a street lamp: it falls away from the vehicle and the glass bursts.
 crashHandlers.push((x,z,speed,n)=>{
  if(speed<4.5)return;
@@ -573,7 +640,9 @@ crashHandlers.push((x,z,speed,n)=>{
  sound.play('hurt',0,.5);v.shake?.(.35);
 });
 // Sparks fly where metal scrapes (physics.js Fx, lit by a Lights pool slot).
-crashHandlers.push((x,z,speed,n)=>{if(speed>2.5)Fx.sparks(x,ground(x,z)+.55,z,n.x,n.z,speed);});
+// Sparks only for fresh impacts: pushing against a tree must not spray forever.
+let sparkAt=-9;
+crashHandlers.push((x,z,speed,n)=>{if(speed>2.5&&clock-sparkAt>.35){sparkAt=clock;Fx.sparks(x,ground(x,z)+.55,z,n.x,n.z,speed);}});
 function onCrash(x,z,speed,normal){
  for(const fn of crashHandlers){try{fn(x,z,speed,normal);}catch(err){console.error(err);}}
 }
@@ -787,8 +856,15 @@ function walk(dt){
  county.reveal(player.x,player.z,false);
  if(abs(player.x+597)<.25||abs(player.z)>596.8)say('Grenze von Oak County');
 }
-// The magazine never runs dry. Kept as a no-op for bindings that still call it.
-function reload(){}
+// Reload: R, □ or the touch button, and by itself when the trigger is pulled
+// on an empty magazine. Takes RELOAD seconds (counted down in tick); the
+// reserve never runs out. Sprinting and dodging do not interrupt it.
+function reload(){
+ if(!player||player.reload>0||player.mag>=MAG||!['play','ready'].includes(mode))return false;
+ player.reload=RELOAD;action=played;
+ sound.play('reload',0,.7);pad.rumble?.(.12,40);
+ return true;
+}
 const ray=new T.Raycaster(),aimPlane=new T.Plane(new T.Vector3(0,1,0),0),aimPoint=new T.Vector3();
 function aim(){
  const auto=pressed.has('KeyF')||sticks.fire.id!=null&&hypot(sticks.fire.x,sticks.fire.y)<.2;
@@ -816,9 +892,54 @@ function aim(){
 }
 // ── Zombies ─────────────────────────────────────────────────────────────────
 // Kinds and hordes live in horde.js. Living zombies kept around the player:
-// 14 by day, 22 at night, two more in Pinebrook; hordes come on top.
+// 26 by day, 40 at night, six more in Pinebrook; hordes come on top.
 const isNight=()=>{const d=daycycle();return !!d&&(d.time<6.5||d.time>19.5);};
-function crowd(p){return (isNight()?22:14)+(district(p.x,p.z)==='Pinebrook'?2:0);}
+function crowd(p){return (isNight()?40:26)+(district(p.x,p.z)==='Pinebrook'?6:0);}
+// ── Line of sight of the camera ─────────────────────────────────────────────
+// Zombies appear and are recycled only off screen. The orthographic camera
+// sits at target + 22·(1,1,1) looking at the target (scene.js), so a world
+// offset (dx,dy,dz) lands at x = (dx−dz)/√2, y = (2dy−dx−dz)/√6 in view
+// space. The frame is the larger of the current one and the outdoor frame at
+// the current zoom, so leaving a house or zooming out to the widest step does
+// not reveal a fresh spawn. Both the camera's eased target and the subject
+// are tested, with a margin (metres in the image plane) for a body's width.
+const SQRT6=Math.sqrt(6),viewPoint=new T.Vector3();
+function viewFrame(){
+ const tall=typeof innerWidth!=='undefined'&&innerWidth<innerHeight;
+ const h=max(v.frameHeight||0,(tall?25.5:19.5)*(v.zoom||1)*(driving?1.19:1))*.5;
+ return {h,w:h*(typeof innerWidth!=='undefined'?innerWidth/innerHeight:16/9)};
+}
+function inSight(x,z,margin=3){
+ const f=focus(),{h,w}=viewFrame(),y=county.walkY(x,z);
+ const centres=[[f.x,county.walkY(f.x,f.z)+.83,f.z]];
+ if(v.target&&Number.isFinite(v.target.x))centres.push([v.target.x,v.target.y,v.target.z]);
+ for(const [cx,cy,cz] of centres){
+  const dx=x-cx,dz=z-cz;
+  if(abs(dx-dz)/Math.SQRT2>w+margin)continue;
+  // Feet and head: either inside the frame counts as seen.
+  for(const top of [0,1.9])if(abs((2*(y+top-cy)-dx-dz)/SQRT6)<h+margin)return true;
+ }
+ // In the browser also ask the live camera (it may be shaking or easing).
+ const c=v.camera;
+ if(c&&c.matrixWorldInverse){
+  for(const top of [0,1.9]){
+   viewPoint.set(x,y+top,z).applyMatrix4(c.matrixWorldInverse);
+   if(abs(viewPoint.x)<w+margin&&abs(viewPoint.y)<h+margin)return true;
+  }
+ }
+ return false;
+}
+// An ambient zombie somewhere between rmin and rmax metres away, off screen,
+// on open ground (spawn() rejects water, walls and house floors).
+function spawnHidden(p,kind,rmin=24,rmax=62){
+ for(let k=0;k<12;k++){
+  const a=range(0,TAU),r=range(rmin,rmax),x=p.x+r*sin(a),z=p.z+r*cos(a);
+  if(inSight(x,z))continue;
+  const e=spawn(x,z,kind);
+  if(e)return e;
+ }
+ return null;
+}
 function spawn(x,z,kind,marching=false){
  if(!county.valid(x,z)||county.roomAt(x,z)||!land(x,z))return null;
  kind??=Horde.pick(isNight());
@@ -869,8 +990,9 @@ function shake(dx,dz,amount){
 }
 // Endless ammunition: the fire rate is the only limit.
 function fire(){
- if(driving||player.cool>0)return;
- player.shots++;player.cool=.112;action=played;pad.rumble(.28,65);sound.play('shoot');
+ if(driving||player.cool>0||player.reload>0)return;
+ if(player.mag<=0){player.cool=.3;sound.play('empty',0,.6);reload();return;}
+ player.shots++;player.mag--;player.cool=.112;action=played;pad.rumble(.28,65);sound.play('shoot');
  const u=sin(player.yaw),w=cos(player.yaw);
  let range=52,victim=null;
  for(const e of enemies){
@@ -933,7 +1055,14 @@ function stride(e,dt,p,d){
  const x=e.x,z=e.z,step=e.speed*hurry*dt;
  county.move(e,step*sin(e.yaw),step*cos(e.yaw));
  if(nearCar(e.x,e.z,driving?car:null)){e.x=x;e.z=z;}
- if(hypot(e.x-x,e.z-z)<step*.22)county.move(e,step*cos(e.yaw),-step*sin(e.yaw));
+ // Blocked (a house, a fence): step sideways. Each zombie keeps its own side
+ // and swaps it only after being stuck a while (a corner), so a crowd splits
+ // around a house instead of piling up against its back wall.
+ if(hypot(e.x-x,e.z-z)<step*.22){
+  e.side??=random()<.5?1:-1;
+  county.move(e,e.side*step*cos(e.yaw),-e.side*step*sin(e.yaw));
+  if(hypot(e.x-x,e.z-z)<step*.22&&(e.stuck=(e.stuck||0)+dt)>1.2){e.side=-e.side;e.stuck=0;}
+ }else if(e.stuck)e.stuck=max(0,e.stuck-dt);
  e.walk=hypot(e.x-x,e.z-z);e.phase+=e.walk*5.8;
  if(e.phase>TAU){e.phase-=TAU;if(d<40&&!county.roomAt(e.x,e.z))v.snow.stamp(e.x,e.z,e.yaw);}
 }
@@ -943,12 +1072,12 @@ function hostiles(dt){
  const p=focus();
  spawnTimer-=dt;
  if(spawnTimer<=0){
-  spawnTimer=driving?1:2;
   let alive=0;
   for(const e of enemies)if(e.hp>0&&!e.horde)alive++;
-  if(alive<crowd(p)&&!Horde.busy()){
-   for(let k=0;k<4;k++){const a=range(0,TAU),r=range(21,40);if(spawn(p.x+r*sin(a),p.z+r*cos(a)))break;}
-  }
+  // Refill quickly while far below the crowd size, then trickle.
+  const short=crowd(p)-alive;
+  spawnTimer=(driving?.6:1.2)*(short>10?.5:1);
+  if(short>0&&!Horde.busy())spawnHidden(p);
  }
  Horde.update(dt,p);
  if((gridTimer-=dt)<=0){gridTimer=1/30;Horde.build(enemies);}
@@ -992,7 +1121,8 @@ function hostiles(dt){
  const rot=enemies.length>40?5:9;
  enemies=enemies.filter(e=>{
   // The last 1.6 s a corpse burns away (materials.js dissolve) instead of popping out.
-  if(e.dead<rot&&dist(p,e)<(e.horde?90:67)){if(e.dead>rot-1.6)Materials.dissolve(e.m,(e.dead-rot+1.6)/1.6);return true;}
+  // Far ones are recycled only while off screen.
+  if(e.dead<rot&&(dist(p,e)<(e.horde?90:67)||e.hp>0&&inSight(e.x,e.z,1))){if(e.dead>rot-1.6)Materials.dissolve(e.m,(e.dead-rot+1.6)/1.6);return true;}
   v.scene.remove(e.m);Materials.release(e.m);return false;
  });
 }
@@ -1029,6 +1159,7 @@ function showSupplies(){
 function tick(dt){
  played+=dt;stashTimer+=dt;notice-=dt;flash-=dt;hit-=dt;
  player.inv-=dt;player.cool-=dt;player.dash-=dt;player.rest-=dt;player.calm+=dt;killPop-=dt;
+ if(player.reload>0&&(player.reload-=dt)<=0){player.reload=0;player.mag=MAG;player.cool=max(player.cool,.08);pad.rumble?.(.18,45);}
  // Health comes back quickly after a few seconds without a bite.
  if(player.calm>REGEN.wait&&player.hp>0&&player.hp<100)player.hp=min(100,player.hp+REGEN.rate*dt);
  if(driving)action=played;
@@ -1074,7 +1205,8 @@ function resume(){
  last=performance.now();save();redraw(.01,true);
 }
 function changeZoom(){
- v.zoom=v.zoom>.86&&v.zoom<1.17?.74:v.zoom<=.86?1.37:1;
+ // Steps: widest (start) → normal → close → widest.
+ v.zoom=v.zoom>1.17?1:v.zoom>.86?ZOOM_NEAR:ZOOM_FAR;
 }
 function bind(){
  window.addEventListener('keydown',e=>{
@@ -1088,6 +1220,7 @@ function bind(){
    return;
   }
   if(code==='KeyV'&&(mode==='play'||mode==='ready')){changeZoom();return;}
+  if(code==='KeyR'&&(mode==='play'||mode==='ready')){if(begin())reload();return;}
  // N skips an hour ahead, Shift+N one back.
  if(code==='KeyN'&&daycycle()&&(mode==='play'||mode==='ready')){Daycycle.set((Daycycle.time+(e.shiftKey?23:1))%24);say(clockText());return;}
   if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowUp','ArrowDown','ArrowRight','KeyF','Space','ShiftLeft','KeyE'].includes(code)||!begin())return;
@@ -1141,6 +1274,7 @@ function bind(){
  }
  $('light').onclick=toggleLight;$('enter').onclick=enter;$('camera').onclick=changeZoom;
  if($('evade'))$('evade').onpointerdown=()=>{if(begin())dodge();};
+ if($('reload'))$('reload').onpointerdown=e=>{e.preventDefault?.();if(begin())reload();};
  $('sound').onclick=()=>{
   sound.setMuted(!sound.muted);$('sound').querySelector('use').setAttribute('href',sound.muted?'#soundOff':'#soundOn');
   $('sound').title=sound.muted?'Ton einschalten':'Ton ausschalten';$('sound').setAttribute('aria-label',$('sound').title);
@@ -1183,10 +1317,21 @@ function hud(force=false){
  if(driving){
   txt('velocity',Math.round(abs(car.speed)*3.6));
  }
+ // Magazine: count and a hairline; while reloading the line refills in ember.
+ const mag=$('mag');
+ if(mag){
+  const loading=player.reload>0;
+  txt('ammo',player.mag);
+  const bar=$('magBar');
+  if(bar)bar.style.width=((loading?clamp(1-player.reload/RELOAD):player.mag/MAG)*100).toFixed(1)+'%';
+  mag.classList.toggle('loading',loading);
+  mag.classList.toggle('low',!loading&&player.mag>0&&player.mag<=8);
+  mag.classList.toggle('empty',!loading&&player.mag<=0);
+ }
  if(clock>radarTimer||force){map.draw($('radar'),p,car,enemies,v.yaw,false,target,fleet.filter(s=>s!==car),Horde.marker());radarTimer=clock+.085;}
 }
 // Zombie level of detail: off-screen ones are hidden and not posed, distant
-// ones are posed every second or fourth frame, and only those within 25 m
+// ones are posed every second or fourth frame, and only those within 25 m (18 m in a crowd of over 50)
 // cast shadows (each shadow map renders every caster again).
 const viewBox=new T.Frustum(),viewMatrix=new T.Matrix4(),viewSphere=new T.Sphere(new T.Vector3(),1.4);
 function crowdLOD(f){
@@ -1202,7 +1347,8 @@ function crowdLOD(f){
    if(e.m.visible!==seen)e.m.visible=seen;
    if(!seen){e.pose=0;continue;}
   }
-  const cast=d<25;
+  // A big crowd keeps fewer shadow casters (each one is drawn again per shadow map).
+  const cast=d<(enemies.length>50?18:25);
   if(e.cast!==cast){e.cast=cast;e.m.traverse(o=>{if(o.isMesh)o.castShadow=cast;});}
   v.settle(e.m,e.x,e.z,e.yaw);
   const every=e.hp<=0||d<18?1:d<32?2:4;
@@ -1214,7 +1360,9 @@ function crowdLOD(f){
 function redraw(dt,snap=false){
  v.settle(v.hero,player.x,player.z,player.yaw);
  const drift=player.heading-player.yaw;
- v.hero.userData.animate(player.phase,player.run,flash>0?1:0,0,
+ // Reload pose: the rifle dips and comes back up over the reload.
+ const loading=player.reload>0?sin(Math.PI*clamp(1-player.reload/RELOAD)):0;
+ v.hero.userData.animate(player.phase,player.run,flash>0?1:0,loading,
   {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace});
  v.lampOn=player.light&&!driving;
  v.settle(v.truck,car.x,car.z,car.yaw,true);

@@ -207,6 +207,22 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
 #velocity{font-size:4.2em;font-weight:inherit;letter-spacing:.01em;min-width:1.6ch;text-align:right}
 #dash span{font-size:.9em;letter-spacing:.24em;color:var(--snow-2);text-transform:uppercase}
 
+/* Unten rechts: Magazin. Zahl und Haarlinie wie die Gesundheit; beim Nachladen
+   füllt sich die Linie in Glut, leer wird die Zahl rot und bittet ums Nachladen. */
+#mag{position:absolute;right:var(--safe-r);bottom:var(--safe-b);display:grid;justify-items:end;gap:.5em;line-height:.8;pointer-events:none}
+#ammo{font-size:2.3em;font-weight:inherit;letter-spacing:.02em;min-width:2ch;text-align:right;transition:color .2s,opacity .2s}
+.fw-mag{position:relative;width:5.2em;height:2px;border-radius:2px;background:rgba(243,247,250,.22);box-shadow:0 0 0 1px rgba(6,11,19,.22);overflow:hidden}
+#magBar{position:absolute;left:0;top:0;bottom:0;width:100%;background:var(--snow);border-radius:inherit}
+#mag span{font-size:.7em;letter-spacing:.26em;text-transform:uppercase;color:var(--ember);opacity:0;transition:opacity .2s}
+#mag.loading #ammo{opacity:.4}
+#mag.loading #magBar{background:var(--ember);box-shadow:0 0 6px rgba(255,170,70,.5)}
+#mag.loading span{opacity:1}
+#mag.low #ammo{color:var(--ember)}
+#mag.empty #ammo{color:var(--signal)}
+#mag.empty span{opacity:1;color:var(--signal)}
+.driving #mag{display:none}
+#hud.calm #mag{opacity:.38}
+
 /* Tastenhinweise unten, ohne Kasten */
 #help{position:absolute;left:50%;bottom:calc(var(--safe-b) + .2em);transform:translateX(-50%);transition:opacity .8s var(--ease)}
 .fw-keys{display:flex;gap:1.5em;white-space:nowrap;font-size:.92em;letter-spacing:.08em;color:var(--snow);padding:.55em 1.1em;border-radius:8px;
@@ -259,7 +275,9 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
  #fire{right:max(5vw,env(safe-area-inset-right))}
  #fire i{border-color:rgba(255,182,92,.65);color:var(--ember)}
  #evade{position:absolute;right:calc(max(5vw,env(safe-area-inset-right)) + 9.3em);bottom:max(22px,env(safe-area-inset-bottom));width:3.6em;height:3.6em;margin:0}
- .driving #fire,.driving #evade{display:none}
+ #reload{position:absolute;right:calc(max(5vw,env(safe-area-inset-right)) + 9.5em);bottom:calc(max(22px,env(safe-area-inset-bottom)) + 4.4em);width:3.2em;height:3.2em;margin:0;color:var(--ember);border-color:rgba(255,182,92,.45)}
+ #mag{right:max(5vw,env(safe-area-inset-right));bottom:calc(max(22px,env(safe-area-inset-bottom)) + max(8.6em,120px) + .9em)}
+ .driving #fire,.driving #evade,.driving #reload{display:none}
  .driving .fw-pedal{display:grid;place-content:center;gap:.15em;position:absolute;bottom:max(22px,env(safe-area-inset-bottom));width:5.6em;height:6.6em;min-width:76px;
   border-radius:8px;font-size:1.1em;letter-spacing:.18em;text-transform:uppercase;color:var(--snow);text-shadow:var(--halo);
   background:rgba(9,16,26,.32);border:1px solid rgba(243,247,250,.4);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
@@ -305,6 +323,8 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
  .fw-radar{width:6.4em;bottom:auto;top:calc(var(--safe-t) + 4em)}
  #openMap{bottom:auto;top:calc(var(--safe-t) + 4em + 4em);left:calc(var(--safe-l) + 5.6em)}
  .fw-stick,#evade,.driving .fw-pedal{bottom:14px}
+ #reload{bottom:calc(14px + 4.2em)}
+ #mag{bottom:calc(14px + max(8.6em,120px) + .7em)}
  #enter{bottom:16%}
  #dash{bottom:calc(14px + 7em)}
  #toast{top:22%}
@@ -408,6 +428,7 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
  <button id="openMap" class="fw-btn" title="Karte (M)" aria-label="Karte öffnen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="m3 6.5 6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5zM9 4v13.5M15 6.5V20"/></svg></button>
  <div id="horde" role="status" aria-live="assertive"></div>
  <div id="dash" hidden><b id="velocity">0</b><span>km/h</span></div>
+ <div id="mag" title="Magazin · R lädt nach"><b id="ammo">30</b><div class="fw-mag"><i id="magBar"></i></div><span>Nachladen</span></div>
  <div id="help"><div id="keys" class="fw-keys"></div></div>
  <button id="enter"><kbd>E</kbd><span>Einsteigen</span></button>
  <div id="reticle"></div>
@@ -417,7 +438,8 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
   <button id="brake" class="fw-pedal">Bremse<small>rückwärts</small></button>
   <div class="fw-stick" id="move"><span></span><i></i></div>
   <div class="fw-stick" id="fire"><span></span><i><svg viewBox="0 0 32 32" stroke="currentColor" fill="none" stroke-width="1.6"><circle cx="16" cy="16" r="9"/><path d="M16 2v8m0 12v8M2 16h8m12 0h8"/></svg></i></div>
-  <button id="evade" class="fw-btn" aria-label="Ausweichen"><svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" d="m5 6 6 6-6 6m7-12 6 6-6 6"/></svg></button>
+  <button id="reload" class="fw-btn" aria-label="Nachladen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19.5 4v4h-4"/></svg></button>
+ <button id="evade" class="fw-btn" aria-label="Ausweichen"><svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" d="m5 6 6 6-6 6m7-12 6 6-6 6"/></svg></button>
  </div>
 </div>
 
@@ -3356,13 +3378,15 @@ var Props=(() => {
   y.dome(0,0,0,.42,.16,.42,snow);
  }
  function trashCans(y,n=2){
-  for(let i=0;i<n;i++){
-   const x=i*.72-(n-1)*.36,col=i%2?0x2f4d3a:0x3a3f45;
-   y.box(x,.5,0,.6,1,.68,col);
-   y.box(x,1.02,.02,.64,.06,.74,col);
-   y.dome(x,1.04,.02,.31,.13,.36,snow);
-   y.tube([x-.3,.1,-.36],[x+.3,.1,-.36],.1,.1,rubber,6);
-  }
+  for(let i=0;i<n;i++)trashCan(y,i%2?0x2f4d3a:0x3a3f45,i*.72-(n-1)*.36);
+ }
+ // One wheelie bin; county.js places each bin of a row on its own so a
+ // vehicle can knock them over one by one.
+ function trashCan(y,col=0x3a3f45,x=0){
+  y.box(x,.5,0,.6,1,.68,col);
+  y.box(x,1.02,.02,.64,.06,.74,col);
+  y.dome(x,1.04,.02,.31,.13,.36,snow);
+  y.tube([x-.3,.1,-.36],[x+.3,.1,-.36],.1,.1,rubber,6);
  }
  function mailboxPost(y,col=0x2a2f36){
   y.box(0,.6,0,.11,1.2,.11,wood);
@@ -3536,16 +3560,6 @@ var Props=(() => {
  }
 
 
- // ---- Plow banks ------------------------------------------------------
- // A soft, uneven wall of overlapping snow lumps along local Z.
- function berm(y,len,h,depth,k=0){
-  const n=Math.max(2,Math.ceil(len/1.3)+1);
-  for(let i=0;i<n;i++){
-   const t=(i/(n-1)-.5)*len,j=hash(k+i*.37,i*1.7);
-   y.lump((j-.5)*depth*.2,-.1,t,depth*(.62+.3*j),h*(.72+.4*hash(i,k)),1.35+.5*j,i+k,{yaw:(j-.5)*.35,coarse:true});
-  }
- }
-
  // ---- Roadside buildings ---------------------------------------------
  // Each returns its solid footprints as local [x,z,halfW,halfD] rects.
  const warm=0xffc27a;
@@ -3653,7 +3667,7 @@ var Props=(() => {
   }
  }
 
- return {Yard,Smoke,berm,busStop,snackShack,gasStation,carColors,car,tractor,hydrant,trashCans,mailboxPost,pole,wires,stopSign,sawhorse,cone,snowman,
+ return {Yard,Smoke,busStop,snackShack,gasStation,carColors,car,tractor,hydrant,trashCans,trashCan,mailboxPost,pole,wires,stopSign,sawhorse,cone,snowman,
   propane,woodpile,shed,swingSet,picnic,bale,trough,log,stump,mound,traps,rowboat,lightTree,hash};
 })();
 
@@ -3770,6 +3784,49 @@ function driftDepth(x,z){
  const wa=valueNoise(x/31+7.1,z/31-2.3,0)-.5,wc=valueNoise(x/31+7.1,z/31-2.3,1)-.5;
  const dune=valueNoise((a+wa*22)/13,(c+wc*30)/41,3);
  return min(.74,base+dunes*smooth(.32,.86,dune))*open;
+}
+// ---------- Plough berms ----------
+// The snow the ploughs threw onto the curbs is part of the same deformable
+// field as the drifts: county.js paints each stretch of bank into a 1 m map
+// (R crest height, G crest distance from the road centre, B outer width);
+// the cross profile, lumps and wandering crest follow from it identically in
+// bermDepth() here and in the shader. A steep face toward the lane, a long
+// flank toward the yards, gaps where the stretches end.
+const BERM_N=1200,BERM_MAX=1.6;
+const Berms={
+ data:new Uint8Array(BERM_N*BERM_N*4),tex:null,
+ // A bank stretch centred at (x,z) running along yaw (0: along z, PI/2: along x).
+ paint(x,z,yaw,len,height,crest,width){
+  const ax=abs(sin(yaw))>.5,half=len/2+1.1,a=this.data;
+  const H=clamp(height/BERM_MAX)*255,G=clamp((crest-4)/6)*255,B=clamp((width-.8)/1.2)*255;
+  const hx=ax?half:4.5,hz=ax?4.5:half;
+  for(let j=max(0,Math.ceil(z-hz+599.5));j<=min(BERM_N-1,floor(z+hz+599.5));j++)
+  for(let i=max(0,Math.ceil(x-hx+599.5));i<=min(BERM_N-1,floor(x+hx+599.5));i++){
+   const t=ax?i-599.5-x:j-599.5-z;
+   const k=(j*BERM_N+i)*4,h=H*smooth(half,len/2-.4,abs(t));
+   if(h<=a[k])continue;
+   a[k]=Math.round(h);a[k+1]=Math.round(G);a[k+2]=Math.round(B);a[k+3]=255;
+  }
+  if(this.tex)this.tex.needsUpdate=true;
+ },
+ clear(){this.data.fill(0);if(this.tex)this.tex.needsUpdate=true;}
+};
+// Loose snow of the bank above ground() at (x,z), metres; d = roadDist(x,z).
+function bermDepth(x,z,d=roadDist(x,z)){
+ if(d<4.5||d>13)return 0;
+ const q=x+600-.5,r=z+600-.5,i=floor(q),j=floor(r);
+ if(i<0||j<0||i>=BERM_N-1||j>=BERM_N-1)return 0;
+ const a=Berms.data,n=BERM_N*4,k=(j*BERM_N+i)*4,u=q-i,w=r-j;
+ if(!(a[k]|a[k+4]|a[k+n]|a[k+n+4]))return 0;
+ const at=c=>mix(mix(a[k+c],a[k+4+c],u),mix(a[k+n+c],a[k+n+4+c],u),w)/255;
+ return bermShape(at(0),at(1),at(2),valueNoise(x/1.7+11.3,z/1.7-4.1,1),valueNoise(x/5.3+2.9,z/5.3+8.7,2),d);
+}
+// Shared by JS and GLSL (see bermDepth in the shader): lumps of ~1.7 m and a
+// crest that wanders by ±0.35 m every few metres.
+function bermShape(h,g,b,lump,wander,d){
+ if(h<=0)return 0;
+ const H=h*BERM_MAX*(.68+.62*lump),c=4+g*6+(wander-.5)*.7,w=(.8+b*1.2)*1.55;
+ return H*smooth(max(4.5,c-1.1-.3*H),c-.12,d)*(1-smooth(c+.1,c+w,d));
 }
 function district(x,z){
  if(seaDist(x,z)<35)return 'Cape Haven';
@@ -3896,7 +3953,7 @@ class Snowpack{
    const keep=.25+.12*smooth(.7,1.05,u),excess=this.cover(bx/16,bz/16)-keep;
    if(excess<=0)continue;
    const a=this.cell(bx,bz),k=((bz&127)*128+(bx&127))*4;
-   const want=min(255,excess/RUT_DEPTH*255*(1-smooth(.3,.42,v)*.5));
+   const want=min(255,excess/Snowpack.scale(excess+keep)*255*(1-smooth(.3,.42,v)*.5));
    if(want<=a[k])continue;
    a[k]=want;a[k+2]=max(a[k+2],70);
    if(this.mirror(bx,bz,a,k))dirty=true;
@@ -3917,12 +3974,17 @@ class Snowpack{
   let d=driftDepth(x,z);
   const k=this.contacts?.sample(x,z);
   if(k)d=min(.85,d*(1-k[1])+k[2]*.45*smooth(5.4,12,roadDist(x,z))*smooth(10,26,seaDist(x,z))*smooth(1.5,10,bank(x,z)));
-  return d;
+  // Plough banks stand on top; snow cleared around posts and walls dents them.
+  const b=bermDepth(x,z);
+  return b?d+b*(1-.7*(k?k[1]:0)):d;
  }
+ // Depth a full rut (R = 255) removes: the classic 0.78 m, the whole column
+ // in plough banks so tyres, boots and the blade can cut through them.
+ static scale(cover){return max(RUT_DEPTH,cover);}
  // Snow pushed away or packed down by existing tracks, metres.
  removed(x,z,cover=this.cover(x,z)){
   const st=this.state(x,z);
-  return st?min(cover,st[0]*RUT_DEPTH):0;
+  return st?min(cover,st[0]*Snowpack.scale(cover)):0;
  }
  // Loose snow still standing at (x,z): what a walker has to wade through.
  depthAt(x,z){
@@ -4055,12 +4117,14 @@ function makeTerrain(scene,snow,low){
  snow.contacts=contacts;
  // Drift base (4 m) and the lattice behind dunes, ripples and glints.
  const coverMap=new T.DataTexture(snowBaseData(),BASE_N,BASE_N,T.RGBAFormat);
+ const bermMap=Berms.tex=new T.DataTexture(Berms.data,BERM_N,BERM_N,T.RGBAFormat);
+ bermMap.magFilter=bermMap.minFilter=T.LinearFilter;bermMap.needsUpdate=true;
  coverMap.magFilter=coverMap.minFilter=T.LinearFilter;coverMap.needsUpdate=true;
  const latticeMap=new T.DataTexture(LATTICE,256,256,T.RGBAFormat);
  latticeMap.wrapS=latticeMap.wrapT=T.RepeatWrapping;latticeMap.magFilter=latticeMap.minFilter=T.LinearFilter;latticeMap.needsUpdate=true;
  const uniforms={
   contactMap:{value:contacts.tex},contactOrigin:{value:contacts.origin},
-  coverMap:{value:coverMap},latticeMap:{value:latticeMap},
+  coverMap:{value:coverMap},latticeMap:{value:latticeMap},bermMap:{value:bermMap},
   packMap:{value:snow.tex},packOrigin:{value:snow.origin},elevation:{value:elevation},randMap:{value:noise},
   lightsPos:{value:Array.from({length:6},()=>new T.Vector3(-1200,0,-1200))},
   autoPos:{value:new T.Vector4()},focusPos:{value:new T.Vector2()},elapsed:{value:0},dayExposure:{value:1}
@@ -4083,7 +4147,7 @@ function makeTerrain(scene,snow,low){
  }
   `;
  const snowGLSL=`
- uniform sampler2D coverMap,latticeMap,contactMap;
+ uniform sampler2D coverMap,latticeMap,contactMap,bermMap;
  uniform vec2 contactOrigin;
  varying vec3 snowInfo;
  // C1 value noise: four independent channels from one fetch.
@@ -4097,6 +4161,15 @@ function makeTerrain(scene,snow,low){
   vec2 c=(p-contactOrigin)/80.;
   return texture2D(contactMap,c)*(1.-smoothstep(.42,.49,max(abs(c.x-.5),abs(c.y-.5))));
  }
+ // Mirror of bermDepth()/bermShape() in JS: plough bank above ground.
+ float bermDepth(vec2 p,float d){
+  if(d<4.5||d>13.)return 0.;
+  vec3 m=texture2D(bermMap,(p+600.)/${BERM_N}.).rgb;
+  if(m.r<=0.)return 0.;
+  float lump=lattice4(p/1.7+vec2(11.3,-4.1)).g,wander=lattice4(p/5.3+vec2(2.9,8.7)).b;
+  float H=m.r*${BERM_MAX.toFixed(2)}*(.68+.62*lump),c=4.+m.g*6.+(wander-.5)*.7,w=(.8+m.b*1.2)*1.55;
+  return H*smoothstep(max(4.5,c-1.1-.3*H),c-.12,d)*(1.-smoothstep(c+.1,c+w,d));
+ }
  // Mirror of driftDepth() and Snowpack.cover() in JS: loose snow above ground.
  float snowDepth(vec2 p,vec4 e,float d){
   vec2 q=(p+644.)/4.;vec2 i=floor(q),f=q-i;f=f*f*(3.-2.*f);
@@ -4107,7 +4180,7 @@ function makeTerrain(scene,snow,low){
   float D=min(.74,b.r+b.g*smoothstep(.32,.86,dune))*smoothstep(5.4,15.,d);
   vec4 k=contactState(p);
   float sea=e.b*72.-18.,bank=e.a*72.-18.;
-  return min(.85,D*(1.-k.g)+k.b*.45*smoothstep(5.4,12.,d)*smoothstep(10.,26.,sea)*smoothstep(1.5,10.,bank));
+  return min(.85,D*(1.-k.g)+k.b*.45*smoothstep(5.4,12.,d)*smoothstep(10.,26.,sea)*smoothstep(1.5,10.,bank))+bermDepth(p,d)*(1.-.7*k.g);
  }
  `;
  const mat=new T.MeshPhongMaterial({color:0xffffff,specular:0x0b111a,shininess:48});
@@ -4132,7 +4205,7 @@ function makeTerrain(scene,snow,low){
     // The wide average slopes the walls inward like loose snow at its angle
     // of repose while the floor keeps the exact depth used by the feet.
     vec4 soft=packSoft(p);
-    float removal=min(D,min(state.r,soft.r*1.7)*${RUT_DEPTH});
+    float removal=min(D,min(state.r,soft.r*1.7)*max(${RUT_DEPTH},D));
     float rim=mix(state.g,soft.g*1.3,.6)*(.03+D*.34);
     snowNow=vec3(D,removal,snowCover);
     return levelAt(e)+snowCover*(ridge+mounds*mix(.115,1.,smoothstep(3.,6.,d))+D-removal+rim-(state.r-.58*state.g)*mix(.075,.195,smoothstep(3.,5.,d)));
@@ -4222,7 +4295,9 @@ function makeTerrain(scene,snow,low){
     float across=min(min(abs(abs(p.x)-82.),min(min(abs(p.x-365.),abs(p.x+370.)),abs(p.x-466.))),min(1000.,abs(p.x+370.)));
     float along=min(abs(p.y),abs(abs(p.y)-280.));
     float t=along<across?p.x:p.y;
-    float asphalt=1.-smoothstep(4.01,4.41,d+snowNoise*.27);
+    // Shore distances; no asphalt down the river banks below the bridges.
+    float seaD=e.b*72.-18.,bankD=e.a*72.-18.;
+    float asphalt=(1.-smoothstep(4.01,4.41,d+snowNoise*.27))*smoothstep(1.2,3.2,bankD);
     float rut=abs(mod(d,1.96)-.98);
     float sand=1.-smoothstep(.39,.54,e.b+snowNoise*.046);
     float rough=(fleck.b-.5)*.19+(ice.r-.5)*.134;
@@ -4247,10 +4322,42 @@ function makeTerrain(scene,snow,low){
     vec3 col=mix(snowCol,roadCol,asphalt);
     float muddiness=smoothstep(.54,.76,snowNoise+.04*ice.b)*smoothstep(6.,9.,d);
     col=mix(col,vec3(.32,.23,.135),muddiness*.42);
-    col=mix(col,vec3(.58,.42,.23)*(.68+snowNoise*.43+rough)*mix(.53,1.,smoothstep(.26,.39,e.b)),sand);
+    // Winter beach (Cape Haven): dark wet sand where the swash runs, a wrack
+    // line of kelp and frozen spray at the high-water mark, dry sand with
+    // blown snow above it, and the snow cover creeping down almost to the tide.
+    float bchWet=0.,bchSnow=0.;
+    if(sand>.001){
+     bchWet=1.-smoothstep(3.6,5.,seaD+(broad-.5)*1.6);
+     float bchMark=seaD-5.6-(grain(p*.21)-.5)*1.8;
+     float bchWrack=(1.-smoothstep(.04,.2+.25*grain(p*.7),abs(bchMark)))*smoothstep(.35,.6,grain(p*.45+7.)*.75+fleck.a*.25);
+     float bchCrust=smoothstep(.5,.78,grain(p*.9+2.)*.6+fleck.r*.4)*smoothstep(-.6,.2,bchMark)*(1.-smoothstep(.8,3.,bchMark));
+     bchSnow=smoothstep(.0,.38,grain(p*.33)*.55+snowNoise*.45-.62+smoothstep(5.8,10.5,seaD)*.9)*sand;
+     vec3 sandCol=vec3(.56,.46,.32)*(.74+snowNoise*.36+rough);
+     sandCol=mix(sandCol,vec3(.36,.35,.33)*(.6+.8*fleck.b),smoothstep(.86,.92,fleck.a)*.8);
+     sandCol=mix(sandCol,vec3(.2,.165,.12)*(.82+.36*fleck.b),bchWet);
+     sandCol=mix(sandCol,vec3(.13,.11,.075)*(.75+.6*fleck.g),bchWrack*smoothstep(.3,.7,fleck.b*.5+grain(p*1.4)*.5)*.75);
+     sandCol=mix(sandCol,vec3(.74,.79,.85)*(.85+.2*fleck.g),bchCrust*.75);
+     col=mix(col,sandCol,sand*(1.-bchSnow));
+    }
+    // River banks keep their snow down to a dark band of wet gravel and ice
+    // at the waterline (below it the water shader draws the bed).
+    float bankWet=1.-smoothstep(-.1,.45,bankD+(snowNoise-.5)*.5);
+    col=mix(col,vec3(.15,.145,.135)*(.7+.6*fleck.b),bankWet);
     float D=snowInfo.x,removal=snowInfo.y;
-    float snowField=snowInfo.z*(1.-asphalt)*(1.-sand);
+    float shoreSnow=max(bchSnow,smoothstep(.0,1.,bankD)*(1.-smoothstep(.39,.52,e.b))*(1.-sand));
+    float snowField=max(snowInfo.z*(1.-sand),shoreSnow*(1.-bankWet))*(1.-asphalt);
     float hole=smoothstep(.04,.45,removal);
+    // Plough banks: thrown snow breaks into clods, some packed grey, and the
+    // lane-side foot carries a band of grey road spray.
+    float bm=bermDepth(p,d);
+    float clod=lattice4(p*2.3+5.).r*.7+lattice4(p*5.1).g*.3;
+    float chunk=smoothstep(.56,.74,clod)*smoothstep(.25,.6,bm)*(1.-hole);
+    float spray=smoothstep(.03,.3,bm)*(1.-smoothstep(4.9,6.6,d+(snowNoise-.5)*1.1))*(1.-hole)*(.55+.45*lattice4(p*1.3+9.).a);
+    col=mix(col,vec3(.5,.54,.6)*(.78+.4*snowNoise),chunk*.5);
+    col=mix(col,vec3(.36,.35,.34)*(.8+.5*grooves),spray*.62);
+    // Contact shade where the bank meets the lane and the yards.
+    float foot=smoothstep(.01,.2,bm)*(1.-smoothstep(.25,.75,bm));
+    col*=1.-.2*foot*(1.-hole);
     // Packed snow turns grey, smooth and a little glossy; shallow prints keep
     // a dark trace, deep holes glow blue from light scattered in the pack.
     vec3 packed=mix(vec3(.43,.48,.56)*(.86+.3*snowNoise),roadCol*.5,asphalt);
@@ -4273,7 +4380,9 @@ function makeTerrain(scene,snow,low){
     float s0=lattice4(sq+19.).g,s1=lattice4(sq+vec2(19.05,19.)).g,s2=lattice4(sq+vec2(19.,19.05)).g;
     vec2 rg=vec2(r1-r0,r2-r0)*20.*.011,sg=vec2(s1-s0,s2-s0)*20.*.035;
     vec2 slope=windA*(rg.x*2.2+sg.x*.42)+windC*(rg.y*.45+sg.y*1.9);
-    vec3 snowN=normalize(normalize(snowSlope)-vec3(slope.x,0.,slope.y)*fresh+vec3(fleck.x-.5,0.,fleck.z-.5)*.6*state.g);
+    float c1=lattice4(p*2.3+vec2(5.05,5.)).r,c2=lattice4(p*2.3+vec2(5.,5.05)).r,c0=lattice4(p*2.3+5.).r;
+    slope+=vec2(c1-c0,c2-c0)*20.*.09*smoothstep(.1,.5,bm)*(1.-hole);
+    vec3 snowN=normalize(normalize(snowSlope)-vec3(slope.x,0.,slope.y)*max(fresh,smoothstep(.1,.5,bm)*(1.-hole))+vec3(fleck.x-.5,0.,fleck.z-.5)*.6*state.g);
     snowAmt=snowField;
     snowThin=clamp(state.g*1.3+hole*.6+.12,0.,1.)*snowField;
     snowAO=1.-.5*hole;
@@ -4292,7 +4401,7 @@ function makeTerrain(scene,snow,low){
    `).replace('#include <opaque_fragment>',`
     vec3 extra=vec3(0.);
     vec3 N=surfaceN;vec3 R=reflectedSky;
-    float wetSand=sand*(1.-smoothstep(.255,.31,e.b+.012*sin(elapsed*1.27+p.y*.47)+.008*ice.r));
+    float wetSand=sand*bchWet*(1.-bchSnow)+bankWet*.6;
     float wet=asphalt*(.17+.85*used+grooves*.55+rough)+state.a*.98+wetSand*.84+puddle*1.4;
     outgoingLight+=vec3(.032,.056,.095)*pow(max(0.,R.y),2.)*(wetSand+state.a*.64);
     outgoingLight+=state.g*vec3(.05,.074,.11)*max(0.,N.y);
@@ -4315,7 +4424,7 @@ function makeTerrain(scene,snow,low){
     outgoingLight=(outgoingLight+extra*col+gloss+vehicle*(col+.064+wet*.06))*(1.-contact*.85);
     // Faint static shimmer for distant views where single glints fade out.
     float sparkle=pow(fleck.r,38.)*smoothstep(.1,.65,ice.b)*smoothstep(.9,1.8,px);
-    outgoingLight+=vec3(sparkle)*(.073+iceLight*.47+extra*.24)*(1.-sand)*(1.-asphalt)*(1.-compression);
+    outgoingLight+=vec3(sparkle)*(.073+iceLight*.47+extra*.24)*(1.-sand*(1.-bchSnow))*(1.-asphalt)*(1.-compression);
     vec2 cuv=(p-contactOrigin)/80.;
     float shade=texture2D(contactMap,cuv).r*(1.-smoothstep(.42,.49,max(abs(cuv.x-.5),abs(cuv.y-.5))));
     float stepShadow=1.-smoothstep(.12,.79,length(p-focusPos));
@@ -4842,10 +4951,18 @@ function grassMaterial(base,{elapsed,focusPos,autoPos,packMap,packOrigin}){
  };
  return material;
 }
+// Street furniture a vehicle can knock over (see County.sweep and play.js
+// sweep): tier 0 gives way to any vehicle, tiers 1 and 2 only to the plough
+// or a heavy vehicle at speed. m is the mass in tonnes, for the momentum the
+// vehicle loses.
+const LOOSE={cone:{tier:0,m:.004},can:{tier:0,m:.03},sawhorse:{tier:0,m:.02},mailbox:{tier:1,m:.03},stop:{tier:1,m:.05},
+ fence:{tier:1,m:.1},sign:{tier:1,m:.12},hydrant:{tier:2,m:.3}};
+const _box=new T.Box3();
 const _postAxis=new T.Vector3(),_postUp=new T.Vector3(0,1,0),_postYaw=new T.Quaternion(),_postDark=new T.MeshBasicMaterial({color:0x2a2722});
 class County{
  constructor(scene,low){
   this.scene=scene;this.low=low;this.blocks=new Map();this.meshes=[];this.items=[];this.homes=[];this.lamps=[];this.posts=[];this.batch=[];
+  this.loose=[];this.looseCells=new Map();this.looseParts=new Map();
   this.houses=[];this.openHouse=null;this.last={x:9999,z:9999};this.worldSeed=473;seed=this.worldSeed;
   // Batch types: 0-3 trees, 4 grass, 5 bush, 6 rock, 7 spruce, 8 snowy shrub, 9 bare street maple.
   const proto=[Flora.tree(0),Flora.tree(1),Flora.tree(2),Flora.tree(3),Flora.grass(),Flora.bush(),Flora.rock(),Flora.tree(7),Flora.shrub(),Flora.street()];
@@ -4866,9 +4983,8 @@ class County{
   for(let s of [-1,1])for(let row=0;row<2;row++)for(let j=-4;j<=4;j++){
    const x=j*17+2*(row?1:0),z=(13+row*34+(s>0?6:0))*s,angle=s<0?0:Math.PI;
    this.home(x,z,angle,Math.abs((j+row*2+(s>0?2:0)+4)%4),this.look(x,z,x===0&&z===-13?0:.72));
-   this.put(Buildings.mailbox(),x-3.6,z-s*6.86,angle);this.solid(x-3.6,z-s*7.05,.17,.3);
-   this.put(Buildings.fence(5),x+4.4,z-s*6.32);
-   this.solid(x+4.4,z-s*6.32,2.5,.1);
+   this.loosen('mailbox',this.put(Buildings.mailbox(),x-3.6,z-s*6.86,angle),[this.solid(x-3.6,z-s*7.05,.17,.3)]);
+   this.loosen('fence',this.put(Buildings.fence(5),x+4.4,z-s*6.32),[this.solid(x+4.4,z-s*6.32,2.5,.1)]);
    this.plant(pick([0,2,3]),x+6.6,z-s*4.8,range(.72,1.2));
    this.plant(1,x-6.63,z+2,range(.74,1.14));
    if(!row&&j%2===0){
@@ -4928,6 +5044,10 @@ class County{
   }
   this.grass=this.batch[4];
   this.dress();
+  // From here on vehicles also stop at porches: with the yard fences
+  // knockable a nose could otherwise wedge into the gap between the steps.
+  // (Not during dress(), so every placement stays where it was.)
+  this.porches=true;
  }
  // Siding palette and holiday decoration for a home, hashed from its lot.
  // The first house keeps its original colours and red door.
@@ -4995,6 +5115,19 @@ class County{
    if(!free(x,z,r,road))return false;
    fn(at(x,z,yaw),...args);if(solid)this.solid(x,z,r,r);return true;
   };
+  // Same footprint and collider as prop(), but built as its own object that
+  // a vehicle can knock over. A row of bins shares the one collider.
+  const loose=(kind,fn,x,z,yaw,r,road,solid=true,...args)=>{
+   if(!free(x,z,r,road))return false;
+   const block=solid?this.solid(x,z,r,r):null,blocks=block?[block]:[];
+   if(fn===Props.trashCans){
+    for(let i=0;i<args[0];i++){
+     const lx=i*.72-(args[0]-1)*.36,cx=x+lx*cos(yaw),cz=z-lx*sin(yaw);
+     this.loosen(kind,this.looseProp(kind,Props.trashCan,cx,cz,yaw,i%2?0x2f4d3a:0x3a3f45),blocks,[{x:cx,z:cz,w:.36,d:.36}]);
+    }
+   }else this.loosen(kind,this.looseProp(kind,fn,x,z,yaw,...args),blocks,[{x,z,w:max(r,.2),d:max(r,.2)}]);
+   return true;
+  };
 
   // Yards: driveways with snowed-in cars, bins, backyard clutter, shrubs.
   const smoke=[];
@@ -5011,7 +5144,7 @@ class County{
      break;
     }
    }
-   if(rnd()<.75)prop(Props.trashCans,...W(-side*6.05,rnd(-1.5,1.5)),face+Math.PI/2*side,.55,6.5,true,choose([1,2,2]));
+   if(rnd()<.75)loose('can',Props.trashCans,...W(-side*6.05,rnd(-1.5,1.5)),face+Math.PI/2*side,.55,6.5,true,choose([1,2,2]));
    if(rnd()<.55)prop(Props.propane,...W(side*rnd(-3,3),-5.4),face,.8,6.5);
    const back=[[Props.shed,1.7,choose([0x7a2f28,0x5e6a58,0xb9b2a0,0x51606e])],[Props.woodpile,1.3,rnd(1.8,3)],[Props.swingSet,1.4],[Props.picnic,1.1],[Props.snowman,.38,rnd()<.6]];
    for(let k=0;k<2;k++){
@@ -5059,10 +5192,10 @@ class County{
    line(pts,Math.PI/2,0,-1);
   }
   // Hydrants and stop signs in town.
-  for(let x=-76;x<=76;x+=19)for(const s of [-1,1])prop(Props.hydrant,x+rnd(-2,2),s*7.3,s<0?0:Math.PI,.22,7,true);
+  for(let x=-76;x<=76;x+=19)for(const s of [-1,1])loose('hydrant',Props.hydrant,x+rnd(-2,2),s*7.3,s<0?0:Math.PI,.22,7,true);
   for(const rx of [-82,82])for(const [dx,dz] of [[-1,-1],[1,1]]){
-   prop(Props.stopSign,rx+dx*7.2,dz*7.3,dx<0?Math.PI/2:-Math.PI/2,.15,7,true);
-   prop(Props.stopSign,rx-dx*7.2,dz*7.4,dz<0?0:Math.PI,.15,7,true);
+   loose('stop',Props.stopSign,rx+dx*7.2,dz*7.3,dx<0?Math.PI/2:-Math.PI/2,.15,7,true);
+   loose('stop',Props.stopSign,rx-dx*7.2,dz*7.4,dz<0?0:Math.PI,.15,7,true);
   }
 
   // Bare street maples between the town lots; their twigs throw long
@@ -5120,8 +5253,8 @@ class County{
    const P=(a,b)=>alongX?[x+a,z+s*b]:[x+s*b,z+a];
    const yaw=alongX?0:Math.PI/2;
    if(s>0)parkCar(...P(-6,7.8),alongX?Math.PI/2:0,6.6,3,0);
-   for(let i=0;i<3;i++)prop(Props.sawhorse,...P(i*2.3,6.3),yaw,.35,5.6,true,i!==1);
-   for(let i=0;i<4;i++)prop(Props.cone,...P(-1.5+i*2.6,5.6),rnd(0,TAU),.15,5.3,false);
+   for(let i=0;i<3;i++)loose('sawhorse',Props.sawhorse,...P(i*2.3,6.3),yaw,.35,5.6,true,i!==1);
+   for(let i=0;i<4;i++)loose('cone',Props.cone,...P(-1.5+i*2.6,5.6),rnd(0,TAU),.15,5.3,false);
   }
   // Fallen trees and stumps where the woods meet the road.
   for(let i=0;i<260;i++){
@@ -5148,10 +5281,22 @@ class County{
    else prop(Props.rowboat,x,z,yaw+rnd(-.4,.4),1.5,6.5,true,choose([0x2a5f86,0xb8392b,0x3d6b4f,0xd9d4c4]));
   }
   // Plow banks: a continuous, uneven wall along the town curbs, broken
-  // stretches out in the county. Purely visual, the lanes stay drivable.
+  // stretches out in the county. They are raised into the deep-snow field
+  // (terrain.js Berms): walkers wade, cars drag their bellies, the plough
+  // clears them. Not solid. The rnd() draw stays as before so every later
+  // placement is unchanged.
   const plowBank=(x,z,yaw,len,h,depth)=>{
-   if(!free(x,z,.55,5.9,1.3))return;
-   Props.berm(at(x,z,yaw),len,h,depth,floor(rnd(0,97)));
+   if(free(x,z,.55,5.9,1.3))rnd(0,97);
+   // Banks bury posts and hydrants but leave gaps for front walks, porches,
+   // supplies and junctions.
+   if(!land(x,z)||roadDist(x,z)<5.9||seaDist(x,z)<7||bank(x,z)<3||this.porchAt(x,z)||hypot(x-1.1,z-.48)<11)return;
+   if(this.houses.some(h=>{const u=(x-h.x)*h.sign,v=(z-h.z)*h.sign;return abs(u)<5.4&&abs(v)<4.4||abs(u)<2.2+len/2&&v>3&&v<10;}))return;
+   if(loot.some(d=>abs(d.x-x)<1.4+len/2&&abs(d.z-z)<2))return;
+   // Nor over shelters, kiosks, rocks and parked cars (thin fences get buried).
+   const along=abs(sin(yaw))>.5,hx=along?len/2+1:2.2,hz=along?2.2:len/2+1;
+   for(let i=floor((x-hx-3)/20);i<=floor((x+hx+3)/20);i++)for(let j=floor((z-hz-3)/20);j<=floor((z+hz+3)/20);j++)
+    if(this.bucket(i*20,j*20,false)?.solid.some(o=>min(o.w,o.d)>=.3&&max(o.w,o.d)>=.45&&abs(o.x-x)<o.w+hx&&abs(o.z-z)<o.d+hz))return;
+   Berms.paint(x,z,yaw,len,h*1.05+.05,roadDist(x,z)-.15,depth);
   };
   for(const s of [-1,1])for(let x=-88;x<=88;x+=2.7)plowBank(x+rnd(-.3,.3),s*rnd(6.5,7.1),Math.PI/2,2.8,rnd(.75,1.25),rnd(1.1,1.5));
   for(const rx of roadsX)for(const s of [-1,1]){
@@ -5175,9 +5320,89 @@ class County{
  }
  nearFarm(x,z,r){return farms.some(([a,b])=>abs(x-a)<r&&abs(b-z)<r)}
  sign(name,second,x,z,yaw){
-  this.put(roadSign(name,second),x,z,yaw);
+  const g=this.put(roadSign(name,second),x,z,yaw),blocks=[];
   // Follow the rotated face without blocking the road beside the sign.
-  for(let i=-4;i<=4;i++)this.solid(x+i*.33*cos(yaw),z-i*.33*sin(yaw),.17,.17);
+  for(let i=-4;i<=4;i++)blocks.push(this.solid(x+i*.33*cos(yaw),z-i*.33*sin(yaw),.17,.17));
+  this.loosen('sign',g,blocks);
+ }
+ // Register a knockable object; rects are its hit areas (default: copies of
+ // its colliders, which are released while it lies on the ground).
+ loosen(kind,obj,blocks,rects=blocks.map(({x,z,w,d})=>({x,z,w,d}))){
+  const o={kind,...LOOSE[kind],obj,blocks,rects,x:obj.position.x,z:obj.position.z,yaw:obj.rotation.y,y:obj.position.y,down:false,body:null};
+  for(const b of blocks)b.orig??={x:b.x,z:b.z,w:b.w,d:b.d};
+  this.loose.push(o);
+  const key=this.cellKey(o.x,o.z);
+  if(!this.looseCells.has(key))this.looseCells.set(key,[]);
+  this.looseCells.get(key).push(o);
+  return o;
+ }
+ cellKey(x,z){return (floor(x/20)+100)*250+floor(z/20)+100}
+ // A prop from props.js as a standalone object; one geometry per variant.
+ looseProp(kind,fn,x,z,yaw,...args){
+  const key=kind+':'+args.join(',');
+  let parts=this.looseParts.get(key);
+  if(!parts){
+   const yard=new Props.Yard(4096);fn(yard.at(0,0,0,0),...args);
+   parts=yard.meshes();
+   for(const m of parts){m.geometry.translate(m.position.x,0,m.position.z);m.position.set(0,0,0);}
+   this.looseParts.set(key,parts);
+  }
+  const g=new T.Group();
+  for(const m of parts){const c=new T.Mesh(m.geometry,m.material);c.castShadow=m.castShadow;c.receiveShadow=true;g.add(c);}
+  return this.put(g,x,z,yaw);
+ }
+ // Knock over what the vehicle's probe circles (points, radius r) touch, up
+ // to the given tier, plus lamp posts from tier 2. Returns what fell.
+ sweep(points,r,tier,vx,vz,speed){
+  const out=[],[cx,cz]=points[points.length>>1];
+  const touch=o=>points.some(([px,pz])=>abs(px-o.x)<o.w+r&&abs(pz-o.z)<o.d+r);
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+   const list=this.looseCells.get(this.cellKey(cx+i*20,cz+j*20));
+   if(list)for(const o of list){
+    if(o.down||o.tier>tier||!o.rects.some(touch))continue;
+    this.fell(o,vx,vz,speed,cx,cz);out.push(o);
+   }
+  }
+  if(tier>=2)for(const p of this.posts){
+   if(p.t>=0||abs(p.x-cx)>8||abs(p.z-cz)>8||!touch({x:p.x,z:p.z,w:.23,d:.23}))continue;
+   if(this.knock(p.x,p.z,vx,vz,speed)===p)out.push({kind:'lamp',tier:2,m:.4,x:p.x,z:p.z,post:p});
+  }
+  return out;
+ }
+ // Launch a loose prop: it flies off ahead and to the side of the vehicle,
+ // tipping over forward, and frees its collider.
+ fell(o,vx,vz,speed,cx,cz){
+  o.down=true;
+  for(const b of o.blocks){
+   const rest=this.loose.filter(k=>!k.down&&k.blocks.includes(b));
+   if(!rest.length){b.x=b.z=1e9;continue;}
+   const r=rest.flatMap(k=>k.rects),x0=min(...r.map(q=>q.x-q.w)),x1=max(...r.map(q=>q.x+q.w)),z0=min(...r.map(q=>q.z-q.d)),z1=max(...r.map(q=>q.z+q.d));
+   Object.assign(b,{x:(x0+x1)/2,z:(z0+z1)/2,w:(x1-x0)/2,d:(z1-z0)/2});
+  }
+  const obj=o.obj;
+  if(!o.box){
+   const p=obj.position.clone(),q=obj.quaternion.clone();
+   obj.position.set(0,0,0);obj.quaternion.identity();obj.updateMatrixWorld(true);
+   o.box=_box.setFromObject(obj).clone();
+   obj.position.copy(p);obj.quaternion.copy(q);obj.updateMatrixWorld(true);
+  }
+  const s=max(.1,hypot(vx,vz)),dx=vx/s,dz=vz/s,side=(o.x-cx)*dz-(o.z-cz)*dx;
+  // Faster than the vehicle so the blade does not run it over again.
+  const k=[1.15,1.1,1.05][o.tier],lat=Math.sign(side||1)*speed*(o.tier?.3:.4)*(.6+.4*Math.random());
+  const up=min(6,o.tier?.6+speed*.08:1.2+speed*.22)*(.8+.4*Math.random());
+  const h=max(.4,o.box.max.y-o.box.min.y),tip=min(7,speed/h*(o.tier?.7:1.1));
+  o.body=Tumble.start(obj,o.box,{x:dx*speed*k+dz*lat,y:up,z:dz*speed*k-dx*lat},
+   {x:dz*tip+(Math.random()-.5)*2,y:(Math.random()-.5)*(o.tier?2:7),z:-dx*tip+(Math.random()-.5)*2});
+  obj.visible=true;
+ }
+ // Stand every knocked prop back up (new game or reload; not saved).
+ restoreLoose(){
+  for(const o of this.loose){
+   if(!o.down)continue;
+   o.down=false;o.body=null;
+   o.obj.position.set(o.x,o.y,o.z);o.obj.quaternion.setFromAxisAngle(_postUp,o.yaw);
+   for(const b of o.blocks)Object.assign(b,b.orig);
+  }
  }
  home(x,z,yaw,style,look=0){
   const outside=this.put(Buildings.house(style,look),x,z,yaw);
@@ -5270,9 +5495,11 @@ class County{
    p.mesh.quaternion.setFromAxisAngle(_postUp,p.yaw);
    p.mesh.traverse(m=>{if(m.isSprite)m.visible=true;else if(m.userData.lit)m.material=m.userData.lit;});
   }
+  this.restoreLoose();
  }
  // Animate snapped lamp posts: fall about the base, bounce, flicker, go dark.
  topple(dt){
+  if(dt>0)for(const o of this.loose)if(o.body&&!Tumble.step(o.body,min(dt,1/30),this.floorAt))o.body=null;
   for(const p of this.posts){
    if(p.t<0||p.t>4)continue;
    p.t+=dt;
@@ -5294,6 +5521,11 @@ class County{
    p.mesh.quaternion.setFromAxisAngle(_postAxis.set(p.ax,0,p.az),p.angle).multiply(_postYaw.setFromAxisAngle(_postUp,p.yaw));
   }
  }
+ // Height a tumbling prop rests at: ground plus the snow surface, sunk in a little.
+ floorAt(x,z){
+  const snow=typeof v!=='undefined'&&v?.snow?.surfaceAt?v.snow.surfaceAt(x,z):0;
+  return ground(x,z)+max(0,snow)*.8;
+ }
  plant(type,x,z,s,ang=range(0,TAU)){
   // Some tall pines become spruce, hashed so the shared seed is untouched.
   if(type===0&&Props.hash(x*.71,z*.43)<.34)type=7;
@@ -5303,7 +5535,7 @@ class County{
   if(type===6&&s>1.3)this.solid(x,z,.37*s,.34*s);
  }
  valid(x,z,r=.32){
-  if(!land(x,z)||r>.78&&this.houses.some(h=>abs(h.x-x)<5+r&&abs(h.z-z)<4.25+r))return false;
+  if(!land(x,z)||r>.78&&this.houses.some(h=>abs(h.x-x)<5+r&&(abs(h.z-z)<4.25+r||this.porches&&abs(h.x-x)<2.2+r&&(z-h.z)*h.sign>0&&(z-h.z)*h.sign<6.1+r)))return false;
   for(let i=floor((x-r)/20);i<=floor((x+r)/20);i++)for(let j=floor((z-r)/20);j<=floor((z+r)/20);j++){
    let b=this.bucket(i*20,j*20,false);if(!b)continue;
    for(let o of b.solid)if(abs(x-o.x)<o.w+r&&abs(z-o.z)<o.d+r)return false;
@@ -6085,21 +6317,40 @@ class County{
   foam=brk*sets*(exp(-2.2*s)+smoothstep(.86,1.,s)*.8)*smoothstep(-1.,.6,off);
   return amp*(max(front,back)-.2);
  }
+ // Swash: every bore runs up the 1:8 beach as a thin sheet and drains back.
+ // Returns how far the front has climbed above the still-water line (m);
+ // rush is 1 while the sheet climbs and fades to 0 in the backwash.
+ float runup(float along,float t,out float rush){
+  float c=t/7.3+.21*sin(along*.023)+.11*sin(along*.071+1.7);
+  float k=floor(c),f=c-k;
+  float reach=2.3+1.3*sin(along*.047+k*2.1)+.55*sin(along*.19-k*1.3);
+  rush=1.-smoothstep(.22,.42,f);
+  return reach*(f<.3?1.-(1.-f/.3)*(1.-f/.3):1.-smoothstep(.3,1.,f));
+ }
  `;
  // Water picks up the scene's key light, hemisphere, fog and spot lights each
  // frame, so the day cycle and every lamp or headlight reach it automatically.
+ // Optics: Fresnel-weighted sky and light reflection seen from a virtual
+ // perspective eye (an orthographic view would mirror the moon in every pixel
+ // at once), a refracted view of the analytic bed with Beer-Lambert
+ // absorption along the path through the water, in-scattering, caustics in
+ // shallow water by day, and soft edges blended over the real terrain.
  function make(scene,uniforms,shared){
    const V3=()=>new T.Vector3();
    const u={...uniforms,...T.UniformsLib.fog,wavesTex:{value:ripples()},
      keyDir:{value:new T.Vector3(-.62,.61,-.45).normalize()},keyCol:{value:new T.Vector3(.04,.064,.136)},
      hemiSky:{value:new T.Vector3(.02,.03,.062)},hemiGround:{value:new T.Vector3(.008,.011,.02)},
-     horizonCol:{value:new T.Vector3(.0331,.0578,.1144)},
+     horizonCol:{value:new T.Vector3(.0331,.0578,.1144)},eyePos:{value:new T.Vector3(50,50,50)},
      glintDir:{value:new T.Vector3(-.69,.44,-.58).normalize()},glintCol:{value:new T.Vector3(1,.616,.336)},
      daylight:{value:0},overcast:{value:.6},
      spotPos:{value:Array.from({length:5},V3)},spotDir:{value:Array.from({length:5},()=>new T.Vector3(0,-1,0))},
      spotCol:{value:Array.from({length:5},V3)},spotCone:{value:Array.from({length:5},()=>new T.Vector4(1,1,1,2))}};
    weather.set(scene,u);
+   // Premultiplied blending: the shader returns its own light plus how much
+   // of the terrain behind still shows (shallow edges, the swash sheet).
    const mat=new T.ShaderMaterial({side:T.DoubleSide,fog:true,uniforms:u,defines:{SPOTS:5,TRACE:4},
+    transparent:true,depthWrite:true,blending:T.CustomBlending,blendEquation:T.AddEquation,
+    blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor,
     vertexShader:shared+common+`
     varying vec3 vPos;
     varying vec2 vBase;
@@ -6119,6 +6370,9 @@ class County{
       float riffle=.012*sin(dot(p,vec2(.9,1.7))-t*1.9)+.008*sin(p.y*1.3-t*2.6+acr*.7);
       w.xz+=disp.xz*swell*sea;
       w.y=.019+mix(riffle,disp.y*swell+h,sea)*(1.-smoothstep(150.,200.,ring));
+      // Lay a sheet 4 cm over the beach (terrain: 0.122 m per m) for the swash;
+      // the fragment stage keeps only the part the current run-up reaches.
+      if(sea>.5&&off<0.&&off>-6.5)w.y=max(w.y,-off*.122+.04);
       vBase=p;vPos=w;
       vec4 mvPosition=viewMatrix*vec4(w,1.);
       gl_Position=projectionMatrix*mvPosition;
@@ -6126,7 +6380,7 @@ class County{
     }`,
     fragmentShader:shared+common+atmosphere+`
     uniform sampler2D wavesTex;
-    uniform vec3 keyDir,keyCol,hemiSky,hemiGround,horizonCol,glintDir,glintCol;
+    uniform vec3 keyDir,keyCol,hemiSky,hemiGround,horizonCol,glintDir,glintCol,eyePos;
     uniform float daylight,overcast;
     uniform vec3 spotPos[5],spotDir[5],spotCol[5];
     uniform vec4 spotCone[5];
@@ -6137,6 +6391,8 @@ class County{
     vec3 direct(vec3 n){return keyCol*max(dot(n,keyDir),0.);}
     // Shadowless copies of the nearest scene spot lights: street lamps,
     // headlights and the hand lamp. Physical falloff as in three.js r160.
+    // Two specular lobes: a sharp core and a wider sheen that stretches the
+    // reflection of a lamp into a streak across the ripples.
     void spots(vec3 P,vec3 n,vec3 V,float shine,inout vec3 diff,inout vec3 spec){
       for(int i=0;i<SPOTS;i++){
         vec3 l=spotPos[i]-P;float d=length(l);l/=d;
@@ -6146,20 +6402,20 @@ class County{
         float nl=max(dot(n,l),0.);
         vec3 h=normalize(l+V);
         float F=.02+.98*pow(1.-max(dot(V,h),0.),5.);
+        float nh=max(dot(n,h),0.);
         diff+=E*nl;
-        spec+=E*nl*F*(shine+8.)/(8.*PI)*pow(max(dot(n,h),0.),shine);
+        spec+=E*nl*F*((shine+8.)/(8.*PI)*pow(nh,shine)+.6*pow(nh,shine*.08));
       }
     }
     vec3 skyRefl(vec3 r,float t){
       float h=max(r.y,0.);
       vec3 night=domeColor(r);
       night*=.61+.56*grain(r.xz/(h+.21)*2.86+vec2(.016*t,0.));
-      vec3 day=mix(horizonCol,hemiSky*.42+horizonCol*.35,smoothstep(.05,.8,h));
+      vec3 day=mix(horizonCol*1.1,hemiSky*.5+horizonCol*.3,smoothstep(.05,.7,h));
       return mix(night,day,daylight);
     }
-    // In the fixed orthographic view every reflected ray leaves at the same
-    // angle, so a short march through the elevation map finds the snowy
-    // banks that hide the sky. The bridge decks are tested analytically.
+    // A short march through the elevation map finds the snowy banks that
+    // hide the sky. The bridge decks are tested analytically.
     vec2 occluders(vec3 P,vec3 r){
       vec2 dir=r.xz/max(r.y,.2);
       float land=0.;
@@ -6180,21 +6436,40 @@ class County{
       speck=on*(1.-smoothstep(.0,.05,r))*(1.-smoothstep(0.,.12,age));
       return o/r*on*(-x*44.)*exp(-x*x*700.)*(1.-age)*(1.-age);
     }
+    // Caustics: two warped Voronoi-edge layers (alpha of wavesTex is F2-F1)
+    // drifting against each other; their minimum is a broken, shimmering
+    // net of focused light like the one on a sandy bottom.
+    float caustic(vec2 q,float t){
+      vec2 w=(texture2D(wavesTex,q*.043+vec2(t*.006,-t*.004)).rg-.5)*.5;
+      float a=texture2D(wavesTex,q*.23+w+vec2(t*.019,t*.011)).a;
+      float b=texture2D(wavesTex,q*.23-w*.8+vec2(-t*.013,t*.017)+.37).a;
+      float la=1.-smoothstep(.0,.16,a),lb=1.-smoothstep(.0,.16,b);
+      return min(la,lb)*1.4+la*lb*.8;
+    }
     void main(){
       vec2 p=vBase;vec3 P=vPos;float t=elapsed;
-      vec3 V=normalize(vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]));
+      // Vo: the true orthographic view ray. V: ray to a virtual perspective
+      // eye, so reflections of moon, sun and lamps form a glitter path.
+      vec3 Vo=normalize(vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]));
+      vec3 V=normalize(eyePos-P);
+      // Swash band first: most of it is dry sand at any moment, so leave early.
+      float rush=0.,runR=0.;
+      if(p.x>400.&&p.x<coastX(p.y)){
+        runR=runup(p.y,t,rush);
+        if(coastX(p.y)-p.x>runR+.15)discard;
+      }
       vec4 e=landData(P.xz);
-      float depth=P.y-levelAt(e);
+      float depth=P.y-levelAt(e),deep;
       vec2 s;
-      vec3 albedo;
-      float foam=0.,ice=0.,crest=0.,film=0.,lace;
-      vec3 iceAlb=vec3(.78,.82,.86);
-      float iceGloss=0.,sparkle=1.;
+      vec3 sigma,scatter,bed;
+      float foam=0.,ice=0.,crest=0.,lace=0.,sheet=0.,rim=0.,snowTop=0.;
+      vec3 iceAlb=vec3(.8,.84,.88);
+      float sparkle=1.,shade=1.,cavity=0.;
       vec4 w1=texture2D(wavesTex,p*.071+vec2(t*.031,t*.017));
       vec4 w3=texture2D(wavesTex,p*.53+vec2(t*.083,t*.041)+.06*w1.gr);
       float churn=grain(p*2.3+w3.rg*1.4-vec2(t*.4,t*.1));
       if(p.x>400.){
-        // Cape Haven: Gerstner sea, breakers and swash on the sand.
+        // Cape Haven: Gerstner sea, breakers and the swash on the sand.
         float off=p.x-coastX(p.y);
         vec3 disp=vec3(0.),sl=vec3(0.);
         seaWaves(p,t,1.,disp,sl);
@@ -6203,21 +6478,37 @@ class County{
         s=sl.xz*swell+(h1-h0)*10.*vec2(1.,-coastSlope(p.y));
         const mat2 m=mat2(.84,-.544,.544,.84);
         vec4 w2=texture2D(wavesTex,m*p*.19+vec2(t*.052,-t*.021)+.03*w1.rg);
-        s+=((w1.rg-.5)*.3+((w2.rg-.5)*m)*.24+(w3.rg-.5)*.18)*mix(.5,1.,smoothstep(.5,6.,off));
+        s+=((w1.rg-.5)*.3+((w2.rg-.5)*m)*.24+(w3.rg-.5)*.18)*mix(.4,1.,smoothstep(.5,6.,off));
         crest=sl.y*swell;
-        // The shelf keeps deepening offshore beyond the 2 m of the terrain.
-        float clear=exp(-max(depth,off*.12)*.62);
-        albedo=mix(vec3(.07,.28,.3),vec3(.3,.42,.32),clear)+vec3(.3,.28,.2)*ww*.6;
-        // Foam texture: fbm streaks drawn out along the coast, cut by a
-        // threshold that falls as the amount of air in the water rises.
         vec2 sq=vec2(p.y*.55+off*.18,off*1.35)+w1.rg*.8;
         float fbm=grain(sq*1.1-vec2(0.,t*.35))*.5+grain(sq*2.9+vec2(t*.07,0.))*.3+grain(p*7.3+w3.rg)*.2;
         lace=1.-smoothstep(.02,.6,w2.a*w3.a*1.6+w1.a*.22);
-        float crestFoam=smoothstep(.42,.66,crest+.18*(w3.b-.5))*swell;
-        float edge=1.-smoothstep(.0,.05+.07*churn,depth);
-        float amount=max(max(ww,crestFoam*.8),edge*.85);
-        foam=smoothstep(1.02-amount,1.25-amount,fbm+.12*lace);
-        film=1.-smoothstep(.0,.05,depth+(churn-.5)*.03);
+        if(off<0.){
+          // Swash sheet: discard beyond the front, thin out toward it.
+          float R=runR,x=-off+(churn-.5)*.25;
+          if(x>R)discard;
+          float rel=x/max(R,.05);
+          sheet=1.;
+          depth=mix(.05,.006,rel)*mix(.55,1.,rush);
+          s*=.35;
+          float front=smoothstep(.7,.97,rel)*(1.-smoothstep(.97,1.,rel)*.4);
+          // Bubble line at the front; in the backwash it tears into thin lace.
+          float lines=smoothstep(.6,.85,fbm+.25*lace)*(1.-rush)*smoothstep(.35,.95,rel)*.6;
+          foam=max(smoothstep(1.05-.6*front,1.2-.45*front,fbm+.15*lace)*(.35+.65*rush),lines);
+        }else{
+          float crestFoam=smoothstep(.42,.66,crest+.18*(w3.b-.5))*swell;
+          float edge=1.-smoothstep(.0,.06+.08*churn,depth);
+          float amount=max(max(ww,crestFoam*.8),edge*.8);
+          foam=smoothstep(1.02-amount,1.25-amount,fbm+.12*lace);
+        }
+        // The shelf keeps deepening offshore beyond the 2 m of the terrain.
+        deep=max(depth,off*.13);
+        // Cold North Atlantic coastal water: red goes first, green-blue last.
+        sigma=vec3(.8,.17,.13);
+        scatter=vec3(.01,.058,.115);
+        // Fine sand with wave ripples, darker where wet.
+        float ripple=sin(dot(p,vec2(1.,-coastSlope(p.y)*.5))*5.1+grain(p*.9)*5.);
+        bed=vec3(.31,.26,.19)*(.82+.25*grain(p*1.7)+.08*ripple);
       }else{
         // Elk River: two-phase flow map along the analytic channel (Vlachos 2010),
         // shore-fast ice and drifting floes.
@@ -6230,19 +6521,23 @@ class County{
                    texture2D(wavesTex,vec2(fq.x*.36,(fq.y-L*a0)*.15)),w0);
         vec4 g=mix(texture2D(wavesTex,vec2(fq.x*.9+.17,(fq.y-L*a1)*.55+.1)),
                    texture2D(wavesTex,vec2(fq.x*.9+.6,(fq.y-L*a0)*.55+.6)),w0);
-        vec2 sf=(f.rg-.5)*.3+(g.rg-.5)*.2;
+        vec2 sf=(f.rg-.5)*.34+(g.rg-.5)*.22;
         s=fn*sf.x+fd*sf.y;
-        albedo=mix(vec3(.08,.15,.14),vec3(.24,.24,.17),exp(-max(depth,0.)*1.3));
         lace=1.-smoothstep(.02,.6,f.a*g.a*1.6);
-        // Long stretches freeze over almost completely, others stay open.
-        float frozen=smoothstep(.42,.72,grain(vec2(p.y*.0093,.37)));
-        float border=1.+2.6*grain(vec2(p.y*.061,5.3))+frozen*W*.74;
-        float shelf=border+(grain(p*.83)-.5)*1.6+(grain(p*2.9)-.5)*.55-inner;
-        float shoreIce=smoothstep(-.04,.04,shelf);
-        float nilas=smoothstep(-.8,-.05,shelf)*(1.-shoreIce);
+        deep=depth;
+        // Tannin-stained Maine river: dark tea brown in depth, olive in the shallows.
+        sigma=vec3(.95,.62,.48);
+        scatter=vec3(.012,.03,.032);
+        bed=vec3(.13,.115,.095)*(.55+.9*grain(p*1.3)*grain(p*4.1+3.));
+        // Some stretches are frozen far out, others stay open.
+        float frozen=smoothstep(.5,.8,grain(vec2(p.y*.0093,.37)));
+        float border=.7+2.2*grain(vec2(p.y*.061,5.3))+frozen*W*.55;
+        float shelf=border+(grain(p*.83)-.5)*1.5+(grain(p*2.9)-.5)*.5-inner;
+        float shoreIce=smoothstep(-.05,.05,shelf);
+        rim=smoothstep(-.22-.3*grain(p*1.3+4.),-.02,shelf)*(1.-shoreIce);
         // Floes: Voronoi cells drifting downstream, gaps from F2-F1.
         vec2 vq=vec2(acr/2.6,(p.y-t*.42)/3.4);
-        vq+=(vec2(grain(vq*.9),grain(vq.yx*.9+5.))-.5)*.7;   // warp the cells into irregular plates
+        vq+=(vec2(grain(vq*.9),grain(vq.yx*.9+5.))-.5)*.7;
         vec2 ci=floor(vq),cf=fract(vq),id=ci;
         float F1=9.,F2=9.;
         for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
@@ -6251,22 +6546,26 @@ class County{
           if(d<F1){F2=F1;F1=d;id=ci+c;}else if(d<F2)F2=d;
         }
         float edge=sqrt(F2)-sqrt(F1);
-        float on=step(hash12(id+3.1),.2+.45*frozen)*smoothstep(.5,1.8,inner-border);
-        float gap=.04+.16*hash12(id+9.7)*hash12(id+1.3);
-        float floe=on*smoothstep(gap,gap+.05,edge);
+        float on=step(hash12(id+3.1),.1+.4*frozen)*smoothstep(.5,1.8,inner-border);
+        float gap=.07+.18*hash12(id+9.7)*hash12(id+1.3);
+        // Plates sit a little proud: a soft rounded edge, a translucent
+        // submerged margin and a darker ring of water around them.
+        float floe=on*smoothstep(gap,gap+.04+.04*grain(p*3.3),edge);
+        rim=max(rim,on*smoothstep(gap-.03-.03*grain(p*2.1),gap,edge)*(1.-floe)*.7);
+        shade=1.-.35*on*(1.-smoothstep(gap-.2,gap-.05,edge));
         ice=max(shoreIce,floe);
-        iceAlb*=.86+.2*grain(p*1.7)+.12*on*(1.-smoothstep(.1,.22,edge));
-        // Dark, glassy new ice where the open lead meets the shelf.
-        iceAlb=mix(iceAlb,vec3(.09,.11,.12),nilas*(1.-floe));
-        ice=max(ice,nilas*.92);
-        iceGloss=nilas*(1.-floe);
-        foam=.25*on*(1.-smoothstep(.0,.05,edge))*lace+.3*(1.-smoothstep(.0,.5,-shelf))*lace*(1.-frozen);
-        film=0.;
-        sparkle=.55;
+        // Snow lies on the ice, thinner and greyer toward the open water.
+        snowTop=smoothstep(.0,.5,shelf)*shoreIce+floe*smoothstep(gap+.01,gap+.07,edge);
+        iceAlb=mix(vec3(.6,.7,.76),vec3(.84,.87,.9),snowTop)*(.9+.16*grain(p*1.7));
+        cavity=1.-smoothstep(.0,.1,snowTop);
+        foam=.3*(1.-smoothstep(.0,.6,-shelf))*lace*(1.-frozen)*(1.-shoreIce);
+        // Bubble lines drawn out along the current, away from the ice.
+        foam+=.22*smoothstep(.72,.95,g.b*.6+f.b*.4)*smoothstep(.6,1.,lace)*smoothstep(1.,3.,inner-border)*(1.-ice);
+        sparkle=.7;
       }
       #ifndef LOW
       float speck;
-      s+=melt(p,t,.18+.3*overcast,speck)*.32*(1.-ice);
+      s+=melt(p,t,.18+.3*overcast,speck)*.32*(1.-ice)*(1.-sheet);
       #endif
       vec3 n=normalize(vec3(-s.x,1.-crest*.5,-s.y));
       vec3 R=reflect(-V,n);
@@ -6278,47 +6577,83 @@ class County{
       env=mix(env,vec3(.8)*(ambient(up)+direct(normalize(vec3(.4,1.,.4))))/PI,occ.x);
       env=mix(env,ambient(-up)*.03,occ.y);
       vec3 sd=vec3(0.),ss=vec3(0.);
-      spots(P,n,V,700.,sd,ss);
-      // Light scattered back out of the water column.
+      spots(P,n,V,600.,sd,ss);
+      // Light reaching the water column and the bed: sky, key light, lamps.
       vec3 lit=ambient(up)+direct(up)+sd;
-      // Scattering albedo is lifted at night so the sea stays readable.
-      vec3 col=albedo*lit*mix(1.3,.55,daylight)/PI;
+      // Refraction: follow the view ray into the water to the bed.
+      vec3 rd=refract(-Vo,n,.75);
+      float cosT=max(-rd.y,.35);
+      float bedDepth=max(deep,0.);
+      #ifndef LOW
+      vec2 bedP=P.xz+rd.xz*min(bedDepth,1.6)/cosT;
+      bedDepth=max(bedDepth,P.y-levelAt(landData(bedP)));
+      #else
+      vec2 bedP=P.xz;
+      #endif
+      // Beer-Lambert: down the view path and the light's path to the bed.
+      vec3 Tv=exp(-sigma*bedDepth/cosT),Tl=exp(-sigma*bedDepth);
+      vec3 bedLight=ambient(up)*Tl+(direct(up)+sd)*Tl;
+      #ifndef LOW
+      // Caustics need sunlight and clear, shallow water.
+      float cz=caustic(bedP,t)*smoothstep(.05,.4,bedDepth)*(1.-smoothstep(1.,4.,bedDepth))*(1.-sheet);
+      bedLight+=direct(up)*Tl*cz*3.*(1.-ice);
+      #endif
+      vec3 body=bed*bedLight/PI*Tv;
+      // Single scattering toward the eye, saturating with depth.
+      vec3 inscat=scatter*lit/PI*mix(1.6,1.,daylight)*(1.-Tv);
+      body+=inscat;
+      body*=shade;
       // Subsurface glow in backlit crests (after the Atlas water talk, GDC 2019).
       vec2 toLight=normalize(keyDir.xz+1e-4);
-      float back=max(0.,dot(toLight,-normalize(V.xz)));
-      float sss=max(0.,crest)*back*back*pow(max(0.,.5-.5*dot(keyDir,n)),2.)*4.+.15*max(0.,crest)*pow(max(dot(V,n),0.),2.);
-      col+=vec3(.05,.4,.33)*keyCol*sss;
-      col=mix(col,env,F);
-      // Moon or sun glitter, broken up by gaps in the cloud deck.
+      float back=max(0.,dot(toLight,-normalize(Vo.xz)));
+      float sss=max(0.,crest)*back*back*pow(max(0.,.5-.5*dot(keyDir,n)),2.)*4.+.15*max(0.,crest)*pow(max(dot(Vo,n),0.),2.);
+      body+=vec3(.05,.4,.33)*keyCol*sss;
+      // Moon or sun glitter along the virtual eye's path, broken up by gaps in the cloud deck.
       vec3 gh=normalize(glintDir+V);
       float nh=max(dot(n,gh),0.),Fg=.02+.98*pow(1.-max(dot(V,gh),0.),5.);
       float gap=smoothstep(.34,.7,grain(p*.013+vec2(t*.011,t*.005))+.2-overcast*.3);
-      col+=glintCol*Fg*(pow(nh,1600.)*160.*sparkle+pow(nh,260.)*1.1)*(.2+.8*gap)*(1.-occ.x)+ss;
-      vec3 white=vec3(.82,.88,.92)*lit/PI*3.;
-      col=mix(col,white*(.75+.35*lace),foam*(1.-ice));
+      vec3 glint=glintCol*Fg*(pow(nh,1400.)*120.*sparkle+pow(nh,480.)*1.1+pow(nh,90.)*.12)*(.25+.75*gap)*(1.-occ.x)*(1.-.75*sheet);
+      vec3 refl=F*env+glint+ss;
+      // How much of the terrain still shows: shallow margins and the sheet
+      // fall back to the real sand or gravel below.
+      float cover=sheet>.5?0.:smoothstep(.015,.22,depth);
+      // Sheet: wet glaze with a faint sea tint.
+      vec3 glaze=sheet*scatter*lit/PI*.3;
+      vec3 white=vec3(.85,.9,.94)*lit/PI*2.6;
+      vec3 c=body*cover*(1.-F)+refl+glaze;
+      // The sheet darkens the sand beneath slightly, as a film of water does.
+      F*=1.-.4*sheet;
+      float a=1.-(1.-max(cover,sheet*.12))*(1.-F);
+      vec3 foamCol=white*(.78+.3*lace);
       #ifndef LOW
-      col=mix(col,white,speck*(1.-ice)*.7);
+      foam=max(foam,speck*.7*(1.-sheet));
       #endif
-      // Thin swash over the sand: wet sand with a glaze of sky.
-      vec3 sand=vec3(.16,.12,.08)*lit/PI+env*.18+ss*.3;
-      col=mix(col,sand,film*(1.-foam));
-      if(ice>.001){
-        vec3 iN=normalize(vec3((grain(p*3.1)-.5)*.1,1.,(grain(p*2.7+3.)-.5)*.1));
+      c=mix(c,foamCol,foam*(1.-ice));a=mix(a,1.,foam*(1.-ice));
+      if(ice+rim>.001){
+        vec3 iN=normalize(vec3((grain(p*3.1)-.5)*.14,1.,(grain(p*2.7+3.)-.5)*.14));
         vec3 di=vec3(0.),si=vec3(0.);
-        spots(P,iN,V,mix(18.,240.,iceGloss),di,si);
-        vec3 iceCol=iceAlb*(ambient(iN)+direct(iN)+di)/PI+si*mix(.6,3.,iceGloss);
-        iceCol+=iceGloss*.1*env;
-        col=mix(col,iceCol,ice);
+        spots(P,iN,V,mix(90.,14.,snowTop),di,si);
+        vec3 E=ambient(iN)+direct(iN)*1.1+di;
+        vec3 iceCol=iceAlb*E/PI*mix(.85,1.08,snowTop)*mix(2.1,1.05,daylight)*(1.-.25*cavity*(1.-snowTop))+si*mix(1.4,.35,snowTop)+F*env*(1.-snowTop);
+        // Thin, clear margin: sea-green tint over the dark water.
+        vec3 rimCol=mix(c,vec3(.36,.56,.58)*lit/PI*1.4+F*env,.55);
+        c=mix(c,rimCol,rim*(1.-ice));a=mix(a,1.,rim*(1.-ice)*.55);
+        c=mix(c,iceCol,ice);a=mix(a,1.,ice);
       }
-      gl_FragColor=vec4(col,1.-.5*F*(1.-max(ice,foam)));
+      gl_FragColor=vec4(c,a);
       #include <colorspace_fragment>
-      #include <fog_fragment>
+      #ifdef USE_FOG
+      float fogFactor=smoothstep(fogNear,fogFar,vFogDepth);
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor*gl_FragColor.a,fogFactor);
+      #endif
     }`});
    const water=new T.Mesh(grid(),mat);
+   // Drawn first among transparent objects so snowflakes and smoke stay on top.
+   water.renderOrder=-1;
    water.frustumCulled=false;scene.add(water);
    const tmp=new T.Vector3(),moonDir=new T.Vector3(-.69,.44,-.58).normalize(),warmth=new T.Vector3(1,.616,.336),cool=new T.Vector3(.78,.86,1);
    let lights=[],key=null,hemi=null,rescan=0,configured=false;
-   water.onBeforeRender=(renderer,scn)=>{
+   water.onBeforeRender=(renderer,scn,camera)=>{
      if(!configured){
        configured=true;
        // `v` is play.js's Vista; its low flag covers phones and software GL.
@@ -6341,6 +6676,13 @@ class County{
        u.hemiGround.value.set(hemi.groundColor.r,hemi.groundColor.g,hemi.groundColor.b).multiplyScalar(hemi.intensity);
      }
      if(scn.fog)u.horizonCol.value.set(scn.fog.color.r,scn.fog.color.g,scn.fog.color.b);
+     // Virtual perspective eye on the camera axis, about 2.6 frame heights from
+     // the subject: the reflections then spread like a glitter path.
+     if(camera&&camera.isOrthographicCamera){
+       camera.getWorldDirection(tmp);
+       const dist=(camera.top-camera.bottom)/(camera.zoom||1)*2.6,base=camera.position;
+       u.eyePos.value.copy(base).addScaledVector(tmp,38.1-dist);
+     }
      // Day cycle (scene.js), read defensively: sun glitter by day, moon by night.
      const D=typeof Daycycle!=='undefined'?Daycycle:null;
      const day=D&&isFinite(D.daylight)?D.daylight:0;
@@ -6354,7 +6696,7 @@ class County{
        const m=D&&D.moon&&D.moon.y>0?tmp.set(D.moon.x,D.moon.y,D.moon.z).normalize():moonDir;
        u.glintDir.value.copy(m);
        const up=D?Math.min(1,Math.max(0,(D.moon?.y??.4)/.12))*(1-day):1;
-       u.glintCol.value.copy(warmth).lerp(cool,.45).multiplyScalar(.6*up);
+       u.glintCol.value.copy(warmth).lerp(cool,.8).multiplyScalar(.6*up);
      }
      // Nearest lit spots first, weighted by output.
      const c=water.position,n=mat.defines.SPOTS;
@@ -7823,8 +8165,8 @@ class DualPad {
 const pad=new DualPad();
 let padUI=false,padRow=0,padNext=0,repeatDirection=0,mapCursor=null;
 function controlHints(){
- const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['○','Ausweichen'],['L1','Licht'],['↑','Karte']]:
-  [['WASD','Laufen'],['Maus','Feuern'],['Leertaste','Ausweichen'],['T','Licht'],['M','Karte']];
+ const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['○','Ausweichen'],['L1','Licht'],['↑','Karte']]:
+  [['WASD','Laufen'],['Maus','Feuern'],['R','Nachladen'],['Leertaste','Ausweichen'],['T','Licht'],['M','Karte']];
  const ride=pad.active?[['R2','Gas'],['L2','Bremse'],['L','Lenken'],['✕','Aussteigen'],['↑','Karte']]:
   [['W/S','Gas & Bremse'],['A/D','Lenken'],['Leertaste','Handbremse'],['E','Aussteigen'],['M','Karte']];
  const row=([code,text])=>'<span><kbd>'+code+'</kbd>'+text+'</span>';
@@ -7834,9 +8176,9 @@ function controlHints(){
  const phone=!pad.active&&isPhone();
  $('guide').classList.toggle('prose',phone);
  $('guide').innerHTML=phone?
-  'Links bewegen oder lenken, rechts zielen und feuern. Vor Türen und Fahrzeugen erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
-  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['○','Ausweichen'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['L2','Blick halten'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2 · L2','Gas · Bremse']]:
-   [['WASD','Laufen'],['Umschalt','Sprinten'],['Maus','Zielen und feuern'],['F','Zielhilfe'],['Leertaste','Ausweichen · Handbremse'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['V','Zoom'],['N','Uhrzeit']]).map(row).join('');
+  'Links bewegen oder lenken, rechts zielen und feuern. Der runde Pfeil neben dem Feuerstick lädt nach. Vor Türen und Fahrzeugen erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
+  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['○','Ausweichen'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['L2','Blick halten'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2 · L2','Gas · Bremse']]:
+   [['WASD','Laufen'],['Umschalt','Sprinten'],['Maus','Zielen und feuern'],['R','Nachladen'],['F','Zielhilfe'],['Leertaste','Ausweichen · Handbremse'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['V','Zoom'],['N','Uhrzeit']]).map(row).join('');
 }
 function toggleLight(){
  if(driving||!['play','ready'].includes(mode))return;
@@ -7901,6 +8243,7 @@ function pollController(dt,now){
   if(mode==='ready'&&(moving||pad.r2||pad.l2||pad.hit(2)||pad.hit(1)))begin();
   if(!driving&&mode==='play'){
    if(pad.hit(1))dodge();
+   if(pad.hit(2))reload();
   }
   return;
  }
@@ -8610,6 +8953,75 @@ var Fx=(()=>{
  return {emit,fire,sparks,update,clear};
 })();
 
+// Rigid tumbling of knocked-over street furniture (county.js loose props):
+// one box of mass 1 with its inertia, gravity and impulse contacts at the
+// eight corners against a floor function, Coulomb friction, sleep at rest.
+// Tumble.start(obj,box,vel,spin) where box={min,max} local bounds of obj
+// (origin at the base), vel/spin {x,y,z}; Tumble.step(body,dt,floor) moves
+// obj and returns false once it lies still.
+var Tumble=(()=>{
+ const T=THREE,r=new T.Vector3(),vp=new T.Vector3(),tmp=new T.Vector3(),tt=new T.Vector3(),jw=new T.Vector3(),dq=new T.Quaternion(),inv=new T.Quaternion();
+ const corners=[];for(let i=0;i<8;i++)corners.push([i&1,i>>1&1,i>>2&1]);
+ function start(obj,box,vel,spin){
+  const min=box.min,max=box.max,c=new T.Vector3().addVectors(min,max).multiplyScalar(.5);
+  const sx=max.x-min.x,sy=max.y-min.y,sz=max.z-min.z;
+  // Solid box inertia, padded so thin plates do not spin unrealistically fast.
+  const I=new T.Vector3((sy*sy+sz*sz)/12+.02,(sx*sx+sz*sz)/12+.02,(sx*sx+sy*sy)/12+.02);
+  const q=obj.quaternion.clone(),p=c.clone().applyQuaternion(q).add(obj.position);
+  const pts=corners.map(([a,b,d])=>new T.Vector3(a?max.x:min.x,b?max.y:min.y,d?max.z:min.z).sub(c));
+  return {obj,c,q,p,v:new T.Vector3(vel.x,vel.y,vel.z),w:new T.Vector3(spin.x,spin.y,spin.z),I,pts,still:0,age:0};
+ }
+ // World-space inverse inertia applied to a vector.
+ function applyInv(b,vec){
+  inv.copy(b.q).invert();vec.applyQuaternion(inv);
+  vec.set(vec.x/b.I.x,vec.y/b.I.y,vec.z/b.I.z);
+  return vec.applyQuaternion(b.q);
+ }
+ function sub(b,dt,floor){
+  b.v.y-=9.81*dt;
+  b.p.addScaledVector(b.v,dt);
+  dq.set(b.w.x*dt*.5,b.w.y*dt*.5,b.w.z*dt*.5,0).multiply(b.q);
+  b.q.set(b.q.x+dq.x,b.q.y+dq.y,b.q.z+dq.z,b.q.w+dq.w).normalize();
+  let lift=0,touch=0;
+  for(const k of b.pts){
+   r.copy(k).applyQuaternion(b.q);
+   const x=b.p.x+r.x,y=b.p.y+r.y,z=b.p.z+r.z,g=floor(x,z),pen=g-y;
+   if(pen<=0)continue;
+   touch++;lift=Math.max(lift,pen);
+   vp.crossVectors(b.w,r).add(b.v);
+   if(vp.y>=0)continue;
+   // Normal impulse with a little bounce; K = 1/m + n·((I⁻¹(r×n))×r).
+   jw.set(-r.z,0,r.x); // r × (0,1,0)
+   tmp.copy(jw);applyInv(b,tmp);
+   const K=1+tt.crossVectors(tmp,r).y,e=vp.y<-2?.22:0;
+   const j=-(1+e)*vp.y/K;
+   b.v.y+=j;b.w.addScaledVector(tmp,j);
+   // Friction against the sliding contact, snow is grabby.
+   const tx=vp.x,tz=vp.z,tl=Math.hypot(tx,tz);
+   if(tl>1e-4){
+    const jt=Math.min(.55*j,tl/(K+.5)),ux=-tx/tl*jt,uz=-tz/tl*jt;
+    b.v.x+=ux;b.v.z+=uz;
+    jw.set(0,0,0).crossVectors(r,tmp.set(ux,0,uz));applyInv(b,jw);b.w.add(jw);
+   }
+  }
+  if(lift)b.p.y+=lift*.8;
+  if(touch){b.w.multiplyScalar(Math.exp(-1.6*dt));b.v.x*=Math.exp(-.8*dt);b.v.z*=Math.exp(-.8*dt);}
+  return touch;
+ }
+ function step(b,dt,floor){
+  b.age+=dt;
+  const n=dt>1/50?3:2,h=dt/n;let touch=0;
+  for(let i=0;i<n;i++)touch+=sub(b,h,floor);
+  b.obj.quaternion.copy(b.q);
+  b.obj.position.copy(b.c).applyQuaternion(b.q).negate().add(b.p);
+  const calm=touch&&b.v.lengthSq()<.04&&b.w.lengthSq()<.09;
+  b.still=calm?b.still+dt:0;
+  if(b.still>.5||b.age>12||b.p.y<-40){b.v.set(0,0,0);b.w.set(0,0,0);return false;}
+  return true;
+ }
+ return {start,step};
+})();
+
 </script><script>
 'use strict';
 // Zombie variety, horde events and crowd helpers. Loaded before gore.js and
@@ -8638,7 +9050,8 @@ var Horde=(()=>{
  };
  const NAMES=['NORDEN','NORDOSTEN','OSTEN','SÜDOSTEN','SÜDEN','SÜDWESTEN','WESTEN','NORDWESTEN'];
  // Timing in seconds of play. Night hordes come more often.
- const FIRST=[150,95],GAP=[[170,260],[95,150]],SIZE=[25,45],LIFE=180,REACH=52;
+ // Members appear only off screen (play.js inSight), REACH metres out.
+ const FIRST=[110,70],GAP=[[120,190],[70,115]],SIZE=[35,60],LIFE=180,REACH=60;
  const roll=(a,b)=>a+(b-a)*random();
  function pick(night){
   const r=random();
@@ -8725,9 +9138,12 @@ var Horde=(()=>{
   let best=null,score=-1;
   for(let k=0;k<16;k++){
    const a=want+(k%2?1:-1)*Math.ceil(k/2)*Math.PI/8;
-   const x=p.x+Math.sin(a)*REACH,z=p.z-Math.cos(a)*REACH,s=openness(x,z);
+   const x=p.x+Math.sin(a)*REACH,z=p.z-Math.cos(a)*REACH;
+   // A centre on screen (very wide or tall windows) is a poor start.
+   // An open line to the player (no house in the way) is preferred.
+   const s=openness(x,z)-(typeof inSight==='function'&&inSight(x,z,6)?.5:0)+(county.clearPath({x,z},p)?.2:0);
    if(s>score){score=s;best={a,x,z};}
-   if(s>.75)break;
+   if(s>.95)break;
   }
   if(!best||score<.25)return false;
   const size=Math.round(roll(SIZE[0],SIZE[1]));
@@ -8738,12 +9154,13 @@ var Horde=(()=>{
    const ox=Math.sin(t)*r*1.3,oz=Math.cos(t)*r*.8;
    const ca=Math.cos(best.a),sa=Math.sin(best.a);
    const x=best.x+ox*ca-oz*sa,z=best.z+ox*sa+oz*ca;
+   if(typeof inSight==='function'&&inSight(x,z))continue;
    const kind=random()<.16?'runner':random()<.1?'brute':'shambler';
    const e=spawn(x,z,kind,true);
    if(!e)continue;
    e.horde=true;e.slot={x:x-best.x,z:z-best.z};members.push(e);n++;
   }
-  if(members.length<8){for(const e of members){e.hp=0;e.dead=99;}return false;}
+  if(members.length<12){for(const e of members){e.hp=0;e.dead=99;}return false;}
   Object.assign(state,{phase:'march',x:best.x,z:best.z,vx:0,vz:0,angle:best.a,size:members.length,members,
    killed:0,age:0,growl:0,label:'HORDE · '+compass(best.x-p.x,best.z-p.z),show:0});
   sound.play('distant',0,.8);sound.play('growl',0,.9);
@@ -8766,7 +9183,11 @@ var Horde=(()=>{
    // The clock runs faster at night; a pending horde waits while the player is indoors.
    state.timer-=dt*(night()?1.5:1);
    if(state.timer<=0){
+    // Also waits while the street is already full (keeps the crowd under ~110).
+    let alive=0;
+    if(typeof enemies!=='undefined')for(const e of enemies)if(e.hp>0)alive++;
     if(county.roomAt(p.x,p.z))state.timer=8;
+    else if(alive>55)state.timer=15;
     else if(!start())state.timer=20;
    }
    return;
@@ -9242,8 +9663,15 @@ const wrap=a=>Math.atan2(sin(a),cos(a));
 const sound=new GameAudio(),engine=new DriveAudio(sound);
 const pressed=new Set(),sticks={move:{x:0,y:0},fire:{x:0,y:0}},cursor={x:0,y:0,held:false,active:false};
 const isPhone=()=>getComputedStyle($('touch')).display!=='none';
-// Supply crates heal; no ammo, fuel, food or stamina to manage.
-const HEAL=35,REGEN={wait:4,rate:12},DODGE_COOL=.6;
+// Supply crates heal; no fuel, food or stamina to manage. The rifle holds
+// MAG rounds and takes RELOAD seconds to refill; the reserve is endless.
+const HEAL=35,REGEN={wait:4,rate:12},DODGE_COOL=.6,MAG=30,RELOAD=1.6;
+// The camera opens at its widest step (scene.js: frame height × zoom); V,
+// ↓ and the mouse wheel change it afterwards.
+const ZOOM_FAR=1.58,ZOOM_NEAR=.74;
+// Logic tests may set this false to begin on the street by the pickup as
+// before; a new game starts inside the house nearest the pickup.
+let homeStart=true;
 let v,county,map,player,car,driving,mode='loading',before='ready',items=[],enemies=[],target=null;
 let clock=0,played=0,flash=0,notice=0,hit=0,wheel=0,spawnTimer=0,stashTimer=0,radarTimer=0;
 let touchInput=false,activeShot=null,last=0,slowmo=0,rumbleTimer=0,smokeTimer=0;
@@ -9279,7 +9707,8 @@ function save(){
  try{localStorage.setItem('frostwache.maine.1',JSON.stringify(data));}catch{}
 }
 function reset(load=false){
- player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,kills:0,found:0,hordes:0,shots:0,phase:0,run:0,cool:0,inv:0,dash:0,rest:0,calm:0};
+ player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,kills:0,found:0,hordes:0,shots:0,phase:0,run:0,cool:0,inv:0,dash:0,rest:0,calm:0,mag:MAG,reload:0};
+ let loaded=false;
  freshFleet();
  county.restorePosts();
  driving=false;target=null;clock=played=wheel=notice=flash=hit=stashTimer=radarTimer=gridTimer=action=0;spawnTimer=3;lastStop=-9;
@@ -9290,8 +9719,11 @@ function reset(load=false){
   const data=JSON.parse(localStorage.getItem('frostwache.maine.1'));
   if(data&&land(data.player.x,data.player.z)&&land(data.car.x,data.car.z)){
    Object.assign(player,data.player,{cool:0,inv:1,dash:0,rest:0,calm:0,run:0,vx:0,vz:0,pace:0});
-   // Older saves carry stamina, magazine, reserve and backpack: dropped.
-   for(const k of ['sp','mag','reserve','bag','reload','tired'])delete player[k];
+   // Older saves carry stamina, reserve and backpack: dropped. The magazine
+   // is kept when it is a sane count; a reload in progress restarts empty-handed.
+   for(const k of ['sp','reserve','bag','reload','tired'])delete player[k];
+   player.mag=Number.isInteger(player.mag)&&player.mag>=0&&player.mag<=MAG?player.mag:MAG;player.reload=0;
+   loaded=true;
    for(const k of ['kills','found','hordes','shots'])if(!Number.isFinite(player[k]))player[k]=0;
    if(!Number.isFinite(player.hp)||player.hp<=0)player.hp=100;
    // Saves from before the fleet hold only the pickup as car; a vehicle no
@@ -9308,7 +9740,8 @@ function reset(load=false){
    for(let id of data.collected)if(county.items[id])county.items[id].collected=true;
   }
  }catch{}
- v.yaw=Math.PI/4;v.zoom=1;
+ if(!loaded&&homeStart)moveIn();
+ v.yaw=Math.PI/4;v.zoom=ZOOM_FAR;
  clear();cursor.active=false;mode='ready';$('overlay').hidden=true;$('hud').hidden=false;
  sound.pause(false);flash=0;v.torch.intensity=0;v.motes.length=0;
  if(activeShot)activeShot.visible=false;
@@ -9316,10 +9749,37 @@ function reset(load=false){
  enemies=[];Ragdoll.clear();
  for(const d of debris)v.scene.remove(d.m);
  debris.length=0;for(const s of fleet)rebuildWreck(s);Shards.clear();Fx.clear();
- for(const [x,z] of [[-13,-.7],[15,3],[24,-3],[-32,4],[4,-23]])if(hypot(focus().x-x,focus().z-z)>8)spawn(x,z);
- for(let i=0;i<11;i++)v.snow.stamp(-2.7-i*.47,2.55+i*.145+(i%2?.13:-.13),1.87,false);
  county.reveal(focus().x,focus().z,driving);
+ // A few zombies already about, all beyond the edge of the (widest) view.
+ for(let n=0,k=0;n<8&&k<40;k++)if(spawnHidden(focus()))n++;
+ if(!loaded){
+  // Footprints from the pickup's door to the porch (or the old street start).
+  const from={x:car.x-1.7,z:car.z-.6},to=homeStart&&homeDoor?homeDoor:{x:-2.7-10*.47,z:2.55+10*.145};
+  const n=max(2,Math.round(dist(from,to)/.72)),a=Math.atan2(to.x-from.x,to.z-from.z);
+  for(let i=0;i<=n;i++){
+   const x=mix(from.x,to.x,i/n)+(i%2?.12:-.12)*cos(a),z=mix(from.z,to.z,i/n)-(i%2?.12:-.12)*sin(a);
+   if(!county.roomAt(x,z)&&!county.porchAt(x,z))v.snow.stamp(x,z,a,false);
+  }
+ }
  changeDash();redraw(.01,true);save();
+}
+// New game: indoors, in the house nearest the pickup, facing its front door.
+// The pickup waits on the street outside (house x=0, z=-13 in Pinebrook).
+let homeDoor=null;
+function moveIn(){
+ homeDoor=null;
+ const houses=county.houses.slice().sort((a,b)=>dist(a,car)-dist(b,car));
+ for(const h of houses.slice(0,6))for(const d of [1.9,2.6,3.29])for(const a of [0,.8,-.8,1.6,-1.6]){
+  const x=h.x+a,z=h.z+h.sign*d;
+  if(county.roomAt(x,z)!==h||!county.valid(x,z,.34)||nearCar(x,z))continue;
+  // Not on top of a supply crate: the first find should be a find.
+  if(county.items.some(d=>d.home===h&&hypot(d.x-x,d.z-z)<2.4))continue;
+  const yaw=h.sign>0?0:Math.PI;
+  Object.assign(player,{x,z,yaw,heading:yaw});
+  homeDoor={x:h.x,z:h.z+h.sign*6.6};
+  return true;
+ }
+ return false;
 }
 function changeDash(){
  $('hud').classList.toggle('driving',driving);$('dash').hidden=!driving;v.hero.visible=!driving;
@@ -9647,6 +10107,8 @@ function drive(dt){
  if(!road&&!C.plough&&C.mass>.5&&v.snow.depthAt){
   const fx=sin(car.yaw),fz=cos(car.yaw),clear=C.mass>4?.5:.25;
   belly=max(0,v.snow.depthAt(car.x+fx*C.a,car.z+fz*C.a)-clear)+max(0,v.snow.depthAt(car.x-fx*C.b,car.z-fz*C.b)-clear);
+  // Capped so a pickup can always rock itself out of a plough bank.
+  belly=min(belly,.55);
  }
  const drag=(push||stop?.25+(road?0:C.sink):road?C.drag[0]:C.drag[1])+.0012*u*u+(u>limit?4:0)+belly*9;
  au-=Math.sign(u)*min(abs(u)/dt,drag);
@@ -9680,6 +10142,7 @@ function drive(dt){
 }
 function move(dt){
  const yaw=car.yaw+car.spin*dt,x=car.x+car.vx*dt,z=car.z+car.vz*dt;
+ sweep(x,z,yaw);
  if(fits(x,z,yaw)){travel(x,z,yaw,dt);return;}
  crash(x,z,yaw);
  const dx=car.vx*dt,dz=car.vz*dt;
@@ -9799,6 +10262,31 @@ function coast(dt){
 // the obstacle side, speed the closing speed in m/s, normal points from the
 // obstacle towards the vehicle.
 const crashHandlers=[];
+// Street furniture in the path (county.loose, lamp posts): the plough and
+// heavy vehicles from about 25 km/h knock it flying and drive on, light cars
+// only cones, bins and sawhorses. Anything else stays and blocks (crash()).
+function sweep(x,z,yaw,s=car){
+ const C=handling(s),speed=hypot(s.vx,s.vz);
+ if(speed<1)return;
+ const tier=C.plough?(speed>1.5?2:0):C.mass>=2.2&&speed>=6.9?2:0;
+ const {r,f}=probes(s),ax=sin(yaw),az=cos(yaw);
+ const fell=county.sweep(f.map(t=>[x+ax*t,z+az*t]),r,tier,s.vx,s.vz,speed);
+ for(const o of fell){
+  // Momentum handed to the prop, capped so nothing stops the vehicle dead.
+  const keep=1-min(.35,o.m/C.mass*1.3);
+  s.vx*=keep;s.vz*=keep;
+  const g=county.walkY(o.x,o.z),dx=s.vx/speed,dz=s.vz/speed;
+  Shards.burst(o.x,g+.5,o.z,s.vx*.5,s.vz*.5,o.tier?14:7,true);
+  if(o.post){Shards.burst(o.x,g+6.6,o.z,dx*3,dz*3,18,true);Shards.burst(o.x,g+6.4,o.z,dx*2,dz*2,10,'glass');}
+  else if(o.tier)Shards.burst(o.x,g+.6,o.z,s.vx*.4,s.vz*.4,6);
+  if(s===car){
+   sound.play(o.tier?'hurt':'hit',0,o.tier?.35:.2);pad.rumble(o.tier?.45:.2,o.tier?140:70);
+   if(o.tier)v.shake?.(o.post?.3:.12);
+  }
+  // A post or hydrant still dents the bumper of anything but the plough.
+  if(o.tier&&!C.plough)impact(speed*.3,-dx,-dz,spec(s).hl*.9,s);
+ }
+}
 // A hard hit snaps a street lamp: it falls away from the vehicle and the glass bursts.
 crashHandlers.push((x,z,speed,n)=>{
  if(speed<4.5)return;
@@ -9810,7 +10298,9 @@ crashHandlers.push((x,z,speed,n)=>{
  sound.play('hurt',0,.5);v.shake?.(.35);
 });
 // Sparks fly where metal scrapes (physics.js Fx, lit by a Lights pool slot).
-crashHandlers.push((x,z,speed,n)=>{if(speed>2.5)Fx.sparks(x,ground(x,z)+.55,z,n.x,n.z,speed);});
+// Sparks only for fresh impacts: pushing against a tree must not spray forever.
+let sparkAt=-9;
+crashHandlers.push((x,z,speed,n)=>{if(speed>2.5&&clock-sparkAt>.35){sparkAt=clock;Fx.sparks(x,ground(x,z)+.55,z,n.x,n.z,speed);}});
 function onCrash(x,z,speed,normal){
  for(const fn of crashHandlers){try{fn(x,z,speed,normal);}catch(err){console.error(err);}}
 }
@@ -10024,8 +10514,15 @@ function walk(dt){
  county.reveal(player.x,player.z,false);
  if(abs(player.x+597)<.25||abs(player.z)>596.8)say('Grenze von Oak County');
 }
-// The magazine never runs dry. Kept as a no-op for bindings that still call it.
-function reload(){}
+// Reload: R, □ or the touch button, and by itself when the trigger is pulled
+// on an empty magazine. Takes RELOAD seconds (counted down in tick); the
+// reserve never runs out. Sprinting and dodging do not interrupt it.
+function reload(){
+ if(!player||player.reload>0||player.mag>=MAG||!['play','ready'].includes(mode))return false;
+ player.reload=RELOAD;action=played;
+ sound.play('reload',0,.7);pad.rumble?.(.12,40);
+ return true;
+}
 const ray=new T.Raycaster(),aimPlane=new T.Plane(new T.Vector3(0,1,0),0),aimPoint=new T.Vector3();
 function aim(){
  const auto=pressed.has('KeyF')||sticks.fire.id!=null&&hypot(sticks.fire.x,sticks.fire.y)<.2;
@@ -10053,9 +10550,54 @@ function aim(){
 }
 // ── Zombies ─────────────────────────────────────────────────────────────────
 // Kinds and hordes live in horde.js. Living zombies kept around the player:
-// 14 by day, 22 at night, two more in Pinebrook; hordes come on top.
+// 26 by day, 40 at night, six more in Pinebrook; hordes come on top.
 const isNight=()=>{const d=daycycle();return !!d&&(d.time<6.5||d.time>19.5);};
-function crowd(p){return (isNight()?22:14)+(district(p.x,p.z)==='Pinebrook'?2:0);}
+function crowd(p){return (isNight()?40:26)+(district(p.x,p.z)==='Pinebrook'?6:0);}
+// ── Line of sight of the camera ─────────────────────────────────────────────
+// Zombies appear and are recycled only off screen. The orthographic camera
+// sits at target + 22·(1,1,1) looking at the target (scene.js), so a world
+// offset (dx,dy,dz) lands at x = (dx−dz)/√2, y = (2dy−dx−dz)/√6 in view
+// space. The frame is the larger of the current one and the outdoor frame at
+// the current zoom, so leaving a house or zooming out to the widest step does
+// not reveal a fresh spawn. Both the camera's eased target and the subject
+// are tested, with a margin (metres in the image plane) for a body's width.
+const SQRT6=Math.sqrt(6),viewPoint=new T.Vector3();
+function viewFrame(){
+ const tall=typeof innerWidth!=='undefined'&&innerWidth<innerHeight;
+ const h=max(v.frameHeight||0,(tall?25.5:19.5)*(v.zoom||1)*(driving?1.19:1))*.5;
+ return {h,w:h*(typeof innerWidth!=='undefined'?innerWidth/innerHeight:16/9)};
+}
+function inSight(x,z,margin=3){
+ const f=focus(),{h,w}=viewFrame(),y=county.walkY(x,z);
+ const centres=[[f.x,county.walkY(f.x,f.z)+.83,f.z]];
+ if(v.target&&Number.isFinite(v.target.x))centres.push([v.target.x,v.target.y,v.target.z]);
+ for(const [cx,cy,cz] of centres){
+  const dx=x-cx,dz=z-cz;
+  if(abs(dx-dz)/Math.SQRT2>w+margin)continue;
+  // Feet and head: either inside the frame counts as seen.
+  for(const top of [0,1.9])if(abs((2*(y+top-cy)-dx-dz)/SQRT6)<h+margin)return true;
+ }
+ // In the browser also ask the live camera (it may be shaking or easing).
+ const c=v.camera;
+ if(c&&c.matrixWorldInverse){
+  for(const top of [0,1.9]){
+   viewPoint.set(x,y+top,z).applyMatrix4(c.matrixWorldInverse);
+   if(abs(viewPoint.x)<w+margin&&abs(viewPoint.y)<h+margin)return true;
+  }
+ }
+ return false;
+}
+// An ambient zombie somewhere between rmin and rmax metres away, off screen,
+// on open ground (spawn() rejects water, walls and house floors).
+function spawnHidden(p,kind,rmin=24,rmax=62){
+ for(let k=0;k<12;k++){
+  const a=range(0,TAU),r=range(rmin,rmax),x=p.x+r*sin(a),z=p.z+r*cos(a);
+  if(inSight(x,z))continue;
+  const e=spawn(x,z,kind);
+  if(e)return e;
+ }
+ return null;
+}
 function spawn(x,z,kind,marching=false){
  if(!county.valid(x,z)||county.roomAt(x,z)||!land(x,z))return null;
  kind??=Horde.pick(isNight());
@@ -10106,8 +10648,9 @@ function shake(dx,dz,amount){
 }
 // Endless ammunition: the fire rate is the only limit.
 function fire(){
- if(driving||player.cool>0)return;
- player.shots++;player.cool=.112;action=played;pad.rumble(.28,65);sound.play('shoot');
+ if(driving||player.cool>0||player.reload>0)return;
+ if(player.mag<=0){player.cool=.3;sound.play('empty',0,.6);reload();return;}
+ player.shots++;player.mag--;player.cool=.112;action=played;pad.rumble(.28,65);sound.play('shoot');
  const u=sin(player.yaw),w=cos(player.yaw);
  let range=52,victim=null;
  for(const e of enemies){
@@ -10170,7 +10713,14 @@ function stride(e,dt,p,d){
  const x=e.x,z=e.z,step=e.speed*hurry*dt;
  county.move(e,step*sin(e.yaw),step*cos(e.yaw));
  if(nearCar(e.x,e.z,driving?car:null)){e.x=x;e.z=z;}
- if(hypot(e.x-x,e.z-z)<step*.22)county.move(e,step*cos(e.yaw),-step*sin(e.yaw));
+ // Blocked (a house, a fence): step sideways. Each zombie keeps its own side
+ // and swaps it only after being stuck a while (a corner), so a crowd splits
+ // around a house instead of piling up against its back wall.
+ if(hypot(e.x-x,e.z-z)<step*.22){
+  e.side??=random()<.5?1:-1;
+  county.move(e,e.side*step*cos(e.yaw),-e.side*step*sin(e.yaw));
+  if(hypot(e.x-x,e.z-z)<step*.22&&(e.stuck=(e.stuck||0)+dt)>1.2){e.side=-e.side;e.stuck=0;}
+ }else if(e.stuck)e.stuck=max(0,e.stuck-dt);
  e.walk=hypot(e.x-x,e.z-z);e.phase+=e.walk*5.8;
  if(e.phase>TAU){e.phase-=TAU;if(d<40&&!county.roomAt(e.x,e.z))v.snow.stamp(e.x,e.z,e.yaw);}
 }
@@ -10180,12 +10730,12 @@ function hostiles(dt){
  const p=focus();
  spawnTimer-=dt;
  if(spawnTimer<=0){
-  spawnTimer=driving?1:2;
   let alive=0;
   for(const e of enemies)if(e.hp>0&&!e.horde)alive++;
-  if(alive<crowd(p)&&!Horde.busy()){
-   for(let k=0;k<4;k++){const a=range(0,TAU),r=range(21,40);if(spawn(p.x+r*sin(a),p.z+r*cos(a)))break;}
-  }
+  // Refill quickly while far below the crowd size, then trickle.
+  const short=crowd(p)-alive;
+  spawnTimer=(driving?.6:1.2)*(short>10?.5:1);
+  if(short>0&&!Horde.busy())spawnHidden(p);
  }
  Horde.update(dt,p);
  if((gridTimer-=dt)<=0){gridTimer=1/30;Horde.build(enemies);}
@@ -10229,7 +10779,8 @@ function hostiles(dt){
  const rot=enemies.length>40?5:9;
  enemies=enemies.filter(e=>{
   // The last 1.6 s a corpse burns away (materials.js dissolve) instead of popping out.
-  if(e.dead<rot&&dist(p,e)<(e.horde?90:67)){if(e.dead>rot-1.6)Materials.dissolve(e.m,(e.dead-rot+1.6)/1.6);return true;}
+  // Far ones are recycled only while off screen.
+  if(e.dead<rot&&(dist(p,e)<(e.horde?90:67)||e.hp>0&&inSight(e.x,e.z,1))){if(e.dead>rot-1.6)Materials.dissolve(e.m,(e.dead-rot+1.6)/1.6);return true;}
   v.scene.remove(e.m);Materials.release(e.m);return false;
  });
 }
@@ -10266,6 +10817,7 @@ function showSupplies(){
 function tick(dt){
  played+=dt;stashTimer+=dt;notice-=dt;flash-=dt;hit-=dt;
  player.inv-=dt;player.cool-=dt;player.dash-=dt;player.rest-=dt;player.calm+=dt;killPop-=dt;
+ if(player.reload>0&&(player.reload-=dt)<=0){player.reload=0;player.mag=MAG;player.cool=max(player.cool,.08);pad.rumble?.(.18,45);}
  // Health comes back quickly after a few seconds without a bite.
  if(player.calm>REGEN.wait&&player.hp>0&&player.hp<100)player.hp=min(100,player.hp+REGEN.rate*dt);
  if(driving)action=played;
@@ -10311,7 +10863,8 @@ function resume(){
  last=performance.now();save();redraw(.01,true);
 }
 function changeZoom(){
- v.zoom=v.zoom>.86&&v.zoom<1.17?.74:v.zoom<=.86?1.37:1;
+ // Steps: widest (start) → normal → close → widest.
+ v.zoom=v.zoom>1.17?1:v.zoom>.86?ZOOM_NEAR:ZOOM_FAR;
 }
 function bind(){
  window.addEventListener('keydown',e=>{
@@ -10325,6 +10878,7 @@ function bind(){
    return;
   }
   if(code==='KeyV'&&(mode==='play'||mode==='ready')){changeZoom();return;}
+  if(code==='KeyR'&&(mode==='play'||mode==='ready')){if(begin())reload();return;}
  // N skips an hour ahead, Shift+N one back.
  if(code==='KeyN'&&daycycle()&&(mode==='play'||mode==='ready')){Daycycle.set((Daycycle.time+(e.shiftKey?23:1))%24);say(clockText());return;}
   if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowUp','ArrowDown','ArrowRight','KeyF','Space','ShiftLeft','KeyE'].includes(code)||!begin())return;
@@ -10378,6 +10932,7 @@ function bind(){
  }
  $('light').onclick=toggleLight;$('enter').onclick=enter;$('camera').onclick=changeZoom;
  if($('evade'))$('evade').onpointerdown=()=>{if(begin())dodge();};
+ if($('reload'))$('reload').onpointerdown=e=>{e.preventDefault?.();if(begin())reload();};
  $('sound').onclick=()=>{
   sound.setMuted(!sound.muted);$('sound').querySelector('use').setAttribute('href',sound.muted?'#soundOff':'#soundOn');
   $('sound').title=sound.muted?'Ton einschalten':'Ton ausschalten';$('sound').setAttribute('aria-label',$('sound').title);
@@ -10420,10 +10975,21 @@ function hud(force=false){
  if(driving){
   txt('velocity',Math.round(abs(car.speed)*3.6));
  }
+ // Magazine: count and a hairline; while reloading the line refills in ember.
+ const mag=$('mag');
+ if(mag){
+  const loading=player.reload>0;
+  txt('ammo',player.mag);
+  const bar=$('magBar');
+  if(bar)bar.style.width=((loading?clamp(1-player.reload/RELOAD):player.mag/MAG)*100).toFixed(1)+'%';
+  mag.classList.toggle('loading',loading);
+  mag.classList.toggle('low',!loading&&player.mag>0&&player.mag<=8);
+  mag.classList.toggle('empty',!loading&&player.mag<=0);
+ }
  if(clock>radarTimer||force){map.draw($('radar'),p,car,enemies,v.yaw,false,target,fleet.filter(s=>s!==car),Horde.marker());radarTimer=clock+.085;}
 }
 // Zombie level of detail: off-screen ones are hidden and not posed, distant
-// ones are posed every second or fourth frame, and only those within 25 m
+// ones are posed every second or fourth frame, and only those within 25 m (18 m in a crowd of over 50)
 // cast shadows (each shadow map renders every caster again).
 const viewBox=new T.Frustum(),viewMatrix=new T.Matrix4(),viewSphere=new T.Sphere(new T.Vector3(),1.4);
 function crowdLOD(f){
@@ -10439,7 +11005,8 @@ function crowdLOD(f){
    if(e.m.visible!==seen)e.m.visible=seen;
    if(!seen){e.pose=0;continue;}
   }
-  const cast=d<25;
+  // A big crowd keeps fewer shadow casters (each one is drawn again per shadow map).
+  const cast=d<(enemies.length>50?18:25);
   if(e.cast!==cast){e.cast=cast;e.m.traverse(o=>{if(o.isMesh)o.castShadow=cast;});}
   v.settle(e.m,e.x,e.z,e.yaw);
   const every=e.hp<=0||d<18?1:d<32?2:4;
@@ -10451,7 +11018,9 @@ function crowdLOD(f){
 function redraw(dt,snap=false){
  v.settle(v.hero,player.x,player.z,player.yaw);
  const drift=player.heading-player.yaw;
- v.hero.userData.animate(player.phase,player.run,flash>0?1:0,0,
+ // Reload pose: the rifle dips and comes back up over the reload.
+ const loading=player.reload>0?sin(Math.PI*clamp(1-player.reload/RELOAD)):0;
+ v.hero.userData.animate(player.phase,player.run,flash>0?1:0,loading,
   {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace});
  v.lampOn=player.light&&!driving;
  v.settle(v.truck,car.x,car.z,car.yaw,true);

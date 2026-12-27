@@ -4,8 +4,8 @@
 const pad=new DualPad();
 let padUI=false,padRow=0,padNext=0,repeatDirection=0,mapCursor=null;
 function controlHints(){
- const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['○','Ausweichen'],['L1','Licht'],['↑','Karte']]:
-  [['WASD','Laufen'],['Maus','Feuern'],['Leertaste','Ausweichen'],['T','Licht'],['M','Karte']];
+ const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['○','Ausweichen'],['L1','Licht'],['↑','Karte']]:
+  [['WASD','Laufen'],['Maus','Feuern'],['R','Nachladen'],['Leertaste','Ausweichen'],['T','Licht'],['M','Karte']];
  const ride=pad.active?[['R2','Gas'],['L2','Bremse'],['L','Lenken'],['✕','Aussteigen'],['↑','Karte']]:
   [['W/S','Gas & Bremse'],['A/D','Lenken'],['Leertaste','Handbremse'],['E','Aussteigen'],['M','Karte']];
  const row=([code,text])=>'<span><kbd>'+code+'</kbd>'+text+'</span>';
@@ -15,9 +15,9 @@ function controlHints(){
  const phone=!pad.active&&isPhone();
  $('guide').classList.toggle('prose',phone);
  $('guide').innerHTML=phone?
-  'Links bewegen oder lenken, rechts zielen und feuern. Vor Türen und Fahrzeugen erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
-  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['○','Ausweichen'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['L2','Blick halten'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2 · L2','Gas · Bremse']]:
-   [['WASD','Laufen'],['Umschalt','Sprinten'],['Maus','Zielen und feuern'],['F','Zielhilfe'],['Leertaste','Ausweichen · Handbremse'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['V','Zoom'],['N','Uhrzeit']]).map(row).join('');
+  'Links bewegen oder lenken, rechts zielen und feuern. Der runde Pfeil neben dem Feuerstick lädt nach. Vor Türen und Fahrzeugen erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
+  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['○','Ausweichen'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['L2','Blick halten'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2 · L2','Gas · Bremse']]:
+   [['WASD','Laufen'],['Umschalt','Sprinten'],['Maus','Zielen und feuern'],['R','Nachladen'],['F','Zielhilfe'],['Leertaste','Ausweichen · Handbremse'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['V','Zoom'],['N','Uhrzeit']]).map(row).join('');
 }
 function toggleLight(){
  if(driving||!['play','ready'].includes(mode))return;
@@ -82,6 +82,7 @@ function pollController(dt,now){
   if(mode==='ready'&&(moving||pad.r2||pad.l2||pad.hit(2)||pad.hit(1)))begin();
   if(!driving&&mode==='play'){
    if(pad.hit(1))dodge();
+   if(pad.hit(2))reload();
   }
   return;
  }

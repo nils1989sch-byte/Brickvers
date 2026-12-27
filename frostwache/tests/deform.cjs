@@ -96,6 +96,7 @@ function scenarios(){
   motes:[],spray(){},paint(){},target:new T.Vector3(),shake(){}};
  map={draw(){}};
  bind();
+ homeStart=false; // street start by the pickup; the house start is checked separately
  const dt=1/120;
  reset();
  // Snowed-in cars from the decoration are now part of the fleet.

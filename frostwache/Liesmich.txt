@@ -22,16 +22,17 @@ Sie können dir durch den Eingang folgen.
 
 Der erste Weg zur Küste
 
-Beim ersten Start stehst du in Pinebrook neben dem roten Pickup. Drücke E,
-um einzusteigen. Halte W gedrückt und folge der Hauptstraße geradeaus über
+Beim ersten Start stehst du in einem Haus in Pinebrook. Geh mit E durch
+die Tür hinaus, draußen wartet der rote Pickup. Drücke E, um einzusteigen. Halte W gedrückt und folge der Hauptstraße geradeaus über
 die Brücke am Elk River. Hinter East Valley erreichst du den Strand von
 Cape Haven. Bremse mit der Leertaste und steige mit E aus.
 
 Auf der Karte kannst du einen Wegpunkt setzen. Goldene Rauten markieren
-Vorräte. Geh zu Fuß an die Kisten heran, um sie einzusammeln. Munition
-kommt direkt in deine Reserve. Im Rucksack kannst du dich heilen, essen
-und in der Nähe des Pickups Benzin nachfüllen. Rote Punkte zeigen
-Infizierte an.
+Kisten. Geh zu Fuß heran, um sie einzusammeln: jede heilt dich. Deine
+Gesundheit lädt sich auch von selbst wieder auf. Das Magazin fasst 30
+Schuss, die Reserve ist unbegrenzt. Rote Punkte zeigen Infizierte an,
+ein roter Bogen am Radar eine heranziehende Horde. Mit dem Schneepflug
+fährst du Schilder, Hydranten und Laternen einfach um.
 
 Tastatur und Maus
 
@@ -40,7 +41,7 @@ Linke Umschalttaste     Beim Laufen gedrückt halten, um zu sprinten
 Maus                    Zielen
 Linke Maustaste         Feuern, für Dauerfeuer gedrückt halten
 F gedrückt halten       Automatisch auf nahe Infizierte feuern
-R                       Nachladen
+R                       Nachladen (leer: automatisch)
 Leertaste               Ausweichen
 E                       Haustür oder Pickup benutzen
 T                       Taschenlampe ein- und ausschalten
@@ -48,8 +49,7 @@ W und S im Pickup       Beschleunigen oder bremsen und rückwärtsfahren
 A und D im Pickup       Lenken
 Leertaste im Pickup     Bremsen
 M                       Karte
-B                       Rucksack
-V oder Mausrad          Zoom der isometrischen Ansicht ändern
+V oder Mausrad          Zoom ändern (Start: ganz weit)
 N / Umschalt+N         Uhrzeit eine Stunde vor / zurück
 E                       Ein- und Aussteigen, auch bei anderen Fahrzeugen
 Esc oder P              Pause oder weiterspielen
@@ -63,8 +63,7 @@ das Standardlayout der Gamepad API unterstützen. Falls der Ton fehlt,
 drücke einmal eine Taste auf der Tastatur oder klicke auf das Tonsymbol.
 
 Linker Stick            Je weiter geneigt, desto schneller gehst du.
-                        Bei vollem Ausschlag sprintest du im Freien,
-                        solange du noch Ausdauer hast.
+                        Bei vollem Ausschlag sprintest du.
 Rechter Stick           Zielen und Taschenlampe ausrichten
 L2 halten               Blickrichtung beim Laufen beibehalten
 R2                      Feuern
@@ -72,7 +71,6 @@ L1                      Taschenlampe
 Kreuz                   Haustür oder Pickup benutzen, im Menü bestätigen
 Kreis                   Ausweichen, im Menü zurück
 Quadrat                 Nachladen
-Dreieck                 Rucksack
 Steuerkreuz hoch        Karte öffnen
 Steuerkreuz runter      Zoom ändern
 Options                 Pause

@@ -74,6 +74,22 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
 #velocity{font-size:4.2em;font-weight:inherit;letter-spacing:.01em;min-width:1.6ch;text-align:right}
 #dash span{font-size:.9em;letter-spacing:.24em;color:var(--snow-2);text-transform:uppercase}
 
+/* Unten rechts: Magazin. Zahl und Haarlinie wie die Gesundheit; beim Nachladen
+   füllt sich die Linie in Glut, leer wird die Zahl rot und bittet ums Nachladen. */
+#mag{position:absolute;right:var(--safe-r);bottom:var(--safe-b);display:grid;justify-items:end;gap:.5em;line-height:.8;pointer-events:none}
+#ammo{font-size:2.3em;font-weight:inherit;letter-spacing:.02em;min-width:2ch;text-align:right;transition:color .2s,opacity .2s}
+.fw-mag{position:relative;width:5.2em;height:2px;border-radius:2px;background:rgba(243,247,250,.22);box-shadow:0 0 0 1px rgba(6,11,19,.22);overflow:hidden}
+#magBar{position:absolute;left:0;top:0;bottom:0;width:100%;background:var(--snow);border-radius:inherit}
+#mag span{font-size:.7em;letter-spacing:.26em;text-transform:uppercase;color:var(--ember);opacity:0;transition:opacity .2s}
+#mag.loading #ammo{opacity:.4}
+#mag.loading #magBar{background:var(--ember);box-shadow:0 0 6px rgba(255,170,70,.5)}
+#mag.loading span{opacity:1}
+#mag.low #ammo{color:var(--ember)}
+#mag.empty #ammo{color:var(--signal)}
+#mag.empty span{opacity:1;color:var(--signal)}
+.driving #mag{display:none}
+#hud.calm #mag{opacity:.38}
+
 /* Tastenhinweise unten, ohne Kasten */
 #help{position:absolute;left:50%;bottom:calc(var(--safe-b) + .2em);transform:translateX(-50%);transition:opacity .8s var(--ease)}
 .fw-keys{display:flex;gap:1.5em;white-space:nowrap;font-size:.92em;letter-spacing:.08em;color:var(--snow);padding:.55em 1.1em;border-radius:8px;
@@ -126,7 +142,9 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
  #fire{right:max(5vw,env(safe-area-inset-right))}
  #fire i{border-color:rgba(255,182,92,.65);color:var(--ember)}
  #evade{position:absolute;right:calc(max(5vw,env(safe-area-inset-right)) + 9.3em);bottom:max(22px,env(safe-area-inset-bottom));width:3.6em;height:3.6em;margin:0}
- .driving #fire,.driving #evade{display:none}
+ #reload{position:absolute;right:calc(max(5vw,env(safe-area-inset-right)) + 9.5em);bottom:calc(max(22px,env(safe-area-inset-bottom)) + 4.4em);width:3.2em;height:3.2em;margin:0;color:var(--ember);border-color:rgba(255,182,92,.45)}
+ #mag{right:max(5vw,env(safe-area-inset-right));bottom:calc(max(22px,env(safe-area-inset-bottom)) + max(8.6em,120px) + .9em)}
+ .driving #fire,.driving #evade,.driving #reload{display:none}
  .driving .fw-pedal{display:grid;place-content:center;gap:.15em;position:absolute;bottom:max(22px,env(safe-area-inset-bottom));width:5.6em;height:6.6em;min-width:76px;
   border-radius:8px;font-size:1.1em;letter-spacing:.18em;text-transform:uppercase;color:var(--snow);text-shadow:var(--halo);
   background:rgba(9,16,26,.32);border:1px solid rgba(243,247,250,.4);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
@@ -172,6 +190,8 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
  .fw-radar{width:6.4em;bottom:auto;top:calc(var(--safe-t) + 4em)}
  #openMap{bottom:auto;top:calc(var(--safe-t) + 4em + 4em);left:calc(var(--safe-l) + 5.6em)}
  .fw-stick,#evade,.driving .fw-pedal{bottom:14px}
+ #reload{bottom:calc(14px + 4.2em)}
+ #mag{bottom:calc(14px + max(8.6em,120px) + .7em)}
  #enter{bottom:16%}
  #dash{bottom:calc(14px + 7em)}
  #toast{top:22%}

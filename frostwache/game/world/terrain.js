@@ -110,6 +110,49 @@ function driftDepth(x,z){
  const dune=valueNoise((a+wa*22)/13,(c+wc*30)/41,3);
  return min(.74,base+dunes*smooth(.32,.86,dune))*open;
 }
+// ---------- Plough berms ----------
+// The snow the ploughs threw onto the curbs is part of the same deformable
+// field as the drifts: county.js paints each stretch of bank into a 1 m map
+// (R crest height, G crest distance from the road centre, B outer width);
+// the cross profile, lumps and wandering crest follow from it identically in
+// bermDepth() here and in the shader. A steep face toward the lane, a long
+// flank toward the yards, gaps where the stretches end.
+const BERM_N=1200,BERM_MAX=1.6;
+const Berms={
+ data:new Uint8Array(BERM_N*BERM_N*4),tex:null,
+ // A bank stretch centred at (x,z) running along yaw (0: along z, PI/2: along x).
+ paint(x,z,yaw,len,height,crest,width){
+  const ax=abs(sin(yaw))>.5,half=len/2+1.1,a=this.data;
+  const H=clamp(height/BERM_MAX)*255,G=clamp((crest-4)/6)*255,B=clamp((width-.8)/1.2)*255;
+  const hx=ax?half:4.5,hz=ax?4.5:half;
+  for(let j=max(0,Math.ceil(z-hz+599.5));j<=min(BERM_N-1,floor(z+hz+599.5));j++)
+  for(let i=max(0,Math.ceil(x-hx+599.5));i<=min(BERM_N-1,floor(x+hx+599.5));i++){
+   const t=ax?i-599.5-x:j-599.5-z;
+   const k=(j*BERM_N+i)*4,h=H*smooth(half,len/2-.4,abs(t));
+   if(h<=a[k])continue;
+   a[k]=Math.round(h);a[k+1]=Math.round(G);a[k+2]=Math.round(B);a[k+3]=255;
+  }
+  if(this.tex)this.tex.needsUpdate=true;
+ },
+ clear(){this.data.fill(0);if(this.tex)this.tex.needsUpdate=true;}
+};
+// Loose snow of the bank above ground() at (x,z), metres; d = roadDist(x,z).
+function bermDepth(x,z,d=roadDist(x,z)){
+ if(d<4.5||d>13)return 0;
+ const q=x+600-.5,r=z+600-.5,i=floor(q),j=floor(r);
+ if(i<0||j<0||i>=BERM_N-1||j>=BERM_N-1)return 0;
+ const a=Berms.data,n=BERM_N*4,k=(j*BERM_N+i)*4,u=q-i,w=r-j;
+ if(!(a[k]|a[k+4]|a[k+n]|a[k+n+4]))return 0;
+ const at=c=>mix(mix(a[k+c],a[k+4+c],u),mix(a[k+n+c],a[k+n+4+c],u),w)/255;
+ return bermShape(at(0),at(1),at(2),valueNoise(x/1.7+11.3,z/1.7-4.1,1),valueNoise(x/5.3+2.9,z/5.3+8.7,2),d);
+}
+// Shared by JS and GLSL (see bermDepth in the shader): lumps of ~1.7 m and a
+// crest that wanders by ±0.35 m every few metres.
+function bermShape(h,g,b,lump,wander,d){
+ if(h<=0)return 0;
+ const H=h*BERM_MAX*(.68+.62*lump),c=4+g*6+(wander-.5)*.7,w=(.8+b*1.2)*1.55;
+ return H*smooth(max(4.5,c-1.1-.3*H),c-.12,d)*(1-smooth(c+.1,c+w,d));
+}
 function district(x,z){
  if(seaDist(x,z)<35)return 'Cape Haven';
  if(bank(x,z)<25)return 'Elk River';
@@ -235,7 +278,7 @@ class Snowpack{
    const keep=.25+.12*smooth(.7,1.05,u),excess=this.cover(bx/16,bz/16)-keep;
    if(excess<=0)continue;
    const a=this.cell(bx,bz),k=((bz&127)*128+(bx&127))*4;
-   const want=min(255,excess/RUT_DEPTH*255*(1-smooth(.3,.42,v)*.5));
+   const want=min(255,excess/Snowpack.scale(excess+keep)*255*(1-smooth(.3,.42,v)*.5));
    if(want<=a[k])continue;
    a[k]=want;a[k+2]=max(a[k+2],70);
    if(this.mirror(bx,bz,a,k))dirty=true;
@@ -256,12 +299,17 @@ class Snowpack{
   let d=driftDepth(x,z);
   const k=this.contacts?.sample(x,z);
   if(k)d=min(.85,d*(1-k[1])+k[2]*.45*smooth(5.4,12,roadDist(x,z))*smooth(10,26,seaDist(x,z))*smooth(1.5,10,bank(x,z)));
-  return d;
+  // Plough banks stand on top; snow cleared around posts and walls dents them.
+  const b=bermDepth(x,z);
+  return b?d+b*(1-.7*(k?k[1]:0)):d;
  }
+ // Depth a full rut (R = 255) removes: the classic 0.78 m, the whole column
+ // in plough banks so tyres, boots and the blade can cut through them.
+ static scale(cover){return max(RUT_DEPTH,cover);}
  // Snow pushed away or packed down by existing tracks, metres.
  removed(x,z,cover=this.cover(x,z)){
   const st=this.state(x,z);
-  return st?min(cover,st[0]*RUT_DEPTH):0;
+  return st?min(cover,st[0]*Snowpack.scale(cover)):0;
  }
  // Loose snow still standing at (x,z): what a walker has to wade through.
  depthAt(x,z){
@@ -394,12 +442,14 @@ function makeTerrain(scene,snow,low){
  snow.contacts=contacts;
  // Drift base (4 m) and the lattice behind dunes, ripples and glints.
  const coverMap=new T.DataTexture(snowBaseData(),BASE_N,BASE_N,T.RGBAFormat);
+ const bermMap=Berms.tex=new T.DataTexture(Berms.data,BERM_N,BERM_N,T.RGBAFormat);
+ bermMap.magFilter=bermMap.minFilter=T.LinearFilter;bermMap.needsUpdate=true;
  coverMap.magFilter=coverMap.minFilter=T.LinearFilter;coverMap.needsUpdate=true;
  const latticeMap=new T.DataTexture(LATTICE,256,256,T.RGBAFormat);
  latticeMap.wrapS=latticeMap.wrapT=T.RepeatWrapping;latticeMap.magFilter=latticeMap.minFilter=T.LinearFilter;latticeMap.needsUpdate=true;
  const uniforms={
   contactMap:{value:contacts.tex},contactOrigin:{value:contacts.origin},
-  coverMap:{value:coverMap},latticeMap:{value:latticeMap},
+  coverMap:{value:coverMap},latticeMap:{value:latticeMap},bermMap:{value:bermMap},
   packMap:{value:snow.tex},packOrigin:{value:snow.origin},elevation:{value:elevation},randMap:{value:noise},
   lightsPos:{value:Array.from({length:6},()=>new T.Vector3(-1200,0,-1200))},
   autoPos:{value:new T.Vector4()},focusPos:{value:new T.Vector2()},elapsed:{value:0},dayExposure:{value:1}
@@ -422,7 +472,7 @@ function makeTerrain(scene,snow,low){
  }
   `;
  const snowGLSL=`
- uniform sampler2D coverMap,latticeMap,contactMap;
+ uniform sampler2D coverMap,latticeMap,contactMap,bermMap;
  uniform vec2 contactOrigin;
  varying vec3 snowInfo;
  // C1 value noise: four independent channels from one fetch.
@@ -436,6 +486,15 @@ function makeTerrain(scene,snow,low){
   vec2 c=(p-contactOrigin)/80.;
   return texture2D(contactMap,c)*(1.-smoothstep(.42,.49,max(abs(c.x-.5),abs(c.y-.5))));
  }
+ // Mirror of bermDepth()/bermShape() in JS: plough bank above ground.
+ float bermDepth(vec2 p,float d){
+  if(d<4.5||d>13.)return 0.;
+  vec3 m=texture2D(bermMap,(p+600.)/${BERM_N}.).rgb;
+  if(m.r<=0.)return 0.;
+  float lump=lattice4(p/1.7+vec2(11.3,-4.1)).g,wander=lattice4(p/5.3+vec2(2.9,8.7)).b;
+  float H=m.r*${BERM_MAX.toFixed(2)}*(.68+.62*lump),c=4.+m.g*6.+(wander-.5)*.7,w=(.8+m.b*1.2)*1.55;
+  return H*smoothstep(max(4.5,c-1.1-.3*H),c-.12,d)*(1.-smoothstep(c+.1,c+w,d));
+ }
  // Mirror of driftDepth() and Snowpack.cover() in JS: loose snow above ground.
  float snowDepth(vec2 p,vec4 e,float d){
   vec2 q=(p+644.)/4.;vec2 i=floor(q),f=q-i;f=f*f*(3.-2.*f);
@@ -446,7 +505,7 @@ function makeTerrain(scene,snow,low){
   float D=min(.74,b.r+b.g*smoothstep(.32,.86,dune))*smoothstep(5.4,15.,d);
   vec4 k=contactState(p);
   float sea=e.b*72.-18.,bank=e.a*72.-18.;
-  return min(.85,D*(1.-k.g)+k.b*.45*smoothstep(5.4,12.,d)*smoothstep(10.,26.,sea)*smoothstep(1.5,10.,bank));
+  return min(.85,D*(1.-k.g)+k.b*.45*smoothstep(5.4,12.,d)*smoothstep(10.,26.,sea)*smoothstep(1.5,10.,bank))+bermDepth(p,d)*(1.-.7*k.g);
  }
  `;
  const mat=new T.MeshPhongMaterial({color:0xffffff,specular:0x0b111a,shininess:48});
@@ -471,7 +530,7 @@ function makeTerrain(scene,snow,low){
     // The wide average slopes the walls inward like loose snow at its angle
     // of repose while the floor keeps the exact depth used by the feet.
     vec4 soft=packSoft(p);
-    float removal=min(D,min(state.r,soft.r*1.7)*${RUT_DEPTH});
+    float removal=min(D,min(state.r,soft.r*1.7)*max(${RUT_DEPTH},D));
     float rim=mix(state.g,soft.g*1.3,.6)*(.03+D*.34);
     snowNow=vec3(D,removal,snowCover);
     return levelAt(e)+snowCover*(ridge+mounds*mix(.115,1.,smoothstep(3.,6.,d))+D-removal+rim-(state.r-.58*state.g)*mix(.075,.195,smoothstep(3.,5.,d)));
@@ -561,7 +620,9 @@ function makeTerrain(scene,snow,low){
     float across=min(min(abs(abs(p.x)-82.),min(min(abs(p.x-365.),abs(p.x+370.)),abs(p.x-466.))),min(1000.,abs(p.x+370.)));
     float along=min(abs(p.y),abs(abs(p.y)-280.));
     float t=along<across?p.x:p.y;
-    float asphalt=1.-smoothstep(4.01,4.41,d+snowNoise*.27);
+    // Shore distances; no asphalt down the river banks below the bridges.
+    float seaD=e.b*72.-18.,bankD=e.a*72.-18.;
+    float asphalt=(1.-smoothstep(4.01,4.41,d+snowNoise*.27))*smoothstep(1.2,3.2,bankD);
     float rut=abs(mod(d,1.96)-.98);
     float sand=1.-smoothstep(.39,.54,e.b+snowNoise*.046);
     float rough=(fleck.b-.5)*.19+(ice.r-.5)*.134;
@@ -586,10 +647,42 @@ function makeTerrain(scene,snow,low){
     vec3 col=mix(snowCol,roadCol,asphalt);
     float muddiness=smoothstep(.54,.76,snowNoise+.04*ice.b)*smoothstep(6.,9.,d);
     col=mix(col,vec3(.32,.23,.135),muddiness*.42);
-    col=mix(col,vec3(.58,.42,.23)*(.68+snowNoise*.43+rough)*mix(.53,1.,smoothstep(.26,.39,e.b)),sand);
+    // Winter beach (Cape Haven): dark wet sand where the swash runs, a wrack
+    // line of kelp and frozen spray at the high-water mark, dry sand with
+    // blown snow above it, and the snow cover creeping down almost to the tide.
+    float bchWet=0.,bchSnow=0.;
+    if(sand>.001){
+     bchWet=1.-smoothstep(3.6,5.,seaD+(broad-.5)*1.6);
+     float bchMark=seaD-5.6-(grain(p*.21)-.5)*1.8;
+     float bchWrack=(1.-smoothstep(.04,.2+.25*grain(p*.7),abs(bchMark)))*smoothstep(.35,.6,grain(p*.45+7.)*.75+fleck.a*.25);
+     float bchCrust=smoothstep(.5,.78,grain(p*.9+2.)*.6+fleck.r*.4)*smoothstep(-.6,.2,bchMark)*(1.-smoothstep(.8,3.,bchMark));
+     bchSnow=smoothstep(.0,.38,grain(p*.33)*.55+snowNoise*.45-.62+smoothstep(5.8,10.5,seaD)*.9)*sand;
+     vec3 sandCol=vec3(.56,.46,.32)*(.74+snowNoise*.36+rough);
+     sandCol=mix(sandCol,vec3(.36,.35,.33)*(.6+.8*fleck.b),smoothstep(.86,.92,fleck.a)*.8);
+     sandCol=mix(sandCol,vec3(.2,.165,.12)*(.82+.36*fleck.b),bchWet);
+     sandCol=mix(sandCol,vec3(.13,.11,.075)*(.75+.6*fleck.g),bchWrack*smoothstep(.3,.7,fleck.b*.5+grain(p*1.4)*.5)*.75);
+     sandCol=mix(sandCol,vec3(.74,.79,.85)*(.85+.2*fleck.g),bchCrust*.75);
+     col=mix(col,sandCol,sand*(1.-bchSnow));
+    }
+    // River banks keep their snow down to a dark band of wet gravel and ice
+    // at the waterline (below it the water shader draws the bed).
+    float bankWet=1.-smoothstep(-.1,.45,bankD+(snowNoise-.5)*.5);
+    col=mix(col,vec3(.15,.145,.135)*(.7+.6*fleck.b),bankWet);
     float D=snowInfo.x,removal=snowInfo.y;
-    float snowField=snowInfo.z*(1.-asphalt)*(1.-sand);
+    float shoreSnow=max(bchSnow,smoothstep(.0,1.,bankD)*(1.-smoothstep(.39,.52,e.b))*(1.-sand));
+    float snowField=max(snowInfo.z*(1.-sand),shoreSnow*(1.-bankWet))*(1.-asphalt);
     float hole=smoothstep(.04,.45,removal);
+    // Plough banks: thrown snow breaks into clods, some packed grey, and the
+    // lane-side foot carries a band of grey road spray.
+    float bm=bermDepth(p,d);
+    float clod=lattice4(p*2.3+5.).r*.7+lattice4(p*5.1).g*.3;
+    float chunk=smoothstep(.56,.74,clod)*smoothstep(.25,.6,bm)*(1.-hole);
+    float spray=smoothstep(.03,.3,bm)*(1.-smoothstep(4.9,6.6,d+(snowNoise-.5)*1.1))*(1.-hole)*(.55+.45*lattice4(p*1.3+9.).a);
+    col=mix(col,vec3(.5,.54,.6)*(.78+.4*snowNoise),chunk*.5);
+    col=mix(col,vec3(.36,.35,.34)*(.8+.5*grooves),spray*.62);
+    // Contact shade where the bank meets the lane and the yards.
+    float foot=smoothstep(.01,.2,bm)*(1.-smoothstep(.25,.75,bm));
+    col*=1.-.2*foot*(1.-hole);
     // Packed snow turns grey, smooth and a little glossy; shallow prints keep
     // a dark trace, deep holes glow blue from light scattered in the pack.
     vec3 packed=mix(vec3(.43,.48,.56)*(.86+.3*snowNoise),roadCol*.5,asphalt);
@@ -612,7 +705,9 @@ function makeTerrain(scene,snow,low){
     float s0=lattice4(sq+19.).g,s1=lattice4(sq+vec2(19.05,19.)).g,s2=lattice4(sq+vec2(19.,19.05)).g;
     vec2 rg=vec2(r1-r0,r2-r0)*20.*.011,sg=vec2(s1-s0,s2-s0)*20.*.035;
     vec2 slope=windA*(rg.x*2.2+sg.x*.42)+windC*(rg.y*.45+sg.y*1.9);
-    vec3 snowN=normalize(normalize(snowSlope)-vec3(slope.x,0.,slope.y)*fresh+vec3(fleck.x-.5,0.,fleck.z-.5)*.6*state.g);
+    float c1=lattice4(p*2.3+vec2(5.05,5.)).r,c2=lattice4(p*2.3+vec2(5.,5.05)).r,c0=lattice4(p*2.3+5.).r;
+    slope+=vec2(c1-c0,c2-c0)*20.*.09*smoothstep(.1,.5,bm)*(1.-hole);
+    vec3 snowN=normalize(normalize(snowSlope)-vec3(slope.x,0.,slope.y)*max(fresh,smoothstep(.1,.5,bm)*(1.-hole))+vec3(fleck.x-.5,0.,fleck.z-.5)*.6*state.g);
     snowAmt=snowField;
     snowThin=clamp(state.g*1.3+hole*.6+.12,0.,1.)*snowField;
     snowAO=1.-.5*hole;
@@ -631,7 +726,7 @@ function makeTerrain(scene,snow,low){
    `).replace('#include <opaque_fragment>',`
     vec3 extra=vec3(0.);
     vec3 N=surfaceN;vec3 R=reflectedSky;
-    float wetSand=sand*(1.-smoothstep(.255,.31,e.b+.012*sin(elapsed*1.27+p.y*.47)+.008*ice.r));
+    float wetSand=sand*bchWet*(1.-bchSnow)+bankWet*.6;
     float wet=asphalt*(.17+.85*used+grooves*.55+rough)+state.a*.98+wetSand*.84+puddle*1.4;
     outgoingLight+=vec3(.032,.056,.095)*pow(max(0.,R.y),2.)*(wetSand+state.a*.64);
     outgoingLight+=state.g*vec3(.05,.074,.11)*max(0.,N.y);
@@ -654,7 +749,7 @@ function makeTerrain(scene,snow,low){
     outgoingLight=(outgoingLight+extra*col+gloss+vehicle*(col+.064+wet*.06))*(1.-contact*.85);
     // Faint static shimmer for distant views where single glints fade out.
     float sparkle=pow(fleck.r,38.)*smoothstep(.1,.65,ice.b)*smoothstep(.9,1.8,px);
-    outgoingLight+=vec3(sparkle)*(.073+iceLight*.47+extra*.24)*(1.-sand)*(1.-asphalt)*(1.-compression);
+    outgoingLight+=vec3(sparkle)*(.073+iceLight*.47+extra*.24)*(1.-sand*(1.-bchSnow))*(1.-asphalt)*(1.-compression);
     vec2 cuv=(p-contactOrigin)/80.;
     float shade=texture2D(contactMap,cuv).r*(1.-smoothstep(.42,.49,max(abs(cuv.x-.5),abs(cuv.y-.5))));
     float stepShadow=1.-smoothstep(.12,.79,length(p-focusPos));

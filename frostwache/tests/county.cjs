@@ -22,7 +22,7 @@ const tests=`
 const scene=new T.Scene();
 county=new County(scene,false);
 v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene,spray(){},paint(){},torch:new T.PointLight(),snow:{tiles:new Map(),data:[],tex:{},stamp(){}}};
-map={draw(){}};bind();
+map={draw(){}};bind();homeStart=false; // street start, as before the house start
 const dt=1/120;
 const press=code=>events.keydown({code,preventDefault(){}}),lift=code=>events.keyup({code});
 const step=t=>{for(let i=0;i<Math.round(t/dt);i++)if(mode==='play')tick(dt)};
@@ -162,8 +162,9 @@ for(const h of county.houses){
  assert(!county.roomAt(player.x,player.z)&&county.valid(player.x,player.z,.33));
 }
 assert.equal(player.found,county.items.length);
-// No ammunition, fuel or food any more: every crate is a heal kit and a count.
-assert(!('reserve' in player)&&!('bag' in player)&&!('mag' in player)&&!('sp' in player));
+// No ammunition to collect, no fuel or food: every crate is a heal kit and a
+// count. The magazine reloads from an endless reserve.
+assert(!('reserve' in player)&&!('bag' in player)&&!('sp' in player)&&player.mag===MAG);
 save();reset(true);
 assert.equal(player.found,county.items.length);
 assert(county.items.every(d=>d.collected));

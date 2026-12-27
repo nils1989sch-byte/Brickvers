@@ -208,13 +208,15 @@ var Props=(() => {
   y.dome(0,0,0,.42,.16,.42,snow);
  }
  function trashCans(y,n=2){
-  for(let i=0;i<n;i++){
-   const x=i*.72-(n-1)*.36,col=i%2?0x2f4d3a:0x3a3f45;
-   y.box(x,.5,0,.6,1,.68,col);
-   y.box(x,1.02,.02,.64,.06,.74,col);
-   y.dome(x,1.04,.02,.31,.13,.36,snow);
-   y.tube([x-.3,.1,-.36],[x+.3,.1,-.36],.1,.1,rubber,6);
-  }
+  for(let i=0;i<n;i++)trashCan(y,i%2?0x2f4d3a:0x3a3f45,i*.72-(n-1)*.36);
+ }
+ // One wheelie bin; county.js places each bin of a row on its own so a
+ // vehicle can knock them over one by one.
+ function trashCan(y,col=0x3a3f45,x=0){
+  y.box(x,.5,0,.6,1,.68,col);
+  y.box(x,1.02,.02,.64,.06,.74,col);
+  y.dome(x,1.04,.02,.31,.13,.36,snow);
+  y.tube([x-.3,.1,-.36],[x+.3,.1,-.36],.1,.1,rubber,6);
  }
  function mailboxPost(y,col=0x2a2f36){
   y.box(0,.6,0,.11,1.2,.11,wood);
@@ -388,16 +390,6 @@ var Props=(() => {
  }
 
 
- // ---- Plow banks ------------------------------------------------------
- // A soft, uneven wall of overlapping snow lumps along local Z.
- function berm(y,len,h,depth,k=0){
-  const n=Math.max(2,Math.ceil(len/1.3)+1);
-  for(let i=0;i<n;i++){
-   const t=(i/(n-1)-.5)*len,j=hash(k+i*.37,i*1.7);
-   y.lump((j-.5)*depth*.2,-.1,t,depth*(.62+.3*j),h*(.72+.4*hash(i,k)),1.35+.5*j,i+k,{yaw:(j-.5)*.35,coarse:true});
-  }
- }
-
  // ---- Roadside buildings ---------------------------------------------
  // Each returns its solid footprints as local [x,z,halfW,halfD] rects.
  const warm=0xffc27a;
@@ -505,6 +497,6 @@ var Props=(() => {
   }
  }
 
- return {Yard,Smoke,berm,busStop,snackShack,gasStation,carColors,car,tractor,hydrant,trashCans,mailboxPost,pole,wires,stopSign,sawhorse,cone,snowman,
+ return {Yard,Smoke,busStop,snackShack,gasStation,carColors,car,tractor,hydrant,trashCans,trashCan,mailboxPost,pole,wires,stopSign,sawhorse,cone,snowman,
   propane,woodpile,shed,swingSet,picnic,bale,trough,log,stump,mound,traps,rowboat,lightTree,hash};
 })();

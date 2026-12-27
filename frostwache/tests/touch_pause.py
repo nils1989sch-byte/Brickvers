@@ -50,6 +50,15 @@ def test_controls(browser, offline=False):
            document.dispatchEvent(new Event('visibilitychange'));
         }""", hidden)
 
+    # The game opens indoors; the touch checks run on the street by the pickup.
+    assert page.evaluate("!!county.roomAt(player.x,player.z)&&v.zoom===ZOOM_FAR")
+    page.evaluate("Object.assign(player,{x:-2.7,z:2.55});county.reveal(player.x,player.z,false)")
+    # The reload button sits by the fire stick and reloads a part-spent magazine.
+    page.evaluate("player.mag=5")
+    page.tap('#reload')
+    assert page.evaluate("player.reload>0"), page.evaluate("[mode,player.reload,player.mag]")
+    page.evaluate('for(let i=0;i<200;i++)tick(1/120)')
+    assert page.evaluate("player.mag===30")
     right=at('move',1,27)
     shoot=at('fire',2,27)
     send('Start',right)

@@ -34,6 +34,23 @@ def run(page, gpu):
 
     verify()
     print('Graphics', page.evaluate("v.gpu?'WebGPU and WebGL':'WebGL'"))
+    # A new game opens inside the house next to the pickup, at the widest zoom,
+    # with every zombie beyond the edge of the view (checked with Three's projection).
+    start=page.evaluate('''(()=>{
+        const h=county.roomAt(player.x,player.z);
+        const shown=enemies.filter(e=>{
+            for(const top of [0,1.9]){
+                const q=new T.Vector3(e.x,county.walkY(e.x,e.z)+top,e.z).project(v.camera);
+                if(Math.abs(q.x)<1&&Math.abs(q.y)<1)return true;
+            }
+            return false;
+        }).length;
+        return {home:!!h&&h===county.openHouse&&h.x===0&&h.z===-13,zoom:v.zoom,far:ZOOM_FAR,
+            car:dist(player,car),zombies:enemies.length,shown,mag:player.mag,hud:$('ammo').textContent};
+    })()''')
+    print('Start',start)
+    assert start['home'] and start['zoom']==start['far'] and start['car']<16 and start['zombies']>=4
+    assert start['shown']==0 and start['mag']==30 and start['hud']=='30'
     # Render the flake mesh in isolation. Valid shader code alone cannot catch
     # a flipped winding that silently removes every particle in the GL fallback.
     particles=page.evaluate('''()=>{
@@ -72,7 +89,7 @@ def run(page, gpu):
     advance(0)
     assert page.evaluate('''(()=>{
         const h=county.openHouse;
-        return h && h.inside.visible && !h.outside.visible && v.frameHeight<15
+        return h && h.inside.visible && !h.outside.visible && v.frameHeight<19.5*v.zoom*.75
             && v.hero.position.y===h.floor && sound.indoors && v.flakes.uniforms.shelter.value.w===1
             && v.localLights.hand.intensity>0 && v.cutaway.w===1
             && h.inside.children.some(o=>o.castShadow&&!o.material.colorWrite);
@@ -83,10 +100,13 @@ def run(page, gpu):
     page.evaluate("player.x=-2.7;player.z=2.55;player.yaw=-1.78")
     print('Flashlight, house, shadow walls, cutaway and exit passed.')
     page.keyboard.press('v')
+    page.keyboard.press('v')
     advance(0)
-    assert page.evaluate('v.frameHeight<19.5')
+    assert page.evaluate('v.zoom===ZOOM_NEAR&&v.frameHeight<19.5')
     page.keyboard.press('e')
     assert page.evaluate("driving&&mode==='play'")
+    # The route check is about driving: a zombie on the road would cost speed.
+    page.evaluate("for(const e of enemies){v.scene.remove(e.m)}enemies.length=0;spawnTimer=1e9;Horde.state.timer=1e9")
     page.keyboard.down('w')
     advance(1176)
     assert page.evaluate("v.localLights.hand.intensity===0")
@@ -106,11 +126,20 @@ def run(page, gpu):
     page.keyboard.up('Space')
     page.keyboard.press('e')
     assert page.evaluate('!driving')
-    # No backpack any more: B does nothing, the magazine is endless.
+    # No backpack any more: B does nothing. Thirty rounds, then a reload (R or automatic).
     page.keyboard.press('b')
     assert page.evaluate("mode==='play'")
     page.mouse.click(125,323)
-    assert page.evaluate("player.shots===1&&mode==='play'&&!('mag' in player)")
+    assert page.evaluate("player.shots===1&&mode==='play'&&player.mag===29")
+    page.keyboard.press('r')
+    advance(0)
+    assert page.evaluate("player.reload>0&&$('mag').classList.contains('loading')")
+    advance(200)
+    assert page.evaluate("player.reload===0&&player.mag===30&&$('ammo').textContent==='30'")
+    page.evaluate("for(let i=0;i<40;i++){player.cool=0;fire()}")
+    assert page.evaluate("player.shots===31&&player.mag===0&&player.reload>0")
+    advance(200)
+    assert page.evaluate("player.mag===30")
     page.keyboard.press('p')
     assert page.evaluate("mode==='pause'&&$('overlay').hidden===false")
     verify()

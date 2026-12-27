@@ -25,7 +25,8 @@ var Horde=(()=>{
  };
  const NAMES=['NORDEN','NORDOSTEN','OSTEN','SÜDOSTEN','SÜDEN','SÜDWESTEN','WESTEN','NORDWESTEN'];
  // Timing in seconds of play. Night hordes come more often.
- const FIRST=[150,95],GAP=[[170,260],[95,150]],SIZE=[25,45],LIFE=180,REACH=52;
+ // Members appear only off screen (play.js inSight), REACH metres out.
+ const FIRST=[110,70],GAP=[[120,190],[70,115]],SIZE=[35,60],LIFE=180,REACH=60;
  const roll=(a,b)=>a+(b-a)*random();
  function pick(night){
   const r=random();
@@ -112,9 +113,12 @@ var Horde=(()=>{
   let best=null,score=-1;
   for(let k=0;k<16;k++){
    const a=want+(k%2?1:-1)*Math.ceil(k/2)*Math.PI/8;
-   const x=p.x+Math.sin(a)*REACH,z=p.z-Math.cos(a)*REACH,s=openness(x,z);
+   const x=p.x+Math.sin(a)*REACH,z=p.z-Math.cos(a)*REACH;
+   // A centre on screen (very wide or tall windows) is a poor start.
+   // An open line to the player (no house in the way) is preferred.
+   const s=openness(x,z)-(typeof inSight==='function'&&inSight(x,z,6)?.5:0)+(county.clearPath({x,z},p)?.2:0);
    if(s>score){score=s;best={a,x,z};}
-   if(s>.75)break;
+   if(s>.95)break;
   }
   if(!best||score<.25)return false;
   const size=Math.round(roll(SIZE[0],SIZE[1]));
@@ -125,12 +129,13 @@ var Horde=(()=>{
    const ox=Math.sin(t)*r*1.3,oz=Math.cos(t)*r*.8;
    const ca=Math.cos(best.a),sa=Math.sin(best.a);
    const x=best.x+ox*ca-oz*sa,z=best.z+ox*sa+oz*ca;
+   if(typeof inSight==='function'&&inSight(x,z))continue;
    const kind=random()<.16?'runner':random()<.1?'brute':'shambler';
    const e=spawn(x,z,kind,true);
    if(!e)continue;
    e.horde=true;e.slot={x:x-best.x,z:z-best.z};members.push(e);n++;
   }
-  if(members.length<8){for(const e of members){e.hp=0;e.dead=99;}return false;}
+  if(members.length<12){for(const e of members){e.hp=0;e.dead=99;}return false;}
   Object.assign(state,{phase:'march',x:best.x,z:best.z,vx:0,vz:0,angle:best.a,size:members.length,members,
    killed:0,age:0,growl:0,label:'HORDE · '+compass(best.x-p.x,best.z-p.z),show:0});
   sound.play('distant',0,.8);sound.play('growl',0,.9);
@@ -153,7 +158,11 @@ var Horde=(()=>{
    // The clock runs faster at night; a pending horde waits while the player is indoors.
    state.timer-=dt*(night()?1.5:1);
    if(state.timer<=0){
+    // Also waits while the street is already full (keeps the crowd under ~110).
+    let alive=0;
+    if(typeof enemies!=='undefined')for(const e of enemies)if(e.hp>0)alive++;
     if(county.roomAt(p.x,p.z))state.timer=8;
+    else if(alive>55)state.timer=15;
     else if(!start())state.timer=20;
    }
    return;

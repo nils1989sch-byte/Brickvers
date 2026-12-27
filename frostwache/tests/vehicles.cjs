@@ -32,6 +32,7 @@ function scenarios(){
   motes:[],spray(){},paint(){},target:new T.Vector3()};
  map={draw(){}};
  bind();
+ homeStart=false; // street start by the pickup; the house start is checked separately
  const dt=1/120;
  const kinds=['sedan','wagon','suv','police','plow','tractor','sled'];
 

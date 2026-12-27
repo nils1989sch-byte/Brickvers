@@ -162,21 +162,40 @@
   foam=brk*sets*(exp(-2.2*s)+smoothstep(.86,1.,s)*.8)*smoothstep(-1.,.6,off);
   return amp*(max(front,back)-.2);
  }
+ // Swash: every bore runs up the 1:8 beach as a thin sheet and drains back.
+ // Returns how far the front has climbed above the still-water line (m);
+ // rush is 1 while the sheet climbs and fades to 0 in the backwash.
+ float runup(float along,float t,out float rush){
+  float c=t/7.3+.21*sin(along*.023)+.11*sin(along*.071+1.7);
+  float k=floor(c),f=c-k;
+  float reach=2.3+1.3*sin(along*.047+k*2.1)+.55*sin(along*.19-k*1.3);
+  rush=1.-smoothstep(.22,.42,f);
+  return reach*(f<.3?1.-(1.-f/.3)*(1.-f/.3):1.-smoothstep(.3,1.,f));
+ }
  `;
  // Water picks up the scene's key light, hemisphere, fog and spot lights each
  // frame, so the day cycle and every lamp or headlight reach it automatically.
+ // Optics: Fresnel-weighted sky and light reflection seen from a virtual
+ // perspective eye (an orthographic view would mirror the moon in every pixel
+ // at once), a refracted view of the analytic bed with Beer-Lambert
+ // absorption along the path through the water, in-scattering, caustics in
+ // shallow water by day, and soft edges blended over the real terrain.
  function make(scene,uniforms,shared){
    const V3=()=>new T.Vector3();
    const u={...uniforms,...T.UniformsLib.fog,wavesTex:{value:ripples()},
      keyDir:{value:new T.Vector3(-.62,.61,-.45).normalize()},keyCol:{value:new T.Vector3(.04,.064,.136)},
      hemiSky:{value:new T.Vector3(.02,.03,.062)},hemiGround:{value:new T.Vector3(.008,.011,.02)},
-     horizonCol:{value:new T.Vector3(.0331,.0578,.1144)},
+     horizonCol:{value:new T.Vector3(.0331,.0578,.1144)},eyePos:{value:new T.Vector3(50,50,50)},
      glintDir:{value:new T.Vector3(-.69,.44,-.58).normalize()},glintCol:{value:new T.Vector3(1,.616,.336)},
      daylight:{value:0},overcast:{value:.6},
      spotPos:{value:Array.from({length:5},V3)},spotDir:{value:Array.from({length:5},()=>new T.Vector3(0,-1,0))},
      spotCol:{value:Array.from({length:5},V3)},spotCone:{value:Array.from({length:5},()=>new T.Vector4(1,1,1,2))}};
    weather.set(scene,u);
+   // Premultiplied blending: the shader returns its own light plus how much
+   // of the terrain behind still shows (shallow edges, the swash sheet).
    const mat=new T.ShaderMaterial({side:T.DoubleSide,fog:true,uniforms:u,defines:{SPOTS:5,TRACE:4},
+    transparent:true,depthWrite:true,blending:T.CustomBlending,blendEquation:T.AddEquation,
+    blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor,
     vertexShader:shared+common+`
     varying vec3 vPos;
     varying vec2 vBase;
@@ -196,6 +215,9 @@
       float riffle=.012*sin(dot(p,vec2(.9,1.7))-t*1.9)+.008*sin(p.y*1.3-t*2.6+acr*.7);
       w.xz+=disp.xz*swell*sea;
       w.y=.019+mix(riffle,disp.y*swell+h,sea)*(1.-smoothstep(150.,200.,ring));
+      // Lay a sheet 4 cm over the beach (terrain: 0.122 m per m) for the swash;
+      // the fragment stage keeps only the part the current run-up reaches.
+      if(sea>.5&&off<0.&&off>-6.5)w.y=max(w.y,-off*.122+.04);
       vBase=p;vPos=w;
       vec4 mvPosition=viewMatrix*vec4(w,1.);
       gl_Position=projectionMatrix*mvPosition;
@@ -203,7 +225,7 @@
     }`,
     fragmentShader:shared+common+atmosphere+`
     uniform sampler2D wavesTex;
-    uniform vec3 keyDir,keyCol,hemiSky,hemiGround,horizonCol,glintDir,glintCol;
+    uniform vec3 keyDir,keyCol,hemiSky,hemiGround,horizonCol,glintDir,glintCol,eyePos;
     uniform float daylight,overcast;
     uniform vec3 spotPos[5],spotDir[5],spotCol[5];
     uniform vec4 spotCone[5];
@@ -214,6 +236,8 @@
     vec3 direct(vec3 n){return keyCol*max(dot(n,keyDir),0.);}
     // Shadowless copies of the nearest scene spot lights: street lamps,
     // headlights and the hand lamp. Physical falloff as in three.js r160.
+    // Two specular lobes: a sharp core and a wider sheen that stretches the
+    // reflection of a lamp into a streak across the ripples.
     void spots(vec3 P,vec3 n,vec3 V,float shine,inout vec3 diff,inout vec3 spec){
       for(int i=0;i<SPOTS;i++){
         vec3 l=spotPos[i]-P;float d=length(l);l/=d;
@@ -223,20 +247,20 @@
         float nl=max(dot(n,l),0.);
         vec3 h=normalize(l+V);
         float F=.02+.98*pow(1.-max(dot(V,h),0.),5.);
+        float nh=max(dot(n,h),0.);
         diff+=E*nl;
-        spec+=E*nl*F*(shine+8.)/(8.*PI)*pow(max(dot(n,h),0.),shine);
+        spec+=E*nl*F*((shine+8.)/(8.*PI)*pow(nh,shine)+.6*pow(nh,shine*.08));
       }
     }
     vec3 skyRefl(vec3 r,float t){
       float h=max(r.y,0.);
       vec3 night=domeColor(r);
       night*=.61+.56*grain(r.xz/(h+.21)*2.86+vec2(.016*t,0.));
-      vec3 day=mix(horizonCol,hemiSky*.42+horizonCol*.35,smoothstep(.05,.8,h));
+      vec3 day=mix(horizonCol*1.1,hemiSky*.5+horizonCol*.3,smoothstep(.05,.7,h));
       return mix(night,day,daylight);
     }
-    // In the fixed orthographic view every reflected ray leaves at the same
-    // angle, so a short march through the elevation map finds the snowy
-    // banks that hide the sky. The bridge decks are tested analytically.
+    // A short march through the elevation map finds the snowy banks that
+    // hide the sky. The bridge decks are tested analytically.
     vec2 occluders(vec3 P,vec3 r){
       vec2 dir=r.xz/max(r.y,.2);
       float land=0.;
@@ -257,21 +281,40 @@
       speck=on*(1.-smoothstep(.0,.05,r))*(1.-smoothstep(0.,.12,age));
       return o/r*on*(-x*44.)*exp(-x*x*700.)*(1.-age)*(1.-age);
     }
+    // Caustics: two warped Voronoi-edge layers (alpha of wavesTex is F2-F1)
+    // drifting against each other; their minimum is a broken, shimmering
+    // net of focused light like the one on a sandy bottom.
+    float caustic(vec2 q,float t){
+      vec2 w=(texture2D(wavesTex,q*.043+vec2(t*.006,-t*.004)).rg-.5)*.5;
+      float a=texture2D(wavesTex,q*.23+w+vec2(t*.019,t*.011)).a;
+      float b=texture2D(wavesTex,q*.23-w*.8+vec2(-t*.013,t*.017)+.37).a;
+      float la=1.-smoothstep(.0,.16,a),lb=1.-smoothstep(.0,.16,b);
+      return min(la,lb)*1.4+la*lb*.8;
+    }
     void main(){
       vec2 p=vBase;vec3 P=vPos;float t=elapsed;
-      vec3 V=normalize(vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]));
+      // Vo: the true orthographic view ray. V: ray to a virtual perspective
+      // eye, so reflections of moon, sun and lamps form a glitter path.
+      vec3 Vo=normalize(vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]));
+      vec3 V=normalize(eyePos-P);
+      // Swash band first: most of it is dry sand at any moment, so leave early.
+      float rush=0.,runR=0.;
+      if(p.x>400.&&p.x<coastX(p.y)){
+        runR=runup(p.y,t,rush);
+        if(coastX(p.y)-p.x>runR+.15)discard;
+      }
       vec4 e=landData(P.xz);
-      float depth=P.y-levelAt(e);
+      float depth=P.y-levelAt(e),deep;
       vec2 s;
-      vec3 albedo;
-      float foam=0.,ice=0.,crest=0.,film=0.,lace;
-      vec3 iceAlb=vec3(.78,.82,.86);
-      float iceGloss=0.,sparkle=1.;
+      vec3 sigma,scatter,bed;
+      float foam=0.,ice=0.,crest=0.,lace=0.,sheet=0.,rim=0.,snowTop=0.;
+      vec3 iceAlb=vec3(.8,.84,.88);
+      float sparkle=1.,shade=1.,cavity=0.;
       vec4 w1=texture2D(wavesTex,p*.071+vec2(t*.031,t*.017));
       vec4 w3=texture2D(wavesTex,p*.53+vec2(t*.083,t*.041)+.06*w1.gr);
       float churn=grain(p*2.3+w3.rg*1.4-vec2(t*.4,t*.1));
       if(p.x>400.){
-        // Cape Haven: Gerstner sea, breakers and swash on the sand.
+        // Cape Haven: Gerstner sea, breakers and the swash on the sand.
         float off=p.x-coastX(p.y);
         vec3 disp=vec3(0.),sl=vec3(0.);
         seaWaves(p,t,1.,disp,sl);
@@ -280,21 +323,37 @@
         s=sl.xz*swell+(h1-h0)*10.*vec2(1.,-coastSlope(p.y));
         const mat2 m=mat2(.84,-.544,.544,.84);
         vec4 w2=texture2D(wavesTex,m*p*.19+vec2(t*.052,-t*.021)+.03*w1.rg);
-        s+=((w1.rg-.5)*.3+((w2.rg-.5)*m)*.24+(w3.rg-.5)*.18)*mix(.5,1.,smoothstep(.5,6.,off));
+        s+=((w1.rg-.5)*.3+((w2.rg-.5)*m)*.24+(w3.rg-.5)*.18)*mix(.4,1.,smoothstep(.5,6.,off));
         crest=sl.y*swell;
-        // The shelf keeps deepening offshore beyond the 2 m of the terrain.
-        float clear=exp(-max(depth,off*.12)*.62);
-        albedo=mix(vec3(.07,.28,.3),vec3(.3,.42,.32),clear)+vec3(.3,.28,.2)*ww*.6;
-        // Foam texture: fbm streaks drawn out along the coast, cut by a
-        // threshold that falls as the amount of air in the water rises.
         vec2 sq=vec2(p.y*.55+off*.18,off*1.35)+w1.rg*.8;
         float fbm=grain(sq*1.1-vec2(0.,t*.35))*.5+grain(sq*2.9+vec2(t*.07,0.))*.3+grain(p*7.3+w3.rg)*.2;
         lace=1.-smoothstep(.02,.6,w2.a*w3.a*1.6+w1.a*.22);
-        float crestFoam=smoothstep(.42,.66,crest+.18*(w3.b-.5))*swell;
-        float edge=1.-smoothstep(.0,.05+.07*churn,depth);
-        float amount=max(max(ww,crestFoam*.8),edge*.85);
-        foam=smoothstep(1.02-amount,1.25-amount,fbm+.12*lace);
-        film=1.-smoothstep(.0,.05,depth+(churn-.5)*.03);
+        if(off<0.){
+          // Swash sheet: discard beyond the front, thin out toward it.
+          float R=runR,x=-off+(churn-.5)*.25;
+          if(x>R)discard;
+          float rel=x/max(R,.05);
+          sheet=1.;
+          depth=mix(.05,.006,rel)*mix(.55,1.,rush);
+          s*=.35;
+          float front=smoothstep(.7,.97,rel)*(1.-smoothstep(.97,1.,rel)*.4);
+          // Bubble line at the front; in the backwash it tears into thin lace.
+          float lines=smoothstep(.6,.85,fbm+.25*lace)*(1.-rush)*smoothstep(.35,.95,rel)*.6;
+          foam=max(smoothstep(1.05-.6*front,1.2-.45*front,fbm+.15*lace)*(.35+.65*rush),lines);
+        }else{
+          float crestFoam=smoothstep(.42,.66,crest+.18*(w3.b-.5))*swell;
+          float edge=1.-smoothstep(.0,.06+.08*churn,depth);
+          float amount=max(max(ww,crestFoam*.8),edge*.8);
+          foam=smoothstep(1.02-amount,1.25-amount,fbm+.12*lace);
+        }
+        // The shelf keeps deepening offshore beyond the 2 m of the terrain.
+        deep=max(depth,off*.13);
+        // Cold North Atlantic coastal water: red goes first, green-blue last.
+        sigma=vec3(.8,.17,.13);
+        scatter=vec3(.01,.058,.115);
+        // Fine sand with wave ripples, darker where wet.
+        float ripple=sin(dot(p,vec2(1.,-coastSlope(p.y)*.5))*5.1+grain(p*.9)*5.);
+        bed=vec3(.31,.26,.19)*(.82+.25*grain(p*1.7)+.08*ripple);
       }else{
         // Elk River: two-phase flow map along the analytic channel (Vlachos 2010),
         // shore-fast ice and drifting floes.
@@ -307,19 +366,23 @@
                    texture2D(wavesTex,vec2(fq.x*.36,(fq.y-L*a0)*.15)),w0);
         vec4 g=mix(texture2D(wavesTex,vec2(fq.x*.9+.17,(fq.y-L*a1)*.55+.1)),
                    texture2D(wavesTex,vec2(fq.x*.9+.6,(fq.y-L*a0)*.55+.6)),w0);
-        vec2 sf=(f.rg-.5)*.3+(g.rg-.5)*.2;
+        vec2 sf=(f.rg-.5)*.34+(g.rg-.5)*.22;
         s=fn*sf.x+fd*sf.y;
-        albedo=mix(vec3(.08,.15,.14),vec3(.24,.24,.17),exp(-max(depth,0.)*1.3));
         lace=1.-smoothstep(.02,.6,f.a*g.a*1.6);
-        // Long stretches freeze over almost completely, others stay open.
-        float frozen=smoothstep(.42,.72,grain(vec2(p.y*.0093,.37)));
-        float border=1.+2.6*grain(vec2(p.y*.061,5.3))+frozen*W*.74;
-        float shelf=border+(grain(p*.83)-.5)*1.6+(grain(p*2.9)-.5)*.55-inner;
-        float shoreIce=smoothstep(-.04,.04,shelf);
-        float nilas=smoothstep(-.8,-.05,shelf)*(1.-shoreIce);
+        deep=depth;
+        // Tannin-stained Maine river: dark tea brown in depth, olive in the shallows.
+        sigma=vec3(.95,.62,.48);
+        scatter=vec3(.012,.03,.032);
+        bed=vec3(.13,.115,.095)*(.55+.9*grain(p*1.3)*grain(p*4.1+3.));
+        // Some stretches are frozen far out, others stay open.
+        float frozen=smoothstep(.5,.8,grain(vec2(p.y*.0093,.37)));
+        float border=.7+2.2*grain(vec2(p.y*.061,5.3))+frozen*W*.55;
+        float shelf=border+(grain(p*.83)-.5)*1.5+(grain(p*2.9)-.5)*.5-inner;
+        float shoreIce=smoothstep(-.05,.05,shelf);
+        rim=smoothstep(-.22-.3*grain(p*1.3+4.),-.02,shelf)*(1.-shoreIce);
         // Floes: Voronoi cells drifting downstream, gaps from F2-F1.
         vec2 vq=vec2(acr/2.6,(p.y-t*.42)/3.4);
-        vq+=(vec2(grain(vq*.9),grain(vq.yx*.9+5.))-.5)*.7;   // warp the cells into irregular plates
+        vq+=(vec2(grain(vq*.9),grain(vq.yx*.9+5.))-.5)*.7;
         vec2 ci=floor(vq),cf=fract(vq),id=ci;
         float F1=9.,F2=9.;
         for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
@@ -328,22 +391,26 @@
           if(d<F1){F2=F1;F1=d;id=ci+c;}else if(d<F2)F2=d;
         }
         float edge=sqrt(F2)-sqrt(F1);
-        float on=step(hash12(id+3.1),.2+.45*frozen)*smoothstep(.5,1.8,inner-border);
-        float gap=.04+.16*hash12(id+9.7)*hash12(id+1.3);
-        float floe=on*smoothstep(gap,gap+.05,edge);
+        float on=step(hash12(id+3.1),.1+.4*frozen)*smoothstep(.5,1.8,inner-border);
+        float gap=.07+.18*hash12(id+9.7)*hash12(id+1.3);
+        // Plates sit a little proud: a soft rounded edge, a translucent
+        // submerged margin and a darker ring of water around them.
+        float floe=on*smoothstep(gap,gap+.04+.04*grain(p*3.3),edge);
+        rim=max(rim,on*smoothstep(gap-.03-.03*grain(p*2.1),gap,edge)*(1.-floe)*.7);
+        shade=1.-.35*on*(1.-smoothstep(gap-.2,gap-.05,edge));
         ice=max(shoreIce,floe);
-        iceAlb*=.86+.2*grain(p*1.7)+.12*on*(1.-smoothstep(.1,.22,edge));
-        // Dark, glassy new ice where the open lead meets the shelf.
-        iceAlb=mix(iceAlb,vec3(.09,.11,.12),nilas*(1.-floe));
-        ice=max(ice,nilas*.92);
-        iceGloss=nilas*(1.-floe);
-        foam=.25*on*(1.-smoothstep(.0,.05,edge))*lace+.3*(1.-smoothstep(.0,.5,-shelf))*lace*(1.-frozen);
-        film=0.;
-        sparkle=.55;
+        // Snow lies on the ice, thinner and greyer toward the open water.
+        snowTop=smoothstep(.0,.5,shelf)*shoreIce+floe*smoothstep(gap+.01,gap+.07,edge);
+        iceAlb=mix(vec3(.6,.7,.76),vec3(.84,.87,.9),snowTop)*(.9+.16*grain(p*1.7));
+        cavity=1.-smoothstep(.0,.1,snowTop);
+        foam=.3*(1.-smoothstep(.0,.6,-shelf))*lace*(1.-frozen)*(1.-shoreIce);
+        // Bubble lines drawn out along the current, away from the ice.
+        foam+=.22*smoothstep(.72,.95,g.b*.6+f.b*.4)*smoothstep(.6,1.,lace)*smoothstep(1.,3.,inner-border)*(1.-ice);
+        sparkle=.7;
       }
       #ifndef LOW
       float speck;
-      s+=melt(p,t,.18+.3*overcast,speck)*.32*(1.-ice);
+      s+=melt(p,t,.18+.3*overcast,speck)*.32*(1.-ice)*(1.-sheet);
       #endif
       vec3 n=normalize(vec3(-s.x,1.-crest*.5,-s.y));
       vec3 R=reflect(-V,n);
@@ -355,47 +422,83 @@
       env=mix(env,vec3(.8)*(ambient(up)+direct(normalize(vec3(.4,1.,.4))))/PI,occ.x);
       env=mix(env,ambient(-up)*.03,occ.y);
       vec3 sd=vec3(0.),ss=vec3(0.);
-      spots(P,n,V,700.,sd,ss);
-      // Light scattered back out of the water column.
+      spots(P,n,V,600.,sd,ss);
+      // Light reaching the water column and the bed: sky, key light, lamps.
       vec3 lit=ambient(up)+direct(up)+sd;
-      // Scattering albedo is lifted at night so the sea stays readable.
-      vec3 col=albedo*lit*mix(1.3,.55,daylight)/PI;
+      // Refraction: follow the view ray into the water to the bed.
+      vec3 rd=refract(-Vo,n,.75);
+      float cosT=max(-rd.y,.35);
+      float bedDepth=max(deep,0.);
+      #ifndef LOW
+      vec2 bedP=P.xz+rd.xz*min(bedDepth,1.6)/cosT;
+      bedDepth=max(bedDepth,P.y-levelAt(landData(bedP)));
+      #else
+      vec2 bedP=P.xz;
+      #endif
+      // Beer-Lambert: down the view path and the light's path to the bed.
+      vec3 Tv=exp(-sigma*bedDepth/cosT),Tl=exp(-sigma*bedDepth);
+      vec3 bedLight=ambient(up)*Tl+(direct(up)+sd)*Tl;
+      #ifndef LOW
+      // Caustics need sunlight and clear, shallow water.
+      float cz=caustic(bedP,t)*smoothstep(.05,.4,bedDepth)*(1.-smoothstep(1.,4.,bedDepth))*(1.-sheet);
+      bedLight+=direct(up)*Tl*cz*3.*(1.-ice);
+      #endif
+      vec3 body=bed*bedLight/PI*Tv;
+      // Single scattering toward the eye, saturating with depth.
+      vec3 inscat=scatter*lit/PI*mix(1.6,1.,daylight)*(1.-Tv);
+      body+=inscat;
+      body*=shade;
       // Subsurface glow in backlit crests (after the Atlas water talk, GDC 2019).
       vec2 toLight=normalize(keyDir.xz+1e-4);
-      float back=max(0.,dot(toLight,-normalize(V.xz)));
-      float sss=max(0.,crest)*back*back*pow(max(0.,.5-.5*dot(keyDir,n)),2.)*4.+.15*max(0.,crest)*pow(max(dot(V,n),0.),2.);
-      col+=vec3(.05,.4,.33)*keyCol*sss;
-      col=mix(col,env,F);
-      // Moon or sun glitter, broken up by gaps in the cloud deck.
+      float back=max(0.,dot(toLight,-normalize(Vo.xz)));
+      float sss=max(0.,crest)*back*back*pow(max(0.,.5-.5*dot(keyDir,n)),2.)*4.+.15*max(0.,crest)*pow(max(dot(Vo,n),0.),2.);
+      body+=vec3(.05,.4,.33)*keyCol*sss;
+      // Moon or sun glitter along the virtual eye's path, broken up by gaps in the cloud deck.
       vec3 gh=normalize(glintDir+V);
       float nh=max(dot(n,gh),0.),Fg=.02+.98*pow(1.-max(dot(V,gh),0.),5.);
       float gap=smoothstep(.34,.7,grain(p*.013+vec2(t*.011,t*.005))+.2-overcast*.3);
-      col+=glintCol*Fg*(pow(nh,1600.)*160.*sparkle+pow(nh,260.)*1.1)*(.2+.8*gap)*(1.-occ.x)+ss;
-      vec3 white=vec3(.82,.88,.92)*lit/PI*3.;
-      col=mix(col,white*(.75+.35*lace),foam*(1.-ice));
+      vec3 glint=glintCol*Fg*(pow(nh,1400.)*120.*sparkle+pow(nh,480.)*1.1+pow(nh,90.)*.12)*(.25+.75*gap)*(1.-occ.x)*(1.-.75*sheet);
+      vec3 refl=F*env+glint+ss;
+      // How much of the terrain still shows: shallow margins and the sheet
+      // fall back to the real sand or gravel below.
+      float cover=sheet>.5?0.:smoothstep(.015,.22,depth);
+      // Sheet: wet glaze with a faint sea tint.
+      vec3 glaze=sheet*scatter*lit/PI*.3;
+      vec3 white=vec3(.85,.9,.94)*lit/PI*2.6;
+      vec3 c=body*cover*(1.-F)+refl+glaze;
+      // The sheet darkens the sand beneath slightly, as a film of water does.
+      F*=1.-.4*sheet;
+      float a=1.-(1.-max(cover,sheet*.12))*(1.-F);
+      vec3 foamCol=white*(.78+.3*lace);
       #ifndef LOW
-      col=mix(col,white,speck*(1.-ice)*.7);
+      foam=max(foam,speck*.7*(1.-sheet));
       #endif
-      // Thin swash over the sand: wet sand with a glaze of sky.
-      vec3 sand=vec3(.16,.12,.08)*lit/PI+env*.18+ss*.3;
-      col=mix(col,sand,film*(1.-foam));
-      if(ice>.001){
-        vec3 iN=normalize(vec3((grain(p*3.1)-.5)*.1,1.,(grain(p*2.7+3.)-.5)*.1));
+      c=mix(c,foamCol,foam*(1.-ice));a=mix(a,1.,foam*(1.-ice));
+      if(ice+rim>.001){
+        vec3 iN=normalize(vec3((grain(p*3.1)-.5)*.14,1.,(grain(p*2.7+3.)-.5)*.14));
         vec3 di=vec3(0.),si=vec3(0.);
-        spots(P,iN,V,mix(18.,240.,iceGloss),di,si);
-        vec3 iceCol=iceAlb*(ambient(iN)+direct(iN)+di)/PI+si*mix(.6,3.,iceGloss);
-        iceCol+=iceGloss*.1*env;
-        col=mix(col,iceCol,ice);
+        spots(P,iN,V,mix(90.,14.,snowTop),di,si);
+        vec3 E=ambient(iN)+direct(iN)*1.1+di;
+        vec3 iceCol=iceAlb*E/PI*mix(.85,1.08,snowTop)*mix(2.1,1.05,daylight)*(1.-.25*cavity*(1.-snowTop))+si*mix(1.4,.35,snowTop)+F*env*(1.-snowTop);
+        // Thin, clear margin: sea-green tint over the dark water.
+        vec3 rimCol=mix(c,vec3(.36,.56,.58)*lit/PI*1.4+F*env,.55);
+        c=mix(c,rimCol,rim*(1.-ice));a=mix(a,1.,rim*(1.-ice)*.55);
+        c=mix(c,iceCol,ice);a=mix(a,1.,ice);
       }
-      gl_FragColor=vec4(col,1.-.5*F*(1.-max(ice,foam)));
+      gl_FragColor=vec4(c,a);
       #include <colorspace_fragment>
-      #include <fog_fragment>
+      #ifdef USE_FOG
+      float fogFactor=smoothstep(fogNear,fogFar,vFogDepth);
+      gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor*gl_FragColor.a,fogFactor);
+      #endif
     }`});
    const water=new T.Mesh(grid(),mat);
+   // Drawn first among transparent objects so snowflakes and smoke stay on top.
+   water.renderOrder=-1;
    water.frustumCulled=false;scene.add(water);
    const tmp=new T.Vector3(),moonDir=new T.Vector3(-.69,.44,-.58).normalize(),warmth=new T.Vector3(1,.616,.336),cool=new T.Vector3(.78,.86,1);
    let lights=[],key=null,hemi=null,rescan=0,configured=false;
-   water.onBeforeRender=(renderer,scn)=>{
+   water.onBeforeRender=(renderer,scn,camera)=>{
      if(!configured){
        configured=true;
        // `v` is play.js's Vista; its low flag covers phones and software GL.
@@ -418,6 +521,13 @@
        u.hemiGround.value.set(hemi.groundColor.r,hemi.groundColor.g,hemi.groundColor.b).multiplyScalar(hemi.intensity);
      }
      if(scn.fog)u.horizonCol.value.set(scn.fog.color.r,scn.fog.color.g,scn.fog.color.b);
+     // Virtual perspective eye on the camera axis, about 2.6 frame heights from
+     // the subject: the reflections then spread like a glitter path.
+     if(camera&&camera.isOrthographicCamera){
+       camera.getWorldDirection(tmp);
+       const dist=(camera.top-camera.bottom)/(camera.zoom||1)*2.6,base=camera.position;
+       u.eyePos.value.copy(base).addScaledVector(tmp,38.1-dist);
+     }
      // Day cycle (scene.js), read defensively: sun glitter by day, moon by night.
      const D=typeof Daycycle!=='undefined'?Daycycle:null;
      const day=D&&isFinite(D.daylight)?D.daylight:0;
@@ -431,7 +541,7 @@
        const m=D&&D.moon&&D.moon.y>0?tmp.set(D.moon.x,D.moon.y,D.moon.z).normalize():moonDir;
        u.glintDir.value.copy(m);
        const up=D?Math.min(1,Math.max(0,(D.moon?.y??.4)/.12))*(1-day):1;
-       u.glintCol.value.copy(warmth).lerp(cool,.45).multiplyScalar(.6*up);
+       u.glintCol.value.copy(warmth).lerp(cool,.8).multiplyScalar(.6*up);
      }
      // Nearest lit spots first, weighted by output.
      const c=water.position,n=mat.defines.SPOTS;

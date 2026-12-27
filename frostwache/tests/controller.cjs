@@ -50,6 +50,7 @@ function scenarios(){
  let gait;
  v.hero.userData.animate=function(...args){gait=args[4];return animate.apply(this,args)};
  bind();
+ homeStart=false; // street start by the pickup; the house start is checked separately
 
  const cross=0,circle=1,square=2,triangle=3,L1=4,L2=6,R2=7,options=9,up=12,down=13;
  function frames(n=1){for(let i=0;i<n;i++)frame(sim.now+=1000/60)}
@@ -82,7 +83,7 @@ function scenarios(){
  assert.ok(slow.speed>0&&walk.speed>1.8&&walk.speed<2.3&&run.speed>6);
  // No stamina: a long sprint keeps its pace.
  device.axes=[-1,0,0,-1];
- for(let i=0;i<10;i++){player.x=-2.7;player.z=2.55;frames(60);assert.ok(player.pace>6,'sprint without end');}
+ for(let i=0;i<10;i++){player.x=-2.7;player.z=2.55;frames(60);assert.ok(player.pace>6,'sprint without end '+i+' '+player.pace+' '+player.deep+' '+mode);}
  device.axes.fill(0);frames();
  console.log('Strafe speed (m/s):',...[slow,walk,run].map(s=>s.speed.toFixed(2)));
  button(L2);device.axes[3]=0;const yaw=player.yaw;frames(4);
@@ -99,12 +100,26 @@ function scenarios(){
  assert.equal(player.shots,0,'light trigger pressure');
  button(R2);frames();assert.equal(player.shots,1);assert.ok(activeShot.visible);
  frames(10);assert.ok(player.shots>1,'sustained fire');
- // Endless magazine: four seconds of fire never pause for a reload.
- const burst=player.shots;frames(240);
- assert.ok(player.shots-burst>=32,'fire rate holds without reloading');
- button(R2,0);device.axes[2]=0;
- tap(square);assert.ok(!('mag' in player)&&!('reserve' in player)&&!('reload' in player),'no ammunition to manage');
- tap(down);assert.notEqual(v.zoom,1);
+ // Held fire empties the 30-round magazine, then a reload starts by itself
+ // (1.6 s, no shots meanwhile) and fire resumes with a full magazine.
+ frames(240);
+ assert.equal(player.shots,MAG,'one magazine of sustained fire');
+ assert.ok(player.reload>0||player.mag===MAG,'auto reload on an empty magazine');
+ const reloaded=player.shots;
+ frames(60);
+ assert.equal(player.shots,reloaded,'no shots while reloading');
+ frames(60);
+ assert.ok(player.shots>reloaded&&player.mag<MAG,'fire resumes after the reload');
+ button(R2,0);device.axes[2]=0;frames();
+ // Square reloads a partly spent magazine; the reserve is endless.
+ const left=player.mag;assert.ok(left>0&&left<MAG);
+ tap(square);assert.ok(player.reload>0,'square starts a reload');assert.equal(player.mag,left);
+ frames(100);assert.equal(player.mag,MAG);assert.equal(player.reload,0);
+ tap(square);assert.equal(player.reload,0,'a full magazine does not reload');
+ assert.ok(!('reserve' in player),'no reserve to manage');
+ assert.match($('keys').innerHTML,/□<\/kbd>Nachladen/);
+ // Down steps the zoom from the widest start in.
+ assert.equal(v.zoom,ZOOM_FAR);tap(down);assert.equal(v.zoom,1);tap(down);assert.equal(v.zoom,ZOOM_NEAR);tap(down);assert.equal(v.zoom,ZOOM_FAR);
 
  tap(options);assert.equal(mode,'pause');assert.equal(document.activeElement,$('resume'));
  tap(down);assert.equal(document.activeElement,$('again'));

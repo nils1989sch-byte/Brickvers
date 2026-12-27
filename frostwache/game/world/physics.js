@@ -451,3 +451,72 @@ var Fx=(()=>{
  function clear(){if(!ready)return;for(const k in sys){const p=sys[k];for(let i=0;i<p.max;i++)p.s[i*10+6]=9;p.live=0;p.mesh.visible=false;}}
  return {emit,fire,sparks,update,clear};
 })();
+
+// Rigid tumbling of knocked-over street furniture (county.js loose props):
+// one box of mass 1 with its inertia, gravity and impulse contacts at the
+// eight corners against a floor function, Coulomb friction, sleep at rest.
+// Tumble.start(obj,box,vel,spin) where box={min,max} local bounds of obj
+// (origin at the base), vel/spin {x,y,z}; Tumble.step(body,dt,floor) moves
+// obj and returns false once it lies still.
+var Tumble=(()=>{
+ const T=THREE,r=new T.Vector3(),vp=new T.Vector3(),tmp=new T.Vector3(),tt=new T.Vector3(),jw=new T.Vector3(),dq=new T.Quaternion(),inv=new T.Quaternion();
+ const corners=[];for(let i=0;i<8;i++)corners.push([i&1,i>>1&1,i>>2&1]);
+ function start(obj,box,vel,spin){
+  const min=box.min,max=box.max,c=new T.Vector3().addVectors(min,max).multiplyScalar(.5);
+  const sx=max.x-min.x,sy=max.y-min.y,sz=max.z-min.z;
+  // Solid box inertia, padded so thin plates do not spin unrealistically fast.
+  const I=new T.Vector3((sy*sy+sz*sz)/12+.02,(sx*sx+sz*sz)/12+.02,(sx*sx+sy*sy)/12+.02);
+  const q=obj.quaternion.clone(),p=c.clone().applyQuaternion(q).add(obj.position);
+  const pts=corners.map(([a,b,d])=>new T.Vector3(a?max.x:min.x,b?max.y:min.y,d?max.z:min.z).sub(c));
+  return {obj,c,q,p,v:new T.Vector3(vel.x,vel.y,vel.z),w:new T.Vector3(spin.x,spin.y,spin.z),I,pts,still:0,age:0};
+ }
+ // World-space inverse inertia applied to a vector.
+ function applyInv(b,vec){
+  inv.copy(b.q).invert();vec.applyQuaternion(inv);
+  vec.set(vec.x/b.I.x,vec.y/b.I.y,vec.z/b.I.z);
+  return vec.applyQuaternion(b.q);
+ }
+ function sub(b,dt,floor){
+  b.v.y-=9.81*dt;
+  b.p.addScaledVector(b.v,dt);
+  dq.set(b.w.x*dt*.5,b.w.y*dt*.5,b.w.z*dt*.5,0).multiply(b.q);
+  b.q.set(b.q.x+dq.x,b.q.y+dq.y,b.q.z+dq.z,b.q.w+dq.w).normalize();
+  let lift=0,touch=0;
+  for(const k of b.pts){
+   r.copy(k).applyQuaternion(b.q);
+   const x=b.p.x+r.x,y=b.p.y+r.y,z=b.p.z+r.z,g=floor(x,z),pen=g-y;
+   if(pen<=0)continue;
+   touch++;lift=Math.max(lift,pen);
+   vp.crossVectors(b.w,r).add(b.v);
+   if(vp.y>=0)continue;
+   // Normal impulse with a little bounce; K = 1/m + n·((I⁻¹(r×n))×r).
+   jw.set(-r.z,0,r.x); // r × (0,1,0)
+   tmp.copy(jw);applyInv(b,tmp);
+   const K=1+tt.crossVectors(tmp,r).y,e=vp.y<-2?.22:0;
+   const j=-(1+e)*vp.y/K;
+   b.v.y+=j;b.w.addScaledVector(tmp,j);
+   // Friction against the sliding contact, snow is grabby.
+   const tx=vp.x,tz=vp.z,tl=Math.hypot(tx,tz);
+   if(tl>1e-4){
+    const jt=Math.min(.55*j,tl/(K+.5)),ux=-tx/tl*jt,uz=-tz/tl*jt;
+    b.v.x+=ux;b.v.z+=uz;
+    jw.set(0,0,0).crossVectors(r,tmp.set(ux,0,uz));applyInv(b,jw);b.w.add(jw);
+   }
+  }
+  if(lift)b.p.y+=lift*.8;
+  if(touch){b.w.multiplyScalar(Math.exp(-1.6*dt));b.v.x*=Math.exp(-.8*dt);b.v.z*=Math.exp(-.8*dt);}
+  return touch;
+ }
+ function step(b,dt,floor){
+  b.age+=dt;
+  const n=dt>1/50?3:2,h=dt/n;let touch=0;
+  for(let i=0;i<n;i++)touch+=sub(b,h,floor);
+  b.obj.quaternion.copy(b.q);
+  b.obj.position.copy(b.c).applyQuaternion(b.q).negate().add(b.p);
+  const calm=touch&&b.v.lengthSq()<.04&&b.w.lengthSq()<.09;
+  b.still=calm?b.still+dt:0;
+  if(b.still>.5||b.age>12||b.p.y<-40){b.v.set(0,0,0);b.w.set(0,0,0);return false;}
+  return true;
+ }
+ return {start,step};
+})();

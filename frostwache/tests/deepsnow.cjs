@@ -72,6 +72,18 @@ assert(s2.cover(cx,cy)<.02,'crate buried '+s2.cover(cx,cy));
 const leeIn=s2.cover(cx-10+4+2.5,cy+8),windward=driftDepth(cx-10+4+2.5,cy+8);
 assert(leeIn>windward*0+.2,'no cornice '+leeIn);
 assert(s2.cover(cx-10-4-.5,cy+8)<.05,'wall not sheltered');
+// Plough banks raise the same snow field; a tyre cuts through the whole bank.
+Berms.paint(30,6.9,Math.PI/2,6,1.2,6.75,1.3);
+const s3=new Snowpack();s3.follow(30,6.9,0);
+let bankTop=0;for(let d=5;d<10;d+=.1)bankTop=Math.max(bankTop,s3.cover(30,d));
+assert(bankTop>.85&&bankTop<1.8,'bank '+bankTop);
+assert(s3.cover(30,3)===0&&s3.cover(30,4.4)<.01,'lane stays clear');
+assert(s3.cover(40,6.9)===driftDepth(40,6.9),'bank ends');
+const bz=6.75;
+for(let k=0;k<14;k++)s3.stamp(30,bz-.35+k*.05,0,true);
+assert(s3.depthAt(30,bz)<.3,'tyre through bank '+s3.depthAt(30,bz));
+Berms.clear();
+assert(s3.cover(30,bz)===driftDepth(30,bz));
 console.log('deepest',deepest.toFixed(2),'mean',(sum/count).toFixed(3),'town',(town/tn).toFixed(3),
- 'knee spot',deep.map(v=>v.toFixed(1)),'cover',cover.toFixed(2),'floor',footFloor.toFixed(2),'belly',middle.toFixed(2),'lee',leeIn.toFixed(2));
+ 'knee spot',deep.map(v=>v.toFixed(1)),'cover',cover.toFixed(2),'floor',footFloor.toFixed(2),'belly',middle.toFixed(2),'lee',leeIn.toFixed(2),'bank',bankTop.toFixed(2));
 `,{THREE,console,assert,Math});
