@@ -1,10 +1,13 @@
-extends Node2D
-## An explorable 2.5D location (high-angle view, walk in all directions). Walk with Lotti, raise the camera, frame an
-## animal from the Fotoliste and snap it. All five → the next trip unlocks.
+extends Node
+## An explorable 3D location. The world is real 3D (toon-shaded shapes, sky, light and
+## shadows); Lotti and the animals are flat 2D cut-outs standing in it. Walk around,
+## raise the camera (first-person view), frame an animal and snap it.
 
 const Levels := preload("res://scripts/levels.gd")
 const Player := preload("res://scripts/player.gd")
 const Animal := preload("res://scripts/animal.gd")
+const Builder := preload("res://scripts/world3d/builder.gd")
+const T := preload("res://scripts/world3d/toon.gd")
 const Viewfinder := preload("res://scripts/ui/viewfinder.gd")
 const Reveal := preload("res://scripts/ui/reveal.gd")
 const PhotoList := preload("res://scripts/ui/photolist.gd")
@@ -13,23 +16,21 @@ const CameraButton := preload("res://scripts/ui/camera_button.gd")
 const VIEW := Vector2(1280, 720)
 const FRAME := Rect2(230, 92, 820, 520)
 const ZOOM_MIN := 1.0
-const ZOOM_MAX := 3.2
+const ZOOM_MAX := 3.5
+const FOLLOW_OFFSET := Vector3(0, 4.3, 6.4)   # camera position relative to Lotti
+const FOLLOW_FOV := 46.0
+const SNAP_FOV := 62.0                         # field of view at zoom 1
+const EYE := 0.95                              # eye height in camera mode
 
 var args := {}
 var level_id := "garden"
 var L: Dictionary
-var world_size := Vector2.ZERO
-var world: Node2D
-var cam: Camera2D
-var player: Node2D
+var world: Node3D
+var cam: Camera3D
+var player: Node3D
 var animals: Array = []
-var sorter: Node2D
-var walk_rect := Rect2()
+var bounds := Rect2()     # walkable area on the ground (x, z)
 var blockers: Array = []
-var fg_layer: CanvasLayer
-var fg_sprites: Array = []
-const EXPLORE_ZOOM := 0.82
-const FG_SCALE := 0.62
 
 var ui: CanvasLayer
 var viewfinder: ColorRect
@@ -44,11 +45,12 @@ var done_panel: Control
 
 var snapping := false
 var busy := false
-var zoom := 1.5
-var look := Vector2.ZERO
-var _mouse_look := Vector2.ZERO
+var zoom := 1.3
+var yaw := 0.0     # camera mode: turning left/right (radians, 0 = looking into the scene)
+var pitch := 0.0   # camera mode: looking up/down
 var _bubble_t := 0.0
 var _was_done := false
+var _t := 0.0
 
 
 func _ready() -> void:
@@ -63,144 +65,108 @@ func _ready() -> void:
 # ------------------------------------------------------------------ building
 
 func _build_world() -> void:
-	world = Node2D.new()
+	world = Node3D.new()
 	add_child(world)
-	var bg := Sprite2D.new()
-	bg.texture = Game.tex(L["bg"])
-	bg.centered = false
-	world.add_child(bg)
-	world_size = Vector2(bg.texture.get_width(), bg.texture.get_height())
-	var w: Array = L["walk"]
-	walk_rect = Rect2(w[0] * world_size.x, w[1] * world_size.y, (w[2] - w[0]) * world_size.x, (w[3] - w[1]) * world_size.y)
-	for b in L["blockers"]:
-		blockers.append([Vector2(b[0], b[1]) * world_size, Vector2(b[2], b[3]) * world_size])
-
-	# everything standing on the ground is depth-sorted by its feet (y)
-	sorter = Node2D.new()
-	sorter.y_sort_enabled = true
-	world.add_child(sorter)
-	for pr in L["props"]:
-		var sp := Sprite2D.new()
-		sp.texture = Game.tex("res://assets/props/%s.png" % pr[0])
-		var pos := Vector2(pr[1], pr[2]) * world_size
-		var sc: float = pr[3] * depth_scale(pos.y) / sp.texture.get_height()
-		sp.position = pos
-		sp.scale = Vector2(sc, sc)
-		sp.offset = Vector2(0, -sp.texture.get_height() / 2.0 + 6.0)
-		sp.flip_h = pr[4]
-		sorter.add_child(sp)
-		# you cannot walk through the trunk / base of a prop
-		var bw: float = sp.texture.get_width() * sc * 0.22
-		blockers.append([pos + Vector2(0, -4), Vector2(bw, bw * 0.35)])
+	var b := Builder.new()
+	b.build(level_id, world)
+	blockers = b.blockers
+	var bd: Array = L["bounds"]
+	bounds = Rect2(bd[0], bd[1], bd[2] - bd[0], bd[3] - bd[1])
 
 	player = Player.new()
 	player.lvl = self
 	var st: Array = L["start"]
-	player.position = Vector2(st[0], st[1]) * world_size
+	player.position = Vector3(st[0], 0, st[1])
+	world.add_child(player)
 
-	cam = Camera2D.new()
-	cam.limit_left = 0
-	cam.limit_top = 0
-	cam.limit_right = int(world_size.x)
-	cam.limit_bottom = int(world_size.y)
-	cam.position_smoothing_enabled = true
-	cam.position_smoothing_speed = 5.0
-	cam.zoom = Vector2(EXPLORE_ZOOM, EXPLORE_ZOOM)
-	cam.position = player.position + Vector2(0, -90)
+	cam = Camera3D.new()
+	cam.fov = FOLLOW_FOV
+	cam.near = 0.1
+	cam.far = 250.0
 	world.add_child(cam)
+	cam.global_transform = _follow_xf()
 	cam.make_current()
 
 	for t in L["targets"]:
 		var a := Animal.new()
 		a.lvl = self
-		a.setup(t, level_id, world_size)
-		a.cam = cam
+		a.setup(t, level_id)
 		a.player = player
-		sorter.add_child(a)
+		world.add_child(a)
 		animals.append(a)
-	sorter.add_child(player)
 	_add_motes()
-	_add_foreground()
-
-
-## 1.0 at the front edge of the walkable ground, far_scale at its back edge.
-func depth_scale(y: float) -> float:
-	var d := (y - walk_rect.position.y) / maxf(walk_rect.size.y, 1.0)
-	return maxf(0.3, lerpf(L["far_scale"], 1.0, d))
-
-
-## Keeps a point inside the walkable ground and pushes it out of blockers.
-func resolve_walk(p: Vector2) -> Vector2:
-	p.x = clampf(p.x, walk_rect.position.x, walk_rect.end.x)
-	p.y = clampf(p.y, walk_rect.position.y, walk_rect.end.y)
-	for b in blockers:
-		var c: Vector2 = b[0]
-		var r: Vector2 = b[1]
-		var q := (p - c) / r
-		var l := q.length()
-		if l < 1.0:
-			if l < 0.001:
-				q = Vector2(0, 1)
-				l = 1.0
-			p = c + q / l * r * 1.001
-	return p
-
-
-func _add_foreground() -> void:
-	# big plants right in front of the camera, moving faster than the world (parallax)
-	fg_layer = CanvasLayer.new()
-	fg_layer.layer = 1
-	add_child(fg_layer)
-	var tex: Texture2D = Game.tex(L["fg"])
-	for i in 2:
-		var sp := Sprite2D.new()
-		sp.texture = tex
-		sp.centered = false
-		sp.flip_h = i == 1
-		fg_layer.add_child(sp)
-		fg_sprites.append(sp)
-
-
-func _update_foreground() -> void:
-	if fg_sprites.is_empty():
-		return
-	var center := cam.get_screen_center_position()
-	var tex_w: float = fg_sprites[0].texture.get_width() * FG_SCALE
-	var tex_h: float = fg_sprites[0].texture.get_height() * FG_SCALE
-	var off := fposmod(center.x * 1.35, tex_w * 2.0)
-	var view_bottom := center.y + VIEW.y / (2.0 * cam.zoom.y)
-	var below := (world_size.y - view_bottom) * 1.6 * cam.zoom.y
-	for i in fg_sprites.size():
-		var sp: Sprite2D = fg_sprites[i]
-		sp.scale = Vector2(FG_SCALE, FG_SCALE)
-		var x := -off + i * tex_w
-		if x < -tex_w:
-			x += tex_w * 2.0
-		sp.position = Vector2(x, VIEW.y - tex_h * 0.62 + below)
-		sp.modulate.a = 0.0 if snapping else 1.0
 
 
 func _add_motes() -> void:
-	var p := CPUParticles2D.new()
-	p.amount = 40
-	p.lifetime = 9.0
-	p.preprocess = 9.0
-	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	p.emission_rect_extents = Vector2(world_size.x / 2.0, world_size.y / 2.0)
-	p.position = world_size / 2.0
-	p.direction = Vector2(1, -0.3)
-	p.spread = 40.0
-	p.gravity = Vector2(0, -4)
-	p.initial_velocity_min = 6.0
-	p.initial_velocity_max = 22.0
-	p.scale_amount_min = 2.5
-	p.scale_amount_max = 5.0
+	# floating pollen / sparkles in the light
+	var p := CPUParticles3D.new()
+	p.amount = 60
+	p.lifetime = 8.0
+	p.preprocess = 8.0
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(bounds.size.x / 2.0 + 4.0, 2.5, bounds.size.y / 2.0 + 4.0)
+	p.position = Vector3(bounds.get_center().x, 2.5, bounds.get_center().y)
+	p.direction = Vector3(1, 0.2, 0)
+	p.spread = 60.0
+	p.gravity = Vector3(0, 0.03, 0)
+	p.initial_velocity_min = 0.1
+	p.initial_velocity_max = 0.35
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.0
+	var q := QuadMesh.new()
+	q.size = Vector2(0.09, 0.09)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = T.star_tex()
+	q.material = m
+	p.mesh = q
 	p.color = L["mote"]
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.2, 0.8, 1.0])
 	g.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
 	p.color_ramp = g
 	world.add_child(p)
+
+
+## Keeps a point inside the walkable area and pushes it out of blockers.
+func clamp_walk(p: Vector3) -> Vector3:
+	var q := Vector2(clampf(p.x, bounds.position.x, bounds.end.x), clampf(p.z, bounds.position.y, bounds.end.y))
+	for bl in blockers:
+		var c: Vector2 = bl[0]
+		var r: Vector2 = bl[1] + Vector2(0.3, 0.3)   # Lotti's own width
+		var d := (q - c) / r
+		var l := d.length()
+		if l < 1.0:
+			if l < 0.001:
+				d = Vector2(0, 1)
+				l = 1.0
+			q = c + d / l * r * 1.001
+	return Vector3(q.x, 0, q.y)
+
+
+func _follow_xf() -> Transform3D:
+	var focus: Vector3 = player.position + Vector3(0, 0.7, -0.8)
+	var xf := Transform3D(Basis(), player.position + FOLLOW_OFFSET)
+	return xf.looking_at(focus, Vector3.UP)
+
+
+func _eye() -> Vector3:
+	return player.position + Vector3(0, EYE, 0)
+
+
+func _snap_xf() -> Transform3D:
+	var basis := Basis.from_euler(Vector3(pitch, yaw, 0))
+	return Transform3D(basis, _eye())
+
+
+## Turns the camera (camera mode) so it looks at a point.
+func aim_at(p: Vector3) -> void:
+	var d := p - _eye()
+	yaw = atan2(-d.x, -d.z)
+	pitch = atan2(d.y, Vector2(d.x, d.z).length())
 
 
 func _build_ui() -> void:
@@ -287,41 +253,38 @@ func _update_bubble(delta: float) -> void:
 	if _bubble_t <= 0.0 or snapping:
 		bubble.visible = false
 		return
-	var sp: Vector2 = player.get_global_transform_with_canvas().origin
-	var p := sp + Vector2(-bubble.size.x * 0.3, -player.height_now() * cam.zoom.y - bubble.size.y - 24)
+	var sp := cam.unproject_position(player.head_pos())
+	var p := sp + Vector2(-bubble.size.x * 0.3, -bubble.size.y - 12)
 	p.x = clampf(p.x, 10, VIEW.x - bubble.size.x - 10)
-	p.y = maxf(p.y, 150)
+	p.y = clampf(p.y, 150, VIEW.y - 200)
 	bubble.position = p
 
 
 # ------------------------------------------------------------------ loop
 
 func _process(delta: float) -> void:
+	_t += delta
 	_update_bubble(delta)
-	_update_foreground()
+	for f in get_tree().get_nodes_in_group("flicker"):
+		f.scale = Vector3(1.0 + sin(_t * 17.0 + f.position.z * 9.0) * 0.08, 1.0 + sin(_t * 13.0) * 0.15, 1.0)
+	for w in get_tree().get_nodes_in_group("wave"):
+		w.position.z = -9.2 + sin(_t * 0.9) * 0.45
+		w.transparency = 0.15 + (sin(_t * 0.9) * 0.5 + 0.5) * 0.4
 	if busy:
 		return
 	if snapping:
 		var pan := Input.get_vector("left", "right", "up", "down")
-		look += pan * 520.0 * delta / zoom
+		yaw -= pan.x * 1.3 * delta / zoom
+		pitch = clampf(pitch - pan.y * 1.0 * delta / zoom, -1.25, 1.0)
 		if Input.is_action_pressed("zoom_in"):
-			_set_zoom(zoom + 1.2 * delta)
+			_set_zoom(zoom + 1.4 * delta)
 		if Input.is_action_pressed("zoom_out"):
-			_set_zoom(zoom - 1.2 * delta)
-		var eye := _eye()
-		var center := eye + look
-		center.x = clampf(center.x, VIEW.x / (2.0 * zoom), world_size.x - VIEW.x / (2.0 * zoom))
-		center.y = clampf(center.y, VIEW.y / (2.0 * zoom), world_size.y - VIEW.y / (2.0 * zoom))
-		look = center - eye
-		cam.position = center
-		cam.zoom = cam.zoom.lerp(Vector2(zoom, zoom), 10.0 * delta)
-		# face the direction we look at
-		if absf(look.x) > 40.0:
-			player.facing = signf(look.x)
-			player.view = "side"
+			_set_zoom(zoom - 1.4 * delta)
+		cam.global_transform = cam.global_transform.interpolate_with(_snap_xf(), minf(1.0, 18.0 * delta))
+		cam.fov = lerpf(cam.fov, SNAP_FOV / zoom, minf(1.0, 12.0 * delta))
 		var hit := _find_target()
 		if hit.has("animal"):
-			var a: Node2D = hit["animal"]
+			var a: Node3D = hit["animal"]
 			var known := Game.has_photo(level_id, a.tid)
 			if hit["ok"]:
 				viewfinder.good = not known
@@ -333,12 +296,8 @@ func _process(delta: float) -> void:
 			viewfinder.good = false
 			viewfinder.caption = ""
 	else:
-		cam.position = player.position + Vector2(player.facing * 60.0, -player.height_now() * 0.6)
-		cam.zoom = cam.zoom.lerp(Vector2(EXPLORE_ZOOM, EXPLORE_ZOOM), 8.0 * delta)
-
-
-func _eye() -> Vector2:
-	return player.position + Vector2(0, -player.height_now() * 0.8)
+		cam.global_transform = cam.global_transform.interpolate_with(_follow_xf(), minf(1.0, 5.0 * delta))
+		cam.fov = lerpf(cam.fov, FOLLOW_FOV, minf(1.0, 8.0 * delta))
 
 
 func _set_zoom(z: float) -> void:
@@ -377,12 +336,17 @@ func _unhandled_input(event: InputEvent) -> void:
 					_set_zoom(zoom - 0.15)
 		else:
 			if event.button_index == MOUSE_BUTTON_LEFT:
-				var wp: Vector2 = world.get_global_mouse_position()
-				player.target = resolve_walk(wp)
+				# walk to the clicked spot on the ground
+				var o := cam.project_ray_origin(event.position)
+				var n := cam.project_ray_normal(event.position)
+				if n.y < -0.01:
+					var hitp := o + n * (-o.y / n.y)
+					player.walk_to(clamp_walk(hitp))
 			elif event.button_index == MOUSE_BUTTON_RIGHT:
 				_set_snapping(true)
 	if event is InputEventMouseMotion and snapping:
-		look += event.relative * 0.9 / zoom
+		yaw -= event.relative.x * 0.0032 / zoom
+		pitch = clampf(pitch - event.relative.y * 0.0032 / zoom, -1.25, 1.0)
 
 
 func _set_snapping(on: bool) -> void:
@@ -394,20 +358,19 @@ func _set_snapping(on: bool) -> void:
 	viewfinder.visible = on
 	photolist.visible = not on
 	# first-person view through the camera: Lotti steps out of the picture
-	player.create_tween().tween_property(player, "modulate:a", 0.0 if on else 1.0, 0.2)
+	player.set_hidden(on)
 	if on:
 		Game.sfx("whoosh", 0.05, -6.0)
 		match player.view:
 			"front":
-				look = Vector2(0, 160)
+				yaw = PI
 			"back":
-				look = Vector2(0, -220)
+				yaw = 0.0
 			_:
-				look = Vector2(player.facing * 260.0, -20.0)
+				yaw = -PI / 2.0 * player.facing
+		pitch = -0.12
 		_set_zoom(1.3)
-		cam.position_smoothing_enabled = false
 	else:
-		cam.position_smoothing_enabled = true
 		viewfinder.good = false
 		viewfinder.caption = ""
 	_update_hint()
@@ -418,7 +381,6 @@ func _update_hint() -> void:
 		hint.text = "Maus/Pfeile = schauen   ·   Klick/Leertaste = Foto   ·   Mausrad = Zoom   ·   Esc = zurück"
 	else:
 		hint.text = "WASD/Pfeile oder Klick = laufen   ·   Leertaste oder Kamera-Knopf = Kamera"
-
 
 # ------------------------------------------------------------------ photos
 
@@ -469,7 +431,7 @@ func _take_photo() -> void:
 	var is_new := false
 	var sticker := ""
 	if hit.has("animal") and hit["ok"]:
-		var a: Node2D = hit["animal"]
+		var a: Node3D = hit["animal"]
 		sticker = a.tid
 		is_new = Game.add_photo(level_id, a.tid, photo)
 		if a.info.get("secret", false):

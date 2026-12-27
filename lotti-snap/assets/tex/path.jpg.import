@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://crvstag1kte7g"
-path="res://.godot/imported/umbrella.png-15edcd5f90d5d83f158a7baa26b4a3e0.ctex"
+uid="uid://sg5ep6hqxwjs"
+path="res://.godot/imported/path.jpg-deec55fc48dfb01eaaffaaac476403ce.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/props/umbrella.png"
-dest_files=["res://.godot/imported/umbrella.png-15edcd5f90d5d83f158a7baa26b4a3e0.ctex"]
+source_file="res://assets/tex/path.jpg"
+dest_files=["res://.godot/imported/path.jpg-deec55fc48dfb01eaaffaaac476403ce.ctex"]
 
 [params]
 

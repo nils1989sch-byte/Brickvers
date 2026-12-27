@@ -48,19 +48,18 @@ func _run_test(opts: Dictionary) -> void:
 		for a in lvl.animals:
 			if a.tid == opts["snap"]:
 				target = a
-		lvl.player.position = lvl.resolve_walk(target.base + Vector2(-260.0, 160.0))
+		lvl.player.position = lvl.clamp_walk(target.base + Vector3(-1.2, 0, 2.6))
 		lvl._set_snapping(true)
 		await get_tree().create_timer(0.3).timeout
-		lvl._set_zoom(float(opts.get("zoom", "1.8")))
+		lvl._set_zoom(float(opts.get("zoom", "1.6")))
 		for i in 40:
-			var mid: Vector2 = target.global_position + target.sprite.position + Vector2(0, -target.info["h"] * target.SIZE * 0.5 * lvl.depth_scale(target.base.y))
-			lvl.look = mid - lvl._eye()
+			lvl.aim_at(target.center())
 			await get_tree().process_frame
 		if opts.has("shot_vf"):
 			await get_tree().create_timer(0.4).timeout
 			await _save_shot(opts["shot_vf"])
-		var mid2: Vector2 = target.global_position + target.sprite.position + Vector2(0, -target.info["h"] * target.SIZE * 0.5 * lvl.depth_scale(target.base.y))
-		lvl.look = mid2 - lvl._eye()
+		lvl.aim_at(target.center())
+		lvl.cam.global_transform = lvl._snap_xf()
 		await get_tree().process_frame
 		print("DBG vf size ", lvl.viewfinder.size, " vis ", lvl.viewfinder.is_visible_in_tree(), " flash ", lvl.flash.size, " reveal ", lvl.reveal.size, " bubble ", lvl.bubble.size)
 		lvl._take_photo()

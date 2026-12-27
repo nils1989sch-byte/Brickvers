@@ -1,22 +1,26 @@
-extends Node2D
-## Lotti in the 2.5D world: walks freely over the ground (left/right/up/down),
-## gets smaller further back, shows side, front and back views, raises her camera.
+extends Node3D
+## Lotti: a flat 2D cut-out walking through the 3D world. She always faces the camera
+## (billboard) and switches between side, front and back drawings while walking.
 
-const SPEED := 300.0
-const HEIGHT := 200.0   # on-screen height at the very front of the scene
+const T := preload("res://scripts/world3d/toon.gd")
 
-var lvl: Node            # the level (gives depth_scale, walk area, blockers)
+const SPEED := 4.0     # meters per second
+const HEIGHT := 1.3    # meters
+
+var lvl: Node
 var tex_walk: Array[Texture2D] = []
 var tex_idle: Texture2D
 var tex_cam: Texture2D
 var tex_front: Texture2D
 var tex_back: Texture2D
-var sprite: Sprite2D
-var target := Vector2(NAN, NAN)
+var sprite: Sprite3D
+var shadow: MeshInstance3D
+var has_target := false
+var target := Vector3.ZERO
 var camera_mode := false
-var facing := 1.0          # -1 left, 1 right (side view)
+var facing := 1.0          # -1 left, 1 right
 var view := "side"         # side / front / back
-var vel := Vector2.ZERO
+var vel := Vector3.ZERO
 var _t := 0.0
 var _frame_t := 0.0
 var _frame := 0
@@ -29,52 +33,52 @@ func _ready() -> void:
 	tex_cam = Game.sprite_tex("lotti_camera")
 	tex_front = Game.sprite_tex("lotti_front")
 	tex_back = Game.sprite_tex("lotti_back")
-	sprite = Sprite2D.new()
-	sprite.texture = tex_idle
+	sprite = T.billboard(tex_idle)
 	add_child(sprite)
+	shadow = T.blob(0.42)
+	add_child(shadow)
 
 
-func _base_scale(tex: Texture2D) -> float:
-	return HEIGHT * lvl.depth_scale(position.y) / tex.get_height()
+func walk_to(p: Vector3) -> void:
+	target = p
+	has_target = true
 
 
 func _process(delta: float) -> void:
 	_t += delta
-	var input := Vector2.ZERO
+	var input := Vector3.ZERO
 	if not camera_mode:
-		input = Input.get_vector("left", "right", "up", "down")
+		var v := Input.get_vector("left", "right", "up", "down")
+		input = Vector3(v.x, 0, v.y)
 		if input.length() > 0.1:
-			target = Vector2(NAN, NAN)
-		elif not is_nan(target.x):
+			has_target = false
+		elif has_target:
 			var d := target - position
-			if d.length() < 10.0:
-				target = Vector2(NAN, NAN)
+			d.y = 0
+			if d.length() < 0.15:
+				has_target = false
 			else:
 				input = d.normalized()
-	var ds: float = lvl.depth_scale(position.y)
-	var want := input * SPEED * Vector2(1.0, 0.72) * (0.55 + 0.45 * ds)
-	vel = vel.move_toward(want, SPEED * 7.0 * delta)
-	var np := position + vel * delta
-	np = lvl.resolve_walk(np)
-	if np.distance_to(position + vel * delta) > 2.0 and not is_nan(target.x):
-		# bumped into something while walking to a click: give up
-		if vel.length() < 30.0:
-			target = Vector2(NAN, NAN)
+	vel = vel.move_toward(input * SPEED, SPEED * 7.0 * delta)
+	var want := position + vel * delta
+	var np: Vector3 = lvl.clamp_walk(want)
+	# walking into something on the way to a click: give up
+	if has_target and np.distance_to(position) < SPEED * delta * 0.2 and vel.length() > 1.0:
+		has_target = false
 	position = np
 
-	var moving := vel.length() > 25.0
+	var moving := vel.length() > 0.4
 	if moving:
-		if absf(vel.x) > absf(vel.y) * 0.8:
+		if absf(vel.x) > absf(vel.z) * 0.8:
 			view = "side"
 			facing = signf(vel.x)
-		elif vel.y > 0.0:
+		elif vel.z > 0.0:
 			view = "front"
 		else:
 			view = "back"
 
 	var tex: Texture2D = tex_idle
 	var bob := 0.0
-	var rot := 0.0
 	var flip := facing < 0.0
 	if camera_mode:
 		tex = tex_cam
@@ -85,8 +89,7 @@ func _process(delta: float) -> void:
 			_frame = (_frame + 1) % 2
 			if _frame == 0:
 				Game.sfx("step", 0.15, -14.0)
-		bob = absf(sin(_t * 11.0)) * 7.0
-		rot = sin(_t * 11.0) * 0.04
+		bob = absf(sin(_t * 11.0)) * 0.06
 		match view:
 			"side":
 				tex = tex_walk[_frame]
@@ -104,38 +107,35 @@ func _process(delta: float) -> void:
 			"back":
 				tex = tex_back
 				flip = false
-			_:
-				tex = tex_idle
 	sprite.texture = tex
 	sprite.flip_h = flip
-	var s := _base_scale(tex)
-	if not moving and not camera_mode:
+	sprite.pixel_size = HEIGHT / tex.get_height()
+	# feet on the node origin
+	sprite.offset = Vector2(0, tex.get_height() / 2.0)
+	var sq := Vector3.ONE
+	if moving:
+		var s := sin(_t * 22.0) * 0.03
+		sq = Vector3(1.0 + s, 1.0 - s, 1.0)
+	elif not camera_mode:
 		var breathe := sin(_t * 2.4) * 0.012
-		sprite.scale = Vector2(s * (1.0 - breathe), s * (1.0 + breathe))
-	else:
-		sprite.scale = Vector2(s, s)
-	sprite.offset = Vector2(0, -tex.get_height() / 2.0)
-	sprite.rotation = lerpf(sprite.rotation, rot, 12.0 * delta)
-	sprite.position.y = -bob * ds
+		sq = Vector3(1.0 - breathe, 1.0 + breathe, 1.0)
+	sprite.scale = sq
+	sprite.position.y = bob
 	if _happy > 0.0:
 		_happy -= delta
-		sprite.position.y -= absf(sin(_happy * 14.0)) * 30.0 * ds * (_happy / 0.9)
-	queue_redraw()
+		sprite.position.y += absf(sin(_happy * 14.0)) * 0.3 * (_happy / 0.9)
+	shadow.scale = Vector3.ONE * (1.0 - sprite.position.y * 0.8)
 
 
 func cheer() -> void:
 	_happy = 0.9
 
 
-func height_now() -> float:
-	return HEIGHT * lvl.depth_scale(position.y)
+func head_pos() -> Vector3:
+	return global_position + Vector3(0, HEIGHT + 0.15, 0)
 
 
-func _draw() -> void:
-	var ds: float = lvl.depth_scale(position.y)
-	var w := (62.0 - absf(sprite.position.y) * 0.5) * ds
-	var pts := PackedVector2Array()
-	for i in 24:
-		var a := TAU * i / 24.0
-		pts.append(Vector2(cos(a) * w, sin(a) * w * 0.3 + 2.0))
-	draw_colored_polygon(pts, Color(0.2, 0.12, 0.05, 0.2))
+## In camera mode we look through Lotti's eyes, so she steps out of the picture.
+func set_hidden(on: bool) -> void:
+	create_tween().tween_property(sprite, "modulate:a", 0.0 if on else 1.0, 0.2)
+	shadow.visible = not on

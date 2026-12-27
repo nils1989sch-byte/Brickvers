@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cy7et2b58v1mo"
-path="res://.godot/imported/tent.png-1cac73bd2618ac03a3441ddaf0e47d03.ctex"
+uid="uid://2y16be5as65n"
+path="res://.godot/imported/sand.jpg-1f6a8211ccd7d9306321a83d5b0dc17f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/props/tent.png"
-dest_files=["res://.godot/imported/tent.png-1cac73bd2618ac03a3441ddaf0e47d03.ctex"]
+source_file="res://assets/tex/sand.jpg"
+dest_files=["res://.godot/imported/sand.jpg-1f6a8211ccd7d9306321a83d5b0dc17f.ctex"]
 
 [params]
 
