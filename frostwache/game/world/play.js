@@ -588,13 +588,14 @@ function impact(speed,nx,nz,at,s=car,height,other=null){
  const zone=front>.55?0:front<-.55?1:left>0?2:3;
  const energy=speed*speed/380*(zone<2?1:1.2)*handling(s).armor;
  s.damage[zone]=min(1,s.damage[zone]+energy);
- if(zone===0&&energy>.1){
-  const side=left>.2?0:left<-.2?1:energy>.22?-1:(s.trip*7|0)%2;
-  if(side<0)s.lights=[false,false];else s.lights[side]=false;
- }
  // Dent exactly where it struck (deform.js): contact and direction in body space.
  const hit=Deform.local(s,S,spot?spot.at:at,nx,nz,clamp(min(S.h,height??S.h)*.5,.42,1.05),spot?.side||0);
  crushAt(s,hit.x,hit.y,hit.z,hit.dx,hit.dz,energy);
+ // A headlamp goes dark when the dent reaches it (same reach as the dent).
+ const L=S.lamp,reach=(.45+.7*min(1,energy))*(S.dent||1);
+ if(energy>.06)[1,-1].forEach((k,i)=>{if(hypot(hit.x-k*L[0],hit.z-L[2])<reach*.8)s.lights[i]=false;});
+ // A hard knock shakes a snowed-in car's load off.
+ if(s.snow&&energy>.2){s.snow=0;garage.get(s.id)?.userData.shedSnow?.(!(own&&driving));}
  refreshWreck(true,s);
  // Splinters at the contact, snow shaken off the roof.
  const g=ground(s.x,s.z);
@@ -1164,7 +1165,7 @@ function hud(force=false){
  txt('district',district(p.x,p.z));txt('target',target?'◆ '+Math.round(dist(p,target))+' m':'');
  const hp=Math.ceil(player.hp);
  txt('hp',hp);txt('kills',player.kills);
- if($('hpBar'))$('hpBar').style.width=hp+'%';
+ if($('hpBar'))$('hpBar').style.width=hp+'%';document.documentElement?.style?.setProperty('--hp',(hp/100).toFixed(3));
  $('kills')?.classList.toggle('pop',killPop>0);
  const banner=$('horde');
  if(banner){const label=Horde.banner();txt('horde',label);banner.classList.toggle('on',!!label);}

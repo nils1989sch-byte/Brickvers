@@ -185,17 +185,32 @@ class County{
    for(const t of [-.5,0,.5])if(!free(x+sin(yaw)*t*(len-half),z+cos(yaw)*t*(len-half),half,road))return false;
    return true;
   };
-  const blockAlong=(x,z,yaw,len,half)=>{
+  const blockAlong=(x,z,yaw,len,half,out=null)=>{
    const ax=abs(sin(yaw)),az=abs(cos(yaw));
-   if(ax<.08||az<.08){this.solid(x,z,ax<.08?half:len/2,ax<.08?len/2:half);return;}
+   if(ax<.08||az<.08){const b=this.solid(x,z,ax<.08?half:len/2,ax<.08?len/2:half);out?.push(b);return;}
    const n=Math.ceil(len/(1.6*half));
-   for(let i=0;i<n;i++){const t=(i/(n-1)-.5)*(len-half);this.solid(x+sin(yaw)*t,z+cos(yaw)*t,half,half);}
+   for(let i=0;i<n;i++){const t=(i/(n-1)-.5)*(len-half);const b=this.solid(x+sin(yaw)*t,z+cos(yaw)*t,half,half);out?.push(b);}
   };
   const at=(x,z,yaw=0,dy=0)=>yard.at(x,ground(x,z)+dy,z,yaw);
+  // Snowed-in cars in Pinebrook, at the gas stations and the checkpoints are
+  // real, drivable vehicles (play.js parking() adds them to the fleet). They
+  // block the ground while the rest is dressed, so every later prop lands
+  // exactly where it did before, and are released from the map afterwards:
+  // the fleet's own collision takes over. The draw order of rnd() is unchanged.
+  const parked=this.parked=[],held=[];
+  const CLASS=['sedan','suv','suv','police','wagon'];
+  const gas=[[104,-17.5],[381,295],[-386,-17]],posts=[[-108,0],[150,0],[-82,-120]];
+  const drivable=(x,z)=>abs(x)<99&&abs(z)<82||gas.some(([a,b])=>hypot(x-a,z-b)<48)||posts.some(([a,b])=>hypot(x-a,z-b)<16);
   const parkCar=(x,z,yaw,road=6.6,kind=choose([0,0,0,1,1,2,4]),color=choose(Props.carColors))=>{
    const len=kind===2?5.2:4.6;
    if(!freeAlong(x,z,yaw,len,1,road))return false;
-   Props.car(at(x,z,yaw,-.06),kind,color,rnd()<.22?rnd(1.25,1.7):rnd(.6,1.15),rnd()<.15);
+   const snowy=rnd()<.22?rnd(1.25,1.7):rnd(.6,1.15),open=rnd()<.15;
+   const cls=CLASS[kind],V=Actors.VEHICLES[cls];
+   if(drivable(x,z)&&freeAlong(x,z,yaw,2*(V.hl-.86*V.hw)+V.hw,V.hw,max(road,5.6))){ // the body probes of play.js fits()
+    parked.push({kind:cls,x,z,yaw,paint:kind===3?0:color,snow:min(1,snowy)});
+    blockAlong(x,z,yaw,max(len-.2,2*V.hl+.1),max(.95,V.hw),held);return true;
+   }
+   Props.car(at(x,z,yaw,-.06),kind,color,snowy,open);
    blockAlong(x,z,yaw,len-.2,.95);return true;
   };
   const prop=(fn,x,z,yaw,r,road,solid=true,...args)=>{
@@ -375,6 +390,7 @@ class County{
     if(on&&abs(x)>92)plowBank(x,rz+s*rnd(6.6,7.3),Math.PI/2,3.2,rnd(.55,1),rnd(.9,1.3));
    }
   }
+  for(const b of held)for(const blk of this.blocks.values())if(blk.solid.includes(b))blk.solid=blk.solid.filter(o=>o!==b);
   for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
   this.smoke=new Props.Smoke(this.scene,smoke,this.low);
   this.props=yard.tris;

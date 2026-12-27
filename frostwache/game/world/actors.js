@@ -357,23 +357,8 @@
       loft(paint,[[1.251,.829,.704,1.764],[1.298,.766,.631,1.752]],.135,24);
     },enamel),
     part(hoodIn,'hood-frost',({ball})=>{for(const s of sides)ball(snow,s*.76,1.293,1.587,.086,.026,.359);})];
-    for(const m of hoodSkin){m.geometry=m.geometry.clone();m.userData.rest=m.geometry.attributes.position.array.slice();}
-    // Buckle the hood into a tent between hinge and latch, twisted to one side.
-    let hoodState='';
-    function buckle(amount,twist){
-      const key=amount.toFixed(3)+twist.toFixed(3);
-      if(key===hoodState)return;hoodState=key;
-      for(const m of hoodSkin){
-        const attr=m.geometry.attributes.position,a=attr.array,rest=m.userData.rest;
-        for(let i=0;i<a.length;i+=3){
-          const t=Math.max(0,Math.min(1,(rest[i+2]-1.07)/1.37));
-          a[i]=rest[i];
-          a[i+1]=rest[i+1]+amount*(.34*Math.sin(PI*Math.pow(t,.8))+.05*Math.sin(rest[i]*9))+twist*rest[i]*.22*t;
-          a[i+2]=rest[i+2]-amount*.3*t;
-        }
-        attr.needsUpdate=true;m.geometry.computeVertexNormals();
-      }
-    }
+    // The hood folds with the body through deform.js (see Deform.prepare below).
+    const buckle=()=>{};
     for(const s of sides){
       const [mirror,inner]=hinge(s*.93,1.26,.74);parts['mirror'+s]=mirror;
       part(inner,'mirror'+s,({box,rod,ball})=>{
@@ -532,37 +517,20 @@
       const lines=new T.LineSegments(g,new T.LineBasicMaterial({color:0xdbe8f0,transparent:true,opacity:.75}));
       crack.add(lines);crack.visible=false;
     }
-    // Private geometry for the dentable shells; the shared cache keeps pristine copies.
-    for(const m of crumple){m.geometry=m.geometry.clone();m.userData.rest=m.geometry.attributes.position.array.slice();}
-    // Push vertices near a local impact point inwards along (nx,nz).
-    function dent(px,py,pz,nx,nz,depth,radius=1.05){
-      for(const m of crumple){
-        const attr=m.geometry.attributes.position,a=attr.array,rest=m.userData.rest;
-        let moved=false;
-        for(let i=0;i<a.length;i+=3){
-          const dx=rest[i]-px,dy=(rest[i+1]-py)*1.4,dz=rest[i+2]-pz,d=Math.hypot(dx,dy,dz);
-          if(d>=radius)continue;
-          const w=(1-d/radius)**2*(.7+.6*((i*2654435761>>>0)%997)/997);
-          const done=(a[i]-rest[i])*nx+(a[i+2]-rest[i+2])*nz;
-          const push=Math.min(depth*w,Math.max(0,.34*w-done));
-          if(push<=0)continue;
-          // Crumple: sheet metal folds up or down, not only inwards.
-          const fold=((i*40503>>>0)%1000)/500-1;
-          a[i]+=nx*push;a[i+2]+=nz*push;a[i+1]+=push*(.55*fold-.12);a[i+(nx?2:0)]+=push*.35*fold;moved=true;
-        }
-        if(moved){attr.needsUpdate=true;m.geometry.computeVertexNormals();}
-      }
-    }
-    function restore(){
-      buckle(0,0);
-      for(const m of crumple){m.geometry.attributes.position.array.set(m.userData.rest);m.geometry.attributes.position.needsUpdate=true;m.geometry.computeVertexNormals();}
-    }
+    // Private, dentable geometry (deform.js); the shared cache keeps pristine copies.
+    const deform=typeof Deform==='undefined'?null:Deform.prepare(root,{meshes:[...crumple,...hoodSkin,frontIn.children[0],rearIn.children[0]],lamps:[...heads,tail],S:{hl:2.62,hw:1.02,h:1.28,dent:1}});
+    // Local dent at a point, pushed along (nx,nz) into the body. Legacy
+    // signature: depth in metres maps onto the impact energy scale.
+    function dent(px,py,pz,nx,nz,depth){return deform&&Deform.crush(deform,px,py,pz,nx,nz,Math.max(.01,(depth-.03)/.62));}
+    const crush=(x,y,z,dx,dz,e,replay)=>deform&&Deform.crush(deform,x,y,z,dx,dz,e,replay);
+    function restore(){buckle(0,0);deform&&Deform.reset(deform);}
     const ease=(a,b,x)=>{const k=Math.max(0,Math.min(1,(x-a)/(b-a)));return k*k*(3-2*k);};
     // zones [front, rear, left(+x), right(-x)] in 0..1, lights [left, right].
     function wreck(zones,lights=[true,true]){
       const [f,b,l,r]=zones,shed=[];
       const lose=(name,gone)=>{const g=parts[name];if(gone&&g.visible)shed.push(name);g.visible=!gone;};
-      hood.rotation.x=-.16*ease(.5,.9,f);hood.rotation.z=.06*ease(.5,.9,f)*(l>r?1:-1);
+      // The latch lets go on a hard frontal hit: the hood springs up and skews.
+      hood.rotation.x=-.16*ease(.5,.9,f)-.22*ease(.35,.7,f);hood.rotation.z=.07*ease(.4,.9,f)*(l>r?1:-1);
       buckle(ease(.2,.75,f),ease(.45,.9,f)*(l>r?1:-1));
       lose('hood',f>.96);
       front.rotation.set(.18*ease(.4,.75,f),0,.22*ease(.4,.75,f));front.position.y=.55-.08*ease(.4,.75,f);
@@ -594,7 +562,7 @@
       body.rotation.set(pitch,0,roll);
       tail.material.color.setHex(brake?0xff2411:0x94180e);
     };
-    Object.assign(root.userData,{dent,restore,wreck,detach,parts,power,kind:'pickup',lamp:[.757,.99,2.677]});
+    Object.assign(root.userData,{dent,crush,restore,wreck,detach,parts,power,kind:'pickup',lamp:[.757,.99,2.677]});
     root.userData.animate(0,0,false);
     return root;
   }
@@ -627,7 +595,9 @@
   // body, hinged loose parts, dentable shells and per-side headlamps.
   function vehicle(kind,variant=0){
     if(kind==='pickup')return pickup();
-    const S=VEHICLES[kind],L=S.lamp,R=tailOf(L),tone=TONES[kind],paint=tone[variant%tone.length];
+    const S=VEHICLES[kind],L=S.lamp,R=tailOf(L),tone=TONES[kind];
+    // variant: index into the class tones, or a 0xRRGGBB paint (snowed-in cars keep theirs).
+    const paint=variant>=16?variant:tone[(variant|0)%tone.length];
     const edge=new T.Color(paint).multiplyScalar(.6).getHex(),snow=0xd4e4ee,chrome=0xadb2b3,glass=0x243849,rubber=0x181a1d;
     const tag=kind+'-'+paint.toString(16);
     const root=group(),body=group(root,0,S.ride,0),shell=group(body,0,-S.ride,0);
@@ -654,7 +624,7 @@
         const t=PI*j/8;box(c,s*x,y0+r*Math.sin(t),z+r*Math.cos(t),.06,.1,.08,-t);
       }
     };
-    let screen=[1.09,.69,-.91,.85];
+    let screen=[1.09,.69,-.91,.85],hood=null;
     const saloon=kind==='sedan'||kind==='wagon'||kind==='police';
     if(saloon){
       const wagon=kind==='wagon',cop=kind==='police',roof=cop?0xe9ecef:paint;
@@ -698,8 +668,13 @@
       });
       loose('bumper0',0,.42,-2.37,({box})=>box(chrome,0,.42,-2.39,1.84,.15,.14));
       for(const s of sides)loose('mirror'+s,s*.86,.95,.9,({box})=>{box(black,s*1.0,.97,.88,.16,.11,.06);box(chrome,s*1.0,.97,.85,.14,.09,.01);});
+      // Hood on its hinge by the windscreen, over a dark engine bay.
+      shellPart('bay',({box})=>{box(coal,0,.858,1.99,1.5,.012,.68);box(steel,.3,.87,2.0,.36,.02,.3);},trim);
+      hood=loose('hood',0,.872,1.63,({box,ball})=>{
+        box(paint,0,.874,2.0,1.64,.028,.76);box(edge,0,.861,2.0,1.6,.004,.72);ball(snow,0,.9,1.86,.66,.035,.46);
+      },enamel);
       crumple.push(part(shell,tag+'-frost',({ball})=>{
-        ball(white,0,1.38,wagon?-.74:-.32,.62,.05,wagon?1.3:.66);ball(snow,0,.9,1.7,.7,.04,.5);ball(snow,0,.9,-1.8,.66,.04,.4);
+        ball(white,0,1.38,wagon?-.74:-.32,.62,.05,wagon?1.3:.66);ball(snow,0,.9,-1.8,.66,.04,.4);
       }));
       if(cop){
         part(shell,tag+'-bar',({box})=>box(black,0,1.39,-.3,1.3,.05,.3),trim);
@@ -737,7 +712,11 @@
       });
       loose('bumper0',0,.55,-2.36,({box})=>box(coal,0,.55,-2.38,1.9,.2,.14));
       for(const s of sides)loose('mirror'+s,s*.95,1.3,.85,({box})=>{box(black,s*1.1,1.32,.83,.18,.14,.07);});
-      crumple.push(part(shell,tag+'-frost',({ball})=>{ball(white,0,1.89,-.62,.78,.06,1.15);ball(snow,0,1.16,1.7,.8,.04,.55);}));
+      shellPart('bay',({box})=>{box(coal,0,1.124,1.68,1.6,.012,1.2);box(steel,-.3,1.135,1.8,.4,.02,.3);},trim);
+      hood=loose('hood',0,1.146,1.02,({box,ball})=>{
+        box(paint,0,1.148,1.67,1.78,.03,1.3);box(edge,0,1.134,1.67,1.74,.004,1.26);ball(snow,0,1.17,1.62,.8,.035,.55);
+      },enamel);
+      crumple.push(part(shell,tag+'-frost',({ball})=>{ball(white,0,1.89,-.62,.78,.06,1.15);}));
     }else if(kind==='plow'){
       screen=[2.05,1.96,-.12,1.1];
       wheels(1.0,1.75,.52,.36,true);wheels(1.0,-1.5,.52,.4,false);wheels(1.0,-2.5,.52,.4,false);
@@ -856,28 +835,39 @@
       const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pts,3));
       crack.add(new T.LineSegments(g,new T.LineBasicMaterial({color:0xdbe8f0,transparent:true,opacity:.75})));crack.visible=false;
     }
-    for(const m of crumple){m.geometry=m.geometry.clone();m.userData.rest=m.geometry.attributes.position.array.slice();}
-    const radius=S.dent;
-    function dent(px,py,pz,nx,nz,depth,r=radius){
-      for(const m of crumple){
-        const attr=m.geometry.attributes.position,a=attr.array,rest=m.userData.rest;
-        let moved=false;
-        for(let i=0;i<a.length;i+=3){
-          const dx=rest[i]-px,dy=(rest[i+1]-py)*1.4,dz=rest[i+2]-pz,d=Math.hypot(dx,dy,dz);
-          if(d>=r)continue;
-          const w=(1-d/r)**2*(.7+.6*((i*2654435761>>>0)%997)/997);
-          const done=(a[i]-rest[i])*nx+(a[i+2]-rest[i+2])*nz;
-          const push=Math.min(depth*w,Math.max(0,.34*r*w-done));
-          if(push<=0)continue;
-          const fold=((i*40503>>>0)%1000)/500-1;
-          a[i]+=nx*push;a[i+2]+=nz*push;a[i+1]+=push*(.55*fold-.12);a[i+(nx?2:0)]+=push*.35*fold;moved=true;
-        }
-        if(moved){attr.needsUpdate=true;m.geometry.computeVertexNormals();}
-      }
+    // Private, dentable geometry (deform.js): shells, the hood and the lamp lenses.
+    const hoodMesh=hood?hood.children[0].children[0]:null;
+    const bumpers=['bumper1','bumper0'].map(k=>parts[k]?.children[0]?.children[0]).filter(Boolean);
+    const deform=typeof Deform==='undefined'?null:Deform.prepare(root,{meshes:[...crumple,...(hoodMesh?[hoodMesh]:[]),...bumpers],lamps:[...heads,tail],S});
+    function dent(px,py,pz,nx,nz,depth){return deform&&Deform.crush(deform,px,py,pz,nx,nz,Math.max(.01,(depth-.03)/.62));}
+    const crush=(x,y,z,dx,dz,e,replay)=>deform&&Deform.crush(deform,x,y,z,dx,dz,e,replay);
+    function restore(){deform&&Deform.reset(deform);snowCap(capLoad);}
+    // Snow load of a car that stood out all winter: cushions on roof, hood and
+    // trunk. It slides off backwards once the car is driven (shedSnow).
+    const CAP={sedan:[[1.37,-.32,.64,.7],[.9,1.85,.7,.5],[.9,-1.85,.66,.42]],police:[[1.43,-.32,.6,.66],[.9,1.85,.7,.5],[.9,-1.85,.66,.42]],
+      wagon:[[1.39,-.74,.64,1.32],[.9,1.85,.7,.5]],suv:[[1.88,-.62,.8,1.18],[1.17,1.65,.8,.6]]}[kind];
+    const cap=group(shell);let capLoad=0,capMesh=null,slide=null;
+    function snowCap(k=0){
+      capLoad=k;slide=null;cap.position.set(0,0,0);cap.rotation.set(0,0,0);
+      if(capMesh){cap.remove(capMesh);capMesh=null;}
+      cap.visible=!!(CAP&&k>.05);if(!cap.visible)return;
+      const q=Math.round(k*4)/4;
+      capMesh=part(cap,tag+'-cap'+q,({ball})=>{
+        CAP.forEach(([y,z,w,d],n)=>{
+          const t=(n?.6:1)*(.1+.2*q);
+          ball(white,0,y,z,w,t,d);
+          for(let j=0;j<5;j++){const a=j*2.4+n;ball(j%2?white:snow,Math.sin(a)*w*.45,y+t*.45,z+Math.cos(a*1.3)*d*.5,w*.42,t*.7,d*.4);}
+        });
+      });
     }
-    function restore(){
-      for(const m of crumple){m.geometry.attributes.position.array.set(m.userData.rest);m.geometry.attributes.position.needsUpdate=true;m.geometry.computeVertexNormals();}
+    // Parked cars (not animated every frame) drop the load at once.
+    function dropSnow(){
+      cap.visible=false;capLoad=0;slide=null;cap.position.set(0,0,0);cap.rotation.set(0,0,0);
+      if(typeof Shards==='undefined')return;
+      root.updateWorldMatrix(true,false);
+      for(const z of [-S.hl-.3,0,S.hl*.6]){const p=root.localToWorld(new T.Vector3(0,S.h*.8,z));Shards.burst(p.x,p.y,p.z,0,0,8,true);}
     }
+    function shedSnow(now=false){if(!cap.visible)return;if(now)dropSnow();else if(!slide)slide={t:null,d:null};}
     const ease=(a,b,x)=>{const k=Math.max(0,Math.min(1,(x-a)/(b-a)));return k*k*(3-2*k);};
     const rest={};for(const k in parts)rest[k]=parts[k].rotation.y;
     let lit=true,glow=[true,true];
@@ -887,6 +877,7 @@
       const lose=(name,gone)=>{const g=parts[name];if(!g)return;if(gone&&g.visible)shed.push(name);g.visible=!gone;};
       const droop=(name,k,s)=>{const g=parts[name];if(g)g.rotation.set(.18*k*s,rest[name]??0,.22*k*s);};
       droop('bumper1',ease(.4,.75,f),1);lose('bumper1',f>.85);
+      if(parts.hood){parts.hood.rotation.set(-.45*ease(.35,.75,f),0,.08*ease(.4,.9,f)*(l>r?1:-1));lose('hood',f>.97);}
       droop('bumper0',ease(.4,.75,b),-1);lose('bumper0',b>.85);
       lose('mirror1',l>.4);lose('mirror-1',r>.4);
       glow=[!!lights[0],!!lights[1]];shine();
@@ -908,13 +899,20 @@
         if(a.wheel)a.wheel.rotation.x=(a.d>0?distance:rearDistance)/a.r;
       }
       body.rotation.set(pitch,0,roll);
+      if(slide){
+        // Slides back over the rear in about a second (sooner at speed), then bursts.
+        slide.t??=time;slide.d??=distance;
+        const k=Math.min(1,Math.max((time-slide.t)/1.1,Math.abs(distance-slide.d)/4));
+        cap.position.set(0,-1.2*k*k,-S.hl*1.1*k*k);cap.rotation.x=-.5*k*k;
+        if(k>=1)dropSnow();
+      }
       tail.material.color.setHex(brake?0xff2411:lit?0x94180e:0x3a0d08);
       for(const k of beacons){
         const t=(time*(S.flash||1)+k.phase)%1,on=live&&(kind==='police'?t<.16||t>.3&&t<.46:t<.35);
         k.m.material.color.setHex(on?k.on:k.off);
       }
     };
-    Object.assign(root.userData,{dent,restore,wreck,detach,parts,power,kind,lamp:L,variant});
+    Object.assign(root.userData,{dent,crush,restore,wreck,detach,parts,power,kind,lamp:L,variant,snowCap,shedSnow});
     wreck([0,0,0,0]);root.userData.animate(0,0,false);
     return root;
   }
@@ -929,9 +927,9 @@
       if(cur){rig.remove(cur);cur.scale.set(1,1,1);}
       cur=m;const L=m.userData.lamp,k=[L[0]/.757,L[1]/.99,L[2]/2.677];
       rig.scale.set(k[0],k[1],k[2]);m.scale.set(1/k[0],1/k[1],1/k[2]);m.position.set(0,0,0);m.rotation.set(0,0,0);
-      rig.add(m);m.userData.power?.(true);return m;
+      rig.add(m);m.visible=true;m.userData.power?.(true);return m;
     };
-    for(const k of ['animate','dent','restore','wreck','detach','power'])ud[k]=(...a)=>cur.userData[k]?.(...a);
+    for(const k of ['animate','dent','crush','restore','wreck','detach','power','snowCap','shedSnow'])ud[k]=(...a)=>cur.userData[k]?.(...a);
     for(const k of ['lights','parts','kind','lamp'])Object.defineProperty(ud,k,{get:()=>cur.userData[k],enumerable:true});
     Object.defineProperty(ud,'model',{get:()=>cur});
     ud.mount(model);

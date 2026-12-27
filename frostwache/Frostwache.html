@@ -131,175 +131,311 @@ section button{width:100%;font-size:18px;letter-spacing:.08em;padding:12px 0;bor
 
 </style>
 <style>
-#loader small{font-size:.52em;color:#aed1e5}
-#loader a{color:white;font-size:16px;letter-spacing:normal}
-#glass{background:linear-gradient(180deg,#06102247,transparent 19%,transparent 77%,#02091a5a),radial-gradient(ellipse at center,transparent 37%,#020e234a 100%)}
-#field{cursor:crosshair}
-#hud{--mint:#9ae9d2}
-#district{text-transform:uppercase}
-#target:not(:empty){border-left:1px solid #fff9;padding-left:.6em;color:#ffda8b}
-.remain{font-size:.99em;letter-spacing:.17em}
-#bag{position:relative}
-#loot{background:#ffbf69;color:#101723;position:absolute;bottom:-.2em;right:-.2em;border-radius:20px;min-width:1.55em;padding:.1em .3em;font-size:.81em}
-.radar{pointer-events:auto;cursor:pointer}
-#openMap{position:absolute;bottom:var(--edge);left:calc(var(--edge) + 8.15em);width:2.5em;height:2.5em}
-#enter{position:absolute;left:50%;bottom:20%;transform:translateX(-50%);border-color:#fff7;font-size:1.12em;display:flex;align-items:center;gap:.7em;padding:.48em .94em;font-family:Barlow,sans-serif;letter-spacing:.04em}
-#enter kbd{font-size:.9em;color:#ffda8b;border-color:#ffc070ae}
-#enter:hover{background:#29394d}
-#dash{position:absolute;bottom:var(--edge);right:var(--edge);padding:.8em 1.4em;font-size:1em;letter-spacing:.09em;width:11.2em}
-#dash b{font-size:2.6em;line-height:1}
-.fuel,#reloadbar{height:.46em;border-radius:2px;background:#8192a94f;overflow:hidden;margin:.6em 0}
-.fuel i,#reloadbar i{display:block;width:100%;height:100%;background:#ffbc63}
-#reloadbar{background:#1b2233;position:absolute;left:50%;width:7em;top:56%;transform:translateX(-50%)}
-#reticle{display:none;position:absolute;top:50%;left:50%;width:1.5em;height:1.5em;transform:translate(-50%,-50%);border:2px solid #ffffffdd;border-radius:50%;filter:drop-shadow(0 1px 2px #001)}
-#reticle:after{content:'';position:absolute;top:50%;left:50%;width:3px;height:3px;background:white;border-radius:50%;transform:translate(-50%,-50%)}
-#overlay section{width:min(440px,93vw)}
-#overlay .mapPanel{width:auto;padding:16px;display:grid;justify-items:center}
-.mapPanel h1,.mapPanel .eyebrow{display:none}
-#county{width:min(71dvh,80vw,700px);height:auto;cursor:crosshair;border-radius:5px}
-#legend{display:flex;justify-content:space-between;font-size:14px;color:#ffbd66;margin:5px auto;max-width:440px}
-#legend span:nth-child(2){color:#ff6960}#legend span:nth-child(3){color:#78daff}#legend span:last-child{color:#ffde72}
-#mapHint{font-size:13px;margin:6px 0}
-#removeTarget{padding:4px 10px;margin:0;font-size:14px}
-#items{display:grid;gap:8px;margin:18px 0}
-#items button{width:auto;font-size:15px;letter-spacing:.05em;padding:.6em;margin:0;background:#456079}
-#items button:disabled{opacity:.42;cursor:default}
-.stock{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#d7eaff0b;border-radius:6px;font-size:19px}
-.stock b{color:#ffc977}
-#feedback{font-size:14px;min-height:2em}
-.pedal{display:none}
-.driving .weapon,.driving #fire,.driving #evade,.driving #reload{display:none}
-.driving .pedal{display:block;position:absolute;width:6em;height:6.4em;bottom:max(28px,env(safe-area-inset-bottom));right:5vw;letter-spacing:.06em;font-size:1.1em;background:#152536c9;border:1px solid #ffffff7c}
-.pedal:active,.pedal.held{background:#477d8c}
-.driving #brake{right:calc(5vw + 8em);font-size:.95em}
-#toast{font-size:1.24em;top:19%;white-space:normal;width:80%}
-@media(pointer:coarse),(max-width:680px){
- #enter kbd{display:none}
- #enter{bottom:max(23%,160px);font-size:1.27em;padding:.72em 1.2em}
- #openMap{top:calc(12.1em + env(safe-area-inset-top));left:calc(var(--edge) + 5.65em);width:2.8em;height:2.8em}
- #dash{bottom:calc(12em + env(safe-area-inset-bottom));right:5vw;font-size:.93em}
- .weapon{pointer-events:none}
- #toast{top:26%;width:59%}
- .round{width:3.18em;height:3.18em}
+/* Frostwache · Pinebrook HUD
+   Ruhig, dünn, lesbar auf Schnee und Nacht. Ergänzt game/style.css (das auch kreuzung.html nutzt).
+   Farben: Schnee, Tinte, Frost, Glut (warm wie Straßenlaternen), Signal (nur Gefahr). */
+:root{
+ --snow:#f3f7fa;--snow-2:#c9d6e0;--ink:#0a121c;--frost:#a9d8ea;--ember:#ffb65c;--signal:#ff4b3e;
+ --veil:rgba(9,16,26,.46);--hair:rgba(243,247,250,.22);
+ --halo:0 1px 2px rgba(6,11,19,.75),0 0 14px rgba(6,11,19,.5);
+ --ease:cubic-bezier(.2,.8,.2,1);
+ --safe-t:max(var(--edge),env(safe-area-inset-top));--safe-b:max(var(--edge),env(safe-area-inset-bottom));
+ --safe-l:max(var(--edge),env(safe-area-inset-left));--safe-r:max(var(--edge),env(safe-area-inset-right));
 }
+#field{cursor:crosshair}
+
+/* Glas: Tilt-Shift-Rahmen und Gesundheitsvignette.
+   --hp (0..1) darf von play.js auf :root gesetzt werden; ohne den Wert bleibt die Vignette aus. */
+#glass{background:linear-gradient(180deg,rgba(6,12,24,.34),transparent 18%,transparent 78%,rgba(4,10,22,.36)),radial-gradient(ellipse at center,transparent 46%,rgba(4,12,26,.26) 100%)}
+#glass::before{content:'';position:absolute;inset:0;pointer-events:none;
+ background:radial-gradient(ellipse at center,transparent 52%,rgba(150,14,8,.55) 100%);
+ opacity:clamp(0,calc((.55 - var(--hp,1)) * 2.2),.9);transition:opacity .6s var(--ease)}
+body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-filter:blur(3px);mask-image:linear-gradient(180deg,#000 0%,transparent 27%,transparent 72%,#000 100%)}
+
+/* Grundsatz HUD */
+#hud{color:var(--snow);text-shadow:var(--halo);letter-spacing:.04em;font-variant-numeric:tabular-nums}
+#hud svg{filter:drop-shadow(0 1px 1.5px rgba(6,11,19,.7))}
+#hud>*{transition:opacity .9s var(--ease)}
+#hud.calm .fw-place,#hud.calm .fw-tools,#hud.calm .fw-radar,#hud.calm #openMap,#hud.calm .fw-kills{opacity:.38;transition-duration:1.6s}
+#hud.calm .fw-tools:hover,#hud.calm .fw-tools:focus-within{opacity:1}
+
+/* Knöpfe */
+.fw-btn{width:2.75em;height:2.75em;min-width:44px;min-height:44px;border-radius:50%;display:grid;place-items:center;
+ background:var(--veil);border:1px solid var(--hair);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+ color:var(--snow);transition:background .18s,border-color .18s,color .18s,transform .12s}
+.fw-btn svg{width:1.35em;height:1.35em}
+.fw-btn:hover{background:rgba(20,32,46,.72);border-color:rgba(243,247,250,.42)}
+.fw-btn:active{transform:scale(.94)}
+.fw-btn:focus-visible,#enter:focus-visible,#overlay button:focus-visible{outline:2px solid var(--ember);outline-offset:3px}
+#light[aria-pressed=true]{color:var(--ember);border-color:rgba(255,182,92,.55);background:rgba(58,40,18,.5);box-shadow:0 0 18px rgba(255,170,70,.16)}
+
+/* Oben links: Gesundheit als feine Linie, darunter erledigte Zombies */
+.fw-status{position:absolute;top:var(--safe-t);left:var(--safe-l);display:grid;gap:.7em;padding-top:.35em}
+.fw-status::before{content:'';position:absolute;inset:-2.5em -3em -2em -3em;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 30% 40%,rgba(6,12,22,.32),transparent 68%)}
+.fw-health,.fw-kills{display:flex;align-items:center;gap:.6em;line-height:1}
+.fw-health svg{width:.95em;height:.95em;color:var(--signal)}
+.fw-line{position:relative;width:9.5em;height:3px;border-radius:2px;background:rgba(243,247,250,.22);box-shadow:0 0 0 1px rgba(6,11,19,.22)}
+#hpBar{height:100%;border-radius:inherit;transition:width .25s var(--ease),background-color .4s;
+ background:color-mix(in oklab,var(--signal) clamp(0%,calc((.6 - var(--hp,1)) * 250%),100%),var(--snow))}
+#hp{font-size:.95em;min-width:1.9em;text-align:right;color:var(--snow-2)}
+.fw-kills{font-size:1.05em;color:var(--snow-2)}
+.fw-kills svg{width:.95em;height:.95em;color:var(--snow);opacity:.85}
+#kills{color:var(--snow);min-width:1ch}
+
+/* Oben mittig: Ort, Uhrzeit, Wegpunkt */
+.fw-place{position:absolute;top:var(--safe-t);left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:.45em;white-space:nowrap}
+.fw-place::before{content:'';position:absolute;inset:-3em -4em -2.2em;z-index:-1;pointer-events:none;background:radial-gradient(ellipse,rgba(6,12,22,.38),transparent 68%)}
+.fw-name{display:flex;align-items:center;gap:.8em;font-size:1.7em;letter-spacing:.22em;line-height:1;text-transform:uppercase;padding-left:.22em}
+.fw-name i{position:relative;width:1.4em;height:1px;background:linear-gradient(90deg,transparent,rgba(243,247,250,.7))}
+.fw-name i::after{content:'';position:absolute;right:-2px;top:-2px;width:4px;height:4px;transform:rotate(45deg);background:var(--snow)}
+.fw-name i:last-child{transform:scaleX(-1)}
+.fw-sub{display:flex;gap:.8em;font-size:.82em;letter-spacing:.26em;color:var(--snow-2);text-transform:uppercase}
+#target:empty{display:none}
+#target{color:var(--ember);padding-left:.8em;border-left:1px solid var(--hair);letter-spacing:.14em}
+
+/* Oben rechts: Werkzeuge */
+.fw-tools{position:absolute;top:var(--safe-t);right:var(--safe-r);display:flex;gap:.6em}
+
+/* Unten links: Radar */
+.fw-radar{position:absolute;left:var(--safe-l);bottom:var(--safe-b);width:10em;aspect-ratio:1;border-radius:50%;pointer-events:auto;cursor:pointer;
+ box-shadow:0 0 0 1px var(--hair),0 6px 24px rgba(4,9,16,.28)}
+#radar{width:100%;height:100%;display:block;border-radius:50%}
+#openMap{position:absolute;left:calc(var(--safe-l) + 8.1em);bottom:var(--safe-b);width:2.4em;height:2.4em}
+
+/* Tacho */
+#dash{position:absolute;right:var(--safe-r);bottom:var(--safe-b);display:flex;align-items:baseline;gap:.4em;line-height:.8;pointer-events:none}
+#velocity{font-size:4.2em;font-weight:inherit;letter-spacing:.01em;min-width:1.6ch;text-align:right}
+#dash span{font-size:.9em;letter-spacing:.24em;color:var(--snow-2);text-transform:uppercase}
+
+/* Tastenhinweise unten, ohne Kasten */
+#help{position:absolute;left:50%;bottom:calc(var(--safe-b) + .2em);transform:translateX(-50%);transition:opacity .8s var(--ease)}
+.fw-keys{display:flex;gap:1.5em;white-space:nowrap;font-size:.92em;letter-spacing:.08em;color:var(--snow);padding:.55em 1.1em;border-radius:8px;
+ background:rgba(9,16,26,.34);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.fw-keys span{display:flex;align-items:center;gap:.5em}
+#hud kbd,#overlay kbd{font:1em/1 Barlow,'Arial Narrow',sans-serif;letter-spacing:.04em;min-width:1.7em;padding:.28em .42em;text-align:center;
+ color:var(--snow);border:1px solid rgba(243,247,250,.38);border-radius:4px;background:rgba(9,16,26,.4);box-shadow:none;text-shadow:none}
+
+/* Kontext-Aktion (Tür, Fahrzeug) */
+#enter{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);display:flex;align-items:center;gap:.7em;min-height:44px;
+ padding:.45em 1.1em .45em .5em;border-radius:6px;font-size:1.1em;letter-spacing:.08em;text-transform:uppercase;
+ background:var(--veil);border:1px solid var(--hair);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:var(--snow);text-shadow:none}
+#enter kbd{color:var(--ember);border-color:rgba(255,182,92,.6)}
+#enter:hover{background:rgba(20,32,46,.72)}
+#enter:active{transform:translateX(-50%) scale(.96)}
+
+/* Fadenkreuz */
+#reticle{display:none;position:absolute;top:50%;left:50%;width:1.4em;height:1.4em;transform:translate(-50%,-50%);border:1.5px solid rgba(243,247,250,.9);border-radius:50%;filter:drop-shadow(0 0 2px rgba(6,11,19,.8))}
+#reticle::after{content:'';position:absolute;top:50%;left:50%;width:3px;height:3px;background:var(--snow);border-radius:50%;transform:translate(-50%,-50%)}
+
+/* Meldungen */
+#toast{position:absolute;left:50%;top:20%;transform:translateX(-50%);width:min(80%,34em);text-align:center;white-space:normal;
+ font-size:1.15em;letter-spacing:.2em;text-transform:uppercase;line-height:1.35;transition:opacity .35s var(--ease)}
+#controller{position:absolute;left:var(--safe-l);top:calc(var(--safe-t) + 4.4em);font-size:.74em;letter-spacing:.28em;text-transform:uppercase;color:var(--frost);pointer-events:none}
+
+/* Horden-Warnung: rote Haarlinien wachsen aus der Mitte, Text atmet ruhig */
+#horde{position:absolute;left:50%;top:13%;transform:translateX(-50%);display:flex;align-items:center;gap:1.1em;
+ font-size:1.25em;letter-spacing:.34em;text-transform:uppercase;white-space:nowrap;color:var(--snow);padding-left:.34em;
+ opacity:0;visibility:hidden;transition:opacity .4s var(--ease),visibility 0s linear .4s;pointer-events:none}
+#horde::before,#horde::after{content:'';width:5em;height:1px;background:linear-gradient(90deg,transparent,var(--signal));transform:scaleX(0);transform-origin:right;transition:transform .6s var(--ease)}
+#horde::after{transform-origin:left;background:linear-gradient(270deg,transparent,var(--signal))}
+#horde:empty{display:none}
+#horde.on{opacity:1;visibility:visible;transition:opacity .25s var(--ease),visibility 0s;animation:fw-breathe 1.8s ease-in-out infinite}
+#horde.on::before,#horde.on::after{transform:scaleX(1)}
+@keyframes fw-breathe{0%,100%{color:var(--snow);text-shadow:var(--halo)}50%{color:#ffd9d4;text-shadow:var(--halo),0 0 18px rgba(255,75,62,.65)}}
+
+/* Touch */
+.fw-pedal{display:none}
+@media(pointer:coarse),(max-width:680px){
+ #touch{display:block}
+ #help{display:none}
+ #field{cursor:default}
+ .fw-stick{position:absolute;bottom:max(22px,env(safe-area-inset-bottom));width:8.6em;height:8.6em;min-width:120px;min-height:120px;border-radius:50%;
+  display:grid;place-items:center;pointer-events:auto;border:1px solid rgba(243,247,250,.34);background:rgba(9,16,26,.26);box-shadow:0 0 0 1px rgba(6,11,19,.14)}
+ .fw-stick span{position:absolute;inset:22%;border-radius:50%;border:1px solid rgba(243,247,250,.1)}
+ .fw-stick i{display:grid;place-items:center;width:3.8em;height:3.8em;min-width:52px;min-height:52px;border-radius:50%;
+  background:rgba(9,16,26,.5);border:1px solid rgba(243,247,250,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+ .fw-stick svg{width:58%;height:58%}
+ #move{left:max(5vw,env(safe-area-inset-left))}
+ #fire{right:max(5vw,env(safe-area-inset-right))}
+ #fire i{border-color:rgba(255,182,92,.65);color:var(--ember)}
+ #evade{position:absolute;right:calc(max(5vw,env(safe-area-inset-right)) + 9.3em);bottom:max(22px,env(safe-area-inset-bottom));width:3.6em;height:3.6em;margin:0}
+ .driving #fire,.driving #evade{display:none}
+ .driving .fw-pedal{display:grid;place-content:center;gap:.15em;position:absolute;bottom:max(22px,env(safe-area-inset-bottom));width:5.6em;height:6.6em;min-width:76px;
+  border-radius:8px;font-size:1.1em;letter-spacing:.18em;text-transform:uppercase;color:var(--snow);text-shadow:var(--halo);
+  background:rgba(9,16,26,.32);border:1px solid rgba(243,247,250,.4);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+ .fw-pedal small{font-size:.62em;letter-spacing:.2em;color:var(--snow-2)}
+ #gas{right:max(5vw,env(safe-area-inset-right));border-color:rgba(255,182,92,.6)}
+ #brake{right:calc(max(5vw,env(safe-area-inset-right)) + 7.2em)}
+ .fw-pedal:active,.fw-pedal.held{background:rgba(243,247,250,.2)}
+ #gas:active,#gas.held{background:rgba(255,182,92,.28)}
+ #enter{bottom:max(25%,170px);font-size:1.2em;padding:.6em 1.3em;min-height:52px}
+ #enter kbd{display:none}
+ #dash{bottom:calc(max(22px,env(safe-area-inset-bottom)) + 9.6em)}
+ #toast{top:27%;width:66%}
+ #horde{top:20%;font-size:1.1em}
+}
+
+/* Hochkant-Handy */
 @media(max-width:680px){
- .battle{left:50%;top:calc(1.34em + env(safe-area-inset-top))}
- .headline{font-size:1.36em}
- .remain{font-size:.84em;letter-spacing:.06em}
- #target:not(:empty){padding:0;border-left:none}
- .remain:has(#target:not(:empty)) #region{display:none}
- .actions{display:grid;grid-template-columns:repeat(2,1fr);gap:.68em}
- .actions #pause{grid-row:1;grid-column:2}
- .vitals{width:9.55em;padding:.6em}
- .vital b{display:none}
- #spin{top:calc(7.5em + env(safe-area-inset-top))}
- #openMap{top:calc(11em + env(safe-area-inset-top))}
- #district{max-width:8em;text-align:center}
+ :root{--edge:14px}
+ #hud{font-size:clamp(11px,3.2vw,13.5px)}
+ .fw-status{gap:.55em}
+ .fw-line{width:6.4em}
+ #hp{display:none}
+ .fw-place{top:calc(var(--safe-t) + .15em);gap:.35em;max-width:44vw}
+ .fw-name{font-size:1.32em;letter-spacing:.14em;gap:0;padding-left:.14em}
+ .fw-name i{display:none}
+ #district{max-width:42vw;overflow:hidden;text-overflow:ellipsis}
+ .fw-sub{font-size:.76em;letter-spacing:.14em}
+ .fw-sub:has(#target:not(:empty)) #region{display:none}
+ #target{border:0;padding:0}
+ .fw-tools{display:grid;grid-template-columns:repeat(2,auto);gap:.5em}
+ .fw-tools #pause{grid-row:1;grid-column:2}
+ .fw-tools #sound{grid-row:1;grid-column:1}
+ .fw-radar{width:6.8em;bottom:auto;top:calc(var(--safe-t) + 4.4em)}
+ #openMap{bottom:auto;top:calc(var(--safe-t) + 4.4em + 6.8em - 2.4em);left:calc(var(--safe-l) + 6em)}
+ #controller{top:calc(var(--safe-t) + 12em)}
+ #horde{font-size:1em;letter-spacing:.24em;gap:.7em}
+ #horde::before,#horde::after{width:2.4em}
+ #overlay #legend{gap:8px 14px;letter-spacing:.12em;font-size:12px}
+ #guide{grid-template-columns:1fr}
 }
 @media(max-height:540px){
- #enter{bottom:15%;font-size:1.3em;padding:.6em 1em}
- #openMap{top:calc(10.98em + env(safe-area-inset-top))}
- #spin{top:4.7em}
- .weapon{bottom:calc(13em + env(safe-area-inset-bottom))}
- #dash{bottom:12em;font-size:.84em}
- #toast{top:21%}
- #county{width:min(61dvh,76vw)}
- #atlas{width:min(400px,79vw)}
- #overlay .mapPanel{padding:5px 16px}
- #items{gap:4px;margin:6px}
- .stock{font-size:15px;padding:3px 6px}
- #items button{font-size:12px}
- #feedback{min-height:0}
+ :root{--edge:12px}
+ .fw-radar{width:6.4em;bottom:auto;top:calc(var(--safe-t) + 4em)}
+ #openMap{bottom:auto;top:calc(var(--safe-t) + 4em + 4em);left:calc(var(--safe-l) + 5.6em)}
+ .fw-stick,#evade,.driving .fw-pedal{bottom:14px}
+ #enter{bottom:16%}
+ #dash{bottom:calc(14px + 7em)}
+ #toast{top:22%}
+}
+@media(min-width:681px) and (max-width:1060px){.fw-keys span:nth-child(n+6){display:none}}
+
+/* Overlay: Pause, Karte, Ende – eine ruhige Spalte statt Kasten */
+#overlay{background:rgba(5,10,18,.58);backdrop-filter:blur(7px) saturate(.8);-webkit-backdrop-filter:blur(7px) saturate(.8)}
+#overlay section{width:min(480px,90vw);max-height:96dvh;overflow:auto;padding:24px 8px;text-align:center;background:none;border:0;box-shadow:none;touch-action:pan-y;color:var(--snow)}
+#overlay .eyebrow{font-size:12px;letter-spacing:.32em;color:var(--frost);text-transform:uppercase;white-space:pre}
+#overlay h1{font-size:clamp(44px,8vh,76px);font-weight:inherit;letter-spacing:.18em;padding-left:.18em;margin:14px 0 8px;line-height:1}
+#overlay h1::after{content:'';display:block;width:64px;height:1px;margin:20px auto 0;background:linear-gradient(90deg,transparent,var(--snow),transparent)}
+#objective{font:15px/1.55 'Avenir Next','Segoe UI',system-ui,sans-serif;color:var(--snow-2);margin:18px auto 14px;max-width:32ch;text-wrap:balance}
+#stats{font-size:14px;letter-spacing:.16em;color:var(--snow);border:0;padding:6px 0 0}
+#guide{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 20px;margin:26px 0 28px;padding-top:22px;border-top:1px solid rgba(243,247,250,.12);
+ font:14px/1.4 Barlow,'Arial Narrow',sans-serif;letter-spacing:.06em;color:var(--snow-2);text-align:left}
+#guide span{display:grid;grid-template-columns:4.7em 1fr;align-items:center;gap:10px;min-width:0}
+#guide kbd{justify-self:start;font-size:13px;min-width:2.2em}
+#guide.prose{display:block;text-align:center;font:14px/1.6 'Avenir Next','Segoe UI',system-ui,sans-serif;letter-spacing:0;max-width:34ch;margin-inline:auto}
+#overlay section button{width:100%;min-height:48px;margin:8px 0 0;padding:12px 0;border-radius:6px;font-size:16px;letter-spacing:.28em;text-transform:uppercase;
+ background:transparent;color:var(--snow);border:1px solid rgba(243,247,250,.18)}
+#overlay section button:hover{background:rgba(243,247,250,.08);border-color:rgba(243,247,250,.36)}
+#overlay .primary{background:var(--snow);color:var(--ink);border-color:var(--snow)}
+#overlay .primary:hover{background:#fff;color:var(--ink)}
+#overlay #again{border-color:transparent}
+#overlay #again:hover{border-color:rgba(243,247,250,.2)}
+#overlay #again[data-confirm]{color:var(--signal);border-color:rgba(255,75,62,.5)}
+
+/* Karte */
+#overlay .mapPanel{width:auto;padding:12px;display:grid;justify-items:center}
+.mapPanel h1,.mapPanel .eyebrow{display:none}
+#atlas{display:grid;justify-items:center}
+#county{width:min(74dvh,86vw,720px);height:auto;cursor:crosshair;border-radius:6px;box-shadow:0 0 0 1px rgba(243,247,250,.14),0 18px 60px rgba(0,0,0,.4)}
+#legend{display:flex;gap:22px;justify-content:center;flex-wrap:wrap;font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--snow-2);margin:14px auto 4px}
+#legend span{display:flex;align-items:center;gap:8px}
+#legend span::before{content:'';width:7px;height:7px;background:var(--ember);transform:rotate(45deg)}
+#legend span:nth-child(2)::before{background:#ff6960;border-radius:50%;transform:none}
+#legend span:nth-child(3)::before{background:#78daff;transform:none}
+#legend span:last-child::before{background:#ffde72;width:9px;height:9px}
+#mapHint{font:13px/1.4 'Avenir Next','Segoe UI',system-ui,sans-serif;color:var(--snow-2);margin:6px 0 4px}
+#overlay #removeTarget{width:auto;min-height:40px;padding:6px 16px;margin:2px 0 4px;font-size:13px;color:var(--ember);border-color:rgba(255,182,92,.45)}
+.mapPanel #resume{max-width:320px;margin-top:10px}
+@media(max-height:540px){
+ #overlay section{padding:10px 8px}
+ #overlay h1{margin:4px 0;font-size:40px}#overlay h1::after{margin-top:10px}
+ #objective{margin:8px auto;font-size:13px}
+ #guide{margin:12px 0;padding-top:10px;gap:4px 16px;font-size:12px}
+ #overlay section button{min-height:44px;padding:8px 0}
+ #county{width:min(62dvh,76vw)}
+ #legend{margin:6px auto 0;font-size:11px}
  .mapPanel #resume{max-width:280px}
 }
 
+/* Ladebildschirm */
+#loader{background:#0b141f;letter-spacing:.42em;font-size:28px;gap:16px;padding-left:.42em}
+#loader small{font-size:12px;letter-spacing:.38em;color:var(--frost)}
+#loader progress{width:140px;height:2px;appearance:none;-webkit-appearance:none;border:0;background:rgba(243,247,250,.15);accent-color:var(--snow)}
+#loader progress::-webkit-progress-bar{background:rgba(243,247,250,.15)}
+#loader progress::-webkit-progress-value{background:var(--snow)}
+#loader a{color:white;font-size:16px;letter-spacing:normal}
+
 #cinematic{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 
-body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-filter:blur(3px);mask-image:linear-gradient(180deg,#000 0%,transparent 29%,transparent 70%,#000 100%)}
-#light[aria-pressed=true]{color:#ffe8b1;border-color:#ffc661aa;background:#453922b8;box-shadow:0 0 16px #f7a94525}
-#controller{position:absolute;left:var(--edge);top:calc(var(--edge) + 6.3em);color:var(--mint);letter-spacing:.13em;font-size:.81em;padding:.35em .76em;pointer-events:none}
-#overlay button:focus-visible{outline:2px solid #ffda8b;outline-offset:3px}
-@media(min-width:681px) and (max-width:1060px){#keys span:nth-child(n+5){display:none}}
-@media(max-width:680px){
- .actions{grid-template-columns:repeat(2,1fr)}
- .actions #light{grid-column:2;grid-row:3}
- #controller{top:calc(7em + env(safe-area-inset-top))}
+@media(prefers-reduced-motion:reduce){
+ #hud>*,#glass::before,#horde,#horde::before,#horde::after,#toast,.fw-btn{transition:none}
+ #horde.on{animation:none;color:#ffd9d4}
+ #horde::before,#horde::after{transform:scaleX(1)}
 }
+
+/* Abschuss-Puls: play.js setzt kurz die Klasse "pop" auf #kills */
+#kills{display:inline-block;transition:transform .18s var(--ease),color .18s}
+#kills.pop{transform:scale(1.3);color:#fff}
+@media(prefers-reduced-motion:reduce){#kills{transition:none}#kills.pop{transform:none}}
 
 </style>
 </head>
 <body>
 <svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
 <symbol id="skull" viewBox="0 0 32 32"><path fill="currentColor" fill-rule="evenodd" d="M16 1C8 1 3 6 3 13v6l5 3 1 6 4 1v-5h1.7v5.5h2.6V24H19v5l4-1 1-6 5-3v-6C29 6 24 1 16 1ZM6 13l8 2c0 3-2 5-5 4-2-.5-3-3-3-6Zm20 0-8 2c0 3 2 5 5 4 2-.5 3-3 3-6Zm-10 5 2 4h-4z"/></symbol>
-<symbol id="soundOn" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M16 8.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
-<symbol id="soundOff" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m16 9 6 6m0-6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
-<symbol id="ak" viewBox="0 0 214 66">
-<g fill="currentColor">
-<path d="M2 32 45 23h10v-5h9v-2h10l4-3h25v-3h9v4h3l3 3h7v-3h27v4h17l3-3h5l4-12h5v15h9v-2h13v2h5v7h-5v2h-13v-2h-42v4h-31l-4 3h-11q2 13 20 24l-9 9q-21-9-28-30H75l-5 19-12-3 6-16H47l-7 4h-9L5 53H1z"/>
-<path d="M73 33h3v7h10v-7h4v7l-4 3H76l-3-3zM31 38l7-1-1 6-6 1zM147 13h7V8h3v14h-9z"/>
-</g>
-<path stroke="#28303b" stroke-width="2" fill="none" d="M57 23h36m11 1h12m10-4h3m4 0h3m4 0h3M99 35q4 13 21 24m-9-5-1 1"/>
-</symbol></defs></svg>
+<symbol id="soundOn" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6m3-9a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+<symbol id="soundOff" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor"/><path d="m16 9.5 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+</defs></svg>
 <canvas id="field" aria-label="Frostwache – Erkunde Pinebrook, Maine"></canvas>
 <div id="glass"></div>
 <div id="hud">
- <div class="vitals pane">
-  <div class="vital"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M8 1h8v7h7v8h-7v7H8v-7H1V8h7z"/></svg><div class="track"><div id="hpBar"></div></div><b id="hp">100</b></div>
-  <div class="vital"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M14 0 3 14h7L8 24l13-14h-8l3-10z"/></svg><div class="track"><div id="spBar"></div></div><b id="sp">100</b></div>
+ <div class="fw-status">
+  <div class="fw-health" title="Gesundheit"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5z"/></svg><div class="fw-line"><div id="hpBar"></div></div><b id="hp">100</b></div>
+  <div class="fw-kills" title="Erledigte Infizierte"><svg aria-hidden="true"><use href="#skull"/></svg><b id="kills">0</b></div>
  </div>
- 
- <div class="battle">
-  <div class="headline"><i></i><div id="district">PINEBROOK</div><i></i></div>
-  <div class="remain"><span id="region">MAINE · USA</span><span id="target"></span></div>
+ <div class="fw-place">
+  <div class="fw-name"><i></i><div id="district">PINEBROOK</div><i></i></div>
+  <div class="fw-sub"><span id="region">MAINE · USA</span><span id="target"></span></div>
  </div>
- <div class="actions">
-  <button class="round pane" id="bag" title="Rucksack (B)" aria-label="Rucksack"><svg viewBox="0 0 24 24"><path d="M9 5V3h6v2M5 10c0-7 14-7 14 0v11H5zM8 20v-6h8v6M9 10h6" stroke="currentColor" fill="none" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"/></svg><b id="loot">0</b></button>
-  <button class="round pane" id="camera" title="Zoom ändern (V)" aria-label="Zoom ändern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="M7 10h6M10 7v6M15.5 15.5l6 6"/></svg></button>
-  <button class="round pane" id="light" title="Taschenlampe (T)" aria-label="Taschenlampe" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17.5 10 10l.5-3 6.5 6.5-3 .5L7 21zM12.5 5.2l6.3 6.3M17 5l1-2m1.5 4 2-1M8 16l2-2"/></svg></button>
-  <button class="round pane" id="sound" title="Ton ausschalten" aria-label="Ton ausschalten"><svg><use href="#soundOn"/></svg></button>
-  <button class="round pane" id="pause" title="Pause (Esc)" aria-label="Pause"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></button>
+ <div class="fw-tools">
+  <button class="fw-btn" id="camera" title="Zoom ändern (V)" aria-label="Zoom ändern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M8 10.5h5M10.5 8v5M15 15l5 5"/></svg></button>
+  <button class="fw-btn" id="light" title="Taschenlampe (T)" aria-label="Taschenlampe" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17.5 10.5 11l.5-2.5 5 5-2.5.5L7 20.5zM13 6.5l4.5 4.5M17 4.5l1-1.5m1.5 4.5 1.5-1"/></svg></button>
+  <button class="fw-btn" id="sound" title="Ton ausschalten" aria-label="Ton ausschalten"><svg><use href="#soundOn"/></svg></button>
+  <button class="fw-btn" id="pause" title="Pause (Esc)" aria-label="Pause"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg></button>
  </div>
- <div class="radar" title="Karte (M)"><canvas id="radar" width="360" height="360"></canvas></div>
- <div class="weapon pane">
-  <div class="gun"><svg><use href="#ak"/></svg><b>AK-74</b></div><div class="amount"><div><b id="mag">30</b><span>/</span><strong id="reserve">120</strong></div><div id="shells"><i></i></div></div>
- </div>
-
- <button id="openMap" class="round pane" title="Karte (M)" aria-label="Karte öffnen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15M15 6v15"/></svg></button>
- <div id="dash" class="pane" hidden><div><b id="velocity">0</b> KM/H</div><div class="fuel"><i></i></div><div id="fuel">Tank 100 %</div></div>
- <div id="help"><div id="keys" class="keys pane"></div></div>
- <button id="enter" class="pane"><kbd>E</kbd><span>Einsteigen</span></button>
- <div id="reticle"></div><div id="reloadbar" hidden><i></i></div>
- <div id="toast"></div><div id="controller" class="pane" hidden>DUALSENSE</div>
+ <div class="fw-radar" title="Karte (M)"><canvas id="radar" width="360" height="360"></canvas></div>
+ <button id="openMap" class="fw-btn" title="Karte (M)" aria-label="Karte öffnen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="m3 6.5 6-2.5 6 2.5 6-2.5v13.5l-6 2.5-6-2.5-6 2.5zM9 4v13.5M15 6.5V20"/></svg></button>
+ <div id="horde" role="status" aria-live="assertive"></div>
+ <div id="dash" hidden><b id="velocity">0</b><span>km/h</span></div>
+ <div id="help"><div id="keys" class="fw-keys"></div></div>
+ <button id="enter"><kbd>E</kbd><span>Einsteigen</span></button>
+ <div id="reticle"></div>
+ <div id="toast" role="status"></div><div id="controller" hidden>DualSense</div>
  <div id="touch">
-  <button id="gas" class="pane pedal">GAS</button>
-  <button id="brake" class="pane pedal">BREMSE<br>RÜCKWÄRTS</button>
-
-  <div class="stick" id="move"><span></span><i></i></div>
-  <div class="stick" id="fire"><span></span><i><svg viewBox="0 0 32 32" stroke="currentColor" fill="none" stroke-width="2"><circle cx="16" cy="16" r="11"/><path d="M16 0v10m0 12v10M0 16h10m12 0h10"/><circle cx="16" cy="16" r="2" fill="currentColor"/></svg></i></div>
-  <button id="evade" aria-label="Ausweichen" class="round pane"><svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="3" fill="none" d="m4 4 8 8-8 8m8-16 8 8-8 8"/></svg></button>
-  <button id="reload" aria-label="Nachladen" class="round pane"><svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="2.4" fill="none" d="M20 12a8 8 0 1 1-2-5m1-5v6h-6"/></svg></button>
+  <button id="gas" class="fw-pedal">Gas</button>
+  <button id="brake" class="fw-pedal">Bremse<small>rückwärts</small></button>
+  <div class="fw-stick" id="move"><span></span><i></i></div>
+  <div class="fw-stick" id="fire"><span></span><i><svg viewBox="0 0 32 32" stroke="currentColor" fill="none" stroke-width="1.6"><circle cx="16" cy="16" r="9"/><path d="M16 2v8m0 12v8M2 16h8m12 0h8"/></svg></i></div>
+  <button id="evade" class="fw-btn" aria-label="Ausweichen"><svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" d="m5 6 6 6-6 6m7-12 6 6-6 6"/></svg></button>
  </div>
 </div>
 
 <div id="overlay" hidden>
- <section class="pane" role="dialog" aria-modal="true" aria-labelledby="outcome">
+ <section role="dialog" aria-modal="true" aria-labelledby="outcome">
   <div class="eyebrow">FROSTWACHE &nbsp; / &nbsp; MAINE</div>
   <h1 id="outcome">PAUSE</h1>
   <div id="pauseInfo">
    <p id="objective"></p><div id="stats"></div><div id="guide"></div>
   </div>
-  <div id="inventory" hidden>
-   <div id="items"></div>
-   <p id="feedback"></p>
-  </div>
   <div id="atlas" hidden>
    <canvas width="1024" height="1024" id="county" aria-label="Karte zum Setzen eines Wegpunkts"></canvas>
-   <div id="legend"><span>◆ Vorräte</span><span>● Infizierte</span><span>■ Fahrzeuge</span><span>◆ Ziel</span></div>
+   <div id="legend"><span>Kisten</span><span>Infizierte</span><span>Fahrzeuge</span><span>Ziel</span></div>
    <p id="mapHint">Tippe auf die Karte, um dein Ziel zu markieren.</p>
-   <button id="removeTarget" hidden>ZIEL LÖSCHEN</button>
+   <button id="removeTarget" hidden>Ziel löschen</button>
   </div>
-  <button class="primary" id="resume">WEITERSPIELEN</button>
-  <button id="again">NEU STARTEN</button>
+  <button class="primary" id="resume">Weiterspielen</button>
+  <button id="again">Neu starten</button>
  </section>
 </div>
 <div id="loader"><div>FROSTWACHE</div><small>PINEBROOK · MAINE</small><progress></progress></div>
@@ -1652,23 +1788,8 @@ class DriveAudio {
       loft(paint,[[1.251,.829,.704,1.764],[1.298,.766,.631,1.752]],.135,24);
     },enamel),
     part(hoodIn,'hood-frost',({ball})=>{for(const s of sides)ball(snow,s*.76,1.293,1.587,.086,.026,.359);})];
-    for(const m of hoodSkin){m.geometry=m.geometry.clone();m.userData.rest=m.geometry.attributes.position.array.slice();}
-    // Buckle the hood into a tent between hinge and latch, twisted to one side.
-    let hoodState='';
-    function buckle(amount,twist){
-      const key=amount.toFixed(3)+twist.toFixed(3);
-      if(key===hoodState)return;hoodState=key;
-      for(const m of hoodSkin){
-        const attr=m.geometry.attributes.position,a=attr.array,rest=m.userData.rest;
-        for(let i=0;i<a.length;i+=3){
-          const t=Math.max(0,Math.min(1,(rest[i+2]-1.07)/1.37));
-          a[i]=rest[i];
-          a[i+1]=rest[i+1]+amount*(.34*Math.sin(PI*Math.pow(t,.8))+.05*Math.sin(rest[i]*9))+twist*rest[i]*.22*t;
-          a[i+2]=rest[i+2]-amount*.3*t;
-        }
-        attr.needsUpdate=true;m.geometry.computeVertexNormals();
-      }
-    }
+    // The hood folds with the body through deform.js (see Deform.prepare below).
+    const buckle=()=>{};
     for(const s of sides){
       const [mirror,inner]=hinge(s*.93,1.26,.74);parts['mirror'+s]=mirror;
       part(inner,'mirror'+s,({box,rod,ball})=>{
@@ -1827,37 +1948,20 @@ class DriveAudio {
       const lines=new T.LineSegments(g,new T.LineBasicMaterial({color:0xdbe8f0,transparent:true,opacity:.75}));
       crack.add(lines);crack.visible=false;
     }
-    // Private geometry for the dentable shells; the shared cache keeps pristine copies.
-    for(const m of crumple){m.geometry=m.geometry.clone();m.userData.rest=m.geometry.attributes.position.array.slice();}
-    // Push vertices near a local impact point inwards along (nx,nz).
-    function dent(px,py,pz,nx,nz,depth,radius=1.05){
-      for(const m of crumple){
-        const attr=m.geometry.attributes.position,a=attr.array,rest=m.userData.rest;
-        let moved=false;
-        for(let i=0;i<a.length;i+=3){
-          const dx=rest[i]-px,dy=(rest[i+1]-py)*1.4,dz=rest[i+2]-pz,d=Math.hypot(dx,dy,dz);
-          if(d>=radius)continue;
-          const w=(1-d/radius)**2*(.7+.6*((i*2654435761>>>0)%997)/997);
-          const done=(a[i]-rest[i])*nx+(a[i+2]-rest[i+2])*nz;
-          const push=Math.min(depth*w,Math.max(0,.34*w-done));
-          if(push<=0)continue;
-          // Crumple: sheet metal folds up or down, not only inwards.
-          const fold=((i*40503>>>0)%1000)/500-1;
-          a[i]+=nx*push;a[i+2]+=nz*push;a[i+1]+=push*(.55*fold-.12);a[i+(nx?2:0)]+=push*.35*fold;moved=true;
-        }
-        if(moved){attr.needsUpdate=true;m.geometry.computeVertexNormals();}
-      }
-    }
-    function restore(){
-      buckle(0,0);
-      for(const m of crumple){m.geometry.attributes.position.array.set(m.userData.rest);m.geometry.attributes.position.needsUpdate=true;m.geometry.computeVertexNormals();}
-    }
+    // Private, dentable geometry (deform.js); the shared cache keeps pristine copies.
+    const deform=typeof Deform==='undefined'?null:Deform.prepare(root,{meshes:[...crumple,...hoodSkin,frontIn.children[0],rearIn.children[0]],lamps:[...heads,tail],S:{hl:2.62,hw:1.02,h:1.28,dent:1}});
+    // Local dent at a point, pushed along (nx,nz) into the body. Legacy
+    // signature: depth in metres maps onto the impact energy scale.
+    function dent(px,py,pz,nx,nz,depth){return deform&&Deform.crush(deform,px,py,pz,nx,nz,Math.max(.01,(depth-.03)/.62));}
+    const crush=(x,y,z,dx,dz,e,replay)=>deform&&Deform.crush(deform,x,y,z,dx,dz,e,replay);
+    function restore(){buckle(0,0);deform&&Deform.reset(deform);}
     const ease=(a,b,x)=>{const k=Math.max(0,Math.min(1,(x-a)/(b-a)));return k*k*(3-2*k);};
     // zones [front, rear, left(+x), right(-x)] in 0..1, lights [left, right].
     function wreck(zones,lights=[true,true]){
       const [f,b,l,r]=zones,shed=[];
       const lose=(name,gone)=>{const g=parts[name];if(gone&&g.visible)shed.push(name);g.visible=!gone;};
-      hood.rotation.x=-.16*ease(.5,.9,f);hood.rotation.z=.06*ease(.5,.9,f)*(l>r?1:-1);
+      // The latch lets go on a hard frontal hit: the hood springs up and skews.
+      hood.rotation.x=-.16*ease(.5,.9,f)-.22*ease(.35,.7,f);hood.rotation.z=.07*ease(.4,.9,f)*(l>r?1:-1);
       buckle(ease(.2,.75,f),ease(.45,.9,f)*(l>r?1:-1));
       lose('hood',f>.96);
       front.rotation.set(.18*ease(.4,.75,f),0,.22*ease(.4,.75,f));front.position.y=.55-.08*ease(.4,.75,f);
@@ -1889,7 +1993,7 @@ class DriveAudio {
       body.rotation.set(pitch,0,roll);
       tail.material.color.setHex(brake?0xff2411:0x94180e);
     };
-    Object.assign(root.userData,{dent,restore,wreck,detach,parts,power,kind:'pickup',lamp:[.757,.99,2.677]});
+    Object.assign(root.userData,{dent,crush,restore,wreck,detach,parts,power,kind:'pickup',lamp:[.757,.99,2.677]});
     root.userData.animate(0,0,false);
     return root;
   }
@@ -1922,7 +2026,9 @@ class DriveAudio {
   // body, hinged loose parts, dentable shells and per-side headlamps.
   function vehicle(kind,variant=0){
     if(kind==='pickup')return pickup();
-    const S=VEHICLES[kind],L=S.lamp,R=tailOf(L),tone=TONES[kind],paint=tone[variant%tone.length];
+    const S=VEHICLES[kind],L=S.lamp,R=tailOf(L),tone=TONES[kind];
+    // variant: index into the class tones, or a 0xRRGGBB paint (snowed-in cars keep theirs).
+    const paint=variant>=16?variant:tone[(variant|0)%tone.length];
     const edge=new T.Color(paint).multiplyScalar(.6).getHex(),snow=0xd4e4ee,chrome=0xadb2b3,glass=0x243849,rubber=0x181a1d;
     const tag=kind+'-'+paint.toString(16);
     const root=group(),body=group(root,0,S.ride,0),shell=group(body,0,-S.ride,0);
@@ -1949,7 +2055,7 @@ class DriveAudio {
         const t=PI*j/8;box(c,s*x,y0+r*Math.sin(t),z+r*Math.cos(t),.06,.1,.08,-t);
       }
     };
-    let screen=[1.09,.69,-.91,.85];
+    let screen=[1.09,.69,-.91,.85],hood=null;
     const saloon=kind==='sedan'||kind==='wagon'||kind==='police';
     if(saloon){
       const wagon=kind==='wagon',cop=kind==='police',roof=cop?0xe9ecef:paint;
@@ -1993,8 +2099,13 @@ class DriveAudio {
       });
       loose('bumper0',0,.42,-2.37,({box})=>box(chrome,0,.42,-2.39,1.84,.15,.14));
       for(const s of sides)loose('mirror'+s,s*.86,.95,.9,({box})=>{box(black,s*1.0,.97,.88,.16,.11,.06);box(chrome,s*1.0,.97,.85,.14,.09,.01);});
+      // Hood on its hinge by the windscreen, over a dark engine bay.
+      shellPart('bay',({box})=>{box(coal,0,.858,1.99,1.5,.012,.68);box(steel,.3,.87,2.0,.36,.02,.3);},trim);
+      hood=loose('hood',0,.872,1.63,({box,ball})=>{
+        box(paint,0,.874,2.0,1.64,.028,.76);box(edge,0,.861,2.0,1.6,.004,.72);ball(snow,0,.9,1.86,.66,.035,.46);
+      },enamel);
       crumple.push(part(shell,tag+'-frost',({ball})=>{
-        ball(white,0,1.38,wagon?-.74:-.32,.62,.05,wagon?1.3:.66);ball(snow,0,.9,1.7,.7,.04,.5);ball(snow,0,.9,-1.8,.66,.04,.4);
+        ball(white,0,1.38,wagon?-.74:-.32,.62,.05,wagon?1.3:.66);ball(snow,0,.9,-1.8,.66,.04,.4);
       }));
       if(cop){
         part(shell,tag+'-bar',({box})=>box(black,0,1.39,-.3,1.3,.05,.3),trim);
@@ -2032,7 +2143,11 @@ class DriveAudio {
       });
       loose('bumper0',0,.55,-2.36,({box})=>box(coal,0,.55,-2.38,1.9,.2,.14));
       for(const s of sides)loose('mirror'+s,s*.95,1.3,.85,({box})=>{box(black,s*1.1,1.32,.83,.18,.14,.07);});
-      crumple.push(part(shell,tag+'-frost',({ball})=>{ball(white,0,1.89,-.62,.78,.06,1.15);ball(snow,0,1.16,1.7,.8,.04,.55);}));
+      shellPart('bay',({box})=>{box(coal,0,1.124,1.68,1.6,.012,1.2);box(steel,-.3,1.135,1.8,.4,.02,.3);},trim);
+      hood=loose('hood',0,1.146,1.02,({box,ball})=>{
+        box(paint,0,1.148,1.67,1.78,.03,1.3);box(edge,0,1.134,1.67,1.74,.004,1.26);ball(snow,0,1.17,1.62,.8,.035,.55);
+      },enamel);
+      crumple.push(part(shell,tag+'-frost',({ball})=>{ball(white,0,1.89,-.62,.78,.06,1.15);}));
     }else if(kind==='plow'){
       screen=[2.05,1.96,-.12,1.1];
       wheels(1.0,1.75,.52,.36,true);wheels(1.0,-1.5,.52,.4,false);wheels(1.0,-2.5,.52,.4,false);
@@ -2151,28 +2266,39 @@ class DriveAudio {
       const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pts,3));
       crack.add(new T.LineSegments(g,new T.LineBasicMaterial({color:0xdbe8f0,transparent:true,opacity:.75})));crack.visible=false;
     }
-    for(const m of crumple){m.geometry=m.geometry.clone();m.userData.rest=m.geometry.attributes.position.array.slice();}
-    const radius=S.dent;
-    function dent(px,py,pz,nx,nz,depth,r=radius){
-      for(const m of crumple){
-        const attr=m.geometry.attributes.position,a=attr.array,rest=m.userData.rest;
-        let moved=false;
-        for(let i=0;i<a.length;i+=3){
-          const dx=rest[i]-px,dy=(rest[i+1]-py)*1.4,dz=rest[i+2]-pz,d=Math.hypot(dx,dy,dz);
-          if(d>=r)continue;
-          const w=(1-d/r)**2*(.7+.6*((i*2654435761>>>0)%997)/997);
-          const done=(a[i]-rest[i])*nx+(a[i+2]-rest[i+2])*nz;
-          const push=Math.min(depth*w,Math.max(0,.34*r*w-done));
-          if(push<=0)continue;
-          const fold=((i*40503>>>0)%1000)/500-1;
-          a[i]+=nx*push;a[i+2]+=nz*push;a[i+1]+=push*(.55*fold-.12);a[i+(nx?2:0)]+=push*.35*fold;moved=true;
-        }
-        if(moved){attr.needsUpdate=true;m.geometry.computeVertexNormals();}
-      }
+    // Private, dentable geometry (deform.js): shells, the hood and the lamp lenses.
+    const hoodMesh=hood?hood.children[0].children[0]:null;
+    const bumpers=['bumper1','bumper0'].map(k=>parts[k]?.children[0]?.children[0]).filter(Boolean);
+    const deform=typeof Deform==='undefined'?null:Deform.prepare(root,{meshes:[...crumple,...(hoodMesh?[hoodMesh]:[]),...bumpers],lamps:[...heads,tail],S});
+    function dent(px,py,pz,nx,nz,depth){return deform&&Deform.crush(deform,px,py,pz,nx,nz,Math.max(.01,(depth-.03)/.62));}
+    const crush=(x,y,z,dx,dz,e,replay)=>deform&&Deform.crush(deform,x,y,z,dx,dz,e,replay);
+    function restore(){deform&&Deform.reset(deform);snowCap(capLoad);}
+    // Snow load of a car that stood out all winter: cushions on roof, hood and
+    // trunk. It slides off backwards once the car is driven (shedSnow).
+    const CAP={sedan:[[1.37,-.32,.64,.7],[.9,1.85,.7,.5],[.9,-1.85,.66,.42]],police:[[1.43,-.32,.6,.66],[.9,1.85,.7,.5],[.9,-1.85,.66,.42]],
+      wagon:[[1.39,-.74,.64,1.32],[.9,1.85,.7,.5]],suv:[[1.88,-.62,.8,1.18],[1.17,1.65,.8,.6]]}[kind];
+    const cap=group(shell);let capLoad=0,capMesh=null,slide=null;
+    function snowCap(k=0){
+      capLoad=k;slide=null;cap.position.set(0,0,0);cap.rotation.set(0,0,0);
+      if(capMesh){cap.remove(capMesh);capMesh=null;}
+      cap.visible=!!(CAP&&k>.05);if(!cap.visible)return;
+      const q=Math.round(k*4)/4;
+      capMesh=part(cap,tag+'-cap'+q,({ball})=>{
+        CAP.forEach(([y,z,w,d],n)=>{
+          const t=(n?.6:1)*(.1+.2*q);
+          ball(white,0,y,z,w,t,d);
+          for(let j=0;j<5;j++){const a=j*2.4+n;ball(j%2?white:snow,Math.sin(a)*w*.45,y+t*.45,z+Math.cos(a*1.3)*d*.5,w*.42,t*.7,d*.4);}
+        });
+      });
     }
-    function restore(){
-      for(const m of crumple){m.geometry.attributes.position.array.set(m.userData.rest);m.geometry.attributes.position.needsUpdate=true;m.geometry.computeVertexNormals();}
+    // Parked cars (not animated every frame) drop the load at once.
+    function dropSnow(){
+      cap.visible=false;capLoad=0;slide=null;cap.position.set(0,0,0);cap.rotation.set(0,0,0);
+      if(typeof Shards==='undefined')return;
+      root.updateWorldMatrix(true,false);
+      for(const z of [-S.hl-.3,0,S.hl*.6]){const p=root.localToWorld(new T.Vector3(0,S.h*.8,z));Shards.burst(p.x,p.y,p.z,0,0,8,true);}
     }
+    function shedSnow(now=false){if(!cap.visible)return;if(now)dropSnow();else if(!slide)slide={t:null,d:null};}
     const ease=(a,b,x)=>{const k=Math.max(0,Math.min(1,(x-a)/(b-a)));return k*k*(3-2*k);};
     const rest={};for(const k in parts)rest[k]=parts[k].rotation.y;
     let lit=true,glow=[true,true];
@@ -2182,6 +2308,7 @@ class DriveAudio {
       const lose=(name,gone)=>{const g=parts[name];if(!g)return;if(gone&&g.visible)shed.push(name);g.visible=!gone;};
       const droop=(name,k,s)=>{const g=parts[name];if(g)g.rotation.set(.18*k*s,rest[name]??0,.22*k*s);};
       droop('bumper1',ease(.4,.75,f),1);lose('bumper1',f>.85);
+      if(parts.hood){parts.hood.rotation.set(-.45*ease(.35,.75,f),0,.08*ease(.4,.9,f)*(l>r?1:-1));lose('hood',f>.97);}
       droop('bumper0',ease(.4,.75,b),-1);lose('bumper0',b>.85);
       lose('mirror1',l>.4);lose('mirror-1',r>.4);
       glow=[!!lights[0],!!lights[1]];shine();
@@ -2203,13 +2330,20 @@ class DriveAudio {
         if(a.wheel)a.wheel.rotation.x=(a.d>0?distance:rearDistance)/a.r;
       }
       body.rotation.set(pitch,0,roll);
+      if(slide){
+        // Slides back over the rear in about a second (sooner at speed), then bursts.
+        slide.t??=time;slide.d??=distance;
+        const k=Math.min(1,Math.max((time-slide.t)/1.1,Math.abs(distance-slide.d)/4));
+        cap.position.set(0,-1.2*k*k,-S.hl*1.1*k*k);cap.rotation.x=-.5*k*k;
+        if(k>=1)dropSnow();
+      }
       tail.material.color.setHex(brake?0xff2411:lit?0x94180e:0x3a0d08);
       for(const k of beacons){
         const t=(time*(S.flash||1)+k.phase)%1,on=live&&(kind==='police'?t<.16||t>.3&&t<.46:t<.35);
         k.m.material.color.setHex(on?k.on:k.off);
       }
     };
-    Object.assign(root.userData,{dent,restore,wreck,detach,parts,power,kind,lamp:L,variant});
+    Object.assign(root.userData,{dent,crush,restore,wreck,detach,parts,power,kind,lamp:L,variant,snowCap,shedSnow});
     wreck([0,0,0,0]);root.userData.animate(0,0,false);
     return root;
   }
@@ -2224,9 +2358,9 @@ class DriveAudio {
       if(cur){rig.remove(cur);cur.scale.set(1,1,1);}
       cur=m;const L=m.userData.lamp,k=[L[0]/.757,L[1]/.99,L[2]/2.677];
       rig.scale.set(k[0],k[1],k[2]);m.scale.set(1/k[0],1/k[1],1/k[2]);m.position.set(0,0,0);m.rotation.set(0,0,0);
-      rig.add(m);m.userData.power?.(true);return m;
+      rig.add(m);m.visible=true;m.userData.power?.(true);return m;
     };
-    for(const k of ['animate','dent','restore','wreck','detach','power'])ud[k]=(...a)=>cur.userData[k]?.(...a);
+    for(const k of ['animate','dent','crush','restore','wreck','detach','power','snowCap','shedSnow'])ud[k]=(...a)=>cur.userData[k]?.(...a);
     for(const k of ['lights','parts','kind','lamp'])Object.defineProperty(ud,k,{get:()=>cur.userData[k],enumerable:true});
     Object.defineProperty(ud,'model',{get:()=>cur});
     ud.mount(model);
@@ -4315,17 +4449,32 @@ class County{
    for(const t of [-.5,0,.5])if(!free(x+sin(yaw)*t*(len-half),z+cos(yaw)*t*(len-half),half,road))return false;
    return true;
   };
-  const blockAlong=(x,z,yaw,len,half)=>{
+  const blockAlong=(x,z,yaw,len,half,out=null)=>{
    const ax=abs(sin(yaw)),az=abs(cos(yaw));
-   if(ax<.08||az<.08){this.solid(x,z,ax<.08?half:len/2,ax<.08?len/2:half);return;}
+   if(ax<.08||az<.08){const b=this.solid(x,z,ax<.08?half:len/2,ax<.08?len/2:half);out?.push(b);return;}
    const n=Math.ceil(len/(1.6*half));
-   for(let i=0;i<n;i++){const t=(i/(n-1)-.5)*(len-half);this.solid(x+sin(yaw)*t,z+cos(yaw)*t,half,half);}
+   for(let i=0;i<n;i++){const t=(i/(n-1)-.5)*(len-half);const b=this.solid(x+sin(yaw)*t,z+cos(yaw)*t,half,half);out?.push(b);}
   };
   const at=(x,z,yaw=0,dy=0)=>yard.at(x,ground(x,z)+dy,z,yaw);
+  // Snowed-in cars in Pinebrook, at the gas stations and the checkpoints are
+  // real, drivable vehicles (play.js parking() adds them to the fleet). They
+  // block the ground while the rest is dressed, so every later prop lands
+  // exactly where it did before, and are released from the map afterwards:
+  // the fleet's own collision takes over. The draw order of rnd() is unchanged.
+  const parked=this.parked=[],held=[];
+  const CLASS=['sedan','suv','suv','police','wagon'];
+  const gas=[[104,-17.5],[381,295],[-386,-17]],posts=[[-108,0],[150,0],[-82,-120]];
+  const drivable=(x,z)=>abs(x)<99&&abs(z)<82||gas.some(([a,b])=>hypot(x-a,z-b)<48)||posts.some(([a,b])=>hypot(x-a,z-b)<16);
   const parkCar=(x,z,yaw,road=6.6,kind=choose([0,0,0,1,1,2,4]),color=choose(Props.carColors))=>{
    const len=kind===2?5.2:4.6;
    if(!freeAlong(x,z,yaw,len,1,road))return false;
-   Props.car(at(x,z,yaw,-.06),kind,color,rnd()<.22?rnd(1.25,1.7):rnd(.6,1.15),rnd()<.15);
+   const snowy=rnd()<.22?rnd(1.25,1.7):rnd(.6,1.15),open=rnd()<.15;
+   const cls=CLASS[kind],V=Actors.VEHICLES[cls];
+   if(drivable(x,z)&&freeAlong(x,z,yaw,2*(V.hl-.86*V.hw)+V.hw,V.hw,max(road,5.6))){ // the body probes of play.js fits()
+    parked.push({kind:cls,x,z,yaw,paint:kind===3?0:color,snow:min(1,snowy)});
+    blockAlong(x,z,yaw,max(len-.2,2*V.hl+.1),max(.95,V.hw),held);return true;
+   }
+   Props.car(at(x,z,yaw,-.06),kind,color,snowy,open);
    blockAlong(x,z,yaw,len-.2,.95);return true;
   };
   const prop=(fn,x,z,yaw,r,road,solid=true,...args)=>{
@@ -4505,6 +4654,7 @@ class County{
     if(on&&abs(x)>92)plowBank(x,rz+s*rnd(6.6,7.3),Math.PI/2,3.2,rnd(.55,1),rnd(.9,1.3));
    }
   }
+  for(const b of held)for(const blk of this.blocks.values())if(blk.solid.includes(b))blk.solid=blk.solid.filter(o=>o!==b);
   for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
   this.smoke=new Props.Smoke(this.scene,smoke,this.low);
   this.props=yard.tris;
@@ -4908,7 +5058,8 @@ class County{
       this.county=county;this.sheet=null;this.overview=null;
     }
     // fleet: parked vehicles that can be entered, drawn as small squares.
-    draw(canvas,player,car,enemies,azimuth=0,large=false,target=null,fleet=[]){
+    // horde: {x,z,count} of a marching horde (Horde.marker()), or null.
+    draw(canvas,player,car,enemies,azimuth=0,large=false,target=null,fleet=[],horde=null){
       if(!this.sheet)this.sheet=drawTerrain(this.county);
       const c=canvas.getContext('2d'),side=large?1024:360,half=side/2;
       const yaw=large?0:azimuth,s=Math.sin(yaw),co=Math.cos(yaw);
@@ -4964,12 +5115,27 @@ class County{
         }
         diamond(c,x,y,large?5.3:6.7,amber,dark,large?1.6:2);
       }
+      // Horde members as small dots, so forty of them read as one mass.
       for(const e of enemies){
         if(e.hp<=0)continue;
         const [x,y]=project(e);
         if(!large&&x*x+y*y>146*146)continue;
+        if(e.horde){disk(c,x,y,large?2.6:4.6,'#ff5148');continue;}
         disk(c,x,y,large?7.5:12,'#ff553837');
         disk(c,x,y,large?4.7:7.8,'#ff5148','#350e17',large?1.5:2.1);
+      }
+      if(horde){
+        let [x,y]=project(horde);const d=Math.hypot(x,y),pulse=.5+.5*Math.sin(performance.now()/180);
+        if(!large&&d>128){
+          // Off the radar: a red arc on the rim towards the horde.
+          const a=Math.atan2(y,x);
+          c.beginPath();c.arc(0,0,166,a-.32,a+.32);c.lineWidth=10;c.strokeStyle='rgba(255,70,55,'+(.45+.45*pulse)+')';c.stroke();
+          c.beginPath();c.moveTo(Math.cos(a)*150,Math.sin(a)*150);
+          c.lineTo(Math.cos(a-.09)*136,Math.sin(a-.09)*136);c.lineTo(Math.cos(a+.09)*136,Math.sin(a+.09)*136);
+          c.closePath();c.fillStyle='#ff5148';c.fill();
+        }else{
+          disk(c,x,y,(large?16:24)+pulse*6,null,'rgba(255,70,55,'+(.4+.4*pulse)+')',large?2.5:3.5);
+        }
       }
       for(const v of fleet){
         const [x,y]=project(v);
@@ -7172,17 +7338,20 @@ class DualPad {
 const pad=new DualPad();
 let padUI=false,padRow=0,padNext=0,repeatDirection=0,mapCursor=null;
 function controlHints(){
- const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['L1','Licht'],['△','Rucksack'],['↑','Karte']]:
-  [['WASD','Laufen'],['F','Feuern'],['T','Licht'],['B','Rucksack'],['M','Karte']];
+ const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['○','Ausweichen'],['L1','Licht'],['↑','Karte']]:
+  [['WASD','Laufen'],['Maus','Feuern'],['Leertaste','Ausweichen'],['T','Licht'],['M','Karte']];
  const ride=pad.active?[['R2','Gas'],['L2','Bremse'],['L','Lenken'],['✕','Aussteigen'],['↑','Karte']]:
-  [['W/S','Gas & Bremse'],['A/D','Lenken'],['V','Zoom'],['M','Karte']];
- $('keys').innerHTML=(driving?ride:foot).map(([code,text])=>'<span><kbd>'+code+'</kbd>'+text+'</span>').join('');
+  [['W/S','Gas & Bremse'],['A/D','Lenken'],['Leertaste','Handbremse'],['E','Aussteigen'],['M','Karte']];
+ const row=([code,text])=>'<span><kbd>'+code+'</kbd>'+text+'</span>';
+ $('keys').innerHTML=(driving?ride:foot).map(row).join('');
  $('enter').querySelector('kbd').textContent=pad.active?'✕':'E';
  $('controller').hidden=!pad.active;
- $('guide').innerHTML=pad.active?
-  'Linker Stick · Schleichen bis Sprinten<br>Rechter Stick · Zielen &nbsp; R2 · Feuern<br>L2 · Blick halten &nbsp; L1 · Taschenlampe<br>✕ · Tür oder Fahrzeug &nbsp; ○ · Ausweichen<br>□ · Nachladen &nbsp; △ · Rucksack<br>↑ · Karte &nbsp; ↓ · Zoom &nbsp; Options · Pause<br>Im Fahrzeug &nbsp; R2 · Gas &nbsp; L2 · Bremsen / Zurück':
-  isPhone()?'Links bewegen oder lenken. Rechts zielen und feuern. Vor der Haustür und am Fahrzeug die Aktion antippen. Die Lampe oben schaltet das Licht um.':
-  'WASD · Laufen &nbsp; Umschalt · Sprinten<br>Maus · Zielen und feuern &nbsp; F · Zielhilfe<br>E · Haustür oder Fahrzeug &nbsp; T · Taschenlampe<br>R · Nachladen &nbsp; Leertaste · Ausweichen / Bremsen<br>B · Rucksack &nbsp; M · Karte &nbsp; V · Zoom &nbsp; N · Uhrzeit<br>DualSense · Eine Taste drücken und loslassen';
+ const phone=!pad.active&&isPhone();
+ $('guide').classList.toggle('prose',phone);
+ $('guide').innerHTML=phone?
+  'Links bewegen oder lenken, rechts zielen und feuern. Vor Türen und Fahrzeugen erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
+  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['○','Ausweichen'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['L2','Blick halten'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2 · L2','Gas · Bremse']]:
+   [['WASD','Laufen'],['Umschalt','Sprinten'],['Maus','Zielen und feuern'],['F','Zielhilfe'],['Leertaste','Ausweichen · Handbremse'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['V','Zoom'],['N','Uhrzeit']]).map(row).join('');
 }
 function toggleLight(){
  if(driving||!['play','ready'].includes(mode))return;
@@ -7240,19 +7409,17 @@ function pollController(dt,now){
  if(mode==='play'||mode==='ready'){
   if(pad.hit(9)){dialog('pause');return;}
   if(pad.hit(12)||pad.hit(17)||pad.hit(8)){dialog('map');return;}
-  if(pad.hit(3)){dialog('bag');return;}
   if(pad.hit(13)||pad.hit(11))changeZoom();
   if(pad.hit(4))toggleLight();
   if(pad.hit(0)){enter();return;}
   const moving=pad.move.x||pad.move.y||pad.aim.x||pad.aim.y;
   if(mode==='ready'&&(moving||pad.r2||pad.l2||pad.hit(2)||pad.hit(1)))begin();
   if(!driving&&mode==='play'){
-   if(pad.hit(2))reload();
    if(pad.hit(1))dodge();
   }
   return;
  }
- if(pad.hit(1)||pad.hit(9)||mode==='bag'&&pad.hit(3)||mode==='map'&&(pad.hit(17)||pad.hit(8))){resume();return;}
+ if(pad.hit(1)||pad.hit(9)||mode==='map'&&(pad.hit(17)||pad.hit(8))){resume();return;}
  if(mode==='map'){controllerMap(dt);return;}
  const choices=[...$('overlay').querySelectorAll('button')].filter(b=>b.offsetWidth&&!b.disabled);
  if(!choices.length)return;
@@ -7265,6 +7432,243 @@ function pollController(dt,now){
  if(document.activeElement!==focus){focus.focus({preventScroll:true});focus.scrollIntoView({block:'nearest'});}
  if(pad.hit(0))focus.click();
 }
+
+</script><script>
+// Localised vehicle body deformation.
+//
+// Every vehicle model registers its body meshes with Deform.prepare(). Each
+// instance gets private geometry (the shared part cache keeps the pristine
+// copy), a rest copy of its positions and colours and an offset buffer that
+// accumulates dents. Deform.crush() pushes the vertices around a contact point
+// (vehicle-local) along the impact direction:
+//   - ellipsoidal reach: wide across the struck face, shallow into the body,
+//   - smoothstep falloff to zero at the radius, so the dent has soft edges,
+//   - position-hashed sine noise for creases (a pure function of the rest
+//     position, so split box corners never tear apart),
+//   - a cap on the accumulated depth along the impact axis and on the total
+//     offset, so nothing pushes through the cabin however often it is hit,
+//   - scraped paint (towards bare grey) where the metal is bent, crazed glass
+//     (pale) and smashed lamp lenses (dark) inside the dent.
+// Recomputed normals make the creases catch the light. Side and rear windows
+// get spider cracks on the struck side; lamp glass bursts into Shards.
+// Each hit is recorded compactly ([x,y,z,dx,dz,energy], vehicle-local) so the
+// save can replay the exact deformation later (Deform.replay).
+var Deform=(()=>{
+ const GLASS=new THREE.Color(0x243849),SCUFF=[.46,.47,.49],CRAZE=[.74,.82,.88],DEAD=[.07,.07,.075];
+ const crackMat=new THREE.LineBasicMaterial({color:0xf2f8fc});
+ const v3=new THREE.Vector3();
+ // Matching colours stay exact in Float32 after the merge in actors.js part().
+ const near=(a,i,c)=>Math.abs(a[i]-c.r)<.004&&Math.abs(a[i+1]-c.g)<.004&&Math.abs(a[i+2]-c.b)<.004;
+
+ // Low-poly parts are mostly long boxes whose only vertices sit at the
+ // corners; a dent in the middle of a door would not show. Split every
+ // triangle with an edge longer than `edge` into four (shared edge midpoints,
+ // so neighbours split the same edge and no cracks open), a few rounds.
+ function subdivide(g,edge=.34,rounds=4,limit=40000){
+  let pos=Array.from(g.attributes.position.array),nor=Array.from(g.attributes.normal?.array||[]),col=Array.from(g.attributes.color?.array||[]);
+  let idx=g.index?Array.from(g.index.array):Array.from({length:pos.length/3},(_,i)=>i);
+  const e2=edge*edge;
+  const d2=(a,b)=>{const x=pos[a*3]-pos[b*3],y=pos[a*3+1]-pos[b*3+1],z=pos[a*3+2]-pos[b*3+2];return x*x+y*y+z*z;};
+  for(let r=0;r<rounds&&pos.length/3<limit;r++){
+   const mid=new Map(),out=[];let split=false;
+   const half=(a,b)=>{
+    const key=a<b?a*1e6+b:b*1e6+a;
+    let m=mid.get(key);if(m!==undefined)return m;
+    m=pos.length/3;mid.set(key,m);
+    for(const arr of [pos,nor,col])if(arr.length)for(let q=0;q<3;q++)arr.push((arr[a*3+q]+arr[b*3+q])/2);
+    return m;
+   };
+   for(let t=0;t<idx.length;t+=3){
+    const a=idx[t],b=idx[t+1],c=idx[t+2];
+    if(Math.max(d2(a,b),d2(b,c),d2(c,a))<=e2){out.push(a,b,c);continue;}
+    split=true;
+    const ab=half(a,b),bc=half(b,c),ca=half(c,a);
+    out.push(a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca);
+   }
+   idx=out;if(!split)break;
+  }
+  const n=new THREE.BufferGeometry();
+  n.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  if(nor.length)n.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
+  if(col.length)n.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  n.setIndex(idx);
+  return n;
+ }
+
+ // meshes: body shells; lamps: lamp lens meshes (heads and tails); S: VEHICLES
+ // entry {hl,hw,h,dent}. Returns the per-model state.
+ // The private, subdivided geometry is made on the first dent only, so a
+ // parked car that is never touched keeps sharing the cached buffers.
+ function prepare(root,{meshes,lamps=[],S}){
+  const st={root,list:[],meshes:meshes.filter(m=>m?.geometry),lamps:lamps.filter(m=>m?.geometry),ready:false,
+   S,scale:S.dent||1,hits:[],cracks:[],shell:meshes[0]?.parent||root};
+  root.userData.deform=st;
+  return st;
+ }
+ function ensure(st){
+  if(st.ready)return st;
+  st.ready=true;
+  for(const m of st.meshes.concat(st.lamps)){
+   const lamp=st.lamps.includes(m);
+   m.geometry=lamp?m.geometry.clone():subdivide(m.geometry);
+   const g=m.geometry,pos=g.attributes.position.array,col=g.attributes.color?.array;
+   m.userData.rest=pos.slice();
+   const kind=new Uint8Array(pos.length/3); // 0 paint, 1 glass, 2 lamp
+   if(col)for(let i=0;i<kind.length;i++)kind[i]=lamp?2:near(col,i*3,GLASS)?1:0;
+   st.list.push({m,rest:m.userData.rest,off:new Float32Array(pos.length),col:col?col.slice():null,kind,lamp});
+  }
+  return st;
+ }
+
+ // Smooth, deterministic noise in [-1,1] from a rest position.
+ const crease=(x,y,z)=>Math.sin(x*9.1+z*3.7+1.3)*Math.sin(y*11.3-z*7.9)*.7+Math.sin(x*23.1-y*17.7+z*13.3)*.3;
+ const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+
+ // Dent at local point (x,y,z) pushed along the horizontal direction (dx,dz)
+ // (pointing into the body) with impact energy e (0..~1.2, play.js scale).
+ function crush(st,x,y,z,dx,dz,e,replay=false){
+  if(!st||!Number.isFinite(x+y+z+dx+dz+e)||e<=0)return null;
+  ensure(st);
+  const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
+  const k=st.scale,E=Math.min(1.2,e);
+  const r=(.48+.72*Math.min(1,E))*k;                 // reach across the face
+  const longi=Math.abs(dz)>.7;
+  const maxD=(longi?.6:.33)*k;                        // crumple zone vs door depth
+  const depth=Math.min(maxD,.04+.8*E);
+  const tx=dz,tz=-dx,belt=st.S.h*.62;
+  // A nose or tail hit folds the whole front up to the hood line; a side hit stays below the windows.
+  const vw=longi?.45:.9;
+  const broken=[];let glassHit=0,gx=0,gy=0,gz=0,gn=0;
+  for(const p of st.list){
+   const a=p.m.geometry.attributes.position.array,rest=p.rest,off=p.off,col=p.col;
+   const ca=p.m.geometry.attributes.color?.array;
+   let moved=false,tinted=false;
+   for(let i=0,j=0;i<a.length;i+=3,j++){
+    const qx=rest[i],qy=rest[i+1],qz=rest[i+2];
+    const vx=qx-x,vy=qy-y,vz=qz-z,along=vx*dx+vz*dz;
+    const px=vx-along*dx,pz=vz-along*dz;
+    // Windows above a struck panel craze further up than the metal bends.
+    if(col&&p.kind[j]===1&&E>.09){
+     const g=Math.sqrt(px*px+pz*pz+vy*vy*.3+along*along*.45)/(r*1.15);
+     if(g<1){
+      const wg=smooth(1-g),c=Math.min(.92,wg*2.4*Math.min(1,E*2.6));
+      if(c>.08){
+       for(let q=0;q<3;q++)ca[i+q]=Math.max(ca[i+q],col[i+q]+(CRAZE[q]-col[i+q])*c);
+       tinted=true;glassHit+=wg;gx+=qx*wg;gy+=qy*wg;gz+=qz*wg;gn+=wg;
+      }
+     }
+    }
+    const reach=Math.sqrt(px*px+pz*pz+vy*vy*vw+along*along*(along<0?3:.45));
+    if(reach>=r)continue;
+    let w=smooth(1-reach/r);
+    if(qy>belt)w*=.55; // pillars and roof are stiffer than the panels
+    const n=crease(qx,qy,qz),push=depth*w*(.7+.55*n);
+    off[i]+=dx*push+tx*push*.34*n;
+    // Sheet metal folds: up and down along creases; a crushed nose tents upwards.
+    off[i+1]+=push*(.42*crease(qz,qx,qy)-.08+(longi?.28*Math.max(0,n):0));
+    off[i+2]+=dz*push+tz*push*.34*n;
+    // Limit: along the impact axis and overall.
+    const in_=off[i]*dx+off[i+2]*dz;
+    if(in_>maxD){off[i]-=dx*(in_-maxD);off[i+2]-=dz*(in_-maxD);}
+    const len=Math.hypot(off[i],off[i+1],off[i+2]),cap=maxD*1.2;
+    if(len>cap){const s=cap/len;off[i]*=s;off[i+1]*=s;off[i+2]*=s;}
+    a[i]=qx+off[i];a[i+1]=qy+off[i+1];a[i+2]=qz+off[i+2];moved=true;
+    if(!col)continue;
+    const kind=p.kind[j];
+    if(kind===2){
+     if(w>.12&&E>.035){ca[i]=DEAD[0];ca[i+1]=DEAD[1];ca[i+2]=DEAD[2];broken.push(qx,qy,qz);}
+    }else if(kind===1){
+     // Crazed above.
+    }else{
+     const bent=Math.min(1,Math.hypot(off[i],off[i+1],off[i+2])/maxD);
+     // Scraped to bare grey where it bent most; creases fall dark, ridges catch light.
+     const c=Math.min(.62,bent*.8)*(.7+.3*n);
+     const shade=bent>.25?(n<-.35?.55:n>.45?1.18:1):1;
+     for(let q=0;q<3;q++)ca[i+q]=Math.min(1,(col[i+q]+(SCUFF[q]-col[i+q])*c)*shade);
+    }
+   }
+   if(tinted&&!moved)p.m.geometry.attributes.color.needsUpdate=true;
+   if(moved){
+    const g=p.m.geometry;
+    g.attributes.position.needsUpdate=true;if(ca)g.attributes.color.needsUpdate=true;
+    g.computeVertexNormals();g.computeBoundingSphere();
+   }
+  }
+  if(glassHit>.4&&E>.12&&st.cracks.length<8)crack(st,gx/gn,gy/gn,gz/gn,dx,dz,E);
+  if(!replay&&typeof Shards!=='undefined'){
+   const world=(lx,ly,lz)=>{st.shell.updateWorldMatrix(true,false);return st.shell.localToWorld(v3.set(lx,ly,lz));};
+   if(broken.length){
+    let sx=0,sy=0,sz=0;const m=broken.length/3;
+    for(let i=0;i<broken.length;i+=3){sx+=broken[i];sy+=broken[i+1];sz+=broken[i+2];}
+    const p=world(sx/m,sy/m,sz/m);Shards.burst(p.x,p.y,p.z,0,0,Math.min(14,4+Math.round(E*20)),'glass');
+   }
+   if(glassHit>.4&&E>.12){const p=world(gx/gn,gy/gn,gz/gn);Shards.burst(p.x,p.y,p.z,0,0,Math.min(16,3+Math.round(E*18)),'glass');}
+  }
+  const rec=[x,y,z,dx,dz,Math.min(1.2,e)].map(n=>Math.round(n*1000)/1000);
+  st.hits.push(rec);
+  return rec;
+ }
+
+ // Spider cracks on the window nearest the dent, in the glass plane facing out.
+ function crack(st,cx,cy,cz,dx,dz,E){
+  const ox=-dx,oz=-dz,ux=-oz,uz=ox; // u: horizontal in the pane, y: up
+  let seed=(Math.abs(cx*7919+cz*104729+cy*31)|0)%2147483646+1;
+  const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const pts=[],arms=6+Math.round(E*6),size=.12+E*.22;
+  for(let k=0;k<arms;k++){
+   let a=k/arms*2*Math.PI+rnd()*.6,u=0,y=0;
+   for(let n=0;n<3;n++){
+    const l=size*(.35+rnd()*.5),nu=u+Math.cos(a)*l,ny=y+Math.sin(a)*l*.8;
+    pts.push(cx+ux*u+ox*.05,cy+y,cz+uz*u+oz*.05,cx+ux*nu+ox*.05,cy+ny,cz+uz*nu+oz*.05);
+    u=nu;y=ny;a+=rnd()-.5;
+   }
+  }
+  // A ring around the impact centre.
+  for(let k=0;k<10;k++){
+   const a=k/10*2*Math.PI,b=(k+1)/10*2*Math.PI,q=size*.3;
+   pts.push(cx+ux*Math.cos(a)*q+ox*.05,cy+Math.sin(a)*q*.8,cz+uz*Math.cos(a)*q+oz*.05,
+    cx+ux*Math.cos(b)*q+ox*.05,cy+Math.sin(b)*q*.8,cz+uz*Math.cos(b)*q+oz*.05);
+  }
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+  const lines=new THREE.LineSegments(g,crackMat);lines.userData.crack=true;
+  st.shell.add(lines);st.cracks.push(lines);
+ }
+
+ function reset(st){
+  if(!st)return;
+  for(const p of st.list){
+   const g=p.m.geometry;
+   g.attributes.position.array.set(p.rest);p.off.fill(0);g.attributes.position.needsUpdate=true;
+   if(p.col){g.attributes.color.array.set(p.col);g.attributes.color.needsUpdate=true;}
+   g.computeVertexNormals();g.computeBoundingSphere();
+  }
+  for(const c of st.cracks){c.parent?.remove(c);c.geometry.dispose();}
+  st.cracks.length=0;st.hits.length=0;
+ }
+ function replay(st,hits){
+  if(!st||!Array.isArray(hits))return 0;
+  let n=0;
+  for(const h of hits)if(Array.isArray(h)&&h.length===6&&h.every(Number.isFinite)&&crush(st,...h,true))n++;
+  return n;
+ }
+
+ // Contact on the body box: from the point `at` on the long axis, walk out
+ // against the inward direction (dx,dz) to the box face. Vehicle-local.
+ // `side` shifts the start across the body (local x) for off-centre hits.
+ function contact(S,at,dx,dz,y=S.h*.52,side=0){
+  const l=Math.hypot(dx,dz)||1,ox=-dx/l,oz=-dz/l;
+  const hl=S.hl*.97,hw=S.hw*.97,a=Math.max(-hl,Math.min(hl,at)),b=Math.max(-hw,Math.min(hw,side));
+  const t1=Math.abs(ox)>1e-6?(ox>0?hw-b:hw+b)/Math.abs(ox):Infinity,t2=Math.abs(oz)>1e-6?(oz>0?hl-a:hl+a)/Math.abs(oz):Infinity;
+  const t=Math.min(t1,t2);
+  return {x:b+ox*t,y,z:a+oz*t,dx:dx/l,dz:dz/l};
+ }
+ // World impact (normal from the obstacle towards the vehicle) to local.
+ function local(s,S,at,nx,nz,y,side=0){
+  const ax=Math.sin(s.yaw),az=Math.cos(s.yaw);
+  return contact(S,at,nx*az-nz*ax,nx*ax+nz*az,y,side);
+ }
+ return {prepare,ensure,crush,reset,replay,contact,local,subdivide};
+})();
 
 </script><script>
 // Ragdolls for zombies. Verlet particle skeleton with distance constraints,
@@ -7517,14 +7921,15 @@ var Ragdoll=(()=>{
 
 // Pooled crash fragments: dark splinters of trim and glass, and clumps of
 // roof snow. One instanced mesh, fixed pool, no allocations per frame.
-// Shards.burst(x,y,z,vx,vz,count,snow) spawn, Shards.step(dt) simulate,
+// Shards.burst(x,y,z,vx,vz,count,snow) spawn (snow: true for roof snow,
+// 'glass' for lamp and window glass), Shards.step(dt) simulate,
 // Shards.sync() upload matrices.
 var Shards=(()=>{
  const MAX=180,LIFE=7;
  const s=new Float32Array(MAX*10); // x y z vx vy vz spin age size kind
  let mesh=null,next=0,live=0,dirty=false;
  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),pos=new THREE.Vector3(),scl=new THREE.Vector3();
- const dark=new THREE.Color(0x1b1d21),white=new THREE.Color(0xe8f1f8),paint=new THREE.Color(0x7a2419);
+ const dark=new THREE.Color(0x1b1d21),white=new THREE.Color(0xe8f1f8),paint=new THREE.Color(0x7a2419),glass=new THREE.Color(0xc8e2f0);
  function ensure(){
   if(mesh||typeof v==='undefined'||!v?.scene)return !!mesh;
   mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({roughness:.8}),MAX);
@@ -7537,6 +7942,18 @@ var Shards=(()=>{
  }
  function burst(x,y,z,vx,vz,count,snow=false){
   if(!ensure())return;
+  if(snow==='glass'){
+   // Pale, flat, quick chips that spray low and glint on the snow.
+   for(let n=0;n<count;n++){
+    const i=next,j=i*10;next=(next+1)%MAX;
+    const a=Math.random()*Math.PI*2,r=.6+Math.random()*2.2;
+    s[j]=x+(Math.random()-.5)*.3;s[j+1]=y;s[j+2]=z+(Math.random()-.5)*.3;
+    s[j+3]=vx*.4+Math.sin(a)*r;s[j+4]=.8+Math.random()*2.2;s[j+5]=vz*.4+Math.cos(a)*r;
+    s[j+6]=(Math.random()-.5)*22;s[j+7]=0;s[j+8]=.025+Math.random()*.045;s[j+9]=3;
+    mesh.setColorAt(i,glass);
+   }
+   mesh.instanceColor.needsUpdate=true;live=LIFE;dirty=true;return;
+  }
   for(let n=0;n<count;n++){
    const i=next,j=i*10;next=(next+1)%MAX;
    const a=Math.random()*Math.PI*2,r=Math.random()*(snow?1.2:2.6);
@@ -7575,6 +7992,205 @@ var Shards=(()=>{
  }
  function clear(){if(!mesh)return;for(let i=0;i<MAX;i++)s[i*10+7]=LIFE;live=0;dirty=true;sync();}
  return {burst,step,sync,clear};
+})();
+
+</script><script>
+'use strict';
+// Zombie variety, horde events and crowd helpers. Loaded before gore.js and
+// play.js; it calls play.js globals (spawn, enemies, focus, player, county,
+// sound, pad, v) only at run time.
+//
+// Horde.TYPES            per-kind parameters (hp, speed, bite, hearing, look)
+// Horde.pick(night)      a kind for an ambient spawn
+// Horde.dress(m,kind)    scale and tint an Actors.person() model in place
+// Horde.build(list)      spatial grid of living zombies (2 m cells)
+// Horde.separate(e)      push away from close neighbours, read from the grid
+// Horde.neighbours(e,r,fn) visit living zombies within r metres
+// Horde.update(dt,p,night) horde timer, spawn, march and end
+// Horde.start(angle?)    force a horde now (angle: compass radians, 0 = north)
+// Horde.banner()         text for #horde or ''
+// Horde.marker()         {x,z,warn} for radar and map, or null
+// Horde.reset()          calm state, new timer
+var Horde=(()=>{
+ const TYPES={
+  // Slow, the bulk of every crowd.
+  shambler:{hp:3,speed:[.75,1.45],march:[1.35,1.9],scale:[.94,1.06],bite:13,hear:1,heavy:0,tint:null},
+  // Quick and fragile, hears further. Pale, a little smaller.
+  runner:{hp:2,speed:[2.7,3.5],march:[2.7,3.4],scale:[.9,.97],bite:9,hear:1.35,heavy:0,tint:0xc4d2de},
+  // Big and slow, takes many hits, bites hard, shoves vehicles.
+  brute:{hp:9,speed:[.85,1.15],march:[1.3,1.6],scale:[1.2,1.3],bite:22,hear:.85,heavy:1,tint:0x9a8676}
+ };
+ const NAMES=['NORDEN','NORDOSTEN','OSTEN','SÜDOSTEN','SÜDEN','SÜDWESTEN','WESTEN','NORDWESTEN'];
+ // Timing in seconds of play. Night hordes come more often.
+ const FIRST=[150,95],GAP=[[170,260],[95,150]],SIZE=[25,45],LIFE=180,REACH=52;
+ const roll=(a,b)=>a+(b-a)*random();
+ function pick(night){
+  const r=random();
+  return night?(r<.3?'runner':r<.43?'brute':'shambler'):(r<.18?'runner':r<.27?'brute':'shambler');
+ }
+ // Tinted copies of the shared person materials, one per kind and material.
+ const tinted=new Map();
+ function dress(m,kind){
+  const t=TYPES[kind]||TYPES.shambler;
+  m.scale.multiplyScalar(roll(t.scale[0],t.scale[1]));
+  if(!t.tint)return m;
+  m.traverse(o=>{
+   if(!o.isMesh||!o.material)return;
+   const id=kind+':'+o.material.uuid;
+   if(!tinted.has(id)){const c=o.material.clone();c.color.setHex(t.tint);tinted.set(id,c);}
+   o.material=tinted.get(id);
+  });
+  return m;
+ }
+
+ // ── Spatial grid (bin lattice): neighbour queries without O(n²) ─────────
+ const CELL=2,grid=new Map(),cells=[];let used=0;
+ const key=(i,j)=>(i+32768)*65536+(j+32768);
+ function build(list){
+  for(let i=0;i<used;i++)cells[i].length=0;
+  grid.clear();used=0;
+  for(const e of list){
+   if(e.hp<=0)continue;
+   const k=key(Math.floor(e.x/CELL),Math.floor(e.z/CELL));
+   let c=grid.get(k);
+   if(!c){c=cells[used]||(cells[used]=[]);used++;grid.set(k,c);}
+   c.push(e);
+  }
+ }
+ function neighbours(e,r,fn){
+  const i0=Math.floor((e.x-r)/CELL),i1=Math.floor((e.x+r)/CELL),j0=Math.floor((e.z-r)/CELL),j1=Math.floor((e.z+r)/CELL);
+  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
+   const c=grid.get(key(i,j));if(!c)continue;
+   for(const o of c){
+    if(o===e||o.hp<=0)continue;
+    const dx=e.x-o.x,dz=e.z-o.z,d2=dx*dx+dz*dz;
+    if(d2<r*r)fn(o,dx,dz,d2);
+   }
+  }
+ }
+ const push={x:0,z:0};
+ // Separation: keep about a body width between zombies.
+ function separate(e,r=.95){
+  push.x=push.z=0;
+  neighbours(e,r,(o,dx,dz,d2)=>{
+   const d=Math.sqrt(d2)||.01,w=(r-d)/r;
+   push.x+=dx/d*w;push.z+=dz/d*w;
+  });
+  return push;
+ }
+
+ // ── Horde events ───────────────────────────────────────────────────────
+ const state={phase:'calm',timer:FIRST[0],x:0,z:0,vx:0,vz:0,angle:0,size:0,members:[],killed:0,
+  age:0,growl:0,label:'',show:0,count:0};
+ const night=()=>typeof Daycycle!=='undefined'&&(Daycycle.time<6.5||Daycycle.time>19.5);
+ function reset(){
+  state.phase='calm';state.members=[];state.size=state.killed=state.age=0;state.label='';state.show=0;
+  state.timer=FIRST[night()?1:0];
+ }
+ // Compass sector seen from p (north is -z on the county map).
+ function compass(dx,dz){
+  const a=Math.atan2(dx,-dz);
+  return NAMES[((Math.round(a/(Math.PI/4))%8)+8)%8];
+ }
+ // Fraction of open, walkable ground around a point.
+ function openness(x,z){
+  let ok=0;
+  for(let k=0;k<12;k++){
+   const a=k/12*Math.PI*2,r=3+(k%3)*3,px=x+Math.sin(a)*r,pz=z+Math.cos(a)*r;
+   if(land(px,pz)&&county.valid(px,pz,.4)&&!county.roomAt(px,pz))ok++;
+  }
+  return ok/12;
+ }
+ function start(angle){
+  if(state.phase==='march')return false;
+  const p=focus();
+  const want=Number.isFinite(angle)?angle:random()*Math.PI*2;
+  // Try the wanted side first, then turn until the ground is open (not sea, not a wall of houses).
+  let best=null,score=-1;
+  for(let k=0;k<16;k++){
+   const a=want+(k%2?1:-1)*Math.ceil(k/2)*Math.PI/8;
+   const x=p.x+Math.sin(a)*REACH,z=p.z-Math.cos(a)*REACH,s=openness(x,z);
+   if(s>score){score=s;best={a,x,z};}
+   if(s>.75)break;
+  }
+  if(!best||score<.25)return false;
+  const size=Math.round(roll(SIZE[0],SIZE[1]));
+  const members=[];
+  for(let n=0,tries=0;n<size&&tries<size*6;tries++){
+   // A loose blob, longer across the march than along it.
+   const r=Math.sqrt(random())*8,t=random()*Math.PI*2;
+   const ox=Math.sin(t)*r*1.3,oz=Math.cos(t)*r*.8;
+   const ca=Math.cos(best.a),sa=Math.sin(best.a);
+   const x=best.x+ox*ca-oz*sa,z=best.z+ox*sa+oz*ca;
+   const kind=random()<.16?'runner':random()<.1?'brute':'shambler';
+   const e=spawn(x,z,kind,true);
+   if(!e)continue;
+   e.horde=true;e.slot={x:x-best.x,z:z-best.z};members.push(e);n++;
+  }
+  if(members.length<8){for(const e of members){e.hp=0;e.dead=99;}return false;}
+  Object.assign(state,{phase:'march',x:best.x,z:best.z,vx:0,vz:0,angle:best.a,size:members.length,members,
+   killed:0,age:0,growl:0,label:'HORDE · '+compass(best.x-p.x,best.z-p.z),show:0});
+  sound.play('distant',0,.8);sound.play('growl',0,.9);
+  pad.rumble?.(.35,420);v.shake?.(.12);
+  if(typeof say==='function')say('Eine Horde zieht heran',2.4);
+  return true;
+ }
+ function finish(){
+  const alive=state.members.filter(e=>e.hp>0);
+  for(const e of alive){e.horde=false;e.slot=null;}
+  const broken=state.killed>=state.size*.5;
+  state.label=broken?'HORDE ZERSCHLAGEN':'HORDE ABGEHÄNGT';state.show=3.2;
+  state.phase='calm';state.members=[];
+  state.timer=roll(...GAP[night()?1:0]);
+  if(broken&&typeof player!=='undefined'){player.hordes=(player.hordes|0)+1;sound.play('win',0,.5);}
+ }
+ function update(dt,p){
+  if(state.show>0&&(state.show-=dt)<=0&&state.phase==='calm')state.label='';
+  if(state.phase==='calm'){
+   // The clock runs faster at night; a pending horde waits while the player is indoors.
+   state.timer-=dt*(night()?1.5:1);
+   if(state.timer<=0){
+    if(county.roomAt(p.x,p.z))state.timer=8;
+    else if(!start())state.timer=20;
+   }
+   return;
+  }
+  state.age+=dt;
+  // Members gone from the world (despawned) count as left behind; killed ones as killed.
+  let alive=0,cx=0,cz=0;
+  for(const e of state.members){
+   if(e.hp>0&&e.m.parent){alive++;cx+=e.x;cz+=e.z;}
+  }
+  state.killed=state.members.filter(e=>e.hp<=0&&e.killed).length;
+  if(alive<=state.size*.25||state.age>LIFE){finish();return;}
+  cx/=alive;cz/=alive;
+  // The horde's anchor walks towards the player at marching pace and stays
+  // close to the members' centroid, so stragglers do not drag it away.
+  const dx=p.x-state.x,dz=p.z-state.z,d=Math.hypot(dx,dz)||1,pace=1.5;
+  state.vx+=(dx/d*pace-state.vx)*Math.min(1,dt*1.5);state.vz+=(dz/d*pace-state.vz)*Math.min(1,dt*1.5);
+  state.x+=state.vx*dt;state.z+=state.vz*dt;
+  state.x+=(cx-state.x)*Math.min(1,dt*.4);state.z+=(cz-state.z)*Math.min(1,dt*.4);
+  state.label='HORDE · '+compass(cx-p.x,cz-p.z);
+  state.count=alive;
+  // Growls from the side the horde comes from, louder when close.
+  if((state.growl-=dt)<=0){
+   const gd=Math.hypot(cx-p.x,cz-p.z),side=Math.sin(Math.atan2(cx-p.x,cz-p.z)-(v.yaw||0)-Math.PI/2);
+   state.growl=roll(.9,1.8);
+   sound.play('growl',Math.max(-1,Math.min(1,-side)),Math.max(.15,Math.min(.9,1-gd/70)));
+  }
+ }
+ // Where a member wants to be while the horde has not noticed the player.
+ const goal={x:0,z:0};
+ function slot(e){
+  goal.x=state.x+e.slot.x*.8;goal.z=state.z+e.slot.z*.8;
+  // Lead the anchor a little so the crowd keeps walking.
+  goal.x+=state.vx*1.5;goal.z+=state.vz*1.5;
+  return goal;
+ }
+ return {TYPES,state,pick,dress,build,neighbours,separate,start,update,finish,reset,slot,compass,
+  busy:()=>state.phase==='march',
+  banner:()=>state.label,
+  marker:()=>state.phase==='march'?{x:state.x,z:state.z,count:state.count}:null};
 })();
 
 </script><script>
@@ -8010,10 +8626,13 @@ const wrap=a=>Math.atan2(sin(a),cos(a));
 const sound=new GameAudio(),engine=new DriveAudio(sound);
 const pressed=new Set(),sticks={move:{x:0,y:0},fire:{x:0,y:0}},cursor={x:0,y:0,held:false,active:false};
 const isPhone=()=>getComputedStyle($('touch')).display!=='none';
-const lootNames=['Verbandskasten','Munition','Benzin','Proviant'];
+// Supply crates heal; no ammo, fuel, food or stamina to manage.
+const HEAL=35,REGEN={wait:4,rate:12},DODGE_COOL=.6;
 let v,county,map,player,car,driving,mode='loading',before='ready',items=[],enemies=[],target=null;
 let clock=0,played=0,flash=0,notice=0,hit=0,wheel=0,spawnTimer=0,stashTimer=0,radarTimer=0;
 let touchInput=false,activeShot=null,last=0,slowmo=0,rumbleTimer=0,smokeTimer=0;
+// Crowd bookkeeping: grid rebuild timer, last hit-stop, last moment of action (calm HUD), frame counter for LOD.
+let gridTimer=0,lastStop=-9,action=0,frameNo=0,killPop=0;
 const debris=[];
 const focus=()=>driving?car:player;
 const key=(a,b)=>Number(pressed.has(a)||pressed.has(b));
@@ -8044,16 +8663,21 @@ function save(){
  try{localStorage.setItem('frostwache.maine.1',JSON.stringify(data));}catch{}
 }
 function reset(load=false){
- player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,sp:100,mag:30,reserve:90,bag:[0,0,0,0],kills:0,found:0,phase:0,run:0,cool:0,reload:0,inv:0,dash:0};
+ player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,kills:0,found:0,hordes:0,shots:0,phase:0,run:0,cool:0,inv:0,dash:0,rest:0,calm:0};
  freshFleet();
  county.restorePosts();
- driving=false;target=null;clock=played=wheel=notice=flash=hit=stashTimer=radarTimer=0;spawnTimer=6;
+ driving=false;target=null;clock=played=wheel=notice=flash=hit=stashTimer=radarTimer=gridTimer=action=0;spawnTimer=3;lastStop=-9;
+ Horde.reset();
  if(!load){v.snow.tiles.clear();v.snow.data.fill(0);v.snow.time=v.snow.next=0;v.snow.tex.needsUpdate=true;}
  for(let d of county.items)d.collected=false;
  if(load)try{
   const data=JSON.parse(localStorage.getItem('frostwache.maine.1'));
   if(data&&land(data.player.x,data.player.z)&&land(data.car.x,data.car.z)){
-   Object.assign(player,data.player,{cool:0,reload:0,inv:1,dash:0,run:0,vx:0,vz:0,pace:0});
+   Object.assign(player,data.player,{cool:0,inv:1,dash:0,rest:0,calm:0,run:0,vx:0,vz:0,pace:0});
+   // Older saves carry stamina, magazine, reserve and backpack: dropped.
+   for(const k of ['sp','mag','reserve','bag','reload','tired'])delete player[k];
+   for(const k of ['kills','found','hordes','shots'])if(!Number.isFinite(player[k]))player[k]=0;
+   if(!Number.isFinite(player.hp)||player.hp<=0)player.hp=100;
    // Saves from before the fleet hold only the pickup as car; a vehicle no
    // longer parked in this world falls back to the pickup.
    const byId=id=>fleet.find(s=>s.id===id);
@@ -8108,17 +8732,17 @@ function enter(){
   const pick=reachable();
   if(!pick){say('Geh näher an ein Fahrzeug');return;}
   if(pick!==car)mount(pick);
-  driving=true;player.reload=0;
+  driving=true;
   // Settle into the seat: the body dips on its springs.
   Object.assign(car,{vx:car.vx||0,vz:car.vz||0,spin:car.spin||0});car.pitchV+=.45;car.rollV+=.3;
   sound.play('door',0,.6);pad.rumble(.18,70);
-  if(car.kind!=='pickup')say(spec(car).name+' · Tank '+Math.ceil(car.fuel)+' %',1.6);
+  if(car.kind!=='pickup')say(spec(car).name,1.4);
   if(isPhone())say('Links lenken · Rechts Gas geben',2);
  }
  county.reveal(focus().x,focus().z,driving);clear();changeDash();save();
 }
 // ── Vehicles ────────────────────────────────────────────────────────────────
-// Every drivable vehicle has its own state (pose, fuel, damage, lamps) in
+// Every drivable vehicle has its own state (pose, damage, lamps) in
 // `fleet`; `car` is the one currently driven or last driven. Models live in
 // `garage`; the driven one is mounted in the rig v.truck (Actors.truck), which
 // lighting.js, beams.js and weather.js follow for headlamps and beams.
@@ -8133,7 +8757,7 @@ let garageRig=null;
 // factor [road, snow and ice], rear extra rear-axle grip (<1 tail-happy),
 // drag coasting drag [road, snow], sink extra drag ploughing through snow
 // under power, assist drift-assist rate, mass t (vehicle impacts), armor
-// damage factor, thirst fuel factor, wheels [along, lateral, wide] rear first,
+// damage factor, thirst (unused since fuel was removed), wheels [along, lateral, wide] rear first,
 // tc traction control (drive force capped at this share of axle grip).
 // Winter vs. all-season vs. summer tyre grip on packed snow follows measured
 // stopping distances (winter ~35 % shorter than all-season, ~50 % shorter than summer).
@@ -8172,8 +8796,9 @@ function probes(s){
  const S=spec(s),r=S.hw+.01,f=S.hl-.86*S.hw/1.02;
  return {r,f:[-f,0,f]};
 }
-function freshCar(kind='pickup',id='pickup',x=1.1,z=.48,yaw=Math.PI*.5,fuel=100){
- return {id,kind,x,z,yaw,speed:0,fuel,turn:0,trip:0,rearTrip:0,braking:false,
+// Vehicles have no fuel: every one drives as long as it holds together.
+function freshCar(kind='pickup',id='pickup',x=1.1,z=.48,yaw=Math.PI*.5){
+ return {id,kind,x,z,yaw,speed:0,turn:0,trip:0,rearTrip:0,braking:false,
   vx:0,vz:0,spin:0,ax:0,ay:0,slip:0,roll:0,pitch:0,rollV:0,pitchV:0,damage:[0,0,0,0],lights:[true,true]};
 }
 // Parking places, fixed per county: driveways, police posts, gas station
@@ -8187,6 +8812,8 @@ function parking(){
  const out=[],loot=county.items.filter(d=>!d.home);
  // Spawn and the lanes the start-up checks drive stay clear.
  const keep=[[1.1,.48],[-2.7,2.55],[-2,27],[9,-4],[7,4]];
+ // Snowed-in cars County.dress() left drivable (Pinebrook, gas stations, checkpoints).
+ const snowed=county.parked||[];
  const ok=(kind,x,z,yaw)=>{
   const S=Actors.VEHICLES[kind],ax=sin(yaw),az=cos(yaw),r=max(.8,S.hw+.15),f=S.hl-S.hw*.8;
   if(keep.some(([a,b])=>hypot(x-a,z-b)<34))return false;
@@ -8200,6 +8827,7 @@ function parking(){
    if(abs(u)<2.7+S.hl&&w>3&&w<11)return false; // walk from the front door
   }
   if(loot.some(d=>hypot(d.x-x,d.z-z)<S.hl+1.8))return false;
+  if(snowed.some(o=>hypot(o.x-x,o.z-z)<S.hl+Actors.VEHICLES[o.kind].hl+1))return false;
   return !out.some(o=>hypot(o.x-x,o.z-z)<S.hl+Actors.VEHICLES[o.kind].hl+1);
  };
  const place=(kind,x,z,yaw)=>{
@@ -8208,7 +8836,8 @@ function parking(){
    for(const turn of [0,Math.PI,Math.PI/2,-Math.PI/2]){
     const y=yaw+turn;
     if(!ok(kind,px,pz,y))continue;
-    out.push({id:kind+'@'+Math.round(px)+','+Math.round(pz),kind,x:px,z:pz,yaw:y,variant:floor(hash()*4),fuel:Math.round(18+hash()*67)});
+    out.push({id:kind+'@'+Math.round(px)+','+Math.round(pz),kind,x:px,z:pz,yaw:y,variant:floor(hash()*4)});
+    hash(); // the former fuel draw, kept so every later place and variant stays the same
     return true;
    }
   }
@@ -8241,21 +8870,37 @@ function parking(){
  for(const [x,z,yaw] of [[-73,-62,0],[73,64,Math.PI],[-91,206,0]])place('plow',x,z,yaw);
  for(const [x,z] of [[22,-78],[-58,76]])place('sled',x,z,hash()*Math.PI*2);
  place('suv',-92,22,0);
+ for(const p of snowed){
+  let id='snow:'+p.kind+'@'+Math.round(p.x)+','+Math.round(p.z);
+  while(out.some(o=>o.id===id))id+="'";
+  out.push({id,kind:p.kind,x:p.x,z:p.z,yaw:p.yaw,variant:p.paint||0,snow:p.snow});
+ }
  parkCache.set(county,out);
  return out;
 }
-// Build the models once per rig (scene); the pickup model is the one in v.truck.
+// Plan the models once per rig (scene); the pickup model is the one in v.truck.
+// Parked models are built on first use (near the view, entered or hit), so a
+// large fleet costs nothing until the player gets close.
+const garagePlan=new Map();
 function stockGarage(){
  if(garageRig===v.truck)return;
- garageRig=v.truck;garage.clear();
+ garageRig=v.truck;garage.clear();garagePlan.clear();
  garage.set('pickup',v.truck.userData.model||v.truck);
- for(const p of parking()){
-  const m=Actors.vehicle(p.kind,p.variant);m.visible=false;v.scene.add(m);garage.set(p.id,m);
- }
+ for(const p of parking())garagePlan.set(p.id,p);
 }
+garage.get=function(id){
+ let m=Map.prototype.get.call(this,id);
+ if(m||!garagePlan.has(id))return m;
+ const p=garagePlan.get(id);
+ m=Actors.vehicle(p.kind,p.variant);m.visible=false;v.scene.add(m);this.set(id,m);
+ m.userData.power?.(false);
+ const s=fleet.find(o=>o.id===id);
+ if(s)rebuildWreck(s);
+ return m;
+};
 function freshFleet(){
  stockGarage();
- fleet=[freshCar()].concat(parking().map(p=>freshCar(p.kind,p.id,p.x,p.z,p.yaw,p.fuel)));
+ fleet=[freshCar()].concat(parking().map(p=>Object.assign(freshCar(p.kind,p.id,p.x,p.z,p.yaw),p.snow?{snow:p.snow}:{})));
  mount(fleet[0]);
 }
 // Put a vehicle in the rig; every other model stands in the scene, lamps dark.
@@ -8264,6 +8909,8 @@ function mount(s){
  v.truck.userData.mount?.(garage.get(s.id));
  for(const o of fleet){
   if(o===s)continue;
+  o.placed=false;
+  if(!garage.has(o.id))continue;
   const m=garage.get(o.id);
   if(m.parent!==v.scene)v.scene.add(m);
   m.userData.power?.(false);o.placed=false;
@@ -8274,14 +8921,15 @@ function mount(s){
 function revive(s,data){
  const {id,kind}=s;
  Object.assign(s,data,{id,kind,speed:0,turn:0,braking:false,vx:0,vz:0,spin:0,ax:0,ay:0,roll:0,pitch:0,rollV:0,pitchV:0,slip:0});
- if(!Number.isFinite(s.fuel))s.fuel=100;
+ delete s.fuel; // older saves
  if(!Number.isFinite(s.trip))s.trip=0;
  if(!Array.isArray(s.damage)||s.damage.length!==4||!s.damage.every(Number.isFinite))s.damage=[0,0,0,0];
  s.damage=s.damage.map(d=>clamp(d));
  if(!Array.isArray(s.lights)||s.lights.length!==2)s.lights=[true,true];
  if(!Number.isFinite(s.rearTrip))s.rearTrip=s.trip;
+ if(!Array.isArray(s.dents))s.dents=[];
 }
-const slim=s=>({id:s.id,kind:s.kind,x:s.x,z:s.z,yaw:s.yaw,fuel:s.fuel,trip:s.trip,rearTrip:s.rearTrip,damage:s.damage,lights:s.lights});
+const slim=s=>({id:s.id,kind:s.kind,x:s.x,z:s.z,yaw:s.yaw,trip:s.trip,rearTrip:s.rearTrip,damage:s.damage,lights:s.lights,dents:s.dents,snow:s.snow});
 // The vehicle within reach of the player, nearest body edge first (pickup: 5.35 m from its centre).
 function reachable(){
  let best=null,score=Infinity;
@@ -8338,16 +8986,14 @@ function drive(dt){
  car.turn=mix(car.turn,steer,1-Math.exp(-(steer?7.5:10)*dt));
  const delta=clamp(car.turn+pull*min(1,abs(u)/6),-1,1)*C.lock/(1+(u/12)**2);
  let push=0,stop=0;
- const fuel=car.fuel>0;
  if(gas>0){
   if(u<-.5)stop=max(stop,gas*C.brake);
-  else if(fuel&&!park)push+=gas*C.power*health*(road?C.roadPower??1:C.offPower)*clamp(1-(max(0,u)/limit)**4);
+  else if(!park)push+=gas*C.power*health*(road?C.roadPower??1:C.offPower)*clamp(1-(max(0,u)/limit)**4);
  }
  if(brake>0){
   if(u>.5)stop=max(stop,brake*C.brake);
-  else if(fuel&&!park)push-=brake*C.reverse*health*clamp(1-(max(0,-u)/C.back)**4);
+  else if(!park)push-=brake*C.reverse*health*clamp(1-(max(0,-u)/C.back)**4);
  }
- if(!fuel&&gas)say('Tank leer · Benzin im Rucksack nutzen');
  car.braking=Boolean(stop>0||park);
  // Weight moves to the front axle under braking and to the rear under power.
  const L=C.a+C.b,g=9.81;
@@ -8511,8 +9157,9 @@ function bump(){
   const lever=(o.x-car.x)*nz-(o.z-car.z)*nx;
   o.spin=(o.spin||0)+clamp(lever*J/mb*.08,-2,2);car.spin-=clamp(lever*J/ma*.05,-1.5,1.5);
   const speed=-vn;
-  impact(speed*clamp(2*share,.25,1.6),nx,nz,hit.at,car);
-  if(back)impact(speed*clamp(2*(1-share),.25,1.6),back.nx,back.nz,back.at,o);
+  const h=min(spec(car).h,spec(o).h);
+  impact(speed*clamp(2*share,.25,1.6),nx,nz,hit.at,car,h,o);
+  if(back)impact(speed*clamp(2*(1-share),.25,1.6),back.nx,back.nz,back.at,o,h,car);
  }
 }
 // Vehicles knocked loose roll out against parking-brake friction.
@@ -8551,32 +9198,37 @@ function onCrash(x,z,speed,normal){
 }
 // Damage per zone from the impact speed, dents and feedback. s is the
 // vehicle hit (default: the one driven); feedback only for the driven one.
-function impact(speed,nx,nz,at,s=car){
+function impact(speed,nx,nz,at,s=car,height,other=null){
  if(speed<1.4)return;
  const S=spec(s),ax=sin(s.yaw),az=cos(s.yaw),own=s===car;
  const hx=s.x+ax*at-nx*S.hw*1.03,hz=s.z+az*at-nz*S.hw*1.03;
+ // Locate the contact on the body before crash handlers move the obstacle (snapped posts).
+ const spot=other?toward(s,S,other.x,other.z):own?touched(s,S):null;
  if(own)onCrash(hx,hz,speed,{x:nx,z:nz});
  const front=-(nx*ax+nz*az),left=-(nx*az-nz*ax);
  const zone=front>.55?0:front<-.55?1:left>0?2:3;
  const energy=speed*speed/380*(zone<2?1:1.2)*handling(s).armor;
  s.damage[zone]=min(1,s.damage[zone]+energy);
- if(zone===0&&energy>.1){
-  const side=left>.2?0:left<-.2?1:energy>.22?-1:(s.trip*7|0)%2;
-  if(side<0)s.lights=[false,false];else s.lights[side]=false;
- }
- const len=S.hl*.973,wide=S.hw*.96,y=S.h*.66;
- const lx=zone<2?clamp(left*1.1+range(-.35,.35),-.85,.85)*wide/.98:zone===2?wide:-wide;
- const lz=zone===0?len:zone===1?-len:clamp(at,-len*.86,len*.86);
- garage.get(s.id)?.userData.dent?.(lx,y,lz,zone<2?0:zone===2?-1:1,zone===0?-1:zone===1?1:0,min(.34,energy*.55+.02));
+ // Dent exactly where it struck (deform.js): contact and direction in body space.
+ const hit=Deform.local(s,S,spot?spot.at:at,nx,nz,clamp(min(S.h,height??S.h)*.5,.42,1.05),spot?.side||0);
+ crushAt(s,hit.x,hit.y,hit.z,hit.dx,hit.dz,energy);
+ // A headlamp goes dark when the dent reaches it (same reach as the dent).
+ const L=S.lamp,reach=(.45+.7*min(1,energy))*(S.dent||1);
+ if(energy>.06)[1,-1].forEach((k,i)=>{if(hypot(hit.x-k*L[0],hit.z-L[2])<reach*.8)s.lights[i]=false;});
+ // A hard knock shakes a snowed-in car's load off.
+ if(s.snow&&energy>.2){s.snow=0;garage.get(s.id)?.userData.shedSnow?.(!(own&&driving));}
  refreshWreck(true,s);
  // Splinters at the contact, snow shaken off the roof.
  const g=ground(s.x,s.z);
  Shards.burst(hx,g+.7,hz,(s.vx||0)+nx*speed*.3,(s.vz||0)+nz*speed*.3,min(26,floor(4+energy*45)));
  Shards.burst(s.x,g+S.h*1.45,s.z,s.vx||0,s.vz||0,min(22,floor(3+speed*1.1)),true);
  if(!own)return;
+ // Feedback in tiers: a knock is sound and rumble, a crash adds camera
+ // trauma, a smash a short hit-stop that grows with the closing speed.
  sound.play('hurt',0,min(.7,.18+speed*.03));pad.rumble(min(1,.25+speed*.05),min(400,90+speed*14));
  shake(-nx,-nz,min(.6,speed*.035));
- if(speed>9)slowmo=max(slowmo,.07);
+ if(speed>5)v.shake?.(min(.5,(speed-5)*.04));
+ if(speed>9)slowmo=max(slowmo,min(.12,.05+(speed-9)*.006));
  if(speed>7)say('Aufprall · '+S.name+' beschädigt',1.4);
 }
 // Apply zone state to a model; parts that come off become debris.
@@ -8593,14 +9245,46 @@ function refreshWreck(loose=false,s=car){
   if(debris.length>14)v.scene.remove(debris.shift().m);
  }
 }
-// After loading or resetting, rebuild dents from the saved zone damage.
+// Where on the body a crash touched, in body space {side,at}: the other
+// vehicle's centre seen from this one, or the blocked points just outside
+// the body outline against the map.
+function toward(s,S,x,z){
+ const ax=sin(s.yaw),az=cos(s.yaw),dx=x-s.x,dz=z-s.z;
+ return {side:clamp(dx*az-dz*ax,-S.hw*.8,S.hw*.8),at:clamp(dx*ax+dz*az,-S.hl,S.hl)};
+}
+function touched(s,S){
+ const ax=sin(s.yaw),az=cos(s.yaw),W=S.hw+.22,L=S.hl+.22;
+ let n=0,side=0,at=0;
+ for(let i=0;i<44;i++){
+  // Walk the outline: front, left, rear, right.
+  const t=i/44*4,e=t%1,k=t|0;
+  const u=k===0?mix(-W,W,e):k===1?W:k===2?mix(W,-W,e):-W,w=k===0?L:k===1?mix(L,-L,e):k===2?-L:mix(-L,L,e);
+  if(county.valid(s.x+u*az+w*ax,s.z-u*ax+w*az,.28))continue;
+  n++;side+=u;at+=w;
+ }
+ return n?{side:clamp(side/n,-S.hw*.85,S.hw*.85),at:clamp(at/n,-S.hl,S.hl)}:null;
+}
+// Dent a vehicle body at a local point and keep the hit for the save.
+function crushAt(s,x,y,z,dx,dz,energy){
+ const rec=garage.get(s.id)?.userData.crush?.(x,y,z,dx,dz,energy);
+ if(!rec)return;
+ (s.dents??=[]).push(rec);
+ if(s.dents.length>24)s.dents.splice(s.dents.findIndex(h=>h[5]===min(...s.dents.map(d=>d[5]))),1);
+}
+// After loading or resetting, replay the recorded dents; saves from before
+// local dents only carry zone damage, which dents the middle of each zone.
 function rebuildWreck(s=car){
+ if(!garage.has(s.id))return; // built later, on first use
  const ud=garage.get(s.id)?.userData;
  if(!ud?.restore)return;
  ud.restore();
- const S=spec(s),len=S.hl*.973,wide=S.hw*.96,y=S.h*.66;
- const at=[[0,y,len,0,-1],[0,y,-len,0,1],[wide,y,.3,-1,0],[-wide,y,.3,1,0]];
- s.damage.forEach((d,i)=>{if(d>.02)ud.dent(...at[i],min(.34,d*.4));});
+ ud.snowCap?.(s.snow||0);
+ if(Array.isArray(s.dents)&&s.dents.length){for(const h of s.dents)if(Array.isArray(h)&&h.length===6)ud.crush?.(...h,true);}
+ else{
+  const S=spec(s),len=S.hl*.973,wide=S.hw*.96,y=S.h*.5;
+  const at=[[0,y,len,0,-1],[0,y,-len,0,1],[wide,y,.3,-1,0],[-wide,y,.3,1,0]];
+  s.damage.forEach((d,i)=>{if(d>.02)ud.crush?.(...at[i],min(1,d*.8),true);});
+ }
  refreshWreck(false,s);
 }
 function tumble(dt){
@@ -8617,14 +9301,13 @@ function tumble(dt){
   }
  }
 }
-// Advance along the resolved pose: odometer, fuel, tyre tracks and spray.
+// Advance along the resolved pose: odometer, tyre tracks and spray.
 function travel(x,z,yaw,dt){
  const C=handling(car),dx=x-car.x,dz=z-car.z,ds=hypot(dx,dz);
  const ax=sin(yaw),az=cos(yaw),forward=dx*ax+dz*az;
  const road=roadDist(x,z)<4.4,park=pressed.has('Space')||pad.down(1);
  car.x=x;car.z=z;car.yaw=yaw;car.trip+=forward;
  if(!park)car.rearTrip=(car.rearTrip??car.trip)+forward;
- car.fuel=max(0,car.fuel-ds*(road?.025:.034)*C.thirst);
  wheel+=ds;
  // Denser stamps while sliding so the swept tyre footprints form a wide drift track.
  if(wheel>(car.slip>.12?.035:.089)){
@@ -8668,18 +9351,16 @@ function controls(){
  return {x:(x*cos(v.yaw)+y*sin(v.yaw))/len,z:(-x*sin(v.yaw)+y*cos(v.yaw))/len,analog:!keyboard};
 }
 function dodge(){
- if(player.sp<32||driving||player.dash>0)return;
+ if(driving||player.dash>0||player.rest>0)return;
  const m=controls(),n=hypot(m.x,m.z);
  player.dodge=n<.2?{x:sin(player.yaw),z:cos(player.yaw)}:{x:m.x/n,z:m.z/n};
- player.dash=.215;player.inv=.42;player.sp-=32;sound.play('dodge');
+ player.dash=.215;player.inv=.42;player.rest=DODGE_COOL;sound.play('dodge');
 }
 function walk(dt){
  const dash=player.dash>0,m=dash?player.dodge:controls(),power=clamp(hypot(m.x,m.z));
  const onFloor=county.roomAt(player.x,player.z);
  let sprint=m.analog?smooth(.72,1,power):Number(pressed.has('ShiftLeft'));
- if(player.sp<1)player.tired=true;
- if(player.sp>28)player.tired=false;
- if(player.tired||onFloor)sprint=0;
+ if(onFloor)sprint=0; // no stamina: sprint as long as you like
  // Deep powder slows the next step (measured ahead, so trodden furrows are quick again).
  const ahead=Math.atan2(m.x,m.z),deep=onFloor||!power?0:v.snow.depthAt?.(player.x+sin(ahead)*.5,player.z+cos(ahead)*.5)||0;
  player.deep=mix(player.deep||0,deep,1-Math.exp(-dt*6));
@@ -8721,16 +9402,12 @@ function walk(dt){
    }
   }
  }
- if(!dash)player.sp=clamp(player.sp+dt*(pace>2.9&&sprint>0?-22*sprint*(1+1.5*(player.deep||0)):pace>.5&&player.deep>.25?-4*player.deep:13),0,100);
  if(!!onFloor!==!!county.roomAt(player.x,player.z))sound.play('door',0,.75);
  county.reveal(player.x,player.z,false);
  if(abs(player.x+597)<.25||abs(player.z)>596.8)say('Grenze von Oak County');
 }
-function reload(){
- if(driving||player.mag>=30||player.reload)return;
- if(!player.reserve){say('Keine Munition · Suche Vorräte');return;}
- player.reload=1.36;sound.play('reload');
-}
+// The magazine never runs dry. Kept as a no-op for bindings that still call it.
+function reload(){}
 const ray=new T.Raycaster(),aimPlane=new T.Plane(new T.Vector3(0,1,0),0),aimPoint=new T.Vector3();
 function aim(){
  const auto=pressed.has('KeyF')||sticks.fire.id!=null&&hypot(sticks.fire.x,sticks.fire.y)<.2;
@@ -8756,40 +9433,63 @@ function aim(){
  if(best)player.yaw=Math.atan2(best.x-player.x,best.z-player.z);
  return !auto||!!best;
 }
-function spawn(x,z){
- if(!county.valid(x,z)||county.roomAt(x,z))return;
- let m=Actors.person(1+floor(random()*4));v.scene.add(m);
- enemies.push({x,z,m,yaw:Math.atan2(focus().x-x,focus().z-z),hp:3,phase:range(0,TAU),speed:range(.84,1.71),cool:0,stagger:0,alert:false,walk:0,dead:0});
+// ── Zombies ─────────────────────────────────────────────────────────────────
+// Kinds and hordes live in horde.js. Living zombies kept around the player:
+// 14 by day, 22 at night, two more in Pinebrook; hordes come on top.
+const isNight=()=>{const d=daycycle();return !!d&&(d.time<6.5||d.time>19.5);};
+function crowd(p){return (isNight()?22:14)+(district(p.x,p.z)==='Pinebrook'?2:0);}
+function spawn(x,z,kind,marching=false){
+ if(!county.valid(x,z)||county.roomAt(x,z)||!land(x,z))return null;
+ kind??=Horde.pick(isNight());
+ const K=Horde.TYPES[kind]||Horde.TYPES.shambler;
+ const m=Horde.dress(Actors.person(1+floor(random()*4)),kind);v.scene.add(m);
+ const e={x,z,m,kind,yaw:Math.atan2(focus().x-x,focus().z-z),hp:K.hp,phase:range(0,TAU),speed:range(...(marching?K.march:K.speed)),
+  cool:0,stagger:0,alert:false,walk:0,dead:0,think:random()*.3,acc:0,id:enemies.length+frameNo};
+ enemies.push(e);
+ return e;
 }
 function kill(e){
- e.hp=0;player.kills++;sound.play('hit',0,.45);e.walk=0;
+ e.hp=0;e.killed=true;e.m.visible=true;player.kills++;killPop=.35;action=played;sound.play('hit',0,.45);e.walk=0;
 }
-// Bumper hit: the body takes the pickup's velocity plus a sideways deflection and
-// a lift, the pickup loses a little speed. Juice: rumble, hit-stop, camera kick.
+// A ragdoll while the budget allows (physics.js simulates eight); past it the
+// body simply topples and slides (see hostiles and redraw), which stays cheap
+// when a vehicle ploughs through a horde.
+function ragdoll(e,impulse){
+ let awake=0;
+ for(const b of Ragdoll.bodies)if(!b.asleep)awake++;
+ if(awake<6&&Ragdoll.start(e,impulse))return true;
+ e.vx=impulse.x*.55;e.vz=impulse.z*.55;e.yaw=Math.atan2(impulse.x,impulse.z);
+ return false;
+}
+// Bumper hit: the body takes the vehicle's velocity plus a sideways deflection and
+// a lift, the vehicle loses a little speed (a brute a lot). Juice: rumble,
+// hit-stop (at most every .45 s, so a horde does not turn into slow motion), camera kick.
 function runOver(e){
  const speed=max(.01,hypot(car.vx,car.vz)),ax=sin(car.yaw),az=cos(car.yaw),S=spec(car);
  const side=(e.x-car.x)*az-(e.z-car.z)*ax,along=(e.x-car.x)*ax+(e.z-car.z)*az,away=Math.sign(side)||1;
+ const heavy=Horde.TYPES[e.kind]?.heavy||0;
  kill(e);
- Ragdoll.start(e,{x:car.vx*1.05+az*away*speed*.2,y:1.4+speed*.14,z:car.vz*1.05-ax*away*speed*.2,low:true});
- const keep=1-min(.1,.03+speed*.002);
- car.vx*=keep;car.vz*=keep;car.spin-=away*min(.06,speed*.003)*Math.sign(along||1);
+ ragdoll(e,{x:car.vx*1.05+az*away*speed*.2,y:1.4+speed*.14,z:car.vz*1.05-ax*away*speed*.2,low:true});
+ const keep=1-(heavy?min(.3,.12+speed*.006):min(.06,.02+speed*.0015));
+ car.vx*=keep;car.vz*=keep;car.spin-=away*min(.06,speed*.003)*(1+heavy)*Math.sign(along||1);
  const zone=along>S.hl*.57?0:along<-S.hl*.57?1:side>0?2:3;
- car.damage[zone]=min(1,car.damage[zone]+min(.05,.008+speed*.0018)*handling(car).armor);
- if(zone<2)garage.get(car.id)?.userData.dent?.(clamp(side,-.8,.8)*S.hw/1.02,S.h*.59,(zone?-1:1)*S.hl*.973,0,zone?1:-1,.035+speed*.0025,.6*S.hl/2.62);
+ // Small dents per body, so a run through forty zombies scuffs but does not wreck the vehicle.
+ car.damage[zone]=min(1,car.damage[zone]+(heavy?min(.08,.02+speed*.003):min(.012,.002+speed*.0005))*handling(car).armor);
+ if(zone<2)crushAt(car,clamp(side,-.8,.8)*S.hw/1.02,S.h*.5,(zone?-1:1)*S.hl*.973,0,zone?1:-1,.01+speed*.003);
  Gore.splat(e.x,e.z,car.vx/speed,car.vz/speed,clamp(speed/18,.25,1));
- sound.play('hurt',0,.32);pad.rumble(min(1,.45+speed*.025),150);
- shake(car.vx/speed,car.vz/speed,min(.45,.12+speed*.012));
- if(speed>7)slowmo=max(slowmo,.055);
+ sound.play('hurt',0,.32);pad.rumble(min(1,.45+speed*.025+heavy*.2),150);
+ shake(car.vx/speed,car.vz/speed,min(.45,.12+speed*.012+heavy*.1));
+ if(speed>7&&played-lastStop>.45){slowmo=max(slowmo,.055);lastStop=played;}
 }
 // Nudge the camera target; scene.js eases it back on its own.
 function shake(dx,dz,amount){
  if(!v.target)return;
  v.target.x+=dx*amount;v.target.z+=dz*amount;v.target.y-=amount*.35;
 }
+// Endless ammunition: the fire rate is the only limit.
 function fire(){
- if(driving||player.cool>0||player.reload>0)return;
- if(player.mag===0){reload();player.cool=.3;return;}
- player.mag--;player.cool=.112;pad.rumble(.28,65);sound.play('shoot');
+ if(driving||player.cool>0)return;
+ player.shots++;player.cool=.112;action=played;pad.rumble(.28,65);sound.play('shoot');
  const u=sin(player.yaw),w=cos(player.yaw);
  let range=52,victim=null;
  for(const e of enemies){
@@ -8798,9 +9498,10 @@ function fire(){
  }
  for(let d=.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)){range=d;victim=null;break;}
  if(victim){
-  sound.play('hit');victim.stagger=.17;victim.alert=true;
-  const dead=--victim.hp===0;
-  if(dead){kill(victim);Ragdoll.start(victim,{x:u*3.4,y:1.3,z:w*3.4});pad.rumble(.4,70);}
+  const heavy=Horde.TYPES[victim.kind]?.heavy||0;
+  sound.play('hit');victim.stagger=heavy?.07:.17;wake(victim);
+  const dead=--victim.hp<=0;
+  if(dead){kill(victim);ragdoll(victim,{x:u*3.4,y:1.3,z:w*3.4});pad.rumble(.4,70);}
   Gore.shot({x:victim.x,y:county.walkY(victim.x,victim.z)+1.25,z:victim.z,dx:u,dz:w,kill:dead,indoor:!!county.roomAt(victim.x,victim.z)});
  }
  if(!activeShot){
@@ -8814,64 +9515,114 @@ function fire(){
  const attr=activeShot.geometry.attributes.position;
  if(!attr)activeShot.geometry.setFromPoints([from,to]);
  else{attr.setXYZ(0,from.x,from.y,from.z);attr.setXYZ(1,to.x,to.y,to.z);attr.needsUpdate=true;}
- if(!player.mag)reload();
 }
+// A zombie that notices the player alerts its close neighbours too (one hop, from the grid).
+function wake(e){
+ if(e.alert)return;
+ e.alert=true;
+ Horde.neighbours(e,5,o=>{o.alert=true;});
+}
+// Walk towards the goal: the player (and into an open house through its door),
+// the zombie's place in a marching horde, or nowhere. Separation from the grid
+// keeps a body width between zombies so a crowd reads as a mass, not a single file.
+function stride(e,dt,p,d){
+ let goal=null;
+ if(e.alert){
+  if(d<=1.06){e.walk=0;return;}
+  goal=p;
+  const house=county.openHouse;
+  if(house&&!county.roomAt(e.x,e.z)){
+   const local=(e.z-house.z)*house.sign;
+   if(local<4.2&&abs(e.x-house.x)>4.95||local< -4){
+    goal={x:house.x+Math.sign(e.x-house.x||1)*5.85,z:house.z+house.sign*6.28};
+   }else if(abs(e.x-house.x)>.46&&local>4.12)goal={x:house.x,z:house.z+house.sign*6.24};
+   else goal={x:house.x,z:house.z+house.sign*3.51};
+  }
+ }else if(e.horde&&e.slot)goal=Horde.slot(e);
+ if(!goal){e.walk=0;return;}
+ let gx=goal.x-e.x,gz=goal.z-e.z;
+ const gl=hypot(gx,gz);
+ if(gl<.35&&!e.alert){e.walk=0;return;}
+ gx/=gl||1;gz/=gl||1;
+ const push=Horde.separate(e);
+ gx+=push.x*1.4;gz+=push.z*1.4;
+ e.yaw+=wrap(Math.atan2(gx,gz)-e.yaw)*min(1,dt*10);
+ // Stragglers hurry to their place in the horde.
+ const hurry=!e.alert&&e.horde&&gl>4?1.35:1;
+ const x=e.x,z=e.z,step=e.speed*hurry*dt;
+ county.move(e,step*sin(e.yaw),step*cos(e.yaw));
+ if(nearCar(e.x,e.z,driving?car:null)){e.x=x;e.z=z;}
+ if(hypot(e.x-x,e.z-z)<step*.22)county.move(e,step*cos(e.yaw),-step*sin(e.yaw));
+ e.walk=hypot(e.x-x,e.z-z);e.phase+=e.walk*5.8;
+ if(e.phase>TAU){e.phase-=TAU;if(d<40&&!county.roomAt(e.x,e.z))v.snow.stamp(e.x,e.z,e.yaw);}
+}
+// Per tick: spawning, senses and movement staggered by distance (near every
+// tick, mid at 30 Hz, far at 12 Hz), contact with the vehicle and bites every tick.
 function hostiles(dt){
  const p=focus();
  spawnTimer-=dt;
  if(spawnTimer<=0){
-  spawnTimer=driving?1.5:4;
-  if(enemies.length<7){
-   const a=range(0,TAU),r=range(19,38);
-   spawn(p.x+r*sin(a),p.z+r*cos(a));
+  spawnTimer=driving?1:2;
+  let alive=0;
+  for(const e of enemies)if(e.hp>0&&!e.horde)alive++;
+  if(alive<crowd(p)&&!Horde.busy()){
+   for(let k=0;k<4;k++){const a=range(0,TAU),r=range(21,40);if(spawn(p.x+r*sin(a),p.z+r*cos(a)))break;}
   }
  }
+ Horde.update(dt,p);
+ if((gridTimer-=dt)<=0){gridTimer=1/30;Horde.build(enemies);}
+ const heard=driving?21:player.pace>4.4?15:player.pace>2.2?9:4.7;
  for(const e of enemies){
-  if(e.hp<=0){e.dead+=dt;continue;}
-  e.cool-=dt;e.stagger-=dt;
-  const d=dist(e,p);const hears=driving?21:player.pace>4.4?15:player.pace>2.2?9:4.7;
-  if(d<hears||flash>0&&d<29||!driving&&player.light&&d<11&&county.clearPath(e,p))e.alert=true;
-  if(e.stagger>0)continue;
-  if(e.alert&&d>1.06){
-   const house=county.openHouse;
-   let goal=p;
-   if(house&&!county.roomAt(e.x,e.z)){
-    const local=(e.z-house.z)*house.sign;
-    if(local<4.2&&abs(e.x-house.x)>4.95||local< -4){
-     goal={x:house.x+Math.sign(e.x-house.x||1)*5.85,z:house.z+house.sign*6.28};
-    }else if(abs(e.x-house.x)>.46&&local>4.12)goal={x:house.x,z:house.z+house.sign*6.24};
-    else goal={x:house.x,z:house.z+house.sign*3.51};
+  if(e.hp<=0){
+   e.dead+=dt;
+   // Toppled bodies (no ragdoll) slide out on the snow.
+   if(e.vx||e.vz){
+    e.x+=e.vx*dt;e.z+=e.vz*dt;const k=max(0,1-4*dt);e.vx*=k;e.vz*=k;
+    if(abs(e.vx)+abs(e.vz)<.05)e.vx=e.vz=0;
    }
-   e.yaw=Math.atan2(goal.x-e.x,goal.z-e.z);const x=e.x,z=e.z;
-   const step=e.speed*dt;
-   county.move(e,step*sin(e.yaw),step*cos(e.yaw));
-   if(nearCar(e.x,e.z,driving?car:null)){e.x=x;e.z=z;}
-   if(hypot(e.x-x,e.z-z)<step*.22)county.move(e,step*cos(e.yaw),-step*sin(e.yaw));
-   e.walk=hypot(e.x-x,e.z-z);e.phase+=e.walk*5.8;
-   if(e.phase>TAU){e.phase-=TAU;if(!county.roomAt(e.x,e.z))v.snow.stamp(e.x,e.z,e.yaw);}
-  }else e.walk=0;
-  if(driving&&inside(car,e.x,e.z)){
-   if(abs(car.speed)>3.2){runOver(e);continue;}
-   else{const len=max(.01,dist(e,p));county.move(e,(e.x-p.x)*dt*3/len,(e.z-p.z)*dt*3/len);}
-  }else if(!driving&&d<1.38&&e.cool<0&&player.inv<=0&&county.clearPath(e,player)){
+   continue;
+  }
+  e.cool-=dt;e.stagger-=dt;e.think-=dt;
+  const d=dist(e,p),K=Horde.TYPES[e.kind]||Horde.TYPES.shambler;
+  if(flash>0&&d<29)wake(e);
+  if(e.think<=0){
+   e.think=d<20?.15:d<45?.4:.8;
+   if(!e.alert&&(d<heard*K.hear||e.horde&&d<26||!driving&&player.light&&d<11&&county.clearPath(e,p)))wake(e);
+  }
+  if(e.stagger>0)e.acc=0;
+  else{
+   e.acc+=dt;
+   if(e.acc>=(d<24?0:d<45?1/30:1/12)){stride(e,e.acc,p,d);e.acc=0;}
+  }
+  if(driving){
+   if(abs(e.x-car.x)<7&&abs(e.z-car.z)<7&&inside(car,e.x,e.z)){
+    if(abs(car.speed)>3.2){runOver(e);continue;}
+    const len=max(.01,d);county.move(e,(e.x-p.x)*dt*3/len,(e.z-p.z)*dt*3/len);
+   }
+  }else if(d<1.38&&e.cool<0&&player.inv<=0&&county.clearPath(e,player)){
    pad.rumble(.83,180);
-   e.cool=1.4;player.inv=.65;player.hp=max(0,player.hp-13);hit=.39;sound.play('hurt');
+   e.cool=1.4;player.inv=.65;player.hp=max(0,player.hp-K.bite);player.calm=0;hit=.39;action=played;sound.play('hurt');
    if(!player.hp){dialog('dead');sound.play('loss');return;}
   }
+  if(e.alert&&d<15)action=played;
   if(d<9&&random()<.09*dt)sound.play('growl',0,.38);
  }
+ // Many bodies on the ground: clear them sooner.
+ const rot=enemies.length>40?5:9;
  enemies=enemies.filter(e=>{
-  if(e.dead<9&&dist(p,e)<67)return true;
+  if(e.dead<rot&&dist(p,e)<(e.horde?90:67))return true;
   v.scene.remove(e.m);return false;
  });
 }
+// Supply crates heal (+35) and count towards the crates found; collected ones
+// stay marked in the save, so every crate is a one-off.
 function collect(){
  if(driving)return;
  for(let d of county.items){
   if(!d.collected&&dist(player,d)<1.72&&(!d.home||county.roomAt(player.x,player.z)===d.home)&&county.clearPath(player,d)){
-   d.collected=true;player.found++;player.bag[d.kind]++;
-   if(d.kind===1){player.reserve+=30;player.bag[1]--;if(!player.mag)reload();}
-   say(d.kind===1?'+30 Patronen':'+1 '+lootNames[d.kind]);sound.play('pickup');save();
+   d.collected=true;player.found++;
+   const gain=min(HEAL,100-player.hp);player.hp=min(100,player.hp+HEAL);
+   say((gain>=1?'+'+Math.round(gain)+' Gesundheit · ':'')+'Kiste '+player.found+' / '+county.items.length);sound.play('pickup');save();
   }
  }
 }
@@ -8895,14 +9646,10 @@ function showSupplies(){
 }
 function tick(dt){
  played+=dt;stashTimer+=dt;notice-=dt;flash-=dt;hit-=dt;
- player.inv-=dt;player.cool-=dt;player.dash-=dt;
- if(player.reload>0){
-  player.reload=max(0,player.reload-dt);
-  if(player.reload===0){
-   const n=min(player.reserve,30-player.mag);player.reserve-=n;player.mag+=n;
-  }
- }
- if(driving)player.sp=min(100,player.sp+dt*13);
+ player.inv-=dt;player.cool-=dt;player.dash-=dt;player.rest-=dt;player.calm+=dt;killPop-=dt;
+ // Health comes back quickly after a few seconds without a bite.
+ if(player.calm>REGEN.wait&&player.hp>0&&player.hp<100)player.hp=min(100,player.hp+REGEN.rate*dt);
+ if(driving)action=played;
 
  if(driving)drive(dt);
  else{
@@ -8914,54 +9661,30 @@ function tick(dt){
  if(target&&dist(focus(),target)<5){target=null;say('Ziel erreicht');}
  if(stashTimer>4){stashTimer=0;save();}
 }
-function inventory(){
- $('items').replaceChildren();
- for(let [i,label] of lootNames.entries()){
-  let row=document.createElement('div');row.className='stock';
-  let name=document.createElement('span');name.textContent=label+'  × '+(i===1?player.reserve:player.bag[i]);row.append(name);
-  let btn=document.createElement('button');btn.textContent=['Heilen','Nachladen','Tanken','Essen'][i];
-  btn.disabled=i===1?!player.reserve||player.mag===30||driving||player.reload>0:!player.bag[i];row.append(btn);
-  btn.onclick=()=>{
-   let msg='';
-   if(i===1){reload();resume();return;}
-   if(i===0&&player.hp>=100)msg='Du bist bereits gesund.';
-   const tank=driving?car:reachable();
-   if(i===2&&!tank)msg='Geh zu einem Fahrzeug, um zu tanken.';
-   else if(i===2&&tank.fuel>=99.95)msg='Der Tank ist voll.';
-   else if(i===3&&player.hp>=100&&player.sp>=100)msg='Gesundheit und Ausdauer sind voll.';
-   if(!msg){
-    if(i===0)player.hp=min(100,player.hp+50);
-    if(i===2)tank.fuel=min(100,tank.fuel+42);
-    if(i===3){player.hp=min(100,player.hp+16);player.sp=100;}
-    player.bag[i]--;save();inventory();return;
-   }
-   $('feedback').textContent=msg;
-  };
-  $('items').append(row);
- }
- const near=driving?car:reachable()||car;
- $('feedback').textContent='Gesundheit '+player.hp+' % · '+spec(near).name+' '+Math.round(near.fuel)+' %';
-}
 function atlas(){
- map.draw($('county'),focus(),car,enemies,v.yaw,true,target,fleet.filter(s=>s!==car));
+ map.draw($('county'),focus(),car,enemies,v.yaw,true,target,fleet.filter(s=>s!==car),Horde.marker());
  $('removeTarget').hidden=!target;
  $('mapHint').textContent=target?'Wegpunkt · '+Math.round(dist(focus(),target))+' m':'Auf die Karte tippen, um ein Ziel zu markieren.';
 }
+const minutes=s=>{const m=floor(s/60);return m<1?'weniger als einer Minute':m===1?'einer Minute':m+' Minuten';};
 function dialog(type){
- if(!['play','ready'].includes(mode))return;
+ // Pause, map and the end screen; the backpack is gone (older bindings still ask for 'bag').
+ if(!['play','ready'].includes(mode)||!['pause','map','dead'].includes(type))return;
  delete $('again').dataset.confirm;
  before=mode;mode=type;clear();padRow=repeatDirection=0;mapCursor=null;delete $('county').dataset.cursor;sound.pause(mode!=='dead');save();
  $('overlay').hidden=false;$('hud').hidden=true;$('loader').hidden=true;
- $('outcome').textContent={pause:'PAUSE',bag:'RUCKSACK',map:'KARTE',dead:'ÜBERRANNT'}[mode];
- $('pauseInfo').hidden=mode==='map'||mode==='bag';$('inventory').hidden=mode!=='bag';$('atlas').hidden=mode!=='map';
+ $('outcome').textContent={pause:'PAUSE',map:'KARTE',dead:'ÜBERRANNT'}[mode];
+ $('pauseInfo').hidden=mode==='map';$('atlas').hidden=mode!=='map';
+ if($('inventory'))$('inventory').hidden=true;
  document.querySelector('#overlay section').classList.toggle('mapPanel',mode==='map');
  $('resume').hidden=mode==='dead';$('again').hidden=!['pause','dead'].includes(mode);$('again').textContent='NEU STARTEN';
- $('objective').textContent=mode==='dead'?'Dein Streifzug ist zu Ende.':'Erkunde Oak County. Sammle die Vorräte an den goldenen Markierungen zu Fuß ein.';
- $('stats').textContent=player.found+' VORRÄTE · '+player.kills+' ERLEDIGT';
+ $('objective').textContent=mode==='dead'?'Nach '+minutes(played)+' überrannt.':
+  'Fahr, erkunde, halte Horden stand. Goldene Kisten heilen.';
+ $('stats').textContent=player.kills+' ERLEDIGT · '+(player.hordes|0)+' HORDEN · '+player.found+'/'+county.items.length+' KISTEN';
  controlHints();
- if(mode==='bag')inventory();if(mode==='map')atlas();
+ if(mode==='map')atlas();
  const name=v.gpu?'WebGPU + Three.js':'Three.js · WebGL';
- document.querySelector('.eyebrow').textContent='FROSTWACHE   /   '+name;
+ const eyebrow=document.querySelector('.eyebrow');if(eyebrow)eyebrow.textContent='FROSTWACHE   /   '+name;
 }
 function resume(){
  if(mode==='dead'||mode==='loading'||mode==='play'||mode==='ready')return;
@@ -8977,18 +9700,17 @@ function bind(){
   pad.deactivate();
   const code=e.code;
   if(code==='KeyT'){toggleLight();return;}
-  if(['Escape','KeyP','KeyM','KeyB'].includes(code)){
-   if(mode==='ready'||mode==='play')dialog(code==='KeyM'?'map':code==='KeyB'?'bag':'pause');
+  if(['Escape','KeyP','KeyM'].includes(code)){
+   if(mode==='ready'||mode==='play')dialog(code==='KeyM'?'map':'pause');
    else resume();
    return;
   }
   if(code==='KeyV'&&(mode==='play'||mode==='ready')){changeZoom();return;}
  // N skips an hour ahead, Shift+N one back.
  if(code==='KeyN'&&daycycle()&&(mode==='play'||mode==='ready')){Daycycle.set((Daycycle.time+(e.shiftKey?23:1))%24);say(clockText());return;}
-  if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowUp','ArrowDown','ArrowRight','KeyF','Space','KeyR','ShiftLeft','KeyE'].includes(code)||!begin())return;
+  if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowUp','ArrowDown','ArrowRight','KeyF','Space','ShiftLeft','KeyE'].includes(code)||!begin())return;
   e.preventDefault();pressed.add(code);
   if(code==='KeyE')enter();
-  if(code==='KeyR')reload();
   if(code==='Space')dodge();
  });
  window.addEventListener('keyup',e=>pressed.delete(e.code));
@@ -9036,7 +9758,7 @@ function bind(){
   btn.onlostpointercapture=btn.onpointercancel=btn.onpointerup=()=>{pressed.delete(id);btn.classList.remove('held');};
  }
  $('light').onclick=toggleLight;$('enter').onclick=enter;$('camera').onclick=changeZoom;
- $('evade').onpointerdown=()=>{if(begin())dodge();};$('reload').onpointerdown=()=>{if(begin())reload();};
+ if($('evade'))$('evade').onpointerdown=()=>{if(begin())dodge();};
  $('sound').onclick=()=>{
   sound.setMuted(!sound.muted);$('sound').querySelector('use').setAttribute('href',sound.muted?'#soundOff':'#soundOn');
   $('sound').title=sound.muted?'Ton einschalten':'Ton ausschalten';$('sound').setAttribute('aria-label',$('sound').title);
@@ -9044,7 +9766,7 @@ function bind(){
  $('pause').onclick=()=>dialog('pause');$('resume').onclick=resume;
  $('again').onclick=()=>{if(mode==='dead'||$('again').dataset.confirm==='yes'){delete $('again').dataset.confirm;reset();}
  else{$('again').dataset.confirm='yes';$('again').textContent='SPIELSTAND ZURÜCKSETZEN?';}};
- $('bag').onclick=()=>dialog('bag');$('radar').onclick=$('openMap').onclick=()=>dialog('map');
+ $('radar').onclick=$('openMap').onclick=()=>dialog('map');
  $('county').onclick=e=>{
   let rect=$('county').getBoundingClientRect();
   target={x:1240*((e.clientX-rect.left)/rect.width-.5),z:1240*((e.clientY-rect.top)/rect.height-.5)};atlas();
@@ -9059,45 +9781,75 @@ function bind(){
  window.addEventListener('pagehide',save);
 }
 function hud(force=false){
- const p=focus(),txt=(id,value)=>{if($(id).textContent!==String(value))$(id).textContent=value;};
+ // Tolerant of missing elements, so older and newer HUD markup both work.
+ const p=focus(),txt=(id,value)=>{const el=$(id);if(el&&el.textContent!==String(value))el.textContent=value;};
  txt('district',district(p.x,p.z));txt('target',target?'◆ '+Math.round(dist(p,target))+' m':'');
- txt('hp',player.hp);txt('sp',Math.ceil(player.sp));txt('mag',player.mag);txt('reserve',player.reserve);txt('loot',player.bag.reduce((n,x)=>n+x,0));
- $('hpBar').style.width=player.hp+'%';$('spBar').style.width=player.sp+'%';$('shells').firstElementChild.style.width=player.mag/30*100+'%';
- $('reloadbar').hidden=!player.reload;$('reloadbar').firstElementChild.style.width=(1-player.reload/1.36)*100+'%';
- $('toast').style.opacity=notice>0?'1':'0';
- $('help').style.opacity=played<9?'1':'0';
+ const hp=Math.ceil(player.hp);
+ txt('hp',hp);txt('kills',player.kills);
+ if($('hpBar'))$('hpBar').style.width=hp+'%';document.documentElement?.style?.setProperty('--hp',(hp/100).toFixed(3));
+ $('kills')?.classList.toggle('pop',killPop>0);
+ const banner=$('horde');
+ if(banner){const label=Horde.banner();txt('horde',label);banner.classList.toggle('on',!!label);}
+ // Nothing going on for a while: the HUD may fade back.
+ $('hud').classList.toggle('calm',played-action>8&&!Horde.busy()&&player.hp>=100);
+ if($('toast'))$('toast').style.opacity=notice>0?'1':'0';
+ if($('help'))$('help').style.opacity=played<9?'1':'0';
  const label=caseLabel();$('enter').hidden=!label||driving&&abs(car.speed)>2.6;
  const prompt=$('enter').querySelector('span');if(prompt.textContent!==label)prompt.textContent=label;
  txt('region',(county.roomAt(p.x,p.z)?'IM HAUS':'MAINE · USA')+' · '+clockText());
- $('glass').style.boxShadow=hit>0?'inset 0 0 90px rgba(255,32,12,'+hit*1.6+')':'none';
+ if($('glass'))$('glass').style.boxShadow=hit>0?'inset 0 0 90px rgba(255,32,12,'+hit*1.6+')':'none';
  if(driving){
-  txt('velocity',Math.round(abs(car.speed)*3.6));txt('fuel','Tank '+Math.ceil(car.fuel)+' %');document.querySelector('.fuel i').style.width=car.fuel+'%';
+  txt('velocity',Math.round(abs(car.speed)*3.6));
  }
- if(clock>radarTimer||force){map.draw($('radar'),p,car,enemies,v.yaw,false,target,fleet.filter(s=>s!==car));radarTimer=clock+.085;}
+ if(clock>radarTimer||force){map.draw($('radar'),p,car,enemies,v.yaw,false,target,fleet.filter(s=>s!==car),Horde.marker());radarTimer=clock+.085;}
+}
+// Zombie level of detail: off-screen ones are hidden and not posed, distant
+// ones are posed every second or fourth frame, and only those within 25 m
+// cast shadows (each shadow map renders every caster again).
+const viewBox=new T.Frustum(),viewMatrix=new T.Matrix4(),viewSphere=new T.Sphere(new T.Vector3(),1.4);
+function crowdLOD(f){
+ frameNo++;
+ const cam=v.camera;
+ if(cam){cam.updateMatrixWorld();viewBox.setFromProjectionMatrix(viewMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));}
+ for(const e of enemies){
+  if(e.rag)continue;
+  const d=dist(e,f);
+  if(cam){
+   viewSphere.center.set(e.x,(e.m.position.y||0)+.9,e.z);
+   const seen=viewSphere.center.y===viewSphere.center.y&&viewBox.intersectsSphere(viewSphere);
+   if(e.m.visible!==seen)e.m.visible=seen;
+   if(!seen){e.pose=0;continue;}
+  }
+  const cast=d<25;
+  if(e.cast!==cast){e.cast=cast;e.m.traverse(o=>{if(o.isMesh)o.castShadow=cast;});}
+  v.settle(e.m,e.x,e.z,e.yaw);
+  const every=e.hp<=0||d<18?1:d<32?2:4;
+  if(!e.pose||(frameNo+e.id)%every===0){e.m.userData.animate(e.phase,e.walk>.001?1:0,e.cool>1?1:0,0);e.pose=1;}
+  e.m.rotation.x=e.hp<=0?min(1.48,e.dead*6):e.stagger>0?-.3:0;
+  if(e.hp<=0)e.m.position.y+=.17;
+ }
 }
 function redraw(dt,snap=false){
  v.settle(v.hero,player.x,player.z,player.yaw);
  const drift=player.heading-player.yaw;
- v.hero.userData.animate(player.phase,player.run,flash>0?1:0,player.reload>0?sin(player.reload/1.36*Math.PI):0,
+ v.hero.userData.animate(player.phase,player.run,flash>0?1:0,0,
   {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace});
  v.lampOn=player.light&&!driving;
  v.settle(v.truck,car.x,car.z,car.yaw,true);
+ // A snowed-in car sheds its load once it gets going.
+ if(car.snow&&driving&&abs(car.speed)>1.2){car.snow=0;v.truck.userData.shedSnow?.();}
  v.truck.userData.animate(car.trip,car.turn,car.braking,car.roll||0,car.pitch||0,car.rearTrip??car.trip,clock,driving);
  // Parked vehicles: only those near the view are drawn; re-seat them when moved.
  const f=focus();
  for(const s of fleet){
   if(s===car)continue;
-  const m=garage.get(s.id),near=abs(s.x-f.x)<80&&abs(s.z-f.z)<80;
+  const near=abs(s.x-f.x)<80&&abs(s.z-f.z)<80;
+  if(!near&&!garage.has(s.id))continue;
+  const m=garage.get(s.id);
   m.visible=near;
   if(near&&!s.placed){v.settle(m,s.x,s.z,s.yaw,true);m.userData.animate(s.trip||0,0,false,0,0,s.rearTrip??s.trip??0);s.placed=true;}
  }
- for(let e of enemies){
-  if(e.rag)continue;
-  v.settle(e.m,e.x,e.z,e.yaw);
-  e.m.userData.animate(e.phase,e.walk>.001?1:0,e.cool>1?1:0,0);
-  e.m.rotation.x=e.hp<=0?min(1.48,e.dead*6):e.stagger>0?-.3:0;
-  if(e.hp<=0)e.m.position.y+=.17;
- }
+ crowdLOD(f);
  Ragdoll.sync();Shards.sync();county.topple(dt);
  showSupplies();Gore.update(dt,focus());
  v.torch.intensity=max(0,flash)*85;if(activeShot)activeShot.visible=flash>.019;

@@ -248,14 +248,15 @@ var Ragdoll=(()=>{
 
 // Pooled crash fragments: dark splinters of trim and glass, and clumps of
 // roof snow. One instanced mesh, fixed pool, no allocations per frame.
-// Shards.burst(x,y,z,vx,vz,count,snow) spawn, Shards.step(dt) simulate,
+// Shards.burst(x,y,z,vx,vz,count,snow) spawn (snow: true for roof snow,
+// 'glass' for lamp and window glass), Shards.step(dt) simulate,
 // Shards.sync() upload matrices.
 var Shards=(()=>{
  const MAX=180,LIFE=7;
  const s=new Float32Array(MAX*10); // x y z vx vy vz spin age size kind
  let mesh=null,next=0,live=0,dirty=false;
  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),pos=new THREE.Vector3(),scl=new THREE.Vector3();
- const dark=new THREE.Color(0x1b1d21),white=new THREE.Color(0xe8f1f8),paint=new THREE.Color(0x7a2419);
+ const dark=new THREE.Color(0x1b1d21),white=new THREE.Color(0xe8f1f8),paint=new THREE.Color(0x7a2419),glass=new THREE.Color(0xc8e2f0);
  function ensure(){
   if(mesh||typeof v==='undefined'||!v?.scene)return !!mesh;
   mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({roughness:.8}),MAX);
@@ -268,6 +269,18 @@ var Shards=(()=>{
  }
  function burst(x,y,z,vx,vz,count,snow=false){
   if(!ensure())return;
+  if(snow==='glass'){
+   // Pale, flat, quick chips that spray low and glint on the snow.
+   for(let n=0;n<count;n++){
+    const i=next,j=i*10;next=(next+1)%MAX;
+    const a=Math.random()*Math.PI*2,r=.6+Math.random()*2.2;
+    s[j]=x+(Math.random()-.5)*.3;s[j+1]=y;s[j+2]=z+(Math.random()-.5)*.3;
+    s[j+3]=vx*.4+Math.sin(a)*r;s[j+4]=.8+Math.random()*2.2;s[j+5]=vz*.4+Math.cos(a)*r;
+    s[j+6]=(Math.random()-.5)*22;s[j+7]=0;s[j+8]=.025+Math.random()*.045;s[j+9]=3;
+    mesh.setColorAt(i,glass);
+   }
+   mesh.instanceColor.needsUpdate=true;live=LIFE;dirty=true;return;
+  }
   for(let n=0;n<count;n++){
    const i=next,j=i*10;next=(next+1)%MAX;
    const a=Math.random()*Math.PI*2,r=Math.random()*(snow?1.2:2.6);
