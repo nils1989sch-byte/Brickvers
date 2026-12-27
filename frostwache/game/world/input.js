@@ -17,7 +17,7 @@ function controlHints(){
  $('guide').innerHTML=phone?
   'Links bewegen oder lenken, rechts zielen und feuern. Der runde Pfeil neben dem Feuerstick lädt nach. Vor Türen und Fahrzeugen erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
   (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['○','Ausweichen'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['L2','Blick halten'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2 · L2','Gas · Bremse']]:
-   [['WASD','Laufen'],['Umschalt','Sprinten'],['Maus','Zielen und feuern'],['R','Nachladen'],['F','Zielhilfe'],['Leertaste','Ausweichen · Handbremse'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['V','Zoom'],['N','Uhrzeit']]).map(row).join('');
+   [['WASD','Laufen'],['Umschalt','Sprinten'],['Maus','Zielen und feuern'],['R','Nachladen'],['F','Zielhilfe'],['Leertaste','Ausweichen · Handbremse'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['V','Zoom'],['N','Uhrzeit'],['B','Wetter']]).map(row).join('');
 }
 function toggleLight(){
  if(driving||!['play','ready'].includes(mode))return;

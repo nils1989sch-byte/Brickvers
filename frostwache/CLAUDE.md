@@ -1,6 +1,6 @@
 # Frostwache · Übergabe an Claude Code
 
-Sprich mit dem Nutzer auf Deutsch. Aktueller Stand ist Pinebrook v11. Lies für Start, Build und Tests zuerst README.md. Technik.md beschreibt Rendering und Referenzen, Liesmich.txt die Spielersteuerung.
+Sprich mit dem Nutzer auf Deutsch. Aktueller Stand ist Pinebrook v12. Lies für Start, Build und Tests zuerst README.md. Technik.md beschreibt Rendering und Referenzen, Liesmich.txt die Spielersteuerung.
 
 ## Gestaltungsziele des Nutzers
 
@@ -34,3 +34,5 @@ Sprich mit dem Nutzer auf Deutsch. Aktueller Stand ist Pinebrook v11. Lies für 
 - Der linke Stick regelt das Tempo vom Schleichen bis zum Sprint. Der rechte Stick zielt. L1 oder T schaltet die Taschenlampe. R2 feuert oder gibt im Pickup Gas. Während der Fahrt ist die Handlampe aus. Steuerung inklusive Fokuswechsel, Reconnect und Menüs testen.
 - Als Ausgangslage wurden Logik, Hauszugänge, WebGPU im Testbrowser, WebGL, die Offline-Fassung und simulierte Controller-Eingaben geprüft. Ein physischer DualSense und die Bildrate auf dem Rechner des Nutzers wurden noch nicht geprüft.
 - Mögliche nächste Arbeiten sind ein Test auf echter Hardware, mehr Variation der derzeit vier Grundrisse sowie eine spätere Stadterweiterung. Sie sind Ideen für die Abstimmung mit dem Nutzer.
+- autos.js (`Autos`) liefert die texturierten Automodelle des Nutzers aus autos-data.js (erzeugt mit art/autos/prep.py und pack.py, nicht von Hand ändern). `Autos.build` für fahrbare Klassen in actors.js, `Autos.Lot` (`county.lot`) für geparkte Wracks als Instanzen. Ohne Daten (Node-Tests) greifen die alten Modelle. Kollisionsmaße stehen weiter in `Actors.VEHICLES`.
+- climate.js (`Climate`) ist das Wetter: `?wetter=klar|leicht|schnee|sturm|nebel|boden`, Taste B. Der Plan folgt allein aus der Spielzeit und wird nicht gespeichert. `Climate.now` speist Daycycle, weather.js, atmosphere.js, beams.js und audio.js.

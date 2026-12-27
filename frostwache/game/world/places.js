@@ -179,7 +179,7 @@
  P.landmarks=function(){
   const yard=new Props.Yard(40);
   const at=(x,z,yaw=0,dy=0)=>yard.at(x,ground(x,z)+dy,z,yaw);
-  this.places={yard,at};
+  this.places={yard,at};this.parked=[];
   this.town(at);this.mall(at);this.bunker();this.lookout();this.cemetery(at);this.crash(at);
   // Supplies along the outer roads, a reason to leave the car.
   for(const road of Roads.list){
@@ -395,11 +395,17 @@
    if(abs(u)<7||abs(u)>50||v<-31||v>32||rnd()<.6)continue;
    const x=-720+u,z=-379+v,yaw=(s>0?0:PI)+(rnd()<.14?rnd(-.5,.5):rnd(-.04,.04));
    if(!this.valid(x,z,1.6))continue;
-   Props.car(at(x,z,yaw,-.04),choose([0,0,1,1,2,4]),choose(Props.carColors),rnd(.5,1.35),rnd()<.12);
+   const kind=choose([0,0,1,1,2,4]),paint=choose(Props.carColors),deep=rnd(.35,1.25),open=rnd()<.12;
+   if([[-698,-371,8],[-757,-362,5.6],[-757,-352,5.6],[-664,-368,8]].some(([a,b,r])=>hypot(x-a,z-b)<r))continue; // the buses and the van
+   if(this.spare(x,z,yaw,kind,paint,deep,.16))continue;
+   this.wreckCar(at,x,z,yaw,-.04,kind,paint,deep,open);
    block(this,x,z,yaw,4.4,.95);
   }
   for(const [x,z] of [[-734,-368],[-706,-394]]){const y=at(x,z);y.box(0,1.1,0,2.4,.06,5,0x4b6a7a);for(const a of [-1,1])for(const b of [-1,1])y.box(a*1.1,.55,b*2.3,.07,1.1,.07,steel);for(let i=0;i<4;i++)y.box(rnd(-.2,.2),.7,-1.7+i*1.1,.6,.45,.95,0xaab2b6);y.lump(0,1.12,0,1.3,.2,2.6,1);this.solid(x,z,1.2,2.5);}
-  bus(at(-698,-371,1.2));block(this,-698,-371,1.2,10.4,1.25);
+  if(this.lot)this.lot.add('bus',-698,-371,1.2,{snow:1});else bus(at(-698,-371,1.2));
+  // Two big ones with the keys in them.
+  this.parked.push({kind:'van',x:-757,z:-362,yaw:0,paint:0,snow:.6,street:true},{kind:'bus',x:-664,z:-368,yaw:PI,paint:0,snow:.5,street:true});
+  block(this,-698,-371,1.2,10.4,1.25);
   this.sign('PINE RIDGE MALL','← Eingang',-711,-335,-.4);
  };
 
@@ -566,6 +572,17 @@
   for(const [u,w] of [[-5,-7],[6,-3.4],[-3,13]])this.stash(...P2(u,w));
  };
 
+ // Leave a wreck drivable now and then (play.js parking() turns it into a
+ // fleet vehicle), if the car has clear road ahead or behind.
+ P.spare=function(x,z,yaw,kind,paint,snow,chance){
+  if(Autos_hash(x,z)>chance)return false;
+  const cls=['sedan','suv','pickup','police','wagon'][kind],V=Actors.VEHICLES[cls],s=sin(yaw),c=cos(yaw);
+  for(const t of [-V.hl,0,V.hl])if(!this.valid(x+s*t*.8,z+c*t*.8,V.hw+.06))return false;
+  if(this.parked.some(o=>hypot(o.x-x,o.z-z)<V.hl+Actors.VEHICLES[o.kind].hl+.6))return false;
+  this.parked.push({kind:cls,x,z,yaw,paint:kind===3?0:paint,snow:min(1,snow),street:true});return true;
+ };
+ const Autos_hash=(x,z)=>{const s=sin(x*12.9898+z*78.233)*43758.5453;return s-Math.floor(s);};
+
  // ---------- Interstate 95 ----------
  // Both carriageways are choked. In every row one lane or the shoulder stays
  // open and wanders, so there is always a way through at walking pace, and
@@ -596,10 +613,18 @@
     if(rnd()>(heavy?.9:.28))continue;
     const off=s*(lanes[lane]+(lane?.35:-.2)),px=x+cos(yaw)*off+sin(yaw)*rnd(-.8,.8),pz=z-sin(yaw)*off+cos(yaw)*rnd(-.8,.8);
     const dir=yaw+(s>0?PI:0)+(rnd()<.16?rnd(-.3,.3):rnd(-.05,.05)),k=rnd();
-    if(k<.07&&heavy){lorry(at(px,pz,dir),choose([0xb9bec2,0x8a4a3a,0x4a6a80,0xd8d4c8]),choose([0x7c2a24,0x2c4a66,0x3c4a3c]));block(this,px,pz,dir,13,1.25);gap[s]=1;}
-    else if(k<.1&&heavy){bus(at(px,pz,dir));block(this,px,pz,dir,10.6,1.25);gap[s]=1;}
+    // Long vehicles start behind the previous car instead of on top of it.
+    const ahead=hl=>[px+sin(yaw)*(hl-2.3),pz+cos(yaw)*(hl-2.3)];
+    if(k<.07&&heavy){const a=choose([0xb9bec2,0x8a4a3a,0x4a6a80,0xd8d4c8]),b=choose([0x7c2a24,0x2c4a66,0x3c4a3c]);
+     if(!this.lot){lorry(at(px,pz,dir),a,b);block(this,px,pz,dir,13,1.25);}
+     else{const big=['semi','trailer','semi'][floor(rnd()*3)],hl=Autos.D[big].hl,[a,b]=ahead(hl);this.lot.add(big,a,b,dir,{variant:floor(rnd()*60),snow:rnd(.3,1.2)});block(this,a,b,dir,2*hl-.3,1.25);}
+     gap[s]=this.lot?2:1;}
+    else if(k<.1&&heavy){if(this.lot){const [a,b]=ahead(5.4);this.lot.add('bus',a,b,dir,{snow:rnd(.3,1.2)});block(this,a,b,dir,10.6,1.25);}else{bus(at(px,pz,dir));block(this,px,pz,dir,10.6,1.25);}gap[s]=1;}
+    else if(k<.17&&this.lot){const [a,b]=ahead(3.2);this.lot.add('van',a,b,dir,{variant:floor(rnd()*60),snow:rnd(.2,1.2)});block(this,a,b,dir,6.3,1.15);}
     else{
-     Props.car(at(px,pz,dir),choose([0,0,0,1,1,2,4]),choose(Props.carColors),rnd()<.2?0:rnd(.35,1.15),rnd()<.2);
+     const kind=choose([0,0,0,1,1,2,4]),paint=choose(Props.carColors),snow=rnd()<.2?0:rnd(.35,1.15),open=rnd()<.2;
+     if(this.spare(px,pz,dir,kind,paint,snow,.1)){this.jamCars++;continue;}
+     this.wreckCar(at,px,pz,dir,-.03,kind,paint,snow,open);
      block(this,px,pz,dir,4.5,.95);
      // Some still blink their hazards or light the lane ahead.
      if(rnd()<.16){const q=at(px,pz,dir);for(const a of [-1,1])for(const b of [-1,1])q.box(a*.72,.72,b*2.36,.26,.13,.06,0xffa024,{lit:true,shade:2.2});}

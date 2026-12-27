@@ -6,14 +6,14 @@
  */
 class SnowGPU{
  async init(device){
-  this.n=2688;
+  this.n=4032; // 63 workgroups; Climate decides how many are drawn
   this.vp=new T.Matrix4();
-  this.params=new Float32Array(60);
+  this.params=new Float32Array(64);
   this.uniforms=device.createBuffer({size:this.params.byteLength,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
   this.flakes=device.createBuffer({size:this.n*32,usage:GPUBufferUsage.STORAGE});
   const common=`
     struct Params {
-     vp:mat4x4f, eye:vec4f, centre:vec4f, fromWorld:mat4x4f, lamps:array<vec4f,3>, screen:vec4f, shelter:vec4f
+     vp:mat4x4f, eye:vec4f, centre:vec4f, fromWorld:mat4x4f, lamps:array<vec4f,3>, screen:vec4f, shelter:vec4f, storm:vec4f
     };
     struct Flake {p:vec4f, v:vec4f};
     @group(0) @binding(0) var<uniform> u:Params;
@@ -51,7 +51,8 @@ class SnowGPU{
      // Slow squalls sweep through the volume as a coherent front.
      let squall=1.6*max(0.,sin(.23*t-.012*f.p.x));
      let flow=vec3f(1.09+gust+squall+.38*cos(phase),-.68-f.p.w*1.15+.19*sin(phase*1.26),
-                    .19+.45*sin(phase)-.26*gust+.39*cos(.3*t+f.p.y*.26));
+                    .19+.45*sin(phase)-.26*gust+.39*cos(.3*t+f.p.y*.26))
+                    +u.storm.x*vec3f(10.,-2.2-1.6*f.p.w,-3.4);
      let vel=mix(f.v.xyz,flow,select(1.-exp(-dt*5.),1.,fresh));
      let local=fract(((f.p.xyz+vel*dt-centre)*basis)/extent+.5)-.5;
      f.p=vec4f(centre+basis*(local*extent),f.p.w);
@@ -85,7 +86,7 @@ class SnowGPU{
      // A few flakes are clumped aggregates, larger than the rest.
      let clump=select(1.,1.75,fract(f.v.w*7.31)>.93);
      let r=max(.46,(.51+f.p.w*f.p.w*(.68+.86*nearLens))*(.76+.35*facet)*clump*u.screen.w);
-     let trail=clamp(length(speed)*u.screen.z*(.018+.046*fract(f.v.w*3.1)),.45,6.85);
+     let trail=clamp(length(speed)*u.screen.z*(.018+.046*fract(f.v.w*3.1)),.45,6.85+13.*u.storm.x);
      let q=uv*vec2f(r*1.36+.65,r+.65+trail*.5)-vec2f(0.,trail*.5);
      let offset=vec2f(-dir.y,dir.x)*q.x+dir*q.y;
      let position=vec4f(clip.xy+offset*2./u.screen.xy*clip.w,clip.z*.5+.5*clip.w,clip.w);
@@ -137,11 +138,12 @@ class SnowGPU{
   for(let i=0;i<3;i++)snow.lamps[i].toArray(block,40+i*4);
   block[52]=gpu.width;block[53]=gpu.height;
   block[54]=gpu.height/world.frameHeight;block[55]=snow.scale;
-  snow.uniforms.shelter.value.toArray(block,56);
+  snow.uniforms.shelter.value.toArray(block,56);block[60]=Climate.now.gale;
+  const shown=Math.floor(this.n*Climate.now.flakes);
   gpu.device.queue.writeBuffer(this.uniforms,0,block);
   const sim=commands.beginComputePass();sim.setPipeline(this.advance);sim.setBindGroup(0,this.simBind);sim.dispatchWorkgroups(this.n/64);sim.end();
   const paint=commands.beginRenderPass({colorAttachments:[{view:gpu.input.createView(),loadOp:'load',storeOp:'store'}]});
-  paint.setPipeline(this.draw);paint.setBindGroup(0,this.paintBind);paint.draw(4,this.n);paint.end();
+  paint.setPipeline(this.draw);paint.setBindGroup(0,this.paintBind);if(shown)paint.draw(4,shown);paint.end();
  }
 }
 
@@ -150,7 +152,7 @@ class SnowGL{
   // The world layer resets at the edges of a camera-aligned, world-anchored
   // volume. Its deterministic seeds do not perturb loot or terrain generation.
   const g=this.geometry=new T.InstancedBufferGeometry();
-  this.count=low?6656:8192;
+  this.count=low?9984:12288;
   const seeds=new Float32Array(this.count*4);
   let seed=87391;
   for(let i=0;i<seeds.length;i++){
@@ -163,7 +165,7 @@ class SnowGL{
   this.fromWorld=new T.Matrix4();
   this.lamps=Array.from({length:3},()=>new T.Vector3());
   const uniforms=this.uniforms={clock:{value:0},screen:{value:new T.Vector4()},fromWorld:{value:this.fromWorld},
-   shelter:{value:new T.Vector4()},hand:{value:new T.Vector4()},aim:{value:new T.Vector3()},
+   shelter:{value:new T.Vector4()},hand:{value:new T.Vector4()},storm:{value:new T.Vector2()},aim:{value:new T.Vector3()},
    lamps:{value:this.lamps},splitDepth:{value:5}};
   const mat=new T.ShaderMaterial({
    transparent:true,depthWrite:false,depthTest:true,toneMapped:false,uniforms,
@@ -171,6 +173,7 @@ class SnowGL{
     attribute vec4 flake;
     uniform vec4 screen,shelter,hand;
     uniform vec3 aim;
+    uniform vec2 storm;
     uniform float clock,splitDepth;
     uniform vec3 lamps[3];
     uniform mat4 fromWorld;
@@ -193,10 +196,11 @@ class SnowGL{
      float sq=.23*clock+flake.y*.4;
      vec3 drift=vec3(1.09*clock-1.625*cos(gust)+.13*sin(turn)-3.48*cos(sq),
                      -(.68+flake.w*1.15)*clock-.06*cos(turn),
-                     .19*clock+.31*cos(gust)-.16*cos(turn));
+                     .19*clock+.31*cos(gust)-.16*cos(turn))
+                +storm.y*vec3(10.,-2.2-1.6*flake.w,-3.4);
      vec3 velocity=vec3(1.09+1.04*sin(gust)+.37*cos(turn)+.8*sin(sq),
                         -.68-flake.w*1.15+.17*face,
-                        .19-.20*sin(gust)+.45*face);
+                        .19-.20*sin(gust)+.45*face)+storm.x*vec3(10.,-2.2-1.6*flake.w,-3.4);
      vec3 extent=vec3(66.,44.,56.);
      vec3 view=(viewMatrix*vec4(drift,1.)).xyz;
      view=(fract(flake.xyz+view/extent)-.5)*extent-vec3(0.,0.,33.);
@@ -207,7 +211,7 @@ class SnowGL{
      float nearLens=1.-smoothstep(5.,30.,depth);
      float clump=fract(flake.z*53.7)>.93?1.75:1.;
      float r=max(.43,(.42+flake.w*flake.w*(.58+.75*nearLens))*(.76+.35*facet)*clump*screen.w);
-     float trail=clamp(length(speed)*screen.z*(.018+.046*fract(phase*3.1)),.45,6.85);
+     float trail=clamp(length(speed)*screen.z*(.018+.046*fract(phase*3.1)),.45,6.85+13.*storm.x);
      vec2 q=position.xy*vec2(r*1.36+.65,r+.65+trail*.5)-vec2(0.,trail*.5);
      // Preserve the winding of the front-facing triangle pair.
      vec2 offset=vec2(dir.y,-dir.x)*q.x+dir*q.y;
@@ -264,7 +268,8 @@ class SnowGL{
   }
   while(i<this.lamps.length)this.lamps[i++].set(0,-100,0);
   this.scale=clamp(Math.pow(height/world.frameHeight/36,.72),.76,1.88);
-  this.geometry.instanceCount=gpu?Math.floor(this.count*.74):this.count;
+  this.geometry.instanceCount=Math.floor(this.count*(gpu?.74:1)*Climate.now.flakes);
+  u.storm.value.set(Climate.now.gale,Climate.push[0]);
   const room=world.county.openHouse,hand=world.localLights.hand;
   if(room)u.shelter.value.set(room.x,room.floor,room.z,roomCode(room));
   else u.shelter.value.w=0;

@@ -95,3 +95,13 @@ Pinebrook liegt in einem frei erkundbaren, fiktiven Landstrich in Maine. Er enth
 - **Hallen:** Der Schnitt-Shader kennt die Raumgröße (`roomCode`: halbe Breite und Tiefe in einer Zahl). Laternenlicht wird drinnen auf die drei nächsten Hallenlampen verteilt.
 - **Stau:** rund 400 Autos in wandernden Lücken. tests/world.cjs prüft per Flutfüllung, dass ein Auto von Rand zu Rand durchkommt.
 - **Kosten:** Zeichenaufrufe und Dreiecke in Pinebrook unverändert (526 zu 531 Aufrufe). Start im Software-Renderer 8,5 statt 6,5 s.
+
+## Version 12: Neue Autos und Wetterwechsel
+
+- **Automodelle:** Elf vom Nutzer mit Meshy erzeugte Modelle (je 0,3 bis 2,1 Mio. Dreiecke) werden von `art/autos/prep.py` auf 4400 bis 6100 Dreiecke vereinfacht, neu abgewickelt und auf je eine 1024er Textur gebacken. Räder werden erkannt und abgetrennt. `pack.py` teilt Motorhaube und Stoßstangen ab und schreibt `game/world/autos-data.js` (rund 4 MB, Texturen als WebP).
+- **Lack:** Der Alphakanal der Textur markiert Lackflächen. Der Shader ersetzt dort die Farbe und behält die gebackene Schattierung.
+- **Schneehauben:** Jedes Modell bringt ein Raster seiner Oberkante (41 × 15) mit. Daraus entsteht die Schneedecke, dick auf Dach und Haube, dünn auf schrägen Scheiben.
+- **Wracks:** Rund 600 Autos in Stau und auf Parkplätzen liegen als `InstancedMesh` je Modell vor. Nur Fahrzeuge im Bild werden gezeichnet. Einige haben freie Bahn und sind fahrbar, dazu neu Kastenwagen und Linienbus.
+- **Schaden:** deform.js verformt die texturierten Netze ohne weitere Unterteilung. Normalen werden über Texturnähte hinweg gemittelt.
+- **Wetter:** `climate.js` wechselt alle zweieinhalb Spielstunden zwischen klar, leichtem Schnee, Schneefall, Schneesturm, Nebel und Bodennebel und blendet etwa eine halbe Minute über. Wind wirkt über einen aufsummierten Weg, damit Flocken und Schwaden nie springen. Nebel und Bodennebel entstehen im Atmosphären-Durchgang aus der rekonstruierten Weltposition. Nebel und Sturm verkürzen die Entfernung, in der Infizierte den Spieler bemerken, um bis zu 40 %.
+- **Kosten (SwiftShader, gleiche Szene, v11 zu v12):** Start 8,4 zu 8,1 s. Pinebrook 497 zu 461 Zeichenaufrufe, Stau 78 zu 111, Parkplatz der Mall 128 zu 293 bei 0,5 zu 0,8 Mio. Dreiecken.

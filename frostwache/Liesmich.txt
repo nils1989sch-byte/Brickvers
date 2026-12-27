@@ -73,6 +73,7 @@ Leertaste im Pickup     Bremsen
 M                       Karte
 V oder Mausrad          Zoom ändern (Start: ganz weit)
 N / Umschalt+N         Uhrzeit eine Stunde vor / zurück
+B                      Nächstes Wetter
 E                       Ein- und Aussteigen, auch bei anderen Fahrzeugen
 Esc oder P              Pause oder weiterspielen
 
@@ -108,6 +109,15 @@ Ziehe links zum Laufen und rechts zum Zielen und Feuern. Halte die Mitte
 des rechten Steuerknüppels gedrückt, um automatisch auf nahe Infizierte
 zu feuern. Tippe auf das Radar, um die Karte zu öffnen. Im Pickup lenkst
 du links und bedienst rechts Gas und Bremse.
+
+Wetter und Fahrzeuge
+
+Das Wetter wechselt alle paar Minuten: klar, leichter Schnee, Schneefall,
+Schneesturm, Nebel und Bodennebel. In Nebel und Sturm siehst du weniger,
+aber auch die Infizierten bemerken dich später. Mit B schaltest du weiter.
+Auf der Interstate und am Einkaufszentrum springen einige der liegen
+gebliebenen Autos noch an. Dort stehen auch ein Kastenwagen und ein
+Linienbus. Achte auf die Anzeige zum Einsteigen.
 
 Spielstand
 

@@ -96,7 +96,8 @@ const Daycycle=(()=>{
    this.twilight=Math.exp(-(((el-1)/5)**2));
    this.exposure=lerp(1,.17,Math.pow(this.daylight,.8));
    const total=this.days*24+this.time;
-   this.snowfall=clamp01(.15+.95*noise1(total/5.3+.37)-.12*noise1(total/1.7));
+   const W=typeof Climate!=='undefined'?Climate.now:null;
+   this.snowfall=W?W.snow:clamp01(.15+.95*noise1(total/5.3+.37)-.12*noise1(total/1.7));
    // Ambient palette; mornings lean pink, evenings lean amber.
    const [a,b,t]=sample(sky,el);
    mix3(this.skyColor,a.sky,b.sky,t);mix3(this.groundColor,a.ground,b.ground,t);
@@ -112,6 +113,12 @@ const Daycycle=(()=>{
    this.sunIntensity=lerp(p.i,q.i,u);
    // Moonlight fades as the sky brightens; it vanishes before the sun rises.
    this.moonIntensity=MOON_I*smoothstep(0,9,m.el)*(1-smoothstep(-9,-2.5,el));
+   // Overcast: less direct light, a brighter and greyer dome.
+   if(W){
+    this.sunIntensity*=1-.88*W.dim;this.moonIntensity*=1-.5*W.dim;this.hemi*=1+.16*W.dim*this.daylight;
+    const grey=.55*W.dim;
+    for(const c of [this.fog,this.haze]){const l=c[0]*.25+c[1]*.6+c[2]*.15;for(let i=0;i<3;i++)c[i]=lerp(c[i],l*[.95,1,1.07][i],grey);}
+   }
    const sunKey=el>-2;
    const k=sunKey?s:m;
    // Lighting direction keeps at least 12° elevation: a grazing sun would
@@ -248,7 +255,7 @@ class Vista{
   this.sun.color.setRGB(...D.keyColor);this.sun.intensity=D.keyIntensity;
   this.sky.color.setRGB(...D.skyColor);this.sky.groundColor.setRGB(...D.groundColor);this.sky.intensity=D.hemi;
   // Heavier snowfall pulls the fog in; daylight lets the eye see further.
-  const thick=1+.5*(D.snowfall-.67),reach=1+.28*D.daylight;
+  const thick=1+.5*(D.snowfall-.67)+.3*Climate.now.fog,reach=1+.28*D.daylight;
   scene.fog.color.setRGB(...D.fog);scene.fog.near=38*reach/thick;scene.fog.far=86*reach/thick;
   scene.background.setRGB(...D.fog).multiplyScalar(.62);
   // Windows, bulbs and halos are HDR emitters. Follow the eye's adaptation:
@@ -287,7 +294,7 @@ class Vista{
   const center=this.focusInView=new T.Vector4();
   const cut=this.cutaway=new T.Vector4();
   const materials=new Set();
-  for(const root of [...this.county.meshes,...this.county.batch]){
+  for(const root of [...this.county.meshes,...this.county.batch,...(this.county.lot?this.county.lot.ready().meshes:[])]){
    if(root===this.county.batch[4])continue;
    root.traverse(m=>{if(m.isMesh)materials.add(m.material)});
   }
@@ -371,7 +378,7 @@ class Vista{
   }
   this.motes.length=live;
   this.puffs.geometry.setDrawRange(0,this.motes.length);this.puffs.geometry.attributes.position.needsUpdate=true;
-  Daycycle.advance(dt);this.applyDaylight(dt);
+  Climate.update(Daycycle.days*24+Daycycle.time,dt);Daycycle.advance(dt);this.applyDaylight(dt);
   // Snap the key light's projection (moon at night, sun by day) to its own
   // texel grid so small shadows stay stable while the camera crosses a metre
   // boundary. The direction only changes with the game clock.

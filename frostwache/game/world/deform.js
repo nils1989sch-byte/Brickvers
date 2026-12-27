@@ -69,16 +69,26 @@ var Deform=(()=>{
   root.userData.deform=st;
   return st;
  }
+ // Recomputed normals, averaged across UV seams where a mesh has them.
+ function normals(g){
+  g.computeVertexNormals();
+  const w=g.userData.weld;if(!w)return;
+  const n=g.attributes.normal.array,sum=new Float32Array(n.length);
+  for(let i=0;i<w.length;i++)for(let q=0;q<3;q++)sum[w[i]*3+q]+=n[i*3+q];
+  for(let i=0;i<w.length;i++){const a=w[i]*3,l=Math.hypot(sum[a],sum[a+1],sum[a+2])||1;for(let q=0;q<3;q++)n[i*3+q]=sum[a+q]/l;}
+ }
  function ensure(st){
   if(st.ready)return st;
   st.ready=true;
   for(const m of st.meshes.concat(st.lamps)){
    const lamp=st.lamps.includes(m);
-   m.geometry=lamp?m.geometry.clone():subdivide(m.geometry);
+   // Textured shells (autos.js) are dense already and carry UVs.
+   const skin=!lamp&&m.geometry.userData.weld;
+   const src=m.geometry;m.geometry=lamp||skin?src.clone():subdivide(src);if(skin)m.geometry.userData={weld:skin,glass:src.userData.glass};
    const g=m.geometry,pos=g.attributes.position.array,col=g.attributes.color?.array;
    m.userData.rest=pos.slice();
    const kind=new Uint8Array(pos.length/3); // 0 paint, 1 glass, 2 lamp
-   if(col)for(let i=0;i<kind.length;i++)kind[i]=lamp?2:near(col,i*3,GLASS)?1:0;
+   if(col)for(let i=0;i<kind.length;i++)kind[i]=lamp?2:(skin?src.userData.glass[i]:near(col,i*3,GLASS))?1:0;
    st.list.push({m,rest:m.userData.rest,off:new Float32Array(pos.length),col:col?col.slice():null,kind,lamp});
   }
   return st;
@@ -155,7 +165,7 @@ var Deform=(()=>{
    if(moved){
     const g=p.m.geometry;
     g.attributes.position.needsUpdate=true;if(ca)g.attributes.color.needsUpdate=true;
-    g.computeVertexNormals();g.computeBoundingSphere();
+    normals(g);g.computeBoundingSphere();
    }
   }
   if(glassHit>.4&&E>.12&&st.cracks.length<8)crack(st,gx/gn,gy/gn,gz/gn,dx,dz,E);
@@ -204,7 +214,7 @@ var Deform=(()=>{
    const g=p.m.geometry;
    g.attributes.position.array.set(p.rest);p.off.fill(0);g.attributes.position.needsUpdate=true;
    if(p.col){g.attributes.color.array.set(p.col);g.attributes.color.needsUpdate=true;}
-   g.computeVertexNormals();g.computeBoundingSphere();
+   normals(g);g.computeBoundingSphere();
   }
   for(const c of st.cracks){c.parent?.remove(c);c.geometry.dispose();}
   st.cracks.length=0;st.hits.length=0;

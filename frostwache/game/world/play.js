@@ -39,6 +39,8 @@ function begin(){
 function say(msg,d=2.2){notice=d;$('toast').textContent=msg;}
 // Daycycle lives in scene.js, which the logic tests do not load.
 const daycycle=()=>typeof Daycycle!=='undefined'?Daycycle:null;
+const climate=()=>typeof Climate!=='undefined'?Climate:null;
+let sky='leicht';
 function clockText(){
  const h=daycycle()?.time??1,m=floor(h*60)%60;
  return String(floor(h)).padStart(2,'0')+':'+String(m).padStart(2,'0');
@@ -229,6 +231,12 @@ const CLASSES={
  tractor:{power:4.4,brake:8,reverse:4,back:5,top:11,topOff:10.5,offPower:1,lock:.72,a:.95,b:1.3,h:.95,k2:1.5,
   front:.2,grip:[.85,1.3],rear:1.05,drag:[3.5,2.4],sink:0,assist:10,mass:4.5,armor:.6,thirst:1.2,wheels:[[-.8,.95,1],[1.36,.78]]},
  // Snowmobile: fast and agile on snow, skates on asphalt, fragile.
+ // Delivery van: slow to turn, tall, shrugs off zombies.
+ van:{power:6.2,brake:11,reverse:5,back:6.5,top:23,topOff:13,offPower:.85,lock:.55,a:1.75,b:1.95,h:1.05,k2:3.6,
+  front:.1,grip:[.98,.88],rear:1.15,drag:[2.4,3.4],sink:.2,assist:10,mass:4.2,armor:.7,thirst:1.3,wheels:[[-1.86,.9],[1.93,.9]]},
+ // City bus: a rolling ram. Long, heavy, needs room.
+ bus:{power:4.6,brake:9,reverse:3.6,back:5,top:20,topOff:12,offPower:.95,lock:.66,a:2.5,b:3.1,h:1.1,k2:9,
+  front:0,grip:[.98,.95],rear:1.2,drag:[2.4,2.6],sink:0,assist:11,mass:11,armor:.4,thirst:2,wheels:[[-2.59,.92],[3,.92]]},
  sled:{power:9.2,brake:8,reverse:3,back:4,top:15,topOff:23,offPower:1,roadPower:.6,lock:.5,a:.85,b:.9,h:.45,k2:.9,
   front:0,grip:[.6,1.25],rear:1.3,tc:.75,drag:[3.4,1.2],sink:0,assist:14,mass:.3,armor:1.4,thirst:.7,wheels:[[-.55,.2],[1.02,.48]]}
 };
@@ -242,7 +250,9 @@ const handling=s=>CLASSES[s.kind]||RIG;
 // (pickup: 1.03 at ±1.76).
 function probes(s){
  const S=spec(s),r=S.hw+.01,f=S.hl-.86*S.hw/1.02;
- return {r,f:[-f,0,f]};
+ // Long bodies get more circles so nothing slips in between.
+ const n=s.kind==='van'||s.kind==='bus'?Math.ceil(2*f/(1.7*r))+1:3;
+ return {r,f:n===3?[-f,0,f]:Array.from({length:n},(_,i)=>-f+2*f*i/(n-1))};
 }
 // Vehicles have no fuel: every one drives as long as it holds together.
 function freshCar(kind='pickup',id='pickup',x=1.1,z=.48,yaw=Math.PI*.5){
@@ -261,7 +271,17 @@ function parking(){
  // Spawn and the lanes the start-up checks drive stay clear.
  const keep=[[1.1,.48],[-2.7,2.55],[-2,27],[9,-4],[7,4]];
  // Snowed-in cars County.dress() left drivable (Pinebrook, gas stations, checkpoints).
- const snowed=county.parked||[];
+ // Those left on asphalt (jam, mall) only where no wreck ended up too close
+ // and there is room to pull out forwards or backwards.
+ const snowed=(county.parked||[]).filter((p,i,all)=>{
+  if(!p.street)return true;
+  const S=Actors.VEHICLES[p.kind],r=S.hw+.08,f=S.hl-S.hw*.8;
+  for(let i=0;i<=6;i++){const t=-f+f*i/3;if(!county.valid(p.x+sin(p.yaw)*t,p.z+cos(p.yaw)*t,r))return false;}
+  return [1,-1].some(d=>{
+   for(let t=f+1;t<=f+8;t++){const x=p.x+sin(p.yaw)*t*d,z=p.z+cos(p.yaw)*t*d;if(!county.valid(x,z,r)||all.some(o=>o!==p&&hypot(o.x-x,o.z-z)<2.6))return false;}
+   return true;
+  });
+ });
  const ok=(kind,x,z,yaw)=>{
   const S=Actors.VEHICLES[kind],ax=sin(yaw),az=cos(yaw),r=max(.8,S.hw+.15),f=S.hl-S.hw*.8;
   if(keep.some(([a,b])=>hypot(x-a,z-b)<34))return false;
@@ -1162,7 +1182,9 @@ function hostiles(dt){
  }
  Horde.update(dt,p);
  if((gridTimer-=dt)<=0){gridTimer=1/30;Horde.build(enemies);}
- const heard=driving?21:player.pace>4.4?15:player.pace>2.2?9:4.7;
+ // Fog and storm muffle steps and hide the torch.
+ const veil=climate()?1-.4*max(Climate.now.fog,Climate.now.gale):1;
+ const heard=veil*(driving?21:player.pace>4.4?15:player.pace>2.2?9:4.7);
  for(const e of enemies){
   if(e.hp<=0){
    e.dead+=dt;
@@ -1178,7 +1200,7 @@ function hostiles(dt){
   if(flash>0&&d<29)wake(e);
   if(e.think<=0){
    e.think=d<20?.15:d<45?.4:.8;
-   if(!e.alert&&(d<heard*K.hear||e.horde&&d<26||!driving&&player.light&&d<11&&county.clearPath(e,p)))wake(e);
+   if(!e.alert&&(d<heard*K.hear||e.horde&&d<26||!driving&&player.light&&d<11*veil&&county.clearPath(e,p)))wake(e);
   }
   if(e.stagger>0)e.acc=0;
   else{
@@ -1309,7 +1331,9 @@ function bind(){
   if(code==='KeyV'&&(mode==='play'||mode==='ready')){changeZoom();return;}
   if(code==='KeyR'&&(mode==='play'||mode==='ready')){if(begin())reload();return;}
  // N skips an hour ahead, Shift+N one back.
- if(code==='KeyN'&&daycycle()&&(mode==='play'||mode==='ready')){Daycycle.set((Daycycle.time+(e.shiftKey?23:1))%24);say(clockText());return;}
+ if(code==='KeyN'&&daycycle()&&(mode==='play'||mode==='ready')){Daycycle.set((Daycycle.time+(e.shiftKey?23:1))%24);say(clockText());climate()?.update(Daycycle.days*24+Daycycle.time,0);if(climate())Climate.rush=4;return;}
+ // B turns to the next weather.
+ if(code==='KeyB'&&climate()&&(mode==='play'||mode==='ready')){Climate.next(Daycycle.days*24+Daycycle.time);sky=Climate.held;say('Wetter: '+Climate.STATES[sky].label);return;}
   if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowUp','ArrowDown','ArrowRight','KeyF','Space','ShiftLeft','KeyE'].includes(code)||!begin())return;
   e.preventDefault();pressed.add(code);
   if(code==='KeyE')enter();
@@ -1399,7 +1423,8 @@ function hud(force=false){
  if($('help'))$('help').style.opacity=played<9?'1':'0';
  const label=caseLabel();$('enter').hidden=!label||driving&&abs(car.speed)>2.6;
  const prompt=$('enter').querySelector('span');if(prompt.textContent!==label)prompt.textContent=label;
- txt('region',(player.tower?'AUF DEM TURM':county.roomAt(p.x,p.z)?.name||(county.roomAt(p.x,p.z)?'IM HAUS':'MAINE · USA'))+' · TAG '+(dayCount()+1)+' · '+clockText());
+ txt('region',((player.tower?'AUF DEM TURM':county.roomAt(p.x,p.z)?.name||(county.roomAt(p.x,p.z)?'IM HAUS':innerWidth<600?'':'MAINE · USA'))+' · TAG '+(dayCount()+1)+' · '+clockText()+(climate()?' · '+Climate.label:'')).replace(/^ · /,''));
+ if(climate()){sound.setWind?.(Climate.now.gale);if(Climate.state!==sky){sky=Climate.state;if(notice<=0)say(Climate.note(),2.8);}}
  if($('glass'))$('glass').style.boxShadow=hit>0?'inset 0 0 90px rgba(255,32,12,'+hit*1.6+')':'none';
  if(driving){
   txt('velocity',Math.round(abs(car.speed)*3.6));

@@ -265,12 +265,19 @@ var Materials=(()=>{
   root.traverse(m=>{
    if(!m.isMesh||!m.material)return;
    const role=m.material.userData.role;
-   if(role!=='paint'&&role!=='trim')return;
+   if(role!=='paint'&&role!=='trim'&&role!=='skin')return;
    if(!swap.has(m.material)){
     let c;
     if(role==='paint'){
      c=new T.MeshPhysicalMaterial({vertexColors:true,roughness:.5,metalness:.15,clearcoat:.9,clearcoatRoughness:.09});
      c.onBeforeCompile=paintCompile;
+    }else if(role==='skin'){
+     c=new T.MeshPhysicalMaterial({map:m.material.map,vertexColors:true,roughness:.5,metalness:.08,clearcoat:.75,clearcoatRoughness:.12});
+     const tint=root.userData.tint,col=tint==null?new T.Vector3(-1,-1,-1):new T.Vector3().setFromColor(new T.Color(tint)),ref=root.userData.paintRef||0;
+     c.onBeforeCompile=function(shader){
+      paintCompile.call(this,shader);shader.uniforms.fwTint={value:col};shader.uniforms.fwRef={value:ref};
+      shader.fragmentShader='uniform vec3 fwTint;uniform float fwRef;\n'+shader.fragmentShader.replace('#include <map_fragment>',Autos.REPAINT('fwTint','fwRef'));
+     };
     }else{c=m.material.clone();c.onBeforeCompile=trimCompile;}
     c.userData.role=role;own.set(c,u);
     c.customProgramCacheKey=()=>'fw-'+role;
@@ -356,7 +363,7 @@ var Materials=(()=>{
   if(!started){U.fwSnowCover.value=.4+.45*snowfall;started=true;}
   U.fwSnowCover.value=Math.max(.25,Math.min(1,U.fwSnowCover.value+(snowfall-.32)*dt/420));
   // Wind strength from the same gust pattern as the flakes (weather.js).
-  const t=M.clock,gust=.55+.35*snowfall+.25*Math.sin(.64*t)+.1*Math.sin(1.33*t+1.7);
+  const t=M.clock,gust=.55+.35*snowfall+.25*Math.sin(.64*t)+.1*Math.sin(1.33*t+1.7)+(typeof Climate!=='undefined'?1.1*Climate.now.gale:0);
   U.fwWind.value.set(.985,Math.max(.15,gust),.17);
   for(const a of actors.values())if(a.u.fwHit.value>0)a.u.fwHit.value=Math.max(0,a.u.fwHit.value-dt*7.5);
   const dark=night();

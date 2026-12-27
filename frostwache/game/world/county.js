@@ -81,6 +81,7 @@ const _postAxis=new T.Vector3(),_postUp=new T.Vector3(0,1,0),_postYaw=new T.Quat
 class County{
  constructor(scene,low){
   this.scene=scene;this.low=low;this.blocks=new Map();this.meshes=[];this.items=[];this.homes=[];this.lamps=[];this.posts=[];this.batch=[];
+  this.lot=typeof Autos!=='undefined'&&Autos.on?new Autos.Lot(scene,low):null;
   this.loose=[];this.looseCells=new Map();this.looseParts=new Map();
   this.houses=[];this.halls=[];this.perches=[];this.openHouse=null;this.last={x:9999,z:9999};this.worldSeed=473;seed=this.worldSeed;
   // Batch types: 0-3 trees, 4 grass, 5 bush, 6 rock, 7 spruce, 8 snowy shrub, 9 bare street maple.
@@ -217,7 +218,7 @@ class County{
   // block the ground while the rest is dressed, so every later prop lands
   // exactly where it did before, and are released from the map afterwards:
   // the fleet's own collision takes over. The draw order of rnd() is unchanged.
-  const parked=this.parked=[],held=[];
+  const parked=this.parked,held=[];
   const CLASS=['sedan','suv','suv','police','wagon'];
   const gas=[[104,-17.5],[381,295],[-386,-17]],posts=[[-108,0],[150,0],[-82,-120]];
   const drivable=(x,z)=>abs(x)<99&&abs(z)<82||hypot(x+756,z-426)<150||gas.some(([a,b])=>hypot(x-a,z-b)<48)||posts.some(([a,b])=>hypot(x-a,z-b)<16);
@@ -230,7 +231,7 @@ class County{
     parked.push({kind:cls,x,z,yaw,paint:kind===3?0:color,snow:min(1,snowy)});
     blockAlong(x,z,yaw,max(len-.2,2*V.hl+.1),max(.95,V.hw),held);return true;
    }
-   Props.car(at(x,z,yaw,-.06),kind,color,snowy,open);
+   this.wreckCar(at,x,z,yaw,-.06,kind,color,snowy,open);
    blockAlong(x,z,yaw,len-.2,.95);return true;
   };
   const prop=(fn,x,z,yaw,r,road,solid=true,...args)=>{
@@ -680,6 +681,13 @@ class County{
   if(this.valid(a.x+dx,a.z,r))a.x+=dx;
   if(this.valid(a.x,a.z+dz,r))a.z+=dz;
  }
+ // A car nobody will drive again: an instance of a textured model, or the
+ // merged boxes of props.js where the models are not loaded.
+ wreckCar(at,x,z,yaw,dy,kind,color,snowy,open){
+  if(!this.lot)return void Props.car(at(x,z,yaw,dy),kind,color,snowy,open);
+  this.lot.add(Autos.model(kind,x,z),x,z,yaw,{variant:floor(Autos.hash(z,x)*60),snow:snowy});
+  if(snowy>1.05){const y=at(x,z,yaw,dy);for(const s of [-1,1])y.lump(s*.95,-.08,0,.55,.42,2.2,s+1);}
+ }
  stream(x,z,uniforms,force=false){
   if(this.smoke)this.smoke.update(x,z,uniforms.elapsed?.value??performance.now()/1000);
   const w=this.camera?.right??22,h=this.camera?.top??13;
@@ -698,6 +706,7 @@ class County{
    const dx=a-x,dz=c-z;
    return abs(dx-dz)*.7071<w+margin&&abs((dx+dz-2*(b-y))*.40825)<h+margin;
   };
+  this.lot?.stream(inView);
   let entries=[],dummy=new T.Object3D();
   const span=Math.ceil((radius+15)/20);
   for(let i=-span;i<=span;i++)for(let j=-span;j<=span;j++){

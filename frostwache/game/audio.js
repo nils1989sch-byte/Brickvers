@@ -42,8 +42,7 @@ class GameAudio {
     ctx.resume().catch(() => {});
 
     // Slightly different loop lengths keep the breeze moving across the street.
-    this._source('wind1', -0.5, 1, 1, true);
-    this._source('wind2', 0.6, 1, 1, true);
+    this.breeze = [this._source('wind1', -0.5, 1, 1, true), this._source('wind2', 0.6, 1, 1, true)];
     this._source('distant', -0.27, 1, 1, true);
   }
 
@@ -62,6 +61,16 @@ class GameAudio {
     if (this.indoors === !!value) return;
     this.indoors = !!value;
     this._outdoorMix();
+  }
+
+  // 0 calm .. 1 snowstorm: louder and slightly higher howl.
+  setWind(value) {
+    if (!this.ctx || !this.breeze || Math.abs(value - (this.wind ?? -1)) < 0.02) return;
+    this.wind = value;
+    for (const b of this.breeze) if (b) {
+      b.gain.gain.setTargetAtTime(0.7 + 1.9 * value, this.ctx.currentTime, 0.8);
+      b.src.playbackRate.setTargetAtTime(0.95 + 0.4 * value, this.ctx.currentTime, 0.8);
+    }
   }
 
   _outdoorMix() {
@@ -111,6 +120,7 @@ class GameAudio {
       gain.connect(stereo).connect(bus);
     } else gain.connect(bus);
     src.start();
+    return {src, gain};
   }
 
   _render(name, board = 0) {

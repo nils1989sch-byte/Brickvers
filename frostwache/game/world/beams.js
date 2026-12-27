@@ -214,7 +214,7 @@
         // cone fades as the sky outshines it (exposure ~.17 at noon).
         const D=window.Daycycle,adapt=D?D.exposure:1;
         const lit=lamp&&D?D.lampOn(source.x,source.z):1;
-        const air=adapt*adapt*(.665+.5*(D?D.snowfall:.67));
+        const air=adapt*adapt*(.665+.5*(D?D.snowfall:.67)+.8*Climate.now.fog+.35*Climate.now.low);
         const power=(source?source.dim??1:1)*fade*(hand&&lights.county.openHouse?.36:1)*(kind==='tail'&&brake?1.54:1)*lit;
         if(power*air<.003){halo.visible=volume.visible=false;continue;}
         uniforms.intensity.value=power*style.power*air;

@@ -581,6 +581,8 @@
     police:{name:'Streifenwagen',lamp:[.62,.68,2.405],hl:2.5,hw:.98,h:1.48,ride:.34,dent:.9,flash:2.4},
     plow:{name:'Schneepflug',lamp:[.8,1.55,2.985],hl:3.4,hw:1.52,h:2.75,ride:.52,dent:1.25,flash:1.3},
     tractor:{name:'Traktor',lamp:[.36,1.22,2.28],hl:2.25,hw:1.22,h:2.85,ride:.62,dent:.85,flash:1.1},
+    van:{name:'Kastenwagen',lamp:[.828,.93,3.18],hl:3.2,hw:1.16,h:2.6,ride:.5,dent:1.1},
+    bus:{name:'Linienbus',lamp:[.922,.66,5.394],hl:5.4,hw:1.28,h:2.6,ride:.5,dent:1.2},
     sled:{name:'Schneemobil',lamp:[.3,.82,1.56],hl:1.66,hw:.62,h:1.2,ride:.3,dent:.6}
   };
   const TONES={
@@ -590,6 +592,9 @@
     police:[0x15181d],
     plow:[0xdf7a1c,0xd8b21f],
     tractor:[0x3d7a33,0xa8281c],
+    van:[0xd8d8d2,0xc9a23a],
+    bus:[0xa33324],
+    pickup:[0x5b6a6c],
     sled:[0x1d4f94,0xc32f27,0xd9a91c]
   };
   // Pickup tail lamp offsets scaled with the headlamp frame (beams.js, lighting.js).
@@ -598,8 +603,10 @@
   // Same construction as the pickup: merged vertex-coloured parts on a sprung
   // body, hinged loose parts, dentable shells and per-side headlamps.
   function vehicle(kind,variant=0){
-    if(kind==='pickup')return pickup();
-    const S=VEHICLES[kind],L=S.lamp,R=tailOf(L),tone=TONES[kind];
+    const auto=typeof Autos!=='undefined'&&Autos.on&&Autos.KINDS[kind]?Autos.pick(kind,variant):null;
+    if(kind==='pickup'&&!auto)return pickup();
+    const built=auto?Autos.build(auto.name):null;
+    const S=built?{ride:.4,dent:1,...VEHICLES[kind],lamp:built.d.lamp}:VEHICLES[kind],L=S.lamp,R=built?built.d.tail:tailOf(L),tone=TONES[kind];
     // variant: index into the class tones, or a 0xRRGGBB paint (snowed-in cars keep theirs).
     const paint=variant>=16?variant:tone[(variant|0)%tone.length];
     const edge=new T.Color(paint).multiplyScalar(.6).getHex(),snow=0xd4e4ee,chrome=0xadb2b3,glass=0x243849,rubber=0x181a1d;
@@ -630,7 +637,27 @@
     };
     let screen=[1.09,.69,-.91,.85],hood=null;
     const saloon=kind==='sedan'||kind==='wagon'||kind==='police';
-    if(saloon){
+    if(built){
+      // Textured model: body, hinged hood, bumpers and four copies of one wheel.
+      const d=built.d,[r,f,b,x0]=d.wheel;
+      shell.add(built.fill);
+      const add=(k,to)=>{const m=built.mesh(k);if(m){to.add(m);crumple.push(m);}return m;};
+      add(0,shell);
+      const hinge=(name,k,y,z)=>{const g=group(shell,0,y,z),inner=group(g,0,-y,-z),m=built.mesh(k);if(!m)return null;inner.add(m);parts[name]=g;return g;};
+      if(d.hood)hood=hinge('hood',1,d.hood[1],d.hood[0]);
+      hinge('bumper1',2,.45,d.hl-.2);hinge('bumper0',3,.45,-d.hl+.2);
+      for(const s of sides)for(const z of [f,b]){
+        const pivot=group(root,s*x0,r,z),side=group(pivot);if(s<0)side.rotation.y=PI;
+        const wheel=built.mesh(4);side.add(wheel);axle.push({pivot,wheel,d:z===f?1:-1,r,steer:z===f,spin:s});
+      }
+      screen=[(d.hood?d.hood[1]:1.4)+.26,(d.hood?d.hood[0]:d.hl)-.3,-.95,.8];
+      if(kind==='police')for(const [s,on,off,phase] of [[1,0xff3020,0x3a0c0a,0],[-1,0x3060ff,0x0c1636,.5]])
+        beacons.push({m:part(shell,tag+'-beacon'+s,({box})=>box(0xffffff,s*.34,1.76,.12,.5,.08,.2),lamps.clone()),on,off,phase,at:[s*.34,1.8,.12]});
+    }else if(kind==='van'||kind==='bus'){
+      const z=S.hl-.9,h=S.h-.5;
+      wheels(S.hw-.2,z,.47,.28,true);wheels(S.hw-.2,-z,.47,.28,false);
+      shellPart('body',({box})=>{box(paint,0,.5+h/2,0,2*S.hw,h,2*S.hl);for(const s of sides)box(glass,s*S.hw,1.9,0,.02,.6,1.8*S.hl);box(glass,0,1.9,S.hl,1.7*S.hw,.7,.02);});
+    }else if(saloon){
       const wagon=kind==='wagon',cop=kind==='police',roof=cop?0xe9ecef:paint;
       wheels(.83,1.42,.34,.24,true);wheels(.83,-1.38,.34,.24,false);
       shellPart('body',({loft,box,rod})=>{
@@ -821,7 +848,7 @@
       crumple.push(part(shell,tag+'-frost',({ball})=>{ball(white,0,.88,-.62,.26,.04,.6);ball(snow,0,.96,.9,.3,.03,.3);}));
     }
     // Headlamps per side so a smashed lamp goes dark: lights[0] left (+x), lights[1] right.
-    const lw=kind==='sled'?.16:kind==='tractor'?.16:.3;
+    const lw=built?(kind==='van'||kind==='bus'?.26:.2):kind==='sled'?.16:kind==='tractor'?.16:.3;
     const heads=[1,-1].map(s=>part(shell,tag+'-head'+s,({box})=>box(0xfff5c2,s*L[0],L[1],L[2],lw,kind==='sled'?.09:.12,.03),lamps.clone()));
     const tail=part(shell,tag+'-tail',({box})=>{for(const s of sides)box(0xffffff,s*R[0],R[1],R[2]-.005,lw*.8,.1,.025);},lamps.clone());
     // Spider cracks on the windscreen after a hard frontal hit.
@@ -849,13 +876,14 @@
     // Snow load of a car that stood out all winter: cushions on roof, hood and
     // trunk. It slides off backwards once the car is driven (shedSnow).
     const CAP={sedan:[[1.37,-.32,.64,.7],[.9,1.85,.7,.5],[.9,-1.85,.66,.42]],police:[[1.43,-.32,.6,.66],[.9,1.85,.7,.5],[.9,-1.85,.66,.42]],
-      wagon:[[1.39,-.74,.64,1.32],[.9,1.85,.7,.5]],suv:[[1.88,-.62,.8,1.18],[1.17,1.65,.8,.6]]}[kind];
+      wagon:[[1.39,-.74,.64,1.32],[.9,1.85,.7,.5]],suv:[[1.88,-.62,.8,1.18],[1.17,1.65,.8,.6]]}[kind]||built;
     const cap=group(shell);let capLoad=0,capMesh=null,slide=null;
     function snowCap(k=0){
       capLoad=k;slide=null;cap.position.set(0,0,0);cap.rotation.set(0,0,0);
       if(capMesh){cap.remove(capMesh);capMesh=null;}
       cap.visible=!!(CAP&&k>.05);if(!cap.visible)return;
       const q=Math.round(k*4)/4;
+      if(built){capMesh=built.cap(q);cap.add(capMesh);return;}
       capMesh=part(cap,tag+'-cap'+q,({ball})=>{
         CAP.forEach(([y,z,w,d],n)=>{
           const t=(n?.6:1)*(.1+.2*q);
@@ -875,7 +903,7 @@
     const ease=(a,b,x)=>{const k=Math.max(0,Math.min(1,(x-a)/(b-a)));return k*k*(3-2*k);};
     const rest={};for(const k in parts)rest[k]=parts[k].rotation.y;
     let lit=true,glow=[true,true];
-    const shine=()=>heads.forEach((m,i)=>m.material.color.setHex(glow[i]?(lit?0xffffff:0x5a5a52):0x161616));
+    const shine=()=>heads.forEach((m,i)=>{m.material.color.setHex(glow[i]?(lit?0xffffff:0x5a5a52):0x161616);if(built)m.visible=!glow[i]||lit;});
     function wreck(zones,lights=[true,true]){
       const [f,b,l,r]=zones,shed=[];
       const lose=(name,gone)=>{const g=parts[name];if(!g)return;if(gone&&g.visible)shed.push(name);g.visible=!gone;};
@@ -900,7 +928,7 @@
     root.userData.animate=(distance,turn,brake,roll=0,pitch=0,rearDistance=distance,time=0,live=false)=>{
       for(const a of axle){
         if(a.steer)a.pivot.rotation.y=turn*.48;
-        if(a.wheel)a.wheel.rotation.x=(a.d>0?distance:rearDistance)/a.r;
+        if(a.wheel)a.wheel.rotation.x=(a.spin||1)*(a.d>0?distance:rearDistance)/a.r;
       }
       body.rotation.set(pitch,0,roll);
       if(slide){
@@ -910,7 +938,7 @@
         cap.position.set(0,-1.2*k*k,-S.hl*1.1*k*k);cap.rotation.x=-.5*k*k;
         if(k>=1)dropSnow();
       }
-      tail.material.color.setHex(brake?0xff2411:lit?0x94180e:0x3a0d08);
+      tail.material.color.setHex(brake?0xff2411:lit?0x94180e:0x3a0d08);if(built)tail.visible=lit;
       root.userData.live=!!live;beacon(time,live);
     };
     // Light bar pattern; materials.js also runs it for parked police cars at night.
@@ -924,13 +952,14 @@
     Object.assign(root.userData,{dent,crush,restore,wreck,detach,parts,power,kind,lamp:L,variant,snowCap,shedSnow});
     if(beacons.length)Object.assign(root.userData,{beacons,beacon});
     wreck([0,0,0,0]);root.userData.animate(0,0,false);
+    if(auto)Object.assign(root.userData,{tint:auto.tint,paintRef:built.d.lum});
     return dress(root,kind);
   }
   // The scene's single "truck" is a rig that carries whichever vehicle is
   // driven. Its scale maps the pickup's lamp frame onto the mounted model, so
   // the fixed headlamp offsets in lighting.js, beams.js and weather.js land on
   // the active vehicle's lamps; the model inside is counter-scaled.
-  function truck(model=pickup()){
+  function truck(model=vehicle('pickup',0)){
     const rig=group(),ud=rig.userData;let cur=null;
     ud.mount=m=>{
       if(cur===m)return m;

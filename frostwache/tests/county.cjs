@@ -238,7 +238,7 @@ for(const [x,z] of [[1.1,.48],[-2,27],[9,-4],[7,4],[523,.48],[202,0],[220,1],[19
   }
  }
 }
-assert.equal(fail.length+buried+exitBlocked,0);
+assert.equal(fail.length+buried+exitBlocked,0,JSON.stringify({fail,buried,exitBlocked}));
 // Lamp posts snap on a hard hit, stop blocking, go dark and stand again on a new game.
 county.restorePosts();assert(!county.valid(-5.5,6.4,.33));
 {const lit=county.lamps.length,post=county.knock(-5.5,6.4,1,0,15);assert(post);assert(county.valid(-5.5,6.4,.33));

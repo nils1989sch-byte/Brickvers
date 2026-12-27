@@ -51,7 +51,8 @@ function scenarios(){
  for(const s of fleet.slice(1)){
   const S=Actors.VEHICLES[s.kind];
   assert.ok(fits(s.x,s.z,s.yaw,s),s.id+' stands on free ground');
-  assert.ok(roadDist(s.x,s.z)>4.4+S.hw,s.id+' not on the lanes');
+  // Drivable cars in the jam and on the mall's car park stand on asphalt.
+  if(!county.parked.some(p=>p.street&&p.x===s.x&&p.z===s.z))assert.ok(roadDist(s.x,s.z)>4.4+S.hw,s.id+' not on the lanes');
   assert.ok(!loot.some(d=>dist(d,s)<S.hl+1.5),s.id+' not on a supply');
   assert.ok(!county.roomAt(s.x,s.z),s.id+' not indoors');
   for(const o of fleet)if(o!==s)assert.ok(!overlap(s,o),s.id+' overlaps '+o.id);

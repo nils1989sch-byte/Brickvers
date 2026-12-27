@@ -28,7 +28,9 @@ class Atmosphere {
    // AO lift threshold scale, and the camera-pan blur vector (uv) with the
    // world position of the followed subject (kept sharp).
    hazeColor:{value:new T.Vector3(.049,.079,.147)},hazeScale:{value:1},lampGlow:{value:new T.Vector2(1,1)},
-   liftScale:{value:1},smear:{value:new T.Vector3()},subject:{value:new T.Vector2()}
+   liftScale:{value:1},
+   // Climate: fog, ground fog, storm; wind path of the mist in metres.
+   mist:{value:new T.Vector3()},blow:{value:new T.Vector2()},smear:{value:new T.Vector3()},subject:{value:new T.Vector2()}
   };
   this.blur=!low;
   const shader=new T.ShaderMaterial({
@@ -46,8 +48,8 @@ class Atmosphere {
     uniform vec4 extent,shelter;
     uniform mat4 toWorld;
     uniform float clock,waterline;
-    uniform vec3 lampA,lampB,hazeColor,smear;
-    uniform vec2 lampGlow,subject;
+    uniform vec3 lampA,lampB,hazeColor,smear,mist;
+    uniform vec2 lampGlow,subject,blow;
     uniform float hazeScale,liftScale;
     float depthAt(vec2 uv){return extent.z+texture2D(depthBuffer,uv).r*extent.w;}
     // An orthographic pixel subtends the same ground distance throughout the
@@ -118,7 +120,7 @@ class Atmosphere {
      c*=mix(ao,1.,smoothstep(.21*liftScale,1.14*liftScale,light)*.8);
      // A shallow, moving layer of spindrift, lit on the lee side of lamps.
      // Evaluate halfway through the layer along the fixed camera ray.
-     vec2 p=w.xz+clamp(waterline-w.y+1.,0.,3.6)-vec2(.92,.24)*clock;
+     vec2 p=w.xz+clamp(waterline-w.y+1.,0.,3.6)-vec2(.92,.24)*clock-vec2(.95,-.31)*blow.y;
      float curl=cloud(p*.139+vec2(.0,clock*.029));
      vec2 st=vec2(.8*p.x+.6*p.y,.8*p.y-.6*p.x+1.63*curl);
      float mass=cloud(st*vec2(.19,.62)+.62*curl);
@@ -127,6 +129,23 @@ class Atmosphere {
      float layer=1.-smoothstep(.42,3.9,w.y-waterline);
      float far=smoothstep(34.,61.,z);
      float density=(.004+.112*far+layer*(.008+.077*drift))*hazeScale;
+     // Fog closes in around the player in slow banks; ground fog lies in the
+     // lowest metre and a half, so cars and zombies wade through it.
+     if(mist.x+mist.y+mist.z>.01){
+      float away=length(w.xz-subject);
+      vec2 g=w.xz-vec2(.8,-.35)*blow.y;
+      float bank=cloud(g*.045+3.)*.6+cloud(g*.13+curl*.5)*.4;
+      float veil=mist.x*(.09+.73*smoothstep(6.,31.,away+9.*(bank-.5)))*(.72+.5*bank);
+      float high=w.y-waterline;
+      float pool=smoothstep(.2,.72,cloud(g*.075+7.)*.55+cloud(g*.21-curl*.4)*.45);
+      float lying=mist.y*(1.-smoothstep(-.1,.65+1.7*pool,high))*(.22+.72*pool)*(.55+.45*smoothstep(1.5,9.,away));
+      // Storm: sheets of driven snow, stretched along the wind.
+      vec2 q=vec2(.95*w.x-.31*w.z,.31*w.x+.95*w.z);
+      q.x-=blow.y*1.7;
+      float sheet=cloud(vec2(q.x*.07,q.y*.42)+curl*.6)*.6+cloud(vec2(q.x*.16,q.y*1.1))*.4;
+      float gale=mist.z*(.1+.52*smoothstep(.38,.85,sheet));
+      density=1.-(1.-min(density,.95))*(1.-min(veil,.93))*(1.-min(lying,.9))*(1.-gale);
+     }
      float warm=amber(w,lampA)*lampGlow.x+amber(w,lampB)*lampGlow.y;
      vec3 haze=hazeColor+warm*vec3(.42,.211,.093);
      vec2 wall=abs(w.xz-shelter.xz)-vec2(floor(shelter.w)*.1+.05,fract(shelter.w)*100.+.09);float indoors=step(.5,shelter.w);
@@ -157,6 +176,9 @@ class Atmosphere {
   u.toWorld.value.copy(camera.matrixWorld);
   u.extent.value.set(camera.right*2,camera.top*2,camera.near,camera.far-camera.near);
   u.lampA.value.copy(localLights.poles[0].position);u.lampB.value.copy(localLights.poles[1].position);
+  const W=Climate.now;
+  u.mist.value.set(W.fog,W.low,W.gale);u.blow.value.set(...Climate.push);
+  u.subject.value.set(world.target.x,world.target.z);
   const D=window.Daycycle;
   if(D){
    u.hazeColor.value.set(...D.haze);
@@ -172,7 +194,6 @@ class Atmosphere {
    const len=Math.hypot(pan.x,pan.y)/80,cap=Math.min(len,.016);
    const n=Math.hypot(pan.x,pan.y)||1;
    u.smear.value.set(pan.x/n*cap,pan.y/n*cap,amount);
-   u.subject.value.set(world.target.x,world.target.z);
   }else u.smear.value.z=0;
   u.weatherNoise.value=world.land.uniforms.randMap.value;
   renderer.setRenderTarget(this.frame);renderer.render(scene,camera);

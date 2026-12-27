@@ -105,7 +105,8 @@ function scenarios(){
  assert.ok(snowed.length>=15,'snowed-in cars in Pinebrook, at gas stations and checkpoints are drivable');
  assert.ok(snowed.filter(s=>abs(s.x)<99&&abs(s.z)<82).length>=10,'Pinebrook driveways');
  assert.ok(snowed.some(s=>s.kind==='police'),'checkpoint cruisers');
- assert.ok(snowed.every(s=>s.snow>0),'they carry snow');
+ // A few cars in the jam on the interstate broke down after the last snowfall.
+ assert.ok(snowed.every(s=>s.snow>0||county.parked.some(p=>p.street&&p.x===s.x&&p.z===s.z)),'they carry snow');
  assert.ok(!garage.has(snowed.at(-1).id)||abs(snowed.at(-1).x)<99,'far models are not built up front');
  const valid=county.valid;county.valid=()=>true;
  const target=fleet.find(s=>s.kind==='wagon'),hitter=fleet.find(s=>s.kind==='suv'&&s!==target);
