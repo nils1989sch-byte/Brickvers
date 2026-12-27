@@ -63,7 +63,7 @@ func _place_card(id: String, center: Vector2, rot: float, i: int) -> void:
 	var w := bgtex.get_width()
 	var h := bgtex.get_height()
 	at.atlas = bgtex
-	at.region = Rect2(w * 0.3, 0, h * 1.25, h)
+	at.region = Rect2((w - h * 1.25) * 0.5, 0, h * 1.25, h)
 	var found := Game.found_count(id)
 	var total := Levels.list_targets(id).size()
 	var sub := "%d von %d Fotos" % [found, total] if unlocked else "Noch verschlossen"

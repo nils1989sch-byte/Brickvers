@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ddqnnj4p80gjn"
-path="res://.godot/imported/bg_beach.jpg-420d0b8d28aaee05ed06a1710537e220.ctex"
+uid="uid://dlsw4fixi4ufi"
+path="res://.godot/imported/done.jpg-88fa6f3167cb5505ade4c46eb35fbb06.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/bg/bg_beach.jpg"
-dest_files=["res://.godot/imported/bg_beach.jpg-420d0b8d28aaee05ed06a1710537e220.ctex"]
+source_file="res://docs/done.jpg"
+dest_files=["res://.godot/imported/done.jpg-88fa6f3167cb5505ade4c46eb35fbb06.ctex"]
 
 [params]
 
