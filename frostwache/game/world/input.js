@@ -4,17 +4,20 @@
 const pad=new DualPad();
 let padUI=false,padRow=0,padNext=0,repeatDirection=0,mapCursor=null;
 function controlHints(){
- const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['L1','Licht'],['△','Rucksack'],['↑','Karte']]:
-  [['WASD','Laufen'],['F','Feuern'],['T','Licht'],['B','Rucksack'],['M','Karte']];
+ const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['○','Ausweichen'],['L1','Licht'],['↑','Karte']]:
+  [['WASD','Laufen'],['Maus','Feuern'],['Leertaste','Ausweichen'],['T','Licht'],['M','Karte']];
  const ride=pad.active?[['R2','Gas'],['L2','Bremse'],['L','Lenken'],['✕','Aussteigen'],['↑','Karte']]:
-  [['W/S','Gas & Bremse'],['A/D','Lenken'],['V','Zoom'],['M','Karte']];
- $('keys').innerHTML=(driving?ride:foot).map(([code,text])=>'<span><kbd>'+code+'</kbd>'+text+'</span>').join('');
+  [['W/S','Gas & Bremse'],['A/D','Lenken'],['Leertaste','Handbremse'],['E','Aussteigen'],['M','Karte']];
+ const row=([code,text])=>'<span><kbd>'+code+'</kbd>'+text+'</span>';
+ $('keys').innerHTML=(driving?ride:foot).map(row).join('');
  $('enter').querySelector('kbd').textContent=pad.active?'✕':'E';
  $('controller').hidden=!pad.active;
- $('guide').innerHTML=pad.active?
-  'Linker Stick · Schleichen bis Sprinten<br>Rechter Stick · Zielen &nbsp; R2 · Feuern<br>L2 · Blick halten &nbsp; L1 · Taschenlampe<br>✕ · Tür oder Fahrzeug &nbsp; ○ · Ausweichen<br>□ · Nachladen &nbsp; △ · Rucksack<br>↑ · Karte &nbsp; ↓ · Zoom &nbsp; Options · Pause<br>Im Fahrzeug &nbsp; R2 · Gas &nbsp; L2 · Bremsen / Zurück':
-  isPhone()?'Links bewegen oder lenken. Rechts zielen und feuern. Vor der Haustür und am Fahrzeug die Aktion antippen. Die Lampe oben schaltet das Licht um.':
-  'WASD · Laufen &nbsp; Umschalt · Sprinten<br>Maus · Zielen und feuern &nbsp; F · Zielhilfe<br>E · Haustür oder Fahrzeug &nbsp; T · Taschenlampe<br>R · Nachladen &nbsp; Leertaste · Ausweichen / Bremsen<br>B · Rucksack &nbsp; M · Karte &nbsp; V · Zoom &nbsp; N · Uhrzeit<br>DualSense · Eine Taste drücken und loslassen';
+ const phone=!pad.active&&isPhone();
+ $('guide').classList.toggle('prose',phone);
+ $('guide').innerHTML=phone?
+  'Links bewegen oder lenken, rechts zielen und feuern. Vor Türen und Fahrzeugen erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
+  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['○','Ausweichen'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['L2','Blick halten'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2 · L2','Gas · Bremse']]:
+   [['WASD','Laufen'],['Umschalt','Sprinten'],['Maus','Zielen und feuern'],['F','Zielhilfe'],['Leertaste','Ausweichen · Handbremse'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['V','Zoom'],['N','Uhrzeit']]).map(row).join('');
 }
 function toggleLight(){
  if(driving||!['play','ready'].includes(mode))return;
@@ -72,19 +75,17 @@ function pollController(dt,now){
  if(mode==='play'||mode==='ready'){
   if(pad.hit(9)){dialog('pause');return;}
   if(pad.hit(12)||pad.hit(17)||pad.hit(8)){dialog('map');return;}
-  if(pad.hit(3)){dialog('bag');return;}
   if(pad.hit(13)||pad.hit(11))changeZoom();
   if(pad.hit(4))toggleLight();
   if(pad.hit(0)){enter();return;}
   const moving=pad.move.x||pad.move.y||pad.aim.x||pad.aim.y;
   if(mode==='ready'&&(moving||pad.r2||pad.l2||pad.hit(2)||pad.hit(1)))begin();
   if(!driving&&mode==='play'){
-   if(pad.hit(2))reload();
    if(pad.hit(1))dodge();
   }
   return;
  }
- if(pad.hit(1)||pad.hit(9)||mode==='bag'&&pad.hit(3)||mode==='map'&&(pad.hit(17)||pad.hit(8))){resume();return;}
+ if(pad.hit(1)||pad.hit(9)||mode==='map'&&(pad.hit(17)||pad.hit(8))){resume();return;}
  if(mode==='map'){controllerMap(dt);return;}
  const choices=[...$('overlay').querySelectorAll('button')].filter(b=>b.offsetWidth&&!b.disabled);
  if(!choices.length)return;
