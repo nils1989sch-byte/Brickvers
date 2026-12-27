@@ -51,7 +51,8 @@ function terrainMaterial(far, center) {
 }
 
 export class ChunkManager {
-  constructor(scene, pool, scatter, water) {
+  constructor(scene, pool, scatter, water, farRadius = FAR.radius) {
+    this.farRadius = farRadius;
     this.scene = scene; this.pool = pool; this.scatter = scatter; this.water = water;
     this.near = new Map(); // key -> { cx, cz, lod, mesh, river, req, reqLod, hasScatter }
     this.far = new Map();
@@ -77,12 +78,11 @@ export class ChunkManager {
     g.boundingSphere.radius += 4;
     return g;
   }
-  riverGeometry(rp) {
-    const n = rp.length / 6, idx = [];
-    for (let i = 0; i < n - 1; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  riverGeometry(rv) {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(rp, 3));
-    g.setIndex(idx);
+    g.setAttribute('position', new THREE.BufferAttribute(rv.pos, 3));
+    g.setAttribute('aFlow', new THREE.BufferAttribute(rv.flow, 2));
+    g.setIndex(new THREE.BufferAttribute(rv.idx, 1));
     g.computeBoundingSphere();
     return g;
   }
@@ -125,7 +125,7 @@ export class ChunkManager {
     }
     // far layer
     const F = FAR.size, fcx = Math.floor(pos.x / F), fcz = Math.floor(pos.z / F);
-    for (let dz = -FAR.radius; dz <= FAR.radius; dz++) for (let dx = -FAR.radius; dx <= FAR.radius; dx++) {
+    for (let dz = -this.farRadius; dz <= this.farRadius; dz++) for (let dx = -this.farRadius; dx <= this.farRadius; dx++) {
       const cx = fcx + dx, cz = fcz + dz, key = cx + ',' + cz;
       if (this.far.has(key)) continue;
       const c = { cx, cz, mesh: null, req: null };
@@ -142,7 +142,7 @@ export class ChunkManager {
       });
     }
     for (const [key, c] of this.far) {
-      if (Math.max(Math.abs(c.cx - fcx), Math.abs(c.cz - fcz)) > FAR.radius + 1) {
+      if (Math.max(Math.abs(c.cx - fcx), Math.abs(c.cz - fcz)) > this.farRadius + 1) {
         if (c.req) c.req.cancel();
         if (c.mesh) { this.scene.remove(c.mesh); c.mesh.geometry.dispose(); }
         this.far.delete(key);
@@ -161,10 +161,7 @@ export class ChunkManager {
     c.mesh = m; c.lod = res;
     this.scene.add(m);
     if (d.river && !c.river) {
-      c.river = new THREE.Mesh(this.riverGeometry(d.river), this.water);
-      c.river.position.copy(m.position);
-      c.river.renderOrder = 2;
-      this.scene.add(c.river);
+      c.river = this.water.addRiver(this.riverGeometry(d.river), m.position);
     }
     if (d.scatter) { c.hasScatter = true; this.scatter.add(key, c.cx, c.cz, d.scatter); }
     this.stats.built++; this.stats.ms += d.ms;
@@ -173,7 +170,7 @@ export class ChunkManager {
   dropNear(key, c) {
     if (c.req) c.req.cancel();
     if (c.mesh) { this.scene.remove(c.mesh); c.mesh.geometry.dispose(); }
-    if (c.river) { this.scene.remove(c.river); c.river.geometry.dispose(); }
+    if (c.river) { c.river.removeFromParent(); c.river.geometry.dispose(); }
     this.scatter.remove(key);
     this.near.delete(key);
   }

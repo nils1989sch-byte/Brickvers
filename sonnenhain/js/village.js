@@ -1,13 +1,14 @@
-// The village: timber longhouses with horned roof ridges, palisade, gate with banners,
-// a bridge over the stream, and the little things that make it lived-in.
+// The outpost: prefab habitat modules, a perimeter fence with light posts, a gate frame,
+// a metal footbridge over the stream and the clutter of a frontier colony.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VILLAGE, heightAt, streamZ, colliders } from './world.js';
 import { mulberry32 } from './noise.js';
 
 const C = {
-  stone: '#77736e', stoneD: '#5e5a56', wood: '#7a5236', woodL: '#93673f', woodD: '#3e2a1c', roof: '#3b4354', roofD: '#2c3240',
-  plaster: '#cbb89a', hay: '#d8b45a', cloth: '#2f5d9e', clothR: '#b5452f',
+  hull: '#d4d1ca', hullD: '#a9a69f', panel: '#bdb9b1', dark: '#33363b', darker: '#202226', steel: '#7d838b',
+  orange: '#d36d27', blue: '#35618f', teal: '#3c8a86', yellow: '#d9a92e', grate: '#4a4e55',
+  win: '#ffd9a0', cyan: '#7fe6ff', red: '#ff5a3a',
 };
 
 class Builder {
@@ -64,80 +65,78 @@ class Builder {
 const frame = (x, y, z, ry) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(1, 1, 1));
 
 function house(B, x, z, ry, w, d, opts = {}) {
-  const y0 = Math.min(heightAt(x - w / 2, z - d / 2), heightAt(x + w / 2, z + d / 2), heightAt(x, z), heightAt(x - w / 2, z + d / 2), heightAt(x + w / 2, z - d / 2)) - 0.2;
+  const y0 = Math.min(heightAt(x - w / 2, z - d / 2), heightAt(x + w / 2, z + d / 2), heightAt(x, z), heightAt(x - w / 2, z + d / 2), heightAt(x + w / 2, z - d / 2)) - 0.1;
   const m = frame(x, y0, z, ry);
   const H = opts.h || 3.2;
-  const fh = 0.8;
-  B.box(m, w + 0.5, fh, d + 0.5, 0, fh / 2, 0, C.stone);
-  // stone course detail
-  for (let i = -w / 2; i < w / 2; i += 1.1) B.box(m, 0.9, 0.3, 0.1, i + 0.5, fh * 0.55, d / 2 + 0.26, C.stoneD);
-  B.box(m, w, H, d, 0, fh + H / 2, 0, opts.plaster ? C.plaster : C.wood);
-  // timber frame
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box(m, 0.35, H + 0.1, 0.35, sx * w / 2, fh + H / 2, sz * d / 2, C.woodD);
-  B.box(m, w + 0.1, 0.25, d + 0.1, 0, fh + H - 0.1, 0, C.woodD);
-  B.box(m, w + 0.08, 0.18, d + 0.08, 0, fh + 0.1, 0, C.woodD);
-  // vertical planks
-  for (let i = -w / 2 + 0.9; i < w / 2 - 0.4; i += 0.9) { B.box(m, 0.1, H, 0.06, i, fh + H / 2, d / 2 + 0.03, C.woodL); B.box(m, 0.1, H, 0.06, i, fh + H / 2, -d / 2 - 0.03, C.woodL); }
-  // gable volume
-  const pitch = 0.75;
-  const gh = d / 2 * pitch;
-  B.prism(m, w, d, gh, 0, fh + H, 0, opts.plaster ? C.plaster : C.wood);
-  // roof slabs
-  const ang = Math.atan(pitch);
-  const slab = (d / 2 + 0.9) / Math.cos(ang);
-  for (const s of [-1, 1]) {
-    const cy = fh + H + gh / 2 - 0.25 + 0.15, cz = s * d / 4 + s * 0.3;
-    B.box(m, w + 1.6, 0.3, slab, 0, cy - 0.05, cz + s * 0.15, C.roof, s * ang, 0, 0);
-    // shingle rows
-    for (let k = 0; k < 4; k++) {
-      const t = (k + 0.5) / 4 - 0.5;
-      B.box(m, w + 1.7, 0.08, 0.14, 0, cy + 0.12 - t * slab * Math.sin(ang) * s * s, cz + s * 0.15 + t * slab * Math.cos(ang) * s, C.roofD, s * ang, 0, 0);
+  const fh = 0.7;
+  const body = opts.plaster ? C.panel : C.hull;
+  // skid foundation on jack legs
+  B.box(m, w + 0.3, 0.35, d + 0.3, 0, fh - 0.17, 0, C.dark);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) { B.box(m, 0.3, fh + 0.4, 0.3, sx * (w / 2 - 0.2), fh / 2 - 0.2, sz * (d / 2 - 0.2), C.steel); B.box(m, 0.7, 0.12, 0.7, sx * (w / 2 - 0.2), 0.06, sz * (d / 2 - 0.2), C.darker); }
+  // body, corner posts and an accent band
+  B.box(m, w, H, d, 0, fh + H / 2, 0, body);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.box(m, 0.28, H + 0.05, 0.28, sx * w / 2, fh + H / 2, sz * d / 2, C.hullD);
+  B.box(m, w + 0.06, 0.38, d + 0.06, 0, fh + 0.5, 0, opts.chimney ? C.orange : C.dark);
+  // panel seams
+  for (let i = -w / 2 + 1.5; i < w / 2 - 0.5; i += 1.5) { B.box(m, 0.05, H - 0.2, 0.04, i, fh + H / 2, d / 2 + 0.02, C.hullD); B.box(m, 0.05, H - 0.2, 0.04, i, fh + H / 2, -d / 2 - 0.02, C.hullD); }
+  // roof: vaulted (half cylinder) on the big modules, flat with equipment otherwise
+  if (opts.h || w >= 8) {
+    const r = d / 2 + 0.15;
+    const v = new THREE.CylinderGeometry(r, r, w + 0.2, 16, 1, false, 0, Math.PI).toNonIndexed();
+    v.rotateZ(Math.PI / 2); v.rotateX(Math.PI / 2); v.scale(1, 0.55, 1); v.translate(0, fh + H, 0);
+    B.geo(m, v, C.hullD);
+    for (let i = -w / 2 + 1; i < w / 2; i += 2) {
+      const rib = new THREE.TorusGeometry(r + 0.04, 0.06, 4, 12, Math.PI).toNonIndexed(); rib.rotateY(Math.PI / 2); rib.scale(1, 0.55, 1); rib.translate(i, fh + H, 0);
+      B.geo(m, rib, C.steel);
     }
+  } else {
+    B.box(m, w + 0.2, 0.25, d + 0.2, 0, fh + H + 0.12, 0, C.hullD);
+    B.box(m, 1.4, 0.8, 1.0, -w / 4, fh + H + 0.6, -d / 5, C.steel);
+    B.box(m, 2.4, 0.08, 1.4, w / 5, fh + H + 0.7, d / 8, '#1d2a3d', 0.35, 0, 0);
+    B.box(m, 0.1, 0.6, 0.1, w / 5, fh + H + 0.4, d / 8, C.steel);
   }
-  const ry2 = fh + H + gh + 0.12;
-  B.box(m, w + 2.0, 0.32, 0.4, 0, ry2, 0, C.woodD);
-  // horned ridge ends
-  for (const s of [-1, 1]) {
-    const bx = s * (w / 2 + 1.0);
-    B.box(m, 0.4, 0.5, 0.35, bx, ry2 + 0.25, 0, C.woodD, 0, 0, -s * 0.4);
-    B.box(m, 0.34, 0.6, 0.3, bx + s * 0.25, ry2 + 0.7, 0, C.woodD, 0, 0, -s * 0.9);
-    B.box(m, 0.28, 0.45, 0.26, bx + s * 0.62, ry2 + 0.95, 0, C.woodD, 0, 0, -s * 1.5);
-    B.box(m, 0.22, 0.3, 0.22, bx + s * 0.85, ry2 + 0.8, 0, C.woodD, 0, 0, -s * 2.3);
-  }
-  // door + lantern
-  B.box(m, 1.3, 2.2, 0.12, 0, fh + 1.1, d / 2 + 0.07, '#3a2618');
-  B.box(m, 1.7, 0.2, 0.25, 0, fh + 2.3, d / 2 + 0.1, C.woodD);
-  B.box(m, 0.25, 0.32, 0.25, 1.1, fh + 2.0, d / 2 + 0.25, '#ffcf73', 0, 0, 0, true);
-  // windows
-  const win = (lx, lz, ry) => {
-    const g = new THREE.Matrix4().multiplyMatrices(m, frame(lx, 0, lz, ry));
-    B.box(g, 0.95, 0.95, 0.1, 0, fh + H * 0.58, 0, C.woodD);
-    B.box(g, 0.7, 0.7, 0.12, 0, fh + H * 0.58, 0.02, '#ffc865', 0, 0, 0, true);
-    B.box(g, 0.08, 0.7, 0.14, 0, fh + H * 0.58, 0.03, C.woodD);
+  // door with a glowing frame
+  B.box(m, 1.4, 2.3, 0.14, 0, fh + 1.15, d / 2 + 0.07, C.dark);
+  B.box(m, 1.6, 0.08, 0.16, 0, fh + 2.35, d / 2 + 0.09, C.cyan, 0, 0, 0, true);
+  B.box(m, 0.25, 0.18, 0.1, 1.05, fh + 1.3, d / 2 + 0.1, '#7cff9a', 0, 0, 0, true);
+  // steps
+  B.box(m, 1.8, 0.2, 0.8, 0, fh - 0.25, d / 2 + 0.45, C.grate);
+  // long window strips
+  const win = (lx, lz, ry2, len) => {
+    const g = new THREE.Matrix4().multiplyMatrices(m, frame(lx, 0, lz, ry2));
+    B.box(g, len + 0.2, 0.75, 0.1, 0, fh + H * 0.62, 0, C.darker);
+    B.box(g, len, 0.5, 0.12, 0, fh + H * 0.62, 0.02, C.win, 0, 0, 0, true);
   };
-  for (let i = -w / 2 + 1.6; i <= w / 2 - 1.4; i += 2.6) { if (Math.abs(i) > 1.2) win(i, d / 2 + 0.05, 0); win(i, -d / 2 - 0.05, Math.PI); }
-  win(w / 2 + 0.05, 0, Math.PI / 2); win(-w / 2 - 0.05, 0, -Math.PI / 2);
-  if (opts.chimney) B.box(m, 0.8, 2.2, 0.8, w * 0.28, fh + H + gh * 0.6, -d * 0.18, C.stoneD);
+  const seg = Math.max(1, Math.floor((w - 2) / 3));
+  for (let k = 0; k < seg; k++) {
+    const lx = -w / 2 + 1 + (k + 0.5) * (w - 2) / seg;
+    if (Math.abs(lx) > 1.4) win(lx, d / 2 + 0.05, 0, Math.min(2.2, (w - 2) / seg - 0.5));
+    win(lx, -d / 2 - 0.05, Math.PI, Math.min(2.2, (w - 2) / seg - 0.5));
+  }
+  win(w / 2 + 0.05, 0, Math.PI / 2, Math.min(2.4, d - 2)); win(-w / 2 - 0.05, 0, -Math.PI / 2, Math.min(2.4, d - 2));
+  // exhaust stack + a beacon on top
+  if (opts.chimney) { B.box(m, 0.5, 1.6, 0.5, w * 0.3, fh + H + 0.8, -d * 0.2, C.steel); B.box(m, 0.6, 0.15, 0.6, w * 0.3, fh + H + 1.6, -d * 0.2, C.dark); }
   // collider (rotations are multiples of 90 degrees)
   const rot = Math.round(ry / (Math.PI / 2)) % 2 !== 0;
   const hw = (rot ? d : w) / 2 + 0.3, hd = (rot ? w : d) / 2 + 0.3;
   colliders.push({ box: [x - hw, z - hd, x + hw, z + hd] });
-  return { chimney: opts.chimney ? new THREE.Vector3(w * 0.28, fh + H + gh * 0.6 + 1.2, -d * 0.18).applyMatrix4(m) : null };
+  return { chimney: opts.chimney ? new THREE.Vector3(w * 0.3, fh + H + 1.7, -d * 0.2).applyMatrix4(m) : null };
 }
 
 function bannerTexture() {
   const c = document.createElement('canvas'); c.width = 16; c.height = 40;
   const g = c.getContext('2d');
-  g.fillStyle = '#244b8c'; g.fillRect(0, 0, 16, 40);
-  g.fillStyle = '#1a3767'; g.fillRect(0, 0, 2, 40); g.fillRect(14, 0, 2, 40);
-  g.fillStyle = '#d7aa3c'; g.fillRect(0, 2, 16, 2);
-  // stylised sun-and-leaf emblem
-  g.fillStyle = '#e8c25a';
-  for (const [x, y] of [[7, 12], [8, 12], [6, 13], [9, 13], [6, 14], [9, 14], [7, 15], [8, 15], [7, 10], [8, 10], [4, 13], [11, 13], [5, 11], [10, 11], [5, 16], [10, 16], [7, 17], [8, 17]]) g.fillRect(x, y, 1, 1);
-  g.fillStyle = '#7fbf4a'; for (let y = 19; y < 30; y++) g.fillRect(7 + (y % 3 === 0 ? 1 : 0), y, 1, 1);
-  g.fillRect(6, 23, 1, 1); g.fillRect(5, 22, 1, 1); g.fillRect(9, 26, 1, 1); g.fillRect(10, 25, 1, 1);
-  // swallowtail end
-  g.clearRect(5, 35, 6, 5); g.clearRect(6, 33, 4, 2); g.clearRect(7, 32, 2, 1);
+  g.fillStyle = '#2a2d33'; g.fillRect(0, 0, 16, 40);
+  g.fillStyle = '#d36d27'; g.fillRect(0, 0, 16, 5); g.fillRect(0, 30, 16, 2);
+  g.fillStyle = '#e8e4dc'; g.fillRect(0, 5, 16, 1);
+  // ringed planet emblem
+  g.fillStyle = '#e8e4dc';
+  for (const [x, y] of [[7, 13], [8, 13], [6, 14], [9, 14], [6, 15], [9, 15], [7, 16], [8, 16], [7, 14], [8, 14], [7, 15], [8, 15]]) g.fillRect(x, y, 1, 1);
+  g.fillStyle = '#d36d27';
+  for (const [x, y] of [[3, 16], [4, 16], [5, 15], [10, 14], [11, 14], [12, 13], [4, 17], [11, 13]]) g.fillRect(x, y, 1, 1);
+  // hazard chevrons
+  g.fillStyle = '#d9a92e'; for (let y = 22; y < 29; y += 3) for (let x = 0; x < 16; x++) if ((x + y) % 4 < 2) g.fillRect(x, y, 1, 1);
+  g.clearRect(0, 36, 16, 4); g.fillStyle = '#2a2d33'; g.fillRect(2, 36, 12, 2);
   const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false;
   return t;
 }
@@ -161,160 +160,164 @@ export function buildVillage(scene) {
     if (r.chimney) chimneys.push(r.chimney);
   }
 
-  // ---- palisade ----
+  // ---- perimeter fence: posts, mesh panels, light tips ----
   const R = VILLAGE.r;
-  const logGeo = mergeGeometries([new THREE.CylinderGeometry(0.26, 0.3, 1, 6).translate(0, 0.5, 0), new THREE.ConeGeometry(0.26, 0.55, 6).translate(0, 1.27, 0)]);
-  const logs = [];
+  const postGeo = new THREE.BoxGeometry(0.22, 1, 0.22).translate(0, 0.5, 0);
+  const posts = [];
   const gapAngle = Math.PI / 2, gapHalf = 7.2 / R;
-  for (let a = 0; a < Math.PI * 2; a += 0.5 / R) {
+  const step = 3.2 / R;
+  for (let a = 0; a < Math.PI * 2; a += step) {
     let da = Math.atan2(Math.sin(a - gapAngle), Math.cos(a - gapAngle));
     if (Math.abs(da) < gapHalf) continue;
-    const x = vx + Math.cos(a) * R, z = vz + Math.sin(a) * R;
-    logs.push([x, heightAt(x, z) - 0.4, z, 3.2 + rng() * 0.8, rng()]);
+    const x = vx + Math.cos(a) * R, z = vz + Math.sin(a) * R, y = heightAt(x, z);
+    posts.push([x, y - 0.3, z, a]);
+    // mesh panel to the next post
+    let a2 = a + step, db = Math.atan2(Math.sin(a2 - gapAngle), Math.cos(a2 - gapAngle));
+    if (Math.abs(db) >= gapHalf) {
+      const x2 = vx + Math.cos(a2) * R, z2 = vz + Math.sin(a2) * R, y2 = heightAt(x2, z2);
+      const mx = (x + x2) / 2, mz = (z + z2) / 2, my = (y + y2) / 2, len = Math.hypot(x2 - x, z2 - z), ang = -Math.atan2(z2 - z, x2 - x);
+      const fm = frame(mx, my, mz, ang);
+      B.box(fm, len, 0.12, 0.12, 0, 2.5, 0, C.steel);
+      B.box(fm, len, 0.1, 0.1, 0, 0.4, 0, C.steel);
+      B.box(fm, len - 0.1, 2.0, 0.04, 0, 1.45, 0, C.grate);
+      B.box(fm, len * 0.5, 0.25, 0.06, 0, 1.9, 0.03, (Math.round(a * 50) % 3) ? C.yellow : C.dark);
+    }
   }
-  const logMat = new THREE.MeshLambertMaterial({ color: '#6a4a30', flatShading: true });
-  const logMesh = new THREE.InstancedMesh(logGeo, logMat, logs.length);
-  const tm = new THREE.Matrix4(); const col = new THREE.Color();
-  logs.forEach(([x, y, z, h, r], i) => {
-    tm.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler((r - 0.5) * 0.06, r * 6, 0)), new THREE.Vector3(1, h / 1.3, 1));
-    logMesh.setMatrixAt(i, tm);
-    logMesh.setColorAt(i, col.set('#6a4a30').offsetHSL(0, 0, (r - 0.5) * 0.1));
-  });
-  logMesh.castShadow = logMesh.receiveShadow = true;
-  scene.add(logMesh);
-  // cross rails
-  for (let a = 0; a < Math.PI * 2; a += 3 / R) {
-    let da = Math.atan2(Math.sin(a - gapAngle), Math.cos(a - gapAngle));
-    if (Math.abs(da) < gapHalf + 0.03) continue;
-    const x = vx + Math.cos(a) * (R - 0.35), z = vz + Math.sin(a) * (R - 0.35);
-    B.box(null, 3.1, 0.18, 0.18, 0, 0, 0, C.woodD);
-    const g = B.geos[B.geos.length - 1];
-    g.applyMatrix4(frame(x, heightAt(x, z) + 1.6, z, -a + Math.PI / 2));
-  }
+  const postMat = new THREE.MeshLambertMaterial({ color: C.dark, flatShading: true });
+  const postMesh = new THREE.InstancedMesh(postGeo, postMat, posts.length);
+  const tm = new THREE.Matrix4();
+  posts.forEach(([x, y, z], i) => { tm.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(1, 3.2, 1)); postMesh.setMatrixAt(i, tm); });
+  postMesh.castShadow = postMesh.receiveShadow = true;
+  scene.add(postMesh);
+  const beacons = [];
+  posts.forEach(([x, y, z], i) => { if (i % 3 === 0) { B.box(null, 0.3, 0.18, 0.3, x, y + 3.3, z, C.cyan, 0, 0, 0, true); } });
   colliders.push({ ring: [vx, vz, R, 0.45], gapAngle, gapHalf: gapHalf - 0.02 });
 
-  // ---- gate ----
+  // ---- gate: two pylons with a light frame across ----
   const gz = vz + R, gx = vx;
   const gy = heightAt(gx, gz) - 0.3;
   for (const s of [-1, 1]) {
     const tx = gx + s * 5;
     const m = frame(tx, gy, gz, 0);
-    B.box(m, 3.4, 1.6, 3.4, 0, 0.8, 0, C.stone);
-    B.box(m, 3.0, 5.6, 3.0, 0, 1.6 + 2.8, 0, C.wood);
-    for (const a of [-1, 1]) for (const b of [-1, 1]) B.box(m, 0.4, 5.8, 0.4, a * 1.5, 1.6 + 2.9, b * 1.5, C.woodD);
-    B.box(m, 3.8, 0.35, 3.8, 0, 7.3, 0, C.woodD);
-    // railing posts on top
-    for (const a of [-1, 1]) for (const b of [-1, 1]) B.box(m, 0.22, 1.1, 0.22, a * 1.7, 8.0, b * 1.7, C.woodD);
-    // pyramid roof
-    const roof = new THREE.ConeGeometry(3.4, 2.6, 4, 1).toNonIndexed(); roof.rotateY(Math.PI / 4); roof.translate(0, 9.9, 0);
-    B.geo(m, roof, C.roof);
-    B.box(m, 0.3, 1.0, 0.3, 0, 11.4, 0, C.woodD);
-    // slits
-    B.box(m, 0.25, 0.9, 0.1, 0, 5.4, 1.55, '#1c1410');
-    colliders.push({ box: [tx - 1.9, gz - 1.9, tx + 1.9, gz + 1.9] });
-    banners.push([tx + s * -0.0, gy + 4.4, gz + 1.62]);
-    // torch on a post in front of each tower
+    B.box(m, 3.2, 1.0, 3.2, 0, 0.5, 0, C.darker);
+    B.box(m, 2.6, 9.0, 2.6, 0, 1.0 + 4.5, 0, C.hull);
+    B.box(m, 2.7, 0.5, 2.7, 0, 3.0, 0, C.orange);
+    B.box(m, 2.7, 0.3, 2.7, 0, 9.0, 0, C.dark);
+    for (let k = 0; k < 4; k++) B.box(m, 0.1, 0.9, 0.1, 1.33 * -s, 4.2 + k * 1.1, 1.0, C.cyan, 0, 0, 0, true);
+    B.box(m, 0.15, 3.0, 0.15, 0.6, 11.4, 0.6, C.steel);
+    B.box(m, 0.3, 0.3, 0.3, 0.6, 13.0, 0.6, C.red, 0, 0, 0, true);
+    beacons.push(new THREE.Vector3(tx + 0.6, gy + 13.0, gz + 0.6));
+    colliders.push({ box: [tx - 1.7, gz - 1.7, tx + 1.7, gz + 1.7] });
+    banners.push([tx, gy + 6.2, gz + 1.36]);
+    // light bollard in front of each pylon
     const px = gx + s * 3.0, pz = gz + 2.6;
     const py = heightAt(px, pz);
-    B.box(null, 0.2, 2.4, 0.2, px, py + 1.2, pz, C.woodD);
-    B.box(null, 0.45, 0.3, 0.45, px, py + 2.4, pz, '#2a2020');
-    flames.push(new THREE.Vector3(px, py + 2.75, pz));
+    B.box(null, 0.35, 1.1, 0.35, px, py + 0.55, pz, C.dark);
+    B.box(null, 0.38, 0.2, 0.38, px, py + 1.1, pz, C.win, 0, 0, 0, true);
   }
-  // gate bridge between the towers + small roof
   {
     const m = frame(gx, gy, gz, 0);
-    B.box(m, 7.2, 0.6, 2.6, 0, 6.6, 0, C.wood);
-    B.box(m, 7.6, 0.2, 0.2, 0, 7.6, 1.2, C.woodD); B.box(m, 7.6, 0.2, 0.2, 0, 7.6, -1.2, C.woodD);
-    for (let i = -3; i <= 3; i += 1.5) { B.box(m, 0.18, 1.0, 0.18, i, 7.1, 1.2, C.woodD); B.box(m, 0.18, 1.0, 0.18, i, 7.1, -1.2, C.woodD); }
-    B.prism(m, 7.8, 3.6, 1.6, 0, 8.6, 0, C.roof);
-    B.box(m, 8.6, 0.25, 0.3, 0, 10.25, 0, C.woodD);
-    for (const s of [-1, 1]) { B.box(m, 0.3, 0.5, 0.3, s * 4.4, 10.5, 0, C.woodD, 0, 0, -s * 0.6); B.box(m, 0.26, 0.45, 0.26, s * 4.75, 10.85, 0, C.woodD, 0, 0, -s * 1.3); }
-    // hanging sign beam
-    B.box(m, 6.2, 0.35, 0.35, 0, 6.1, 1.4, C.woodD);
+    B.box(m, 7.6, 1.0, 2.2, 0, 9.6, 0, C.hullD);
+    B.box(m, 7.4, 0.12, 0.1, 0, 9.2, 1.12, C.cyan, 0, 0, 0, true);
+    B.box(m, 4.2, 0.9, 0.12, 0, 10.4, 1.1, C.dark);
+    B.box(m, 3.8, 0.12, 0.14, 0, 10.4, 1.12, C.orange, 0, 0, 0, true);
+    // scanner arch inside the gate
+    B.box(m, 0.25, 0.25, 2.2, -3.6, 8.9, 0, C.steel); B.box(m, 0.25, 0.25, 2.2, 3.6, 8.9, 0, C.steel);
   }
 
-  // ---- bridge over the stream ----
+  // ---- metal footbridge over the stream ----
   const bz0 = streamZ(0);
   const L = 7.5;
   const zA = bz0 + L, zB = bz0 - L; // south / north ends
   const hA = heightAt(0, zA), hB = heightAt(0, zB);
   const deckY = (z) => { const t = (zA - z) / (zA - zB); return hA + (hB - hA) * t + Math.sin(Math.PI * Math.min(1, Math.max(0, t))) * 0.9 + 0.12; };
-  for (let z = zB; z <= zA; z += 0.45) {
+  for (let z = zB; z <= zA; z += 0.6) {
     const y = deckY(z);
-    B.box(null, 3.2, 0.14, 0.4, 0, y - 0.07, z, (Math.round(z * 2.2) % 2) ? C.woodL : C.wood);
+    B.box(null, 3.0, 0.1, 0.56, 0, y - 0.05, z, (Math.round(z * 1.7) % 2) ? C.grate : '#565a62');
   }
   for (const s of [-1, 1]) {
-    for (let z = zB; z <= zA + 0.01; z += L / 3) {
+    for (let z = zB; z <= zA + 0.01; z += L / 4) {
       const y = deckY(z);
-      B.box(null, 0.2, 1.2, 0.2, s * 1.6, y + 0.45, z, C.woodD);
+      B.box(null, 0.12, 1.1, 0.12, s * 1.5, y + 0.5, z, C.steel);
     }
     for (let z = zB; z < zA; z += 0.9) {
       const y0 = deckY(z), y1 = deckY(z + 0.9);
-      B.box(null, 0.14, 0.14, 0.95, s * 1.6, (y0 + y1) / 2 + 1.0, z + 0.45, C.woodL, Math.atan2(y0 - y1, 0.9), 0, 0);
+      B.box(null, 0.1, 0.1, 0.95, s * 1.5, (y0 + y1) / 2 + 1.05, z + 0.45, C.orange, Math.atan2(y0 - y1, 0.9), 0, 0);
     }
-    // support beams into the bank
-    B.box(null, 0.3, 0.3, L * 2, s * 1.4, (hA + hB) / 2 - 0.3, bz0, C.woodD);
+    B.box(null, 0.3, 0.45, L * 2, s * 1.4, (hA + hB) / 2 - 0.3, bz0, C.dark);
   }
   const bridgeHeight = (x, z) => (Math.abs(x) < 1.75 && z > zB - 0.2 && z < zA + 0.2) ? deckY(z) : -Infinity;
 
   // ---- props ----
-  // well in the square
+  // water purifier in the square
   {
     const wx = vx, wz = vz - 6, wy = heightAt(wx, wz);
-    const ring = new THREE.CylinderGeometry(1.3, 1.4, 1.0, 10, 1, true).toNonIndexed(); ring.translate(wx, wy + 0.5, wz); B.geo(null, ring, C.stone);
-    const inner = new THREE.CylinderGeometry(1.15, 1.15, 0.1, 10).toNonIndexed(); inner.translate(wx, wy + 0.6, wz); B.geo(null, inner, '#2f4f68');
-    for (const s of [-1, 1]) B.box(null, 0.2, 2.4, 0.2, wx + s * 1.25, wy + 1.2, wz, C.woodD);
-    const r = new THREE.ConeGeometry(1.9, 1.0, 4).toNonIndexed(); r.rotateY(Math.PI / 4); r.translate(wx, wy + 2.8, wz); B.geo(null, r, C.roof);
-    B.box(null, 2.6, 0.16, 0.16, wx, wy + 2.0, wz, C.wood);
-    colliders.push({ x: wx, z: wz, r: 1.5 });
+    B.geo(null, new THREE.CylinderGeometry(1.4, 1.5, 0.5, 14).translate(wx, wy + 0.25, wz), C.dark);
+    B.geo(null, new THREE.CylinderGeometry(1.2, 1.2, 3.2, 14).translate(wx, wy + 2.1, wz), C.hull);
+    for (const y of [1.0, 2.2, 3.4]) B.geo(null, new THREE.CylinderGeometry(1.25, 1.25, 0.14, 14).translate(wx, wy + y, wz), C.steel);
+    B.geo(null, new THREE.CylinderGeometry(0.6, 1.2, 0.6, 14).translate(wx, wy + 4.0, wz), C.hullD);
+    B.box(null, 0.12, 2.6, 0.5, wx + 1.22, wy + 2.1, wz, C.cyan, 0, 0, 0, true);
+    for (const s of [-1, 1]) B.box(null, 3.2, 0.25, 0.25, wx + s * 2.4, wy + 0.9, wz, C.steel);
+    colliders.push({ x: wx, z: wz, r: 1.6 });
   }
-  // haystacks, barrels, crates
+  // cargo containers, fuel canisters, supply crates
   const spots = [[-28, 14], [28, 16], [-8, 20], [9, 22], [-22, -6], [23, -8], [-6, -18], [6, -20], [-33, -12], [33, -14], [-12, 36], [12, 37]];
   for (const [lx, lz] of spots) {
     const x = vx + lx + (rng() - 0.5) * 2, z = vz + lz + (rng() - 0.5) * 2, y = heightAt(x, z);
     const kind = rng();
     if (kind < 0.33) {
-      const h = new THREE.CylinderGeometry(1.0, 1.25, 1.3, 8).toNonIndexed(); h.translate(x, y + 0.65, z); B.geo(null, h, C.hay);
-      const t = new THREE.ConeGeometry(1.05, 0.9, 8).toNonIndexed(); t.translate(x, y + 1.75, z); B.geo(null, t, '#c9a24a');
-      colliders.push({ x, z, r: 1.2 });
+      const ry = Math.round(rng() * 2) * Math.PI / 2, col = [C.orange, C.blue, C.teal, C.hullD][Math.floor(rng() * 4)];
+      const m = frame(x, y, z, ry);
+      B.box(m, 4.0, 2.2, 2.0, 0, 1.1, 0, col);
+      for (let i = -1.7; i <= 1.71; i += 0.425) B.box(m, 0.08, 2.0, 2.06, i, 1.1, 0, new THREE.Color(col).multiplyScalar(0.8).getStyle());
+      B.box(m, 4.06, 0.12, 2.06, 0, 2.2, 0, C.dark);
+      colliders.push({ x, z, r: 1.9 });
     } else if (kind < 0.66) {
       for (let i = 0; i < 3; i++) {
         const bx = x + (i % 2) * 0.9, bz = z + (i > 1 ? 0.9 : 0);
-        const b = new THREE.CylinderGeometry(0.42, 0.42, 1.0, 8).toNonIndexed(); b.translate(bx, y + 0.5, bz); B.geo(null, b, '#6e4a2c');
-        const band = new THREE.CylinderGeometry(0.45, 0.45, 0.08, 8).toNonIndexed(); band.translate(bx, y + 0.75, bz); B.geo(null, band, '#2b2b2b');
+        B.geo(null, new THREE.CylinderGeometry(0.38, 0.38, 1.1, 10).translate(bx, y + 0.55, bz), C.yellow);
+        B.geo(null, new THREE.CylinderGeometry(0.4, 0.4, 0.12, 10).translate(bx, y + 0.8, bz), C.dark);
+        B.geo(null, new THREE.CylinderGeometry(0.12, 0.12, 0.12, 6).translate(bx + 0.15, y + 1.15, bz), C.steel);
       }
       colliders.push({ x: x + 0.45, z: z + 0.45, r: 1.0 });
     } else {
-      B.box(null, 1.0, 1.0, 1.0, x, y + 0.5, z, C.woodL, 0, rng(), 0);
-      B.box(null, 0.8, 0.8, 0.8, x + 0.2, y + 1.4, z - 0.1, C.wood, 0, rng(), 0);
+      B.box(null, 1.1, 0.8, 0.9, x, y + 0.4, z, C.hullD, 0, rng(), 0);
+      B.box(null, 1.12, 0.12, 0.92, x, y + 0.6, z, C.orange, 0, 0, 0);
+      B.box(null, 0.8, 0.6, 0.7, x + 0.2, y + 1.1, z - 0.1, C.dark, 0, rng(), 0);
       colliders.push({ x, z, r: 0.8 });
     }
   }
-  // market stall
+  // trader's kiosk with an awning
   {
     const mx = vx + 10, mz = vz + 4, my = heightAt(mx, mz);
     const m = frame(mx, my, mz, -0.4);
-    for (const a of [-1, 1]) for (const b of [-1, 1]) B.box(m, 0.18, 2.6, 0.18, a * 1.6, 1.3, b * 1.0, C.woodD);
-    B.box(m, 3.4, 0.9, 1.6, 0, 0.45, 0.2, C.woodL);
-    for (let i = 0; i < 6; i++) B.box(m, 0.6, 0.08, 2.6, -1.5 + i * 0.6, 2.7 + (i % 2) * 0.02, 0, i % 2 ? '#e9dcc0' : C.clothR, 0.25, 0, 0);
-    // produce
-    for (let i = 0; i < 5; i++) B.box(m, 0.35, 0.3, 0.35, -1.2 + i * 0.6, 1.05, 0.3, ['#d9a23a', '#a5c34a', '#c0462f', '#d9a23a', '#7a4ea6'][i]);
+    for (const a of [-1, 1]) for (const b of [-1, 1]) B.box(m, 0.14, 2.7, 0.14, a * 1.6, 1.35, b * 1.0, C.steel);
+    B.box(m, 3.4, 1.0, 1.4, 0, 0.5, 0.2, C.hull);
+    B.box(m, 3.42, 0.12, 1.42, 0, 1.0, 0.2, C.orange);
+    B.box(m, 3.8, 0.1, 2.6, 0, 2.75, 0, C.dark, 0.18, 0, 0);
+    B.box(m, 1.2, 0.7, 0.05, -0.8, 1.6, -0.3, C.cyan, -0.2, 0, 0, true);
+    for (let i = 0; i < 4; i++) B.box(m, 0.4, 0.3, 0.4, -1.1 + i * 0.7, 1.2, 0.4, [C.yellow, C.teal, C.blue, C.orange][i]);
     colliders.push({ x: mx, z: mz, r: 1.8 });
   }
-  // lamp posts along the main road and square
+  // light posts along the main road and square
   const lampSpots = [[-4, 40], [4, 40], [-4, 28], [4, 28], [-4, 16], [4, 16], [-10, 2], [10, 2], [-16, -14], [16, -14], [0, -24]];
   for (const [lx, lz] of lampSpots) {
     const x = vx + lx, z = vz + lz, y = heightAt(x, z);
-    B.box(null, 0.18, 2.8, 0.18, x, y + 1.4, z, C.woodD);
-    B.box(null, 0.7, 0.12, 0.12, x + (lx < 0 ? 0.3 : -0.3), y + 2.75, z, C.woodD);
-    B.box(null, 0.32, 0.4, 0.32, x + (lx < 0 ? 0.55 : -0.55), y + 2.45, z, '#ffcf73', 0, 0, 0, true);
+    B.box(null, 0.16, 3.2, 0.16, x, y + 1.6, z, C.dark);
+    B.box(null, 0.9, 0.1, 0.22, x + (lx < 0 ? 0.35 : -0.35), y + 3.15, z, C.steel);
+    B.box(null, 0.7, 0.06, 0.16, x + (lx < 0 ? 0.4 : -0.4), y + 3.08, z, '#e8f4ff', 0, 0, 0, true);
   }
-  // flag poles with long pennants near the hall
+  // comms masts with pennants near the hall
   const pennants = [];
   for (const s of [-1, 1]) {
     const x = vx + s * 8, z = vz - 26, y = heightAt(x, z);
-    B.box(null, 0.2, 7, 0.2, x, y + 3.5, z, C.woodD);
-    pennants.push([x, y + 6.4, z]);
+    B.box(null, 0.22, 9, 0.22, x, y + 4.5, z, C.steel);
+    B.box(null, 1.6, 0.08, 0.08, x, y + 8.2, z, C.steel);
+    const dish = new THREE.CylinderGeometry(0.9, 0.15, 0.4, 12).rotateZ(s * 1.0).translate(x - s * 0.4, y + 7.4, z);
+    B.geo(null, dish, C.hull);
+    B.box(null, 0.25, 0.25, 0.25, x, y + 9.1, z, C.red, 0, 0, 0, true);
+    beacons.push(new THREE.Vector3(x, y + 9.1, z));
+    pennants.push([x, y + 6.2, z]);
   }
 
   const group = B.build();
@@ -337,10 +340,10 @@ export function buildVillage(scene) {
   }
   for (const m of bannerMeshes) m.userData.base = m.geometry.attributes.position.array.slice();
 
-  // torch flames: small flickering glow quads
-  const flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.6, 0.4) });
-  const flameMeshes = flames.map((p) => {
-    const f = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), flameMat); f.position.copy(p); scene.add(f); return f;
+  // blinking red beacons on the pylons and masts
+  const beaconMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.6, 0.3) });
+  const flameMeshes = beacons.map((p) => {
+    const f = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), beaconMat); f.position.copy(p); scene.add(f); return f;
   });
 
   return {
@@ -366,10 +369,7 @@ export function buildVillage(scene) {
         }
         p.needsUpdate = true;
       }
-      flameMeshes.forEach((f, i) => {
-        const s = 0.85 + Math.sin(t * 17 + i * 3) * 0.12 + Math.sin(t * 29 + i) * 0.08;
-        f.scale.set(s, s * 1.4, s); f.rotation.y = t * 2;
-      });
+      flameMeshes.forEach((f, i) => { f.visible = ((t * 0.8 + i * 0.37) % 1.6) < 0.35; });
     },
   };
 }

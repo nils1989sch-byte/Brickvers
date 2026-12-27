@@ -1,17 +1,18 @@
 # Sonnenhain
 
-Ein kleines First-Person-Fantasy-RPG im Browser, mit Three.js (r160) und WebGL2.
-Pixeliger, malerischer Look: goldene Wiesen voller Gras, das sich im Wind wiegt, Fingerhut-Felder,
-Lichtstrahlen durch die Wolken, ein Holzdorf am Bach und dunstige Berge am Horizont.
+Ein kleines First-Person-Sci-Fi-RPG im Browser, mit Three.js (r160) und WebGL2.
+Einsame, weite Landschaften eines fremden Planeten: goldene Felder, Wälder, Wüsten und Tundra, darin
+gigantische futuristische Bauwerke und abgestürzte Schiffe am Horizont. Dazu ein Außenposten am Bach,
+ein Energiegewehr, Lichtstrahlen durch die Wolken und dunstige Berge.
 Ein eigenes Spiel in diesem Stil, mit eigenem Namen, eigener Welt und eigenem Code.
 
 Starten: `index.html` über einen beliebigen Webserver öffnen (ES-Module), z. B. `npx http-server sonnenhain`.
 
 ## Steuerung
 - **WASD** laufen, **Maus** umsehen, **Shift** rennen, **Leertaste** springen
-- **Linksklick / 1** Dornenblitz, **2** Rankengriff, **3** Waldsegen, **4** Sonnenstoß
-- **Tab / Rechtsklick** Ziel wechseln, **E** sprechen und Kräuter sammeln, **G** Lichtstrahlen an/aus, **M** Ton
-- Touch: links ziehen zum Laufen, rechts wischen zum Umsehen, Gegner antippen, Zauberleiste antippen
+- **Linksklick / 1** Plasmaschuss, **2** Stasisfeld, **3** Nanoheilung, **4** Impulswelle
+- **Tab / Rechtsklick** Ziel wechseln, **E** sprechen und Proben nehmen, **G** Lichtstrahlen an/aus, **M** Ton
+- Touch: links ziehen zum Laufen, rechts wischen zum Umsehen, Gegner antippen, Fähigkeitenleiste antippen
 
 ## Unendliche Welt: Architektur
 
@@ -31,7 +32,9 @@ Objekte, egal in welchem Thread und in welcher Reihenfolge die Chunks entstehen.
 | `js/engine/groundField.js` | Mitwanderndes 256-m-Bodenfeld (1 m) für GPU-Gras, Blumen und Minimap |
 | `js/engine/scatterRender.js` | Instanzierte Bäume, Felsen und Kakteen mit Wind-Shader und Kollidern |
 | `js/engine/hdri.js` | HDRI-Himmel, Sonnenrichtung, Image-Based Lighting (Spherical Harmonics) |
-| `js/engine/water.js` | Wasser-Shader für Meer und Fluss |
+| `js/gen/sites.js` | Standorte der Megastrukturen: höchstens eine pro 1,5-km-Zelle, aus dem Seed |
+| `js/engine/megastructures.js` | Baut Frachter, Keil, Ringwrack, Monolithen und Nadeltürme prozedural, mit Panel-Shader |
+| `js/engine/water.js` | Wassersystem: Gerstner-Wellen fürs Meer, fließender Fluss, Lichtbrechung, Absorption, Kaustiken |
 
 **Determinismus und Seed.** Ein globaler Seed (`world.js`, `SEED`) initialisiert acht unabhängige
 Simplex-Permutationen: Kontinent, Temperatur, Feuchtigkeit, Gebirgsmaske, Relief, Grate, Detail, Domain-Warp.
@@ -65,6 +68,14 @@ im Fluss oder im Dorf, und Schneegipfel tragen nur Felsen.
 - **Volumetrisches Licht:** Raymarching von der Kamera durch die Schattenkarte der Sonne, mit
   Henyey-Greenstein-Phase und Jitter. Dazu Screen-Space-God-Rays vom Himmel und Bloom.
 - **Weiche Schatten:** PCF-Soft-Shadowmap, die dem Spieler texelgenau folgt; dazu ziehende Wolkenschatten.
+- **Wasser:** eigener Render-Pass nach der Szene. Das Meer ist ein feines Gitter um die Kamera mit fünf
+  Gerstner-Wellen (echte Verschiebung und Normalen), dahinter eine flache Ebene. Der Fluss besteht aus
+  Streifen pro Chunk mit Fließrichtung und Flow-Mapping. Beide lesen Farbe und Tiefe der Szene dahinter:
+  Lichtbrechung, Absorption nach Wassertiefe (Rot verschwindet zuerst), Kaustiken am Grund,
+  Fresnel-Spiegelung des HDRI-Himmels, Sonnenglitzern, Ufer- und Wellenkamm-Schaum.
+- **Megastrukturen:** Standorte deterministisch aus dem Seed; das Terrain wird unter ihnen geebnet,
+  Bäume halten Abstand. Ein Weltraum-Panel-Shader legt Fugen, Plattenvarianten, Schmutzschlieren und
+  Staub in Weltkoordinaten über die Rümpfe. Drei Wahrzeichen sind von Anfang an zu sehen.
 - **Dynamische Shader:** Wind in Gras, Blumen und Bäumen, Wellen und Fresnel-Spiegelung im Wasser,
   Uferschaum, Schneeglitzern, Felsschichten an Steilhängen.
 

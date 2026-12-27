@@ -6,7 +6,8 @@ import { WorkerPool } from './engine/workerPool.js';
 import { ChunkManager } from './engine/chunks.js';
 import { GroundField } from './engine/groundField.js';
 import { ScatterRenderer } from './engine/scatterRender.js';
-import { makeWaterMaterial, Sea } from './engine/water.js';
+import { Megastructures } from './engine/megastructures.js';
+import { WaterSystem } from './engine/water.js';
 import { GLOBAL } from './engine/shared.js';
 import { Grass, Flowers, MAX_PUSHERS } from './vegetation.js';
 import { buildVillage } from './village.js';
@@ -22,21 +23,24 @@ const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'sonnenhain-save-v1';
 
 const SPELLS = [
-  { id: 'bolt', name: 'Dornenblitz', desc: 'Ein Geschoss aus Dornen und Waldlicht.', cost: 6, cd: 0 },
-  { id: 'root', name: 'Rankengriff', desc: 'Ranken fesseln das Ziel 4 Sekunden.', cost: 18, cd: 10 },
-  { id: 'heal', name: 'Waldsegen', desc: 'Heilt dich um 45 % deines Lebens.', cost: 25, cd: 8 },
-  { id: 'burst', name: 'Sonnenstoß', desc: 'Sonnenlicht trifft alle Gegner im Umkreis.', cost: 32, cd: 12 },
+  { id: 'bolt', name: 'Plasmaschuss', desc: 'Ein schneller Energieschuss aus dem Gewehr.', cost: 6, cd: 0 },
+  { id: 'root', name: 'Stasisfeld', desc: 'Ein Stasisfeld hält das Ziel 4 Sekunden fest.', cost: 18, cd: 10 },
+  { id: 'heal', name: 'Nanoheilung', desc: 'Medi-Naniten heilen 45 % deines Lebens.', cost: 25, cd: 8 },
+  { id: 'burst', name: 'Impulswelle', desc: 'Eine Druckwelle trifft alle Gegner im Umkreis.', cost: 32, cd: 12 },
 ];
 
+const MEGA_NAMES = { bell: 'Gelandeter Frachter', wedge: 'Der Keil', wreck: 'Ringwrack', monolith: 'Die Monolithen', spire: 'Nadelturm' };
 const COL = {
-  green: new THREE.Color(0.5, 2.2, 0.6), leaf: new THREE.Color(0.25, 1.0, 0.25), gold: new THREE.Color(2.2, 1.7, 0.6),
-  white: new THREE.Color(1.6, 1.6, 1.4), heal: new THREE.Color(0.6, 2.0, 0.8), purple: new THREE.Color(1.4, 0.6, 2.0), ember: new THREE.Color(2.4, 1.0, 0.3),
+  green: new THREE.Color(0.45, 1.7, 2.8), leaf: new THREE.Color(0.2, 0.8, 1.8), gold: new THREE.Color(2.6, 1.3, 0.45),
+  white: new THREE.Color(1.6, 1.6, 1.4), heal: new THREE.Color(0.5, 2.2, 1.4), purple: new THREE.Color(1.4, 0.6, 2.0), ember: new THREE.Color(2.4, 1.0, 0.3),
 };
 
 class Game {
   constructor(saved) {
     this.saved = saved || {};
-    this.settings = Object.assign({ pixel: 'medium', rays: true, quality: null, sound: true, sens: 1 }, this.saved.settings || {});
+    // settings v2: sharper default image on desktop (older saves had the coarse default)
+    const old = this.saved.settings && this.saved.settings.v === 2 ? this.saved.settings : Object.assign({}, this.saved.settings || {}, { pixel: null, quality: null });
+    this.settings = Object.assign({ pixel: null, rays: true, quality: null, sound: true, sens: 1 }, old, { v: 2 });
     this.canvas = $('game');
     const renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     if (!renderer.capabilities.isWebGL2) throw new Error('WebGL2 wird benötigt.');
@@ -47,6 +51,7 @@ class Game {
     this.renderer = renderer;
     this.touch = matchMedia('(pointer: coarse)').matches;
     if (this.settings.quality == null) this.settings.quality = this.touch ? 'low' : 'high';
+    if (this.settings.pixel == null) this.settings.pixel = this.touch ? 'medium' : 'fine';
     if (this.touch) document.body.classList.add('touch');
 
     this.scene = new THREE.Scene();
@@ -78,7 +83,7 @@ class Game {
     this.resize();
     addEventListener('resize', () => this.resize());
     this.last = performance.now();
-    this.ui.log('Willkommen im Ährenland.', 'gold');
+    this.ui.log('Landung bestätigt. Willkommen im Ährenland.', 'gold');
     this.ui.setPlayer(this.player);
     requestAnimationFrame((t) => this.loop(t));
   }
@@ -91,7 +96,7 @@ class Game {
     this.hemi = new THREE.HemisphereLight('#bcd0f0', '#6e6038', 1.0); s.add(this.hemi);
     const sun = new THREE.DirectionalLight('#ffeed2', 2.5);
     sun.castShadow = true;
-    const sm = this.touch ? 1024 : 2048;
+    const sm = this.touch ? 1024 : 4096;
     sun.shadow.mapSize.set(sm, sm);
     this.shadowSpan = 64;
     const sc = sun.shadow.camera; sc.left = -this.shadowSpan; sc.right = this.shadowSpan; sc.top = this.shadowSpan; sc.bottom = -this.shadowSpan; sc.near = 1; sc.far = 700;
@@ -105,7 +110,7 @@ class Game {
     loadSkyTexture(new URL('../assets/sky.png', import.meta.url).href).then((tex) => {
       this.skyTex = tex;
       this.sky = buildSkyDome(tex); s.add(this.sky);
-      this.water.uniforms.uSky.value = tex;
+      this.water.sky = tex;
       s.add(buildLightProbe(tex, new THREE.Color(0.26, 0.22, 0.12), 0.85));
       this.hemi.intensity = 0.15;
     }).catch((e) => console.warn('sky failed to load', e));
@@ -114,11 +119,11 @@ class Game {
     const threads = Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
     this.pool = new WorkerPool(threads, W.SEED);
     this.field = new GroundField(this.pool);
-    this.water = makeWaterMaterial(blank, this.field);
+    this.water = new WaterSystem(blank, W.SEA);
     this.scatter = new ScatterRenderer(s, 64, this.settings.quality === 'high' ? 1 : 0);
-    W.setDynamicColliders((x, z) => this.scatter.collidersNear(x, z));
-    this.chunks = new ChunkManager(s, this.pool, this.scatter, this.water);
-    this.sea = new Sea(s, this.water, W.SEA);
+    this.mega = new Megastructures(s, W.gen);
+    W.setDynamicColliders((x, z) => { const a = this.scatter.collidersNear(x, z), b = this.mega.collidersNear(x, z); return b.length ? a.concat(b) : a; });
+    this.chunks = new ChunkManager(s, this.pool, this.scatter, this.water, this.settings.quality === 'high' ? 6 : 4);
     this.village = buildVillage(s);
     this.buildVegetation();
     this.birds = new Birds(s);
@@ -139,13 +144,13 @@ class Game {
 
     // villagers
     const v = this.village;
-    this.elder = new Villager(s, v.elderSpot, { name: 'Ältester Bram', title: 'Dorfvorsteher', beard: true, hair: '#e8e4dc', tunic: '#5a4a7a', trim: '#d6b25a', staff: true, yaw: Math.PI });
-    this.healer = new Villager(s, v.healerSpot, { name: 'Linde', title: 'Kräuterheilerin', hood: '#4f7a3a', tunic: '#6a8a4a', trim: '#e8d8a0', hair: '#7a4a2a', yaw: Math.PI });
+    this.elder = new Villager(s, v.elderSpot, { name: 'Kommandant Bram', title: 'Leiter des Außenpostens', beard: true, hair: '#e8e4dc', tunic: '#3c4654', trim: '#d36d27', pants: '#2a2d33', skin: '#d8a47c', yaw: Math.PI });
+    this.healer = new Villager(s, v.healerSpot, { name: 'Linde', title: 'Medikerin', tunic: '#e6e3dc', trim: '#3c8a86', pants: '#5b6470', hair: '#7a4a2a', yaw: Math.PI });
     const vc = new THREE.Vector3(W.VILLAGE.x, 0, W.VILLAGE.z);
     this.villagers = [this.elder, this.healer,
-      new Villager(s, vc.clone().add(new THREE.Vector3(-8, 0, 10)), { name: 'Hanna', tunic: '#a8553a', hair: '#d8a040', route: [vc.clone().add(new THREE.Vector3(-8, 0, 10)), vc.clone().add(new THREE.Vector3(8, 0, 12)), vc.clone().add(new THREE.Vector3(10, 0, -12)), vc.clone().add(new THREE.Vector3(-10, 0, -10))] }),
-      new Villager(s, vc.clone().add(new THREE.Vector3(12, 0, 3)), { name: 'Krämer Otto', tunic: '#7a6a3a', hat: '#5a3a22', hair: '#4a3020', beard: true, yaw: -2.2 }),
-      new Villager(s, vc.clone().add(new THREE.Vector3(-3, 0, 36)), { name: 'Torwache Ulf', tunic: '#3a4a6a', trim: '#b0b8c8', hair: '#3a2a1a', beard: true, yaw: 0, scale: 1.08 }),
+      new Villager(s, vc.clone().add(new THREE.Vector3(-8, 0, 10)), { name: 'Hanna', tunic: '#d36d27', trim: '#2a2d33', pants: '#3a3f47', hair: '#d8a040', route: [vc.clone().add(new THREE.Vector3(-8, 0, 10)), vc.clone().add(new THREE.Vector3(8, 0, 12)), vc.clone().add(new THREE.Vector3(10, 0, -12)), vc.clone().add(new THREE.Vector3(-10, 0, -10))] }),
+      new Villager(s, vc.clone().add(new THREE.Vector3(12, 0, 3)), { name: 'Händler Otto', tunic: '#5b6470', trim: '#d9a92e', pants: '#2a2d33', hat: '#2a2d33', hair: '#4a3020', beard: true, yaw: -2.2 }),
+      new Villager(s, vc.clone().add(new THREE.Vector3(-3, 0, 36)), { name: 'Wachposten Ulf', tunic: '#2f3a48', trim: '#d9a92e', pants: '#22252a', hair: '#3a2a1a', beard: true, yaw: 0, scale: 1.08 }),
     ];
     this.elder.marker = questMarker(); s.add(this.elder.marker);
     this.healer.marker = questMarker(); s.add(this.healer.marker);
@@ -192,7 +197,7 @@ class Game {
   setupQuests() {
     this.quests = {
       bears: { state: 'available', count: 0, need: 4, giver: 'elder', title: 'Ein Bär zu viel', xp: 360 },
-      herbs: { state: 'available', count: 0, need: 6, giver: 'healer', title: 'Fingerhut für Linde', xp: 260 },
+      herbs: { state: 'available', count: 0, need: 6, giver: 'healer', title: 'Glimmkraut-Proben', xp: 260 },
       elite: { state: 'locked', count: 0, need: 1, giver: 'elder', title: 'Graufell der Hauer', xp: 600 },
     };
   }
@@ -200,7 +205,7 @@ class Game {
     const q = this.quests[k];
     if (q.state === 'ready') return `Kehre zu ${q.giver === 'elder' ? 'Ältestem Bram' : 'Linde'} zurück`;
     if (k === 'bears') return `Wildbären erlegt: ${q.count}/${q.need}`;
-    if (k === 'herbs') return `Fingerhut gesammelt: ${q.count}/${q.need}`;
+    if (k === 'herbs') return `Glimmkraut-Proben: ${q.count}/${q.need}`;
     return 'Erlege Graufell bei den Graufelsen im Osten';
   }
   refreshQuests() {
@@ -211,7 +216,7 @@ class Game {
     }
     if (!list.length) {
       const any = Object.values(this.quests).some((q) => q.state === 'available');
-      list.push(any ? { title: 'Ankunft', obj: 'Folge dem Pfad über die Brücke ins Dorf und sprich mit den Leuten mit „!“' } : { title: 'Frei', obj: 'Das Ährenland gehört dir. Erkunde es!' });
+      list.push(any ? { title: 'Ankunft', obj: 'Folge dem Pfad über die Brücke zum Außenposten und sprich mit den Leuten mit „!“' } : { title: 'Frei', obj: 'Das Ährenland gehört dir. Erkunde es!' });
     }
     this.ui.quests(list);
     // markers
@@ -240,24 +245,24 @@ class Game {
     const Q = this.quests;
     let d;
     if (npc === this.elder) {
-      if (Q.bears.state === 'ready') d = { text: 'Die Wiesen sind wieder sicher für unsere Hirten. Du hast ein ruhiges Händchen mit diesem Stab, Wanderin. Nimm meinen Dank.', reward: `Belohnung: ${Q.bears.xp} EP`, buttons: [{ label: 'Belohnung annehmen', fn: turnIn('bears') }] };
-      else if (Q.elite.state === 'ready') d = { text: 'Graufell ist gefallen? Dann wird man in Sonnenhain noch lange von dir singen. Der Hain hat eine neue Hüterin.', reward: `Belohnung: ${Q.elite.xp} EP`, buttons: [{ label: 'Belohnung annehmen', fn: turnIn('elite') }] };
-      else if (Q.bears.state === 'available') d = { text: 'Willkommen in Sonnenhain! Seit der Sommer so heiß ist, kommen die Wildbären bis an den Bach herunter und jagen unsere Schafe. Vertreibe vier von ihnen, bevor sie das Dorf erreichen.', reward: `Belohnung: ${Q.bears.xp} EP`, buttons: [{ label: 'Ich kümmere mich darum', fn: accept('bears') }, { label: 'Später', alt: true, fn: close }] };
-      else if (Q.elite.state === 'available') d = { text: 'Bei den Graufelsen im Osten haust ein alter Keiler, Graufell. Er ist stärker als alles, was du bisher gesehen hast. Nimm Heiltränke … ach, du hast ja deinen Waldsegen.', reward: `Belohnung: ${Q.elite.xp} EP`, buttons: [{ label: 'Ich stelle mich ihm', fn: accept('elite') }, { label: 'Noch nicht', alt: true, fn: close }] };
-      else d = { text: Q.bears.state === 'active' ? 'Die Bären streifen durch das hohe Gras südlich des Bachs. Sei vorsichtig: Ein gereizter Bär schlägt hart zu.' : Q.elite.state === 'active' ? 'Graufell wartet im Osten, folge dem Pfad an den großen Felsen vorbei.' : 'Ruh dich aus, Wanderin. Das Licht ist heute besonders schön über den Bergen.', buttons: [{ label: 'Leb wohl', fn: close }] };
+      if (Q.bears.state === 'ready') d = { text: 'Die Felder sind wieder sicher für unsere Vermessungstrupps. Du hast eine ruhige Hand mit dem Gewehr, Kundschafterin. Danke.', reward: `Belohnung: ${Q.bears.xp} EP`, buttons: [{ label: 'Belohnung annehmen', fn: turnIn('bears') }] };
+      else if (Q.elite.state === 'ready') d = { text: 'Graufell ist gefallen? Das kommt ins Logbuch des Außenpostens. Ab heute bist du hier keine Neue mehr.', reward: `Belohnung: ${Q.elite.xp} EP`, buttons: [{ label: 'Belohnung annehmen', fn: turnIn('elite') }] };
+      else if (Q.bears.state === 'available') d = { text: 'Willkommen auf Sonnenhain, Kundschafterin. Seit der Sommer so heiß ist, kommen die Wildbären bis an den Bach und reißen unsere Messsonden um. Vertreibe vier von ihnen, bevor sie den Zaun erreichen.', reward: `Belohnung: ${Q.bears.xp} EP`, buttons: [{ label: 'Ich kümmere mich darum', fn: accept('bears') }, { label: 'Später', alt: true, fn: close }] };
+      else if (Q.elite.state === 'available') d = { text: 'Bei den Graufelsen im Osten haust ein alter Keiler, Graufell. Er ist stärker als alles, was du bisher gesehen hast. Lade deine Naniten auf, bevor du gehst.', reward: `Belohnung: ${Q.elite.xp} EP`, buttons: [{ label: 'Ich stelle mich ihm', fn: accept('elite') }, { label: 'Noch nicht', alt: true, fn: close }] };
+      else d = { text: Q.bears.state === 'active' ? 'Die Bären streifen durch das hohe Gras südlich des Bachs. Sei vorsichtig: Ein gereizter Bär schlägt hart zu.' : Q.elite.state === 'active' ? 'Graufell wartet im Osten, folge dem Pfad an den großen Felsen vorbei.' : 'Ruh dich aus. Und sieh dir das Ringwrack im Nordwesten an, wenn du Zeit hast. Niemand weiß, wer es gebaut hat.', buttons: [{ label: 'Leb wohl', fn: close }] };
       d.name = 'Ältester Bram'; d.sub = 'Dorfvorsteher von Sonnenhain';
     } else if (npc === this.healer) {
-      if (Q.herbs.state === 'ready') d = { text: 'Wunderbar, so viel Fingerhut! Daraus koche ich Arznei für den ganzen Winter. Hier, für deine Mühe.', reward: `Belohnung: ${Q.herbs.xp} EP`, buttons: [{ label: 'Belohnung annehmen', fn: turnIn('herbs') }] };
-      else if (Q.herbs.state === 'available') d = { text: 'Kannst du mir helfen? Auf den Wiesen wächst wilder Fingerhut, die großen violetten Büschel, die ein wenig glitzern. Bring mir sechs davon, aber pass auf die Bären auf.', reward: `Belohnung: ${Q.herbs.xp} EP`, buttons: [{ label: 'Gern', fn: accept('herbs') }, { label: 'Später', alt: true, fn: close }] };
-      else d = { text: Q.herbs.state === 'active' ? 'Die glitzernden violetten Büschel findest du überall auf den Wiesen. Drück E, wenn du davor stehst.' : 'Der Bach singt heute. Hörst du ihn?', buttons: [{ label: 'Bis bald', fn: close }] };
-      d.name = 'Linde'; d.sub = 'Kräuterheilerin';
+      if (Q.herbs.state === 'ready') d = { text: 'Perfekt, sechs saubere Proben! Aus dem Glimmkraut gewinnen wir die Grundstoffe für unsere Naniten. Hier, für deine Mühe.', reward: `Belohnung: ${Q.herbs.xp} EP`, buttons: [{ label: 'Belohnung annehmen', fn: turnIn('herbs') }] };
+      else if (Q.herbs.state === 'available') d = { text: 'Kannst du mir helfen? Auf den Feldern wächst Glimmkraut, die großen violetten Büschel, die ein wenig glitzern. Bring mir sechs Proben, aber pass auf die Bären auf.', reward: `Belohnung: ${Q.herbs.xp} EP`, buttons: [{ label: 'Gern', fn: accept('herbs') }, { label: 'Später', alt: true, fn: close }] };
+      else d = { text: Q.herbs.state === 'active' ? 'Die glitzernden violetten Büschel findest du überall auf den Wiesen. Drück E, wenn du davor stehst.' : 'Die Werte sind stabil. Hörst du den Bach? Auf der alten Erde gab es so etwas kaum noch.', buttons: [{ label: 'Bis bald', fn: close }] };
+      d.name = 'Linde'; d.sub = 'Medikerin';
     } else {
       const lines = {
-        'Hanna': 'Hast du die Bergspitzen gesehen? Bei Sonnenuntergang glühen sie wie Kupfer.',
-        'Krämer Otto': 'Frische Äpfel, Rüben, Wolle! Na ja, heute nur fürs Anschauen. Der Händlerwagen kommt erst morgen.',
-        'Torwache Ulf': 'Halt die Augen offen da draußen. Und wenn du Graufell siehst: Lauf. Oder auch nicht, du hast ja diesen Stab.',
+        'Hanna': 'Siehst du den Frachter im Osten? Er ist vor dreihundert Jahren gelandet und nie wieder gestartet.',
+        'Händler Otto': 'Energiezellen, Filter, Dosenbrot! Na ja, heute nur zum Anschauen. Der Versorgungsflug kommt erst morgen.',
+        'Wachposten Ulf': 'Halt die Augen offen da draußen. Und wenn du Graufell siehst: Lauf. Oder auch nicht, du hast ja das Gewehr.',
       };
-      d = { name: npc.name, sub: 'Dorfbewohner', text: lines[npc.name] || 'Schöner Tag, nicht wahr?', buttons: [{ label: 'Tschüss', fn: close }] };
+      d = { name: npc.name, sub: 'Kolonist', text: lines[npc.name] || 'Schöner Tag, nicht wahr?', buttons: [{ label: 'Tschüss', fn: close }] };
     }
     this.ui.dialog(d);
   }
@@ -269,7 +274,7 @@ class Game {
     const s = this.spells[i], p = this.player;
     if (!this.started || !p.alive || this.ui.dialogOpen) return;
     if (s.cdLeft > 0 || (s.id === 'bolt' && this.gcd > 0)) return;
-    if (p.mp < s.cost) { this.ui.log('Nicht genug Mana.', 'warn'); return; }
+    if (p.mp < s.cost) { this.ui.log('Nicht genug Energie.', 'warn'); return; }
     const tgt = this.target && this.target.alive ? this.target : null;
     const from = p.crystalWorld();
     if (s.id === 'bolt') {
@@ -286,8 +291,8 @@ class Game {
       }
       // aim point straight ahead
       const aim = p.camera.position.clone().addScaledVector(dir, 60);
-      const vel = aim.sub(from).normalize().multiplyScalar(34);
-      this.projectiles.push({ pos: from.clone(), vel, target: homing, life: 2.2, dmg: (18 + Math.random() * 9) * this.dmgMul() });
+      const vel = aim.sub(from).normalize().multiplyScalar(58);
+      this.projectiles.push({ pos: from.clone(), vel, target: homing, life: 1.4, dmg: (18 + Math.random() * 9) * this.dmgMul() });
       this.gcd = 0.55;
       this.audio.cast();
     } else if (s.id === 'root') {
@@ -414,7 +419,7 @@ class Game {
     while (p.xp >= p.xpToNext() && p.level < 20) {
       p.xp -= p.xpToNext(); p.level++;
       p.maxHp += 22; p.maxMp += 12; p.hp = p.maxHp; p.mp = p.maxMp;
-      this.ui.banner(`Stufe ${p.level}`, 'Deine Verbindung zum Hain wächst.', 3);
+      this.ui.banner(`Stufe ${p.level}`, 'Deine Ausrüstung wird neu kalibriert.', 3);
       this.ui.log(`Du hast Stufe ${p.level} erreicht!`, 'gold');
       this.audio.level();
       for (let k = 0; k < 80; k++) {
@@ -446,7 +451,7 @@ class Game {
       this.fx.burst(h.pos.clone().add(new THREE.Vector3(0, 0.8, 0)), COL.purple, 30, 3, 0.1, 1, { up: 0.6 });
       this.audio.pickup();
       if (this.quests.herbs.state === 'active') this.progress('herbs');
-      else { this.ui.log('Du pflückst einen Fingerhut. Er duftet nach Sommer.', 'sys'); this.gainXp(8); }
+      else { this.ui.log('Glimmkraut-Probe genommen. Sie leuchtet schwach im Behälter.', 'sys'); this.gainXp(8); }
     }
   }
 
@@ -499,7 +504,7 @@ class Game {
     };
     seg('optPixel', 'pixel'); seg('optRays', 'rays', (v) => v === 'on'); seg('optQuality', 'quality'); seg('optSound', 'sound', (v) => v === 'on');
     $('optSens').addEventListener('input', (e) => { this.settings.sens = +e.target.value; this.applySettings('sens'); this.save(); });
-    if (this.touch) $('keysHelp').textContent = 'Links ziehen: laufen · rechts wischen: umsehen · Gegner antippen: Ziel · Zauberleiste antippen: zaubern';
+    if (this.touch) $('keysHelp').textContent = 'Links ziehen: laufen · rechts wischen: umsehen · Gegner antippen: Ziel · Leiste antippen: Fähigkeit nutzen';
   }
   syncSettings() {
     const s = this.settings;
@@ -523,7 +528,7 @@ class Game {
     this.started = true;
     this.audio.start();
     this.relock();
-    this.ui.banner('Ährenfeld', 'Sonnenhain liegt im Norden, jenseits des Silberbachs', 4);
+    this.ui.banner('Ährenfeld', 'Der Außenposten Sonnenhain liegt im Norden, jenseits des Silberbachs', 4);
     this.refreshQuests();
   }
 
@@ -599,7 +604,7 @@ class Game {
       const npc = this.nearestNpc(4.2);
       const herb = !npc && this.nearestHerb(2.8);
       const k = this.touch ? '' : '<kbd>E</kbd>';
-      this.ui.prompt(npc ? `${k}Sprechen mit ${npc.name}` : herb ? `${k}Fingerhut pflücken` : '');
+      this.ui.prompt(npc ? `${k}Sprechen mit ${npc.name}` : herb ? `${k}Probe nehmen` : '');
     } else this.ui.prompt('');
 
     // zone
@@ -638,7 +643,7 @@ class Game {
     this.projectiles = this.projectiles.filter((pr) => {
       pr.life -= dt;
       if (pr.target && pr.target.alive) {
-        const want = pr.target.center().sub(pr.pos).normalize().multiplyScalar(34);
+        const want = pr.target.center().sub(pr.pos).normalize().multiplyScalar(58);
         pr.vel.lerp(want, Math.min(1, dt * 7));
       }
       const steps = 3;
@@ -665,9 +670,11 @@ class Game {
   }
 
   zoneAt(p) {
-    if (Math.hypot(p.x - W.VILLAGE.x, p.z - W.VILLAGE.z) < W.VILLAGE.r + 2) return 'Dorf Sonnenhain';
+    if (Math.hypot(p.x - W.VILLAGE.x, p.z - W.VILLAGE.z) < W.VILLAGE.r + 2) return 'Außenposten Sonnenhain';
     if (W.riverMask(p.x) > 0.3 && Math.abs(p.z - W.streamZ(p.x)) < 10) return 'Silberbach';
     if (p.x > 105 && p.x < 230 && p.z < 40 && p.z > -110) return 'Graufelsen';
+    const m = this.mega.nearest(p.x, p.z);
+    if (m && m.d < 70) return MEGA_NAMES[m.site.type];
     if (W.heightAt(p.x, p.z) < W.SEA + 0.6) return 'Küste';
     return W.biomeName(p.x, p.z);
   }
@@ -715,7 +722,8 @@ class Game {
     this.chunks.update(cam.position);
     this.field.update(cam.position, W.heightAt);
     this.scatter.rebuild();
-    this.sea.update(cam);
+    this.mega.update(cam.position, dt);
+    this.water.update(cam, W.heightAt);
     const covered = this.field.covers(cam.position.x, cam.position.z, 44);
     this.grass.mesh.visible = this.flowers.mesh.visible = covered;
     // vegetation
@@ -741,7 +749,7 @@ class Game {
   }
 
   render() {
-    this.pipeline.render(this.scene, this.player.camera, this.player.viewScene, this.player.viewCam, SUN_DIR, this.sun);
+    this.pipeline.render(this.scene, this.player.camera, this.player.viewScene, this.player.viewCam, SUN_DIR, this.sun, this.water);
   }
 }
 

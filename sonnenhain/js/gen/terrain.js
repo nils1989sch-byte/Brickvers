@@ -2,6 +2,7 @@
 // Everything here is a pure function of (seed, x, z): the same coordinates always give
 // the same height, biome, colours and object placement, on any thread.
 import { Simplex, makeSpline, clamp, lerp, smoothstep } from './simplex.js';
+import { SITE_CELL, SITE_INFO, proposeSite } from './sites.js';
 import { BIOMES, MOUNTAIN, climateWeights } from './biomes.js';
 
 export const SEA = -3.0;
@@ -75,7 +76,7 @@ export class TerrainGenerator {
     // continentalness -> base elevation (spline mapping: oceans, coasts, plains, uplands)
     this.contSpline = makeSpline([[-1, -70], [-0.55, -30], [-0.35, -6], [-0.22, 1], [-0.05, 4], [0.25, 9], [0.5, 20], [0.75, 38], [1, 60]]);
     this.w = new Float32Array(NB);
-    this.core = { h: 0, t: 0, m: 0, mtn: 0, w: this.w, path: 1e9, river: 1e9, rmask: 0, village: 1e9 };
+    this.core = { h: 0, t: 0, m: 0, mtn: 0, w: this.w, path: 1e9, river: 1e9, rmask: 0, village: 1e9, site: 1e9 };
     VILLAGE.h = 0;
     // village plateau height: average of the unflattened terrain around it
     let s = 0;
@@ -140,6 +141,14 @@ export class TerrainGenerator {
   // full terrain incl. village plateau, river and paths; fills o
   eval(x, z, o = this.core) {
     let h = this.raw(x, z, o);
+    // megastructure foundation pad
+    const st = this.siteAt(x, z);
+    o.site = 1e9;
+    if (st) {
+      const d = Math.hypot(x - st.x, z - st.z) - st.r;
+      o.site = d;
+      if (d < 80) h = lerp(h, st.h, (1 - smoothstep(-st.r * 0.25, 80, d)) * st.flat);
+    }
     // village plateau
     const dv = Math.hypot(x - VILLAGE.x, z - VILLAGE.z);
     o.village = dv;
@@ -162,6 +171,35 @@ export class TerrainGenerator {
     }
     o.h = h;
     return h;
+  }
+
+  // validated megastructure site of the cell containing (x, z), cached
+  siteAt(x, z) {
+    const ci = Math.floor(x / SITE_CELL), cj = Math.floor(z / SITE_CELL);
+    const key = (ci + 32768) * 65536 + (cj + 32768);
+    const c = this.sites || (this.sites = new Map());
+    let st = c.get(key);
+    if (st === undefined) {
+      st = proposeSite(this.seed, ci, cj);
+      if (st) {
+        const info = SITE_INFO[st.type];
+        st.r = info.r * st.s; st.flat = info.flat;
+        // base height: mean of the raw terrain over the footprint; reject sea, peaks, village, river
+        const sc = { h: 0, t: 0, m: 0, mtn: 0, w: new Float32Array(NB) };
+        let sum = this.raw(st.x, st.z, sc), mn = sum, mx = sum, n = 1;
+        for (let i = 0; i < 12; i++) {
+          const a = i / 12 * Math.PI * 2;
+          const v = this.raw(st.x + Math.cos(a) * st.r * 0.8, st.z + Math.sin(a) * st.r * 0.8, sc);
+          sum += v; n++; mn = Math.min(mn, v); mx = Math.max(mx, v);
+        }
+        st.h = sum / n - (st.type === 'wreck' ? 2 : 0.5);
+        const nearVillage = Math.hypot(st.x - VILLAGE.x, st.z - VILLAGE.z) < st.r + 260;
+        const nearRiver = riverMask(st.x) > 0 && Math.abs(st.z - streamZ(st.x)) < st.r + 90;
+        if (!st.fixed && (mn < SEA + 3 || st.h > 140 || mx - mn > 70 || nearVillage || nearRiver)) st = null;
+      }
+      c.set(key, st);
+    }
+    return st;
   }
 
   bankHeight(x) {
@@ -212,8 +250,12 @@ export class TerrainGenerator {
       r = lerp(r, dc[0] * (0.9 + n1 * 0.2), k); g = lerp(g, dc[1] * (0.9 + n1 * 0.2), k); b = lerp(b, dc[2], k);
     }
     const inVillage = 1 - smoothstep(VILLAGE.r - 6, VILLAGE.r + 1, o.village);
+    // trampled, dusty ground around megastructures
+    const pad = o.site < 40 ? 1 - smoothstep(-20, 40, o.site + (n1 - 0.5) * 20) : 0;
+    if (pad > 0) { r = lerp(r, 0.46, pad * 0.7); g = lerp(g, 0.41, pad * 0.7); b = lerp(b, 0.34, pad * 0.7); }
     // grass + flowers
     let grass = gd * (1 - rock) * (1 - snow) * (1 - beach) * (1 - dirt);
+    grass *= 1 - pad * 0.75;
     grass *= lerp(1, 0.28, inVillage) * (0.75 + 0.25 * n2);
     if (h < SEA + 0.3) grass = 0;
     let flowers = fl * smoothstep(0.5, 0.72, 0.5 + 0.5 * this.nDetail.fbm(x / 34 + 40, z / 34 - 9, 3));

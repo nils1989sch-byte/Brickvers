@@ -1,4 +1,4 @@
-// First-person player: input (mouse/keyboard/touch), movement, and the staff view model.
+// First-person player: input (mouse/keyboard/touch), movement, and the rifle view model.
 import * as THREE from 'three';
 
 export class Input {
@@ -88,50 +88,58 @@ export class Input {
   endFrame() { this.pressed.clear(); this.look.x = 0; this.look.y = 0; }
 }
 
-// ---------- staff view model ----------
-function staffModel() {
+// ---------- energy rifle view model ----------
+// An original bullpup-style plasma rifle: graphite body, orange shell, glowing energy cell.
+function rifleModel() {
   const g = new THREE.Group();
-  const wood = new THREE.MeshLambertMaterial({ color: '#6b4426', flatShading: true });
-  const woodL = new THREE.MeshLambertMaterial({ color: '#8a5a32', flatShading: true });
-  const leather = new THREE.MeshLambertMaterial({ color: '#4a2f22', flatShading: true });
-  const skin = new THREE.MeshLambertMaterial({ color: '#d9a27c', flatShading: true });
-  const sleeve = new THREE.MeshLambertMaterial({ color: '#3d4a2e', flatShading: true });
+  const M = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, ...o });
+  const graphite = M('#24272c'), graphiteL = M('#3a3f47'), shell = M('#e0772a'), shellD = M('#b55a1c'), steel = M('#8d939b'), rubber = M('#15171a');
   const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
-  // gnarled shaft built from offset segments
-  const segs = [[0, -0.5, 0.0], [0.012, -0.3, 0.02], [-0.008, -0.1, 0.0], [0.01, 0.1, -0.01], [0.0, 0.3, 0.01], [0.015, 0.48, 0.0]];
-  segs.forEach(([x, y, z], i) => add(new THREE.BoxGeometry(0.06 - i * 0.002, 0.22, 0.06), i % 2 ? wood : woodL, x, y, z, 0, i * 0.4, (i % 2 ? 0.04 : -0.03)));
-  // knots
-  add(new THREE.BoxGeometry(0.05, 0.05, 0.05), woodL, 0.035, 0.05, 0.02);
-  add(new THREE.BoxGeometry(0.04, 0.04, 0.04), wood, -0.03, 0.36, -0.02);
-  // gnarled hook: the shaft bends over and cradles the crystal from the right
-  add(new THREE.BoxGeometry(0.065, 0.2, 0.065), wood, 0.03, 0.66, 0, 0, 0, -0.12);
-  add(new THREE.BoxGeometry(0.06, 0.2, 0.06), woodL, 0.06, 0.84, 0, 0, 0, -0.05);
-  add(new THREE.BoxGeometry(0.055, 0.16, 0.06), wood, 0.05, 1.0, 0, 0, 0, 0.35);
-  add(new THREE.BoxGeometry(0.05, 0.12, 0.055), woodL, 0.0, 1.1, 0, 0, 0, 0.9);
-  add(new THREE.BoxGeometry(0.045, 0.09, 0.05), wood, -0.06, 1.1, 0, 0, 0, 1.6);
-  add(new THREE.BoxGeometry(0.04, 0.07, 0.045), wood, -0.085, 1.05, 0, 0, 0, 2.4);
-  // small twig holding the crystal from below-left
-  add(new THREE.BoxGeometry(0.035, 0.12, 0.04), wood, -0.04, 0.66, 0.01, 0, 0, 0.7);
-  // leaf sprouting from the hook
-  add(new THREE.BoxGeometry(0.07, 0.02, 0.11), new THREE.MeshLambertMaterial({ color: '#5f9a35', flatShading: true }), 0.11, 0.95, 0.03, 0.3, 0.4, -0.5);
-  // crystal, hanging in the hook
-  const crystalMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.08, 0.75, 0.14) });
-  const crystal = add(new THREE.OctahedronGeometry(0.075, 0), crystalMat, -0.035, 0.86, 0.01);
-  crystal.scale.set(0.7, 1.6, 0.7);
-  const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 1.5, 0.5) });
-  const core = add(new THREE.OctahedronGeometry(0.03, 0), coreMat, -0.035, 0.88, 0.04);
-  core.scale.set(1, 2, 1);
-  // leather wraps
-  add(new THREE.BoxGeometry(0.075, 0.04, 0.075), leather, 0, 0.56, 0);
-  add(new THREE.BoxGeometry(0.075, 0.04, 0.075), leather, 0, 0.6, 0, 0, 0.3, 0);
-  add(new THREE.BoxGeometry(0.072, 0.1, 0.072), leather, 0, -0.18, 0);
-  // hand + sleeve
+  const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  // receiver + stock (the gun points along -z)
+  add(B(0.085, 0.11, 0.62), graphite, 0, 0, 0.02);
+  add(B(0.09, 0.04, 0.3), shell, 0, 0.07, -0.1);                 // orange top shell
+  add(B(0.088, 0.035, 0.22), graphiteL, 0, 0.068, 0.15);
+  add(B(0.092, 0.03, 0.18), shellD, 0, 0.06, 0.25, 0.25, 0, 0);    // sloped rear of the shell
+  add(B(0.08, 0.13, 0.16), graphiteL, 0, -0.01, 0.38);            // butt
+  add(B(0.084, 0.15, 0.03), rubber, 0, -0.01, 0.47);              // butt pad
+  // front shroud: long angled slab like a blade
+  add(B(0.07, 0.09, 0.42), graphiteL, 0, 0.005, -0.47);
+  add(B(0.072, 0.02, 0.4), graphite, 0, 0.06, -0.46);
+  add(B(0.074, 0.018, 0.12), shell, 0, 0.03, -0.62);
+  add(B(0.066, 0.05, 0.12), graphite, 0, -0.03, -0.72, -0.35, 0, 0); // angled nose
+  for (let i = 0; i < 5; i++) add(B(0.074, 0.012, 0.02), rubber, 0, 0.02, -0.33 - i * 0.055); // heat slots
+  // barrel + emitter ring
+  add(new THREE.CylinderGeometry(0.016, 0.016, 0.16, 8).rotateX(Math.PI / 2), steel, 0, 0.0, -0.75);
+  const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 1.8, 2.6) });
+  const core = add(new THREE.TorusGeometry(0.022, 0.006, 6, 12), coreMat, 0, 0.0, -0.83);
+  // optic
+  add(B(0.05, 0.05, 0.14), graphite, 0, 0.13, -0.08);
+  add(B(0.06, 0.012, 0.1), steel, 0, 0.1, -0.08);
+  const lensMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 0.35, 0.2) });
+  add(B(0.034, 0.03, 0.005), lensMat, 0, 0.135, -0.152);
+  // energy cell (glows, pulses when firing)
+  const crystalMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.3, 1.4, 2.0) });
+  const crystal = add(B(0.03, 0.06, 0.16), crystalMat, 0.048, -0.005, 0.12);
+  add(B(0.036, 0.075, 0.02), steel, 0.046, -0.005, 0.2); add(B(0.036, 0.075, 0.02), steel, 0.046, -0.005, 0.04);
+  // magazine behind the grip (bullpup), trigger guard, grip
+  add(B(0.06, 0.16, 0.07), graphiteL, 0, -0.13, 0.17, -0.12, 0, 0);
+  add(B(0.064, 0.03, 0.074), shell, 0, -0.21, 0.18, -0.12, 0, 0);
+  add(B(0.05, 0.14, 0.055), rubber, 0, -0.12, -0.04, 0.32, 0, 0);
+  add(B(0.03, 0.012, 0.11), graphite, 0, -0.07, -0.11);
+  // decals: a white stripe and a small cyan status light
+  add(B(0.093, 0.012, 0.09), M('#e8e6e0'), 0, 0.085, 0.12);
+  const led = add(B(0.01, 0.01, 0.01), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 2.5, 1.2) }), -0.046, 0.03, -0.02);
+  // gloved hands + armoured sleeve
+  const glove = M('#30343a'), sleeve = M('#5b6470'), pad = M('#c86a26');
   const hand = new THREE.Group(); g.add(hand);
-  const h1 = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.12, 0.11), skin); h1.position.set(0.01, -0.18, 0.02); hand.add(h1);
-  const h2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.12), skin); h2.position.set(-0.05, -0.13, 0.03); hand.add(h2);
-  const sl = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.34, 0.15), sleeve); sl.position.set(0.04, -0.42, 0.05); sl.rotation.x = 0.25; hand.add(sl);
-  const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.05, 0.16), leather); cuff.position.set(0.03, -0.27, 0.03); cuff.rotation.x = 0.25; hand.add(cuff);
-  return { group: g, crystal, crystalMat, core, coreMat };
+  const h1 = new THREE.Mesh(B(0.09, 0.1, 0.1), glove); h1.position.set(0.0, -0.13, -0.04); hand.add(h1);
+  const sl = new THREE.Mesh(B(0.12, 0.12, 0.34), sleeve); sl.position.set(0.04, -0.2, 0.16); sl.rotation.x = -0.35; hand.add(sl);
+  const sp = new THREE.Mesh(B(0.13, 0.04, 0.12), pad); sp.position.set(0.04, -0.14, 0.12); sp.rotation.x = -0.35; hand.add(sp);
+  const fore = new THREE.Group(); g.add(fore);
+  const h2 = new THREE.Mesh(B(0.1, 0.07, 0.12), glove); h2.position.set(-0.03, -0.06, -0.42); fore.add(h2);
+  const sl2 = new THREE.Mesh(B(0.11, 0.11, 0.4), sleeve); sl2.position.set(-0.16, -0.15, -0.25); sl2.rotation.set(-0.2, -0.6, 0); fore.add(sl2);
+  return { group: g, crystal, crystalMat, core, coreMat, led, muzzle: new THREE.Vector3(0, 0.0, -0.86) };
 }
 
 export class Player {
@@ -146,14 +154,15 @@ export class Player {
     this.level = 1; this.xp = 0;
     this.maxHp = 120; this.hp = 120;
     this.maxMp = 100; this.mp = 100;
-    this.camera = new THREE.PerspectiveCamera(68, 1, 0.1, 3400);
+    this.camera = new THREE.PerspectiveCamera(68, 1, 0.1, 4600);
     this.camera.rotation.order = 'YXZ';
     this.viewCam = new THREE.PerspectiveCamera(55, 1, 0.01, 10);
     this.viewScene = new THREE.Scene();
     const hemi = new THREE.HemisphereLight('#dfe8ff', '#6b5a3a', 0.9); this.viewScene.add(hemi);
     this.viewSun = new THREE.DirectionalLight('#fff0d6', 1.3); this.viewScene.add(this.viewSun);
-    this.viewGlow = new THREE.PointLight('#6dff7a', 0.05, 0.6, 2); this.viewScene.add(this.viewGlow);
-    this.staff = staffModel();
+    this.viewGlow = new THREE.PointLight('#6fd8ff', 0.05, 0.8, 2); this.viewScene.add(this.viewGlow);
+    this.staff = rifleModel();
+    this.staff.group.scale.setScalar(0.42);
     this.viewScene.add(this.staff.group);
     this.sway = new THREE.Vector2();
     this.castAnim = 0;
@@ -211,30 +220,31 @@ export class Player {
     this.camera.position.set(this.pos.x, this.pos.y + this.eye + by - (this.alive ? 0 : 1.2), this.pos.z);
     this.camera.rotation.set(this.pitch, this.yaw, Math.sin(this.bob) * 0.006 * this.bobAmt + (this.alive ? 0 : 0.4));
 
-    // view model
-    this.castAnim = Math.max(0, this.castAnim - dt * 3.2);
-    const ca = Math.sin(Math.min(1, this.castAnim) * Math.PI);
+    // view model: hip-fire pose, sway, bob, recoil kick
+    this.castAnim = Math.max(0, this.castAnim - dt * 5);
+    const k = this.castAnim * this.castAnim;
     const g = this.staff.group;
+    const side = 0.17 * Math.min(1, Math.max(0.7, this.viewCam.aspect / 1.4));
     g.position.set(
-      0.4 * Math.min(1, Math.max(0.64, this.viewCam.aspect / 1.4)) + Math.sin(this.bob) * 0.018 * this.bobAmt - this.sway.x * 0.05,
-      -0.6 + Math.abs(Math.cos(this.bob)) * 0.02 * this.bobAmt + this.sway.y * 0.05 + ca * 0.08,
-      -1.0 - ca * 0.18,
+      side + Math.sin(this.bob) * 0.012 * this.bobAmt - this.sway.x * 0.03,
+      -0.15 + Math.abs(Math.cos(this.bob)) * 0.012 * this.bobAmt + this.sway.y * 0.03 + k * 0.012,
+      -0.5 + k * 0.05,
     );
-    g.rotation.set(-0.22 - ca * 0.5 + this.sway.y * 0.2, -0.25 + this.sway.x * 0.25, -0.03 + Math.sin(this.bob) * 0.02 * this.bobAmt);
+    g.rotation.set(0.05 + k * 0.16 + this.sway.y * 0.12, 0.1 + this.sway.x * 0.15, -0.04 + Math.sin(this.bob) * 0.012 * this.bobAmt);
     g.visible = this.alive;
     const t = performance.now() * 0.001;
-    const pulse = 1 + Math.sin(t * 3) * 0.12 + ca * 1.4;
-    this.staff.crystalMat.color.setRGB(0.08 * pulse, 0.75 * pulse, 0.14 * pulse);
-    this.staff.crystal.rotation.y = t * 0.8;
-    this.staff.core.rotation.y = -t * 1.3;
-    this.viewGlow.position.copy(g.position).add(new THREE.Vector3(-0.03, 0.86, 0.1));
-    this.viewGlow.intensity = 0.04 + ca * 0.5;
+    const pulse = 1 + Math.sin(t * 2.4) * 0.15 + k * 2.5;
+    this.staff.crystalMat.color.setRGB(0.25 * pulse, 1.2 * pulse, 1.9 * pulse);
+    this.staff.coreMat.color.setRGB(0.4 + k * 3, 1.6 + k * 3, 2.4 + k * 3);
+    this.staff.led.visible = Math.sin(t * 3) > -0.6;
+    this.viewGlow.position.copy(this.staff.muzzle).multiplyScalar(g.scale.x).applyEuler(g.rotation).add(g.position);
+    this.viewGlow.intensity = 0.02 + k * 1.2;
   }
 
   crystalWorld(out = new THREE.Vector3()) {
-    // approximate crystal position in world space for spawning projectiles
-    const local = this.staff.group.position.clone().add(new THREE.Vector3(0, 0.75, 0));
-    local.z *= 0.9;
+    // muzzle position in world space for spawning projectiles
+    const g = this.staff.group;
+    const local = this.staff.muzzle.clone().multiplyScalar(g.scale.x).applyEuler(g.rotation).add(g.position);
     return out.copy(local).applyEuler(this.camera.rotation).add(this.camera.position);
   }
 }

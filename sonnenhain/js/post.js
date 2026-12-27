@@ -20,6 +20,8 @@ export class Pipeline {
     this.sceneRT = rt({ magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter, depthBuffer: true });
     this.sceneRT.depthTexture = new THREE.DepthTexture(4, 4, THREE.FloatType);
     this.raysRT = rt();
+    // opaque scene colour + eye depth, read by the water pass for refraction and absorption
+    this.copyRT = rt({ magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter });
     this.volRT = rt();
     this.bloomA = [rt(), rt()]; // half res ping-pong
     this.bloomB = [rt(), rt()]; // quarter res ping-pong
@@ -27,6 +29,14 @@ export class Pipeline {
     this.tri = fsTriangle();
     this.quad = new THREE.Mesh(this.tri); this.quad.frustumCulled = false;
     this.fsScene = new THREE.Scene(); this.fsScene.add(this.quad);
+
+    this.copyMat = this.mat({ tColor: { value: this.sceneRT.texture }, tDepth: { value: this.sceneRT.depthTexture }, uNear: { value: 0.1 }, uFar: { value: 1000 } }, /* glsl */`
+      uniform sampler2D tColor, tDepth; uniform float uNear, uFar; varying vec2 vUv;
+      void main(){
+        float d = texture2D(tDepth, vUv).r * 2.0 - 1.0;
+        float z = 2.0 * uNear * uFar / (uFar + uNear - d * (uFar - uNear));
+        gl_FragColor = vec4(texture2D(tColor, vUv).rgb, z);
+      }`);
 
     // --- screen-space rays from bright sky pixels ---
     this.raysMat = this.mat({
@@ -163,6 +173,8 @@ export class Pipeline {
 
   setSize(w, h) {
     this.sceneRT.setSize(w, h);
+    this.copyRT.setSize(w, h);
+    this.size = new THREE.Vector2(w, h);
     const hw = Math.max(2, Math.floor(w / 2)), hh = Math.max(2, Math.floor(h / 2));
     const qw = Math.max(2, Math.floor(w / 4)), qh = Math.max(2, Math.floor(h / 4));
     this.raysRT.setSize(hw, hh);
@@ -176,12 +188,25 @@ export class Pipeline {
     this.raysMat.uniforms.uAspect.value = w / h;
   }
 
-  render(scene, camera, viewScene, viewCam, sunDir, sun) {
+  render(scene, camera, viewScene, viewCam, sunDir, sun, water) {
     const r = this.renderer;
     this.frame++;
     r.setRenderTarget(this.sceneRT);
     r.clear();
     r.render(scene, camera);
+
+    // water: copy the opaque result, then draw the surfaces on top (depth-tested, writing depth)
+    if (water && water.scene.children.some((o) => o.visible)) {
+      this.copyMat.uniforms.uNear.value = camera.near; this.copyMat.uniforms.uFar.value = camera.far;
+      this.pass(this.copyMat, this.copyRT);
+      water.shared.tScene.value = this.copyRT.texture;
+      water.shared.uRes.value.copy(this.size);
+      water.scene.fog = scene.fog;
+      r.setRenderTarget(this.sceneRT);
+      r.autoClear = false;
+      r.render(water.scene, camera);
+      r.autoClear = true;
+    }
 
     // sun on screen
     const sp = new THREE.Vector3().copy(sunDir).multiplyScalar(1000).add(camera.position).project(camera);

@@ -35,7 +35,7 @@ export function scatterChunk(gen, x0, z0, size) {
     const x = (cx + hash3(seed + 1, cx, cz)) * CELL;
     const z = (cz + hash3(seed + 2, cx, cz)) * CELL;
     gen.eval(x, z, o);
-    if (o.village < VILLAGE.r + 12 || o.path < 3.5 || o.river < 7 * Math.max(0.3, o.rmask)) continue;
+    if (o.site < 12 || o.village < VILLAGE.r + 12 || o.path < 3.5 || o.river < 7 * Math.max(0.3, o.rmask)) continue;
     // blended per-type probabilities for this spot
     probs.fill(0);
     const km = clamp((o.mtn - 0.05) / 0.55, 0, 1);

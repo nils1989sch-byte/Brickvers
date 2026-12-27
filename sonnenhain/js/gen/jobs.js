@@ -80,20 +80,36 @@ export function buildChunk({ x0, z0, size, res, scatter, river }) {
   const out = { pos, nor, col, grs, idx: idx.subarray(0, p) };
   const transfer = [pos.buffer, nor.buffer, col.buffer, grs.buffer, idx.buffer];
 
-  // river ribbon crossing this chunk (sampled on a global 2 m grid -> seamless)
+  // river surface crossing this chunk: a strip sampled on a global 1 m grid (seamless between
+  // chunks), several vertices across so the shader can ripple it, plus the flow direction
   if (river) {
-    const rp = [];
-    const step = 2;
+    const NS = 6, step = 1;
+    const pos = [], flow = [];
+    let rows = 0;
     for (let x = Math.floor(x0 / step) * step; x <= x0 + size + 0.001; x += step) {
       const m = riverMask(x);
       const sz = streamZ(x);
-      if (m <= 0 || sz < z0 - 8 || sz > z0 + size + 8) continue;
+      if (m <= 0 || sz < z0 - 10 || sz > z0 + size + 10) { if (rows) break; continue; }
       const dz = streamZ(x + 0.5) - streamZ(x - 0.5);
-      const l = Math.hypot(dz, 1), W = 4.6 * Math.min(1, m * 1.5);
+      const l = Math.hypot(dz, 1), W = 7.0 * Math.max(0.35, m);
       const y = gen.streamLevel(x);
-      rp.push(x - x0 + dz / l * W, y, sz - z0 - 1 / l * W, x - x0 - dz / l * W, y, sz - z0 + 1 / l * W);
+      for (let k = 0; k <= NS; k++) {
+        const t = k / NS * 2 - 1; // -1 .. 1 across
+        pos.push(x - x0 + dz / l * W * t, y, sz - z0 - 1 / l * W * t);
+        flow.push(1 / l, dz / l);
+      }
+      rows++;
     }
-    if (rp.length >= 12) { out.river = new Float32Array(rp); transfer.push(out.river.buffer); }
+    if (rows >= 2) {
+      const idx = [];
+      for (let r = 0; r < rows - 1; r++) for (let k = 0; k < NS; k++) {
+        const a = r * (NS + 1) + k, b = a + NS + 1;
+        // counter-clockwise seen from above (normal +y)
+        idx.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+      out.river = { pos: new Float32Array(pos), flow: new Float32Array(flow), idx: new Uint16Array(idx) };
+      transfer.push(out.river.pos.buffer, out.river.flow.buffer, out.river.idx.buffer);
+    }
   }
   if (scatter) { out.scatter = scatterChunk(gen, x0, z0, size); transfer.push(out.scatter.buffer); }
   return { out, transfer };
