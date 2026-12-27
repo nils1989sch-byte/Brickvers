@@ -2693,9 +2693,13 @@ var Materials=(()=>{
  }
 
  // ---------- actors: hit flash and dissolve ----------
+ // Uniform tables of compiled actor materials. A pooled material is not compiled
+ // again, so its next owner must be bound here or it keeps the corpse's fwBurn=1.
+ const compiled=new WeakMap();
  const ACTOR_HEAD='uniform float fwHit,fwBurn;\n';
  function actorCompile(shader){
   const u=own.get(this);common(shader,false);Object.assign(shader.uniforms,u);
+  compiled.set(this,shader.uniforms);
   shader.fragmentShader=ACTOR_HEAD+shader.fragmentShader
    .replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
     // Dissolve: threshold world-anchored noise, keep a thin glowing rim.
@@ -2721,7 +2725,8 @@ var Materials=(()=>{
    if(!swap.has(m.material)){
     const key=m.material.uuid;let c=pool.get(key)?.pop();
     if(!c){c=m.material.clone();c.onBeforeCompile=actorCompile;c.customProgramCacheKey=()=>'fw-actor';c.userData.fwBase=key;}
-    own.set(c,u);swap.set(m.material,c);mats.push([c,m.material]);
+    own.set(c,u);if(compiled.has(c))Object.assign(compiled.get(c),u);
+    swap.set(m.material,c);mats.push([c,m.material]);
    }
    m.material=swap.get(m.material);
   });
@@ -9842,7 +9847,7 @@ const CLASSES={
   front:.5,grip:[1,1],rear:1,drag:[2.2,3.6],sink:0,assist:9,mass:2.2,armor:1,thirst:1,wheels:[[-1.65,.89],[1.65,.89]]},
  // Rear-driven saloon on all-season tyres: quick on the road, loose in snow.
  sedan:{power:8.6,brake:13,reverse:6,back:7,top:33,topOff:12.5,offPower:.7,lock:.6,a:1.35,b:1.5,h:.52,k2:2,
-  front:.1,grip:[1.05,.78],rear:1,drag:[1.6,4.4],sink:.9,assist:8,mass:1.5,armor:1,thirst:.8,wheels:[[-1.38,.83],[1.42,.83]]},
+  front:.1,grip:[1.05,.78],rear:1.12,drag:[1.6,4.4],sink:.9,assist:8,mass:1.5,armor:1,thirst:.8,wheels:[[-1.38,.83],[1.42,.83]]},
  // Front-driven estate: forgiving, understeers, moderate in snow.
  wagon:{power:7.1,brake:12.5,reverse:6,back:7,top:28,topOff:13.5,offPower:.8,lock:.6,a:1.4,b:1.55,h:.58,k2:2.2,
   front:.9,grip:[1,.9],rear:1.08,drag:[1.9,4],sink:.6,assist:9,mass:1.6,armor:1,thirst:.85,wheels:[[-1.38,.83],[1.42,.83]]},
@@ -9851,7 +9856,7 @@ const CLASSES={
   front:.5,grip:[1,1.15],rear:1,drag:[2.2,2.6],sink:.15,assist:9,mass:2.3,armor:.9,thirst:1.2,wheels:[[-1.42,.9],[1.42,.9]]},
  // Police interceptor: strongest engine and top speed, rear-driven, light bar.
  police:{power:9.8,brake:14,reverse:6.4,back:8,top:37,topOff:14,offPower:.72,lock:.6,a:1.45,b:1.55,h:.55,k2:2.3,
-  front:.1,grip:[1.08,.85],rear:1.05,tc:.8,drag:[1.6,4.2],sink:.8,assist:9,mass:1.8,armor:.95,thirst:1.1,wheels:[[-1.38,.83],[1.42,.83]]},
+  front:.1,grip:[1.08,.85],rear:1.15,tc:.6,drag:[1.6,4.2],sink:.8,assist:9,mass:1.8,armor:.95,thirst:1.1,wheels:[[-1.38,.83],[1.42,.83]]},
  // Plough truck with chains: slow, very heavy, clears a wide lane.
  plow:{power:5,brake:9.5,reverse:4.5,back:6,top:19,topOff:15.5,offPower:1,lock:.5,a:1.55,b:1.85,h:1.1,k2:3.4,
   front:.5,grip:[.95,1.2],rear:1,drag:[2.8,1.6],sink:0,assist:10,mass:9,armor:.45,thirst:1.8,wheels:[[-2,1],[1.75,1]],plough:1.45},
@@ -9862,7 +9867,9 @@ const CLASSES={
  sled:{power:9.2,brake:8,reverse:3,back:4,top:15,topOff:23,offPower:1,roadPower:.6,lock:.5,a:.85,b:.9,h:.45,k2:.9,
   front:0,grip:[.6,1.25],rear:1.3,tc:.75,drag:[3.4,1.2],sink:0,assist:14,mass:.3,armor:1.4,thirst:.7,wheels:[[-.55,.2],[1.02,.48]]}
 };
-const ASSIST={from:.5,rate:9};
+// Stability: yaw is bled off past `from` rad of body slip; `tc` is the default
+// share of tyre grip the engine may use, the rest is kept for cornering.
+const ASSIST={from:.14,rate:9,tc:.65};
 const RIG=CLASSES.pickup; // legacy name for the pickup's handling
 const spec=s=>Actors.VEHICLES[s.kind]||Actors.VEHICLES.pickup;
 const handling=s=>CLASSES[s.kind]||RIG;
@@ -10034,9 +10041,9 @@ caseLabel=function(){
 // Friction coefficient of the ground and the class's tyre factor for it.
 function grip(x,z,s=null){
  let mu,hard=true;
- if(bridge(x,z))mu=.72; // glazed deck
- else if(roadDist(x,z)<4.4)mu=1;
- else{hard=false;mu=seaDist(x,z)<18||bank(x,z)<4?.5:.64;} // frozen shore, packed snow
+ if(bridge(x,z))mu=.95; // glazed deck
+ else if(roadDist(x,z)<4.4)mu=1.25;
+ else{hard=false;mu=seaDist(x,z)<18||bank(x,z)<4?.66:.84;} // frozen shore, packed snow
  return s?mu*handling(s).grip[hard?0:1]:mu;
 }
 // Lateral tyre force over slip angle: linear, peak near .15 rad. The front
@@ -10079,7 +10086,8 @@ function drive(dt){
  if(stop){const s=Math.sign(u),k=min(stop,abs(u)/dt);fxF-=s*k*.64;fxR-=s*k*.36;}
  if(park&&abs(u)<5){const k=min(C.brake,abs(u)/dt);fxF-=Math.sign(u)*k*.64;}
  // Traction control keeps some of the driven tyres' grip for cornering.
- if(C.tc&&push){fxF=clamp(fxF,-cf*C.tc,cf*C.tc);fxR=clamp(fxR,-cr*C.tc,cr*C.tc);}
+ const tc=min(C.tc??1,ASSIST.tc);
+ if(push){fxF=clamp(fxF,-cf*tc,cf*tc);fxR=clamp(fxR,-cr*tc,cr*tc);}
  fxF=clamp(fxF,-cf,cf);fxR=clamp(fxR,-cr,cr);
  const cd=cos(delta),sd=sin(delta);
  const vf=w+car.spin*C.a,along=u*cd+vf*sd,across=-u*sd+vf*cd;
@@ -10090,7 +10098,7 @@ function drive(dt){
  let fyR;
  if(park){
   // Locked rear wheels slide against their contact velocity.
-  const sl=hypot(u,vr),k=cr*.85;
+  const sl=hypot(u,vr),k=cr*1.05;
   fxR=sl>.05?clamp(-u/sl*k,-abs(u)/dt*.5,abs(u)/dt*.5):0;
   fyR=sl>.05?clamp(-vr/sl*k,-abs(vr)/dt*.5,abs(vr)/dt*.5):0;
  }else{
@@ -10113,10 +10121,10 @@ function drive(dt){
  const drag=(push||stop?.25+(road?0:C.sink):road?C.drag[0]:C.drag[1])+.0012*u*u+(u>limit?4:0)+belly*9;
  au-=Math.sign(u)*min(abs(u)/dt,drag);
  car.spin+=(C.a*(fxF*sd+fyF*cd)-C.b*fyR)/C.k2*dt;
- // Drift assist: past ~30 degrees of body slip, bleed off yaw so a held
- // slide settles into a drift instead of a spin. Off while the handbrake is held.
+ // Drift assist: past ~8 degrees of body slip, bleed off yaw so the
+ // car stays in line under power. Off while the handbrake is held.
  const beta=Math.atan2(w,max(abs(u),.1)),excess=abs(beta)-ASSIST.from;
- if(!park&&u>3&&excess>0)car.spin-=Math.sign(car.spin)*min(abs(car.spin),C.assist*excess*dt);
+ if(!park&&u>3&&excess>0)car.spin-=Math.sign(car.spin)*min(abs(car.spin),C.assist*2.5*excess*dt);
  car.vx+=(au*ax+aw*az)*dt;car.vz+=(au*az-aw*ax)*dt;
  if(!push&&hypot(car.vx,car.vz)<.25&&abs(car.spin)<.3){car.vx=car.vz=car.spin=0;}
  car.ax=mix(car.ax,au,1-Math.exp(-9*dt));car.ay=mix(car.ay,aw,1-Math.exp(-9*dt));

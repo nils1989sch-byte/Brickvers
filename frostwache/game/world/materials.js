@@ -284,9 +284,13 @@ var Materials=(()=>{
  }
 
  // ---------- actors: hit flash and dissolve ----------
+ // Uniform tables of compiled actor materials. A pooled material is not compiled
+ // again, so its next owner must be bound here or it keeps the corpse's fwBurn=1.
+ const compiled=new WeakMap();
  const ACTOR_HEAD='uniform float fwHit,fwBurn;\n';
  function actorCompile(shader){
   const u=own.get(this);common(shader,false);Object.assign(shader.uniforms,u);
+  compiled.set(this,shader.uniforms);
   shader.fragmentShader=ACTOR_HEAD+shader.fragmentShader
    .replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
     // Dissolve: threshold world-anchored noise, keep a thin glowing rim.
@@ -312,7 +316,8 @@ var Materials=(()=>{
    if(!swap.has(m.material)){
     const key=m.material.uuid;let c=pool.get(key)?.pop();
     if(!c){c=m.material.clone();c.onBeforeCompile=actorCompile;c.customProgramCacheKey=()=>'fw-actor';c.userData.fwBase=key;}
-    own.set(c,u);swap.set(m.material,c);mats.push([c,m.material]);
+    own.set(c,u);if(compiled.has(c))Object.assign(compiled.get(c),u);
+    swap.set(m.material,c);mats.push([c,m.material]);
    }
    m.material=swap.get(m.material);
   });

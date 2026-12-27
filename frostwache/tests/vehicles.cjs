@@ -146,7 +146,8 @@ function scenarios(){
  assert.ok(S.sedan.snow<S.sedan.road*.5,'the saloon bogs down in snow');
  assert.ok(S.suv.brake<S.wagon.brake&&S.wagon.brake<S.sedan.brake,'snow braking: SUV shortest, saloon longest');
  assert.ok(S.suv.lateral>S.sedan.lateral,'the 4x4 corners harder on snow than the saloon');
- assert.ok(S.sedan.slide>S.wagon.slide+.3,'rear-driven saloon oversteers in snow, the front-driven wagon does not');
+ assert.ok(S.sedan.slide>S.wagon.slide+.04,'rear-driven saloon is a little livelier in snow than the front-driven wagon');
+ for(const k in S)assert.ok(S[k].slide<.3,k+' holds its line at full lock and full throttle in snow');
  assert.ok(S.sled.lateral>S.sedan.lateral&&S.sled.slide<.3,'the snowmobile carves on snow');
  const spread=Object.values(S).map(x=>x.road);
  assert.ok(Math.max(...spread)/Math.min(...spread)>2.5,'classes cover a wide speed range');
