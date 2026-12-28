@@ -116,7 +116,7 @@ Esc oder P              Pause oder weiterspielen
 
 Einstellungen
 
-Im Startbildschirm und im Pausemenü: Lautstärke, Grafik, Schatten,
+Im Startbildschirm und im Pausemenü: Lautstärke, Zombie-Laute, Grafik, Schatten,
 Menge der Zombies, Blut, Kamerawackeln, Vibration, Größe der Anzeigen
 und Bildrate. Sie bleiben im Browser gespeichert.
 

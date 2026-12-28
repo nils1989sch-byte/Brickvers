@@ -103,6 +103,66 @@
     heelRotation.setFromEuler(heelEuler.set(pitch,toe,0,'YXZ'));
     boot.quaternion.copy(thigh.quaternion).multiply(shin.quaternion).invert().multiply(heelRotation);
   }
+  const blow=w=>{const k=w?w.k:0;return {k,turn:w?w.side:0,wind:smooth(0,.3,k)*(1-smooth(.35,.46,k)),land:smooth(.36,.48,k)*(1-smooth(.64,1,k))};};
+  // The axe in both hands. Its keyframes are places in shoulder space (y up,
+  // z ahead, -x the right hand): the left hand at the end of the shaft, the way
+  // the shaft points, where the edge looks, and how far up the right hand holds.
+  // At rest it lies across the chest, head by the right shoulder; for a blow it
+  // goes over a shoulder, the right hand slides down and it lands across the body.
+  const HOLD={at:[.14,-.4,.23],to:[-.5,.8,.3],edge:[-.55,-.15,.8],grip:.4};
+  const RUN={at:[.16,-.36,.2],to:[-.74,.55,.38],edge:[-.3,-.3,.9],grip:.42};
+  const LOW={at:[.13,-.3,.3],to:[-.62,.42,.66],edge:[-.3,-.75,.6],grip:.4};
+  const BLOW=[[.3,{at:[-.03,.1,.27],to:[-.42,.62,-.62],edge:[0,.4,1],grip:.32}],[.35,{at:[-.03,.12,.27],to:[-.42,.6,-.66],edge:[0,.4,1],grip:.32}],
+    [.4,{at:[-.02,.08,.4],to:[-.22,.8,.55],edge:[.05,-.5,1],grip:.24}],[.445,{at:[.0,-.17,.42],to:[.02,-.03,1],edge:[.12,-1,0],grip:.17}],
+    [.54,{at:[.05,-.36,.27],to:[.46,-.56,.68],edge:[.5,-.7,-.6],grip:.15}],[.66,{at:[.06,-.37,.26],to:[.5,-.6,.6],edge:[.5,-.7,-.6],grip:.15}]];
+  function axeman(axe,arms){
+    const V=()=>new T.Vector3(),at=V(),to=V(),edge=V(),hand=V(),x=V(),y=V(),z=V(),bend=V(),elbow=V(),M=new T.Matrix4(),q=new T.Quaternion(),q2=new T.Quaternion();
+    const basis=(out,along,normal)=>out.setFromRotationMatrix(M.makeBasis(along,normal,z.crossVectors(along,normal)));
+    // Rest frames of upper arm and forearm; both bend about the same axis.
+    for(const a of arms){
+      const n=a.e.clone().sub(a.u).cross(a.h.clone().sub(a.e)).normalize(),u=a.e.clone().sub(a.u),f=a.h.clone().sub(a.e);
+      a.l1=u.length();a.l2=f.length()+.07;a.up=basis(new T.Quaternion(),u.normalize(),n).invert();a.low=basis(new T.Quaternion(),f.normalize(),n).invert();
+    }
+    const now={at:[0,0,0],to:[0,0,0],edge:[0,0,0],grip:0};
+    const mix=(A,B,k)=>{for(const n of ['at','to','edge'])for(let i=0;i<3;i++)now[n][i]=A[n][i]+(B[n][i]-A[n][i])*k;now.grip=A.grip+(B.grip-A.grip)*k;return now;};
+    const copy=p=>({at:[...p.at],to:[...p.to],edge:[...p.edge],grip:p.grip});
+    // One arm: shoulder to the hand on the shaft, elbow down and outwards.
+    function reach(a,goal){
+      const S=a.sleeve.position;x.copy(goal).sub(S);
+      const full=a.l1+a.l2-.004,d=clamp(x.length(),.12,full);x.normalize();
+      const c=(a.l1*a.l1+d*d-a.l2*a.l2)/(2*a.l1*d),s=Math.sqrt(Math.max(0,1-c*c));
+      bend.set(a.s*.55,-1,-.25);bend.addScaledVector(x,-bend.dot(x)).normalize();
+      elbow.copy(x).multiplyScalar(c).addScaledVector(bend,s); // unit vector along the upper arm
+      hand.copy(x).multiplyScalar(d).addScaledVector(elbow,-a.l1).normalize();
+      y.crossVectors(elbow,hand).normalize();
+      a.sleeve.quaternion.copy(basis(q,elbow,y).multiply(a.up));
+      a.fore.quaternion.copy(a.sleeve.quaternion).invert().multiply(basis(q2,hand,y).multiply(a.low));
+    }
+    let held=false;
+    return (phase,speed,motion)=>{
+      if(!motion.axe||motion.climb){
+        if(held){held=false;for(const a of arms){a.sleeve.quaternion.identity();a.fore.quaternion.identity();}}
+        if(!motion.axe)return;
+      }
+      held=true;
+      const run=smooth(3.4,6,motion.pace||0),low=motion.low||0,time=motion.time||0;
+      let base=copy(mix(HOLD,RUN,run));base=copy(mix(base,LOW,low));
+      const step=smooth(0,.1,speed);
+      base.at[1]+=.007*Math.sin(time*2.7)+step*(.013+.02*run)*Math.cos(2*phase);base.at[0]+=step*.02*Math.sin(phase);base.to[0]+=step*.07*Math.sin(phase);
+      const w=motion.swing;let p=base;
+      if(w){
+        const side=w.side,keys=[[0,base],...BLOW.map(([k,f])=>[k,side>0?f:{...f,at:[-f.at[0],f.at[1],f.at[2]],to:[-f.to[0],f.to[1],f.to[2]],edge:[-f.edge[0],f.edge[1],f.edge[2]]}]),[1,base]];
+        let i=1;while(i<keys.length-1&&keys[i][0]<w.k)i++;
+        const [a,A]=keys[i-1],[b,B]=keys[i],u=clamp((w.k-a)/(b-a),0,1);p=mix(A,B,i===1||i===keys.length-1?smooth(0,1,u):u);
+      }
+      at.fromArray(p.at);to.fromArray(p.to).normalize();edge.fromArray(p.edge);edge.addScaledVector(to,-edge.dot(to)).normalize();
+      // Model: head at -z, edge at -y, middle of the shaft in the origin.
+      z.copy(to).negate();y.copy(edge).negate();x.crossVectors(y,z);
+      axe.quaternion.setFromRotationMatrix(M.makeBasis(x,y,z));axe.position.copy(at).addScaledVector(to,.37);
+      const grip=p.grip;
+      for(const a of arms)reach(a,edge.copy(at).addScaledVector(to,a.s<0?grip:0));
+    };
+  }
   function heroMotion(hip,torso,head,upper,scarf,legs){
     let heading=0,lastTime=-1,facing=1;
     return (phase,speed,shoot=0,reload=0,motion={})=>{
@@ -183,13 +243,11 @@
       upper.position.set(0,.485+.004*breath-.14*(height-.875),-.059*shoot);
       upper.rotation.set(.052-lean+.027*weight+.007*breath-.13*shoot+.64*load,
         -.82*counter,-.77*roll-.42*load,'YXZ');
-      if(motion.axe){
-        // Carried across the body; a blow winds up over one shoulder and comes
-        // down across to the other hip, with the trunk behind it.
-        const blow=motion.swing,k=blow?blow.k:0,wind=smooth(0,.32,k)*(1-smooth(.34,.5,k)),land=smooth(.36,.5,k)*(1-smooth(.62,1,k)),turn=blow?blow.side:0;
-        upper.rotation.x+=-.42*(1-wind-land)-1.75*wind+.62*land;upper.rotation.y+=.2*(1-wind-land)+turn*(.75*wind-.8*land);upper.rotation.z+=turn*(.25*wind+.35*land);
-        upper.position.y+=.07*wind-.03*land;upper.position.z+=.05*land;
-        torso.rotation.y+=turn*(.32*wind-.42*land);torso.rotation.x+=-.14*wind+.3*land;head.rotation.y-=turn*(.32*wind-.42*land);head.rotation.x-=.25*land;
+      if(motion.axe){ // the trunk behind the blow; the arms follow in axeman()
+        const {wind,land,turn}=blow(motion.swing);
+        torso.rotation.y+=turn*(.42*land-.4*wind);torso.rotation.x+=.24*land-.13*wind;
+        head.rotation.y-=turn*(.36*land-.36*wind);head.rotation.x+=.1*wind-.2*land;
+        upper.rotation.x+=.1*land;upper.position.z+=.04*land;
       }
       if(climb){torso.rotation.x+=.42*effort;upper.rotation.x-=1.75*grab+.35*effort;upper.position.y+=.05*grab;}
       scarf.rotation.set(.053+.52*speed+.12*speed*Math.sin(2*phase-.47),
@@ -197,27 +255,66 @@
     };
   }
 
-  function zombieMotion(type,hip,torso,head,limbs,arms,base=.909,slump=.24+.055*type){
-    return (phase,speed,shoot=0,reload=0)=>{
-      const stride=Math.sin(phase), run=.76, sway=Math.sin(phase+.3*type), load=Math.sin(PI*reload);
-      hip.position.y=base-.037*speed*(1-Math.abs(Math.cos(phase)))-.004*Math.sin(phase*.5);
-      hip.rotation.z=-sway*speed*.091;
-      torso.rotation.x=slump+.1*speed-.095*shoot+.045*load;
-      torso.rotation.y=.097*stride*speed;
-      head.rotation.x=(slump<.2?-.2:.12)-.045*speed+.2*load;
-      head.rotation.z=Math.sin(type*2.7)*.267;
-      head.rotation.y=-torso.rotation.y;
+  // Walks of the infected. amp: length of step, knee: how far it bends, lean and
+  // head: stoop, roll: hips, twist: shoulders, limp: a leg that drags,
+  // surge/weave: uneven pace and line (stride in play.js), tilt: head on the side.
+  // arm: [lift, swing, away from the body, elbow]; a: right or left at random, b: the other.
+  const GAITS={
+    reach:  {amp:.42,knee:.9,lean:.17,head:.05,roll:.07,twist:.05,a:[1.32,.1,.1,.22],b:[1.12,.14,.14,.36]},
+    shuffle:{amp:.27,knee:.42,lean:.3,head:.24,roll:.055,twist:.06,a:[.1,.14,.1,.2],b:[.2,.12,.07,.42]},
+    limp:   {amp:.44,knee:1,lean:.25,head:-.05,roll:.1,twist:.13,limp:1,surge:.42,a:[.42,.12,.02,1.05],b:[.75,.45,.2,.3]},
+    drag:   {amp:.36,knee:.8,lean:.38,head:-.2,roll:.15,twist:.2,limp:1,surge:.55,a:[.05,.05,.16,.08],b:[1.2,.2,.1,.35]},
+    lurch:  {amp:.56,knee:1.05,lean:.2,head:0,roll:.2,twist:.34,surge:.22,weave:1.1,a:[.3,.62,.34,.3],b:[.18,.55,.3,.2]},
+    hunch:  {amp:.45,knee:1,lean:.66,head:-.62,roll:.08,twist:.12,a:[.72,.2,.1,.16],b:[.8,.24,.13,.3]},
+    stiff:  {amp:.4,knee:.2,lean:.03,head:.02,roll:.14,twist:.03,surge:.12,a:[.06,.1,.06,.06],b:[.12,.1,.08,.1]},
+    grab:   {amp:.47,knee:.95,lean:.27,head:-.12,roll:.09,twist:.16,a:[1.5,.1,.02,.12],b:[.12,.3,.12,.3]},
+    sprint: {amp:.66,knee:1.25,lean:.42,head:-.34,roll:.06,twist:.2,a:[.55,.95,.12,1.2],b:[.55,.95,.12,1.2]},
+    crazed: {amp:.6,knee:1.15,lean:.3,head:-.15,roll:.13,twist:.26,weave:.8,a:[1.45,.55,.3,.4],b:[1.2,.6,.36,.6]},
+    gallop: {amp:.6,knee:1.1,lean:.6,head:-.55,roll:.12,twist:.16,limp:.7,surge:.3,a:[.9,.6,.12,.3],b:[.35,.7,.2,.8]}
+  };
+  const KIND={runner:['sprint','crazed','gallop'],brute:['lurch','hunch']},WALKS=['reach','shuffle','limp','drag','lurch','hunch','stiff','grab'];
+  // Dealt like cards, so neighbours never share a walk.
+  const decks={};
+  function gait(kind){
+    const list=KIND[kind]||WALKS,deck=decks[list[0]]??=[];
+    if(kind&&!deck.length)deck.push(...list.map(n=>[Math.random(),n]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]));
+    const name=kind?deck.pop():list[Math.floor(Math.random()*list.length)],k=(n,by)=>n*(1+by*(Math.random()*2-1)),g={name,surge:0,weave:0,...GAITS[name]},turn=Math.random()<.5?1:-1;
+    for(const n of ['amp','knee','lean','roll','twist'])g[n]=k(g[n],.16);
+    const arm=a=>[a[0]+.16*(Math.random()*2-1),k(a[1],.25),k(a[2],.4),k(a[3],.3)],one=arm(g.a),two=arm(g.b);
+    g.arms=turn>0?{'1':one,'-1':two}:{'1':two,'-1':one};g.limp=(g.limp||0)*turn;
+    g.tilt=(Math.random()*2-1)*.4;g.o=Math.random()*6.28;g.rate=clamp(.49/g.amp,.72,1.7);
+    return g;
+  }
+
+  function zombieMotion(type,hip,torso,head,limbs,arms,base=.909,slump=0){
+    let G=gait();
+    const animate=(phase,speed,shoot=0,reload=0,time=0)=>{
+      // On a bad leg one step is quick and the other long.
+      const lame=G.limp,ph=phase+.5*lame*Math.sin(phase),stride=Math.sin(ph),sway=Math.sin(ph+.3*type),load=Math.sin(PI*reload);
+      const t=time+G.o,breath=Math.sin(t*1.6),idle=(1-speed)*Math.sin(t*.62),dip=.062*Math.max(0,stride*lame)*speed;
+      hip.position.y=base-.05*G.knee*speed*(1-Math.abs(Math.cos(ph)))*(.5+G.amp)-dip;
+      hip.rotation.z=-sway*speed*G.roll+.035*idle-lame*.05;
+      torso.rotation.x=G.lean+slump+.05*speed-.095*shoot+.045*load+.018*breath+.05*Math.max(0,stride*lame)*speed;
+      torso.rotation.y=G.twist*stride*speed+.07*idle;
+      torso.rotation.z=.6*G.roll*Math.sin(ph-.5)*speed+dip*lame*1.6;
+      head.rotation.x=G.head-.045*speed+.2*load+.03*Math.sin(t*2.3);
+      head.rotation.z=G.tilt+.06*Math.sin(t*.9);
+      head.rotation.y=-torso.rotation.y+.22*idle*Math.sin(t*.37);
       for(const {s,thigh,shin} of limbs){
-        const bend=Math.max(0,-s*Math.cos(phase));
-        thigh.rotation.x=-.145+speed*run*(stride*.645*s-.32*bend);
-        shin.rotation.x=.266+speed*run*(.12+.921*bend);
+        const bad=s*lame>0?1-.65*Math.abs(lame):1,bend=Math.max(0,-s*Math.cos(ph)),k=G.knee*bad;
+        thigh.rotation.x=-.145*k+speed*(stride*G.amp*(.45+.55*bad)*s-.243*bend*k);
+        thigh.rotation.z=(1-bad)*.12*s;
+        shin.rotation.x=.266*k+speed*.76*(.12*k+.921*bend*k*(.35+1.33*G.amp));
       }
       for(const {s,sleeve,fore} of arms){
-        sleeve.rotation.x=-.86-.48*Math.sin(type+s*2)-.48*stride*s*speed-.66*shoot;
-        sleeve.rotation.z=.173*s+.087*sway;
-        if(fore)fore.rotation.x=-.42-.2*Math.sin(type*1.7+s)-.12*stride*s*speed;
+        const [lift,swing,out,elbow]=G.arms[s];
+        sleeve.rotation.x=-lift-swing*stride*s*speed-(lift>.9?.35:.95)*shoot-.04*breath;
+        sleeve.rotation.z=(out+.05*sway)*s;
+        if(fore)fore.rotation.x=-elbow-.3*swing*Math.max(0,stride*s)*speed+.05*Math.sin(t*1.9+s);
       }
     };
+    animate.gait=kind=>G=gait(kind);
+    return animate;
   }
   // The scanned zombie: the same limb groups, one skinned mesh instead of parts.
   function walker(type,who){
@@ -229,7 +326,7 @@
     const [L,R]=limbs[0].s<0?[0,1]:[1,0];
     root.userData.skin=Zombie.mesh(root,[hip,torso,head,arms[L].sleeve,arms[R].sleeve,arms[L].fore,arms[R].fore,limbs[L].thigh,limbs[R].thigh,limbs[L].shin,limbs[R].shin],who);root.userData.who=who;
     root.scale.setScalar([1,.98,1.03,.96,1.05][type]*Zombie.size(who));
-    root.userData.animate=zombieMotion(type,hip,torso,head,limbs,arms,H+.009,Zombie.giant(who)?.13:undefined);root.userData.animate(0,0);
+    root.userData.animate=zombieMotion(type,hip,torso,head,limbs,arms,H+.009,0);root.userData.animate(0,0);
     root.userData.rig={hip,torso,head,upper,legs:limbs,arms};
     return root;
   }
@@ -238,25 +335,32 @@
   // baked around the gun, which hangs on `upper` like the hands do.
   function survivor(){
     const root=group(),hip=group(root,0,.91,0),torso=group(hip),head=group(torso,0,.62,.034),upper=group(torso,0,.485,0),limbs=[],arms=[];
+    // Shoulder, elbow and wrist of the model around the gun (art/zombie/prep.py).
+    const joints={'-1':[[-.2,1.395,0],[-.29,1.16,-.02],[-.1,1.27,.2]],'1':[[.2,1.395,0],[.2,1.18,.17],[-.055,1.295,.47]]};
     for(const s of sides){
       const thigh=group(hip,.11*s,0,0),shin=group(thigh,0,-thighLength,0),boot=group(shin,0,-shinLength,0);
-      limbs.push({s,thigh,shin,boot});arms.push({s,sleeve:group(upper,s*.214,0,0)});
+      const [u,e,h]=joints[s].map(p=>new T.Vector3(...p)),sleeve=group(upper,u.x,0,0),fore=group(sleeve,e.x-u.x,e.y-u.y,e.z-u.z);
+      limbs.push({s,thigh,shin,boot});arms.push({s,sleeve,fore,u,e,h});
     }
     const [l,r]=limbs,[a,b]=arms;
-    root.userData.skin=Zombie.mesh(root,[hip,torso,head,a.sleeve,b.sleeve,a.sleeve,b.sleeve,l.thigh,r.thigh,l.shin,r.shin,l.boot,r.boot],-1);
+    root.userData.skin=Zombie.mesh(root,[hip,torso,head,a.sleeve,b.sleeve,a.fore,b.fore,l.thigh,r.thigh,l.shin,r.shin,l.boot,r.boot],-1);
     const guns={};
     if(typeof Autos!=='undefined'&&Autos.D?.rifle)for(const [name,y,z] of [['rifle',-.252,.388],['shotgun',-.205,.4]]){
       const g=guns[name]=Autos.solo(name);g.position.set(-.1,y,z);g.visible=name==='rifle';upper.add(g);
     }
     const lens=part(upper,'flashlight',({rod})=>rod(0xfff9da,[0,0,0],[0,0,.005],.015,.015,12),lamps);
     lens.position.set(-.145,-.02,.74);root.userData.flashlight=lens;
-    if(guns.rifle&&Autos.D.axe){ // the shaft runs through both hands, blade down
-      const g=guns.axe=group(upper),m=Autos.solo('axe'),rear=new T.Vector3(-.005,-.085,.33),front=new T.Vector3(-.2,-.045,.6);
-      m.position.set(0,-.153,0);const turn=group(g);turn.rotation.set(0,PI,0);turn.add(m);
-      const along=front.clone().sub(rear).normalize();g.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),along);g.position.copy(rear).addScaledVector(along,.27);g.visible=false;
+    let hold=null;
+    if(guns.rifle&&Autos.D.axe){
+      const m=Autos.solo('axe');guns.axe=group(upper);m.position.set(0,-.153,0);guns.axe.add(m);guns.axe.visible=false;hold=axeman(guns.axe,arms);
     }
-    root.userData.weapon=name=>{for(const k in guns)guns[k].visible=k===name;};
-    root.userData.animate=heroMotion(hip,torso,head,upper,group(),limbs);root.userData.animate(0,0);
+    const move=heroMotion(hip,torso,head,upper,group(),limbs);
+    root.userData.guns=guns;
+    root.userData.weapon=name=>{
+      for(const k in guns)guns[k].visible=k===name;
+      if(name==='axe')lens.position.set(.115,-.12,.19);else lens.position.set(-.145,-.02,.74); // clipped to the chest strap
+    };
+    root.userData.animate=(phase,speed,shoot=0,reload=0,motion={})=>{move(phase,speed,shoot,reload,motion);hold?.(phase,speed,motion);};root.userData.animate(0,0);
     root.userData.rig={hip,torso,head,upper,legs:limbs,arms};
     return root;
   }

@@ -44,6 +44,76 @@ class GameAudio {
     // Slightly different loop lengths keep the breeze moving across the street.
     this.breeze = [this._source('wind1', -0.5, 1, 1, true), this._source('wind2', 0.6, 1, 1, true)];
     this._source('distant', -0.27, 1, 1, true);
+    this._decode();
+  }
+
+  // Recorded sounds: {name: url}. Fetched at once, decoded with the first press.
+  load(files) {
+    this.files = files;
+    this.records = new Map();
+    if (this.ctx) this._decode();
+  }
+
+  async _decode() {
+    const files = this.files;
+    if (!files) return;
+    this.files = null;
+    await Promise.all(Object.entries(files).map(async ([name, url]) => {
+      try {
+        const bytes = url.startsWith('data:')
+          ? Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), c => c.charCodeAt(0)).buffer
+          : await (await fetch(url)).arrayBuffer();
+        this.records.set(name, await this.ctx.decodeAudioData(bytes));
+      } catch (e) { console.warn('Ton fehlt: ' + name, e); }
+    }));
+  }
+
+  // One recorded voice; at most seven at a time. bright: lowpass in Hz (distance),
+  // close: in the same room, so no wall in between.
+  voice(name, {pan = 0, volume = 1, rate = 1, bright = 9000, close = false} = {}) {
+    const buffer = this.records?.get(name), ctx = this.ctx;
+    if (!buffer || this.muted || this.paused || volume <= 0.01 || (this.speaking || 0) >= 7) return null;
+    const src = ctx.createBufferSource(), tone = ctx.createBiquadFilter(), gain = ctx.createGain();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    tone.type = 'lowpass';
+    tone.frequency.value = bright;
+    gain.gain.value = Math.min(1.6, volume);
+    src.connect(tone).connect(gain);
+    let end = gain;
+    if (ctx.createStereoPanner) {
+      end = ctx.createStereoPanner();
+      end.pan.value = pan;
+      gain.connect(end);
+    }
+    end.connect(close ? this.master : this.outdoor);
+    this.speaking = (this.speaking || 0) + 1;
+    src.onended = () => { this.speaking--; end.disconnect(); };
+    src.start();
+    return src;
+  }
+
+  // The crowd under it all: 0 silent .. 1 in the middle of a horde.
+  murmur(level, pan = 0) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (!this.mass) {
+      const buffer = this.records?.get('crowd');
+      if (!buffer || level <= 0) return;
+      const src = ctx.createBufferSource(), gain = ctx.createGain(), stereo = ctx.createStereoPanner?.();
+      src.buffer = buffer;
+      src.loop = true;
+      src.loopStart = 0.12;
+      src.loopEnd = 0.12 + 29.7;
+      gain.gain.value = 0;
+      src.connect(gain);
+      if (stereo) gain.connect(stereo).connect(this.outdoor);
+      else gain.connect(this.outdoor);
+      src.start(0, 0.12 + Math.random() * 25);
+      this.mass = {gain, stereo};
+    }
+    this.mass.gain.gain.setTargetAtTime(level, ctx.currentTime, 0.9);
+    this.mass.stereo?.pan.setTargetAtTime(pan, ctx.currentTime, 0.9);
   }
 
   setMuted(value) {
@@ -138,6 +208,12 @@ class GameAudio {
     const interval = {growl: 0.41, step: 0.095, floor: 0.095, door: 0.43, hit: 0.036, empty: 0.14, hurt: 0.14}[name] || 0.022;
     if (now - (this.last.get(name) ?? -1) < interval) return;
     this.last.set(name, now);
+    // The recorded voices replace the made-up growl once they are loaded.
+    if (name === 'growl' && this.records?.size) {
+      const all = ['moan', 'groan', 'snarl', 'wail'];
+      this.voice(all[Math.floor(Math.random() * 4)], {pan, volume: volume * (typeof Voices !== 'undefined' ? Voices.level : 1), rate: 0.78 + 0.4 * Math.random(), bright: 1200 + 6000 * volume});
+      return;
+    }
     const variation = {shoot: 0.07, reload: 0.01, step: 0.21, floor: 0.11, door: 0.06, growl: 0.26}[name] ?? 0.09;
     this._source(name, pan, volume, 1 + variation * (Math.random() * 2 - 1));
   }

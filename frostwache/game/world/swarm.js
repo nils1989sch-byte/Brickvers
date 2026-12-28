@@ -105,6 +105,8 @@ const Swarm=(()=>{
   if(!queued){const t=dist;dist=work;work=t;busy=false;pause=.18;open++;}
  }
  // ── Bodies ──
+ // Length of the steps, the same number as in the shader: short steps come quicker.
+ const stepOf=q=>.62+.62*(q*13.1%1);
  function spawn(i,first){
   const p=focus();
   for(let k=0;k<40;k++){
@@ -270,14 +272,14 @@ const Swarm=(()=>{
    else if(vy[i]>0){py[i]+=vy[i]*h;vy[i]-=16*h;}
    else{vy[i]=0;py[i]=min(f,py[i]+1.5*h);}
    const pace=hypot(px[i]-ox[i],pz[i]-oz[i])/h;
-   phase[i]+=h*(1+pace*2.6);walkA[i]+=(min(1,pace*.6)-walkA[i])*.25;
+   phase[i]+=h*(1+pace*2.6/stepOf(seed[i]));walkA[i]+=(min(1,pace*.6)-walkA[i])*.25;
    if(pace>.3||d<4){const a=d<2.5?Math.atan2(dx,dz):Math.atan2(vx[i],vz[i]);yaw[i]+=wrap(a-yaw[i])*min(1,h*7);}
   }
   if(bitten&&player.inv<=0&&player.hp>0&&!driving){
    player.inv=.6;player.hp=max(0,player.hp-min(16,5+bitten*1.5));player.calm=0;hitFlash();
    if(!player.hp){dialog('dead');sound.play('loss');}
   }
-  if(random()<h*min(5,alive/250))sound.play('growl',random()*2-1,.16+.2*random());
+  if(typeof Voices==='undefined'&&random()<h*min(5,alive/250))sound.play('growl',random()*2-1,.16+.2*random());
   // Trampled snow, a few feet at a time.
   for(let k=0;k<4;k++){const i=random()*N|0;if(state[i]===WALK&&abs(px[i]-p.x)<30&&abs(pz[i]-p.z)<30&&py[i]<ground(px[i],pz[i])+.2)v.snow.stamp(px[i],pz[i],yaw[i]);}
   for(const b of S.barrels)if(!b.live&&(b.t-=h)<=0){b.live=true;b.mesh.visible=true;}
@@ -371,6 +373,13 @@ const Swarm=(()=>{
   }
   return min(line.length,W.most+2);
  }
+ // For the voices: how many stand within r metres, weighted by closeness.
+ function around(p,r){
+  let n=0,sum=0,x=0,z=0;
+  for(let i=0;i<N;i++)if(state[i]<DEAD){const a=px[i]-p.x,b=pz[i]-p.z,d=hypot(a,b);if(d<r){const w=1-d/r;n++;sum+=w;x+=a*w;z+=b*w;}}
+  return {n,sum,x,z};
+ }
+ function pickNear(p,r){for(let k=0;k<60;k++){const i=random()*N|0;if(state[i]<DEAD&&hypot(px[i]-p.x,pz[i]-p.z)<r)return {x:px[i],z:pz[i],pitch:.78+.4*seed[i]};}return null;}
  const range01=(a,b)=>a+(b-a)*random();
  function burst(b){b.live=false;b.t=45;b.mesh.visible=false;blast(b.x,b.y+.5,b.z);
   for(const o of S.barrels)if(o.live&&hypot(o.x-b.x,o.z-b.z)<5)burst(o);}
@@ -450,22 +459,27 @@ const Swarm=(()=>{
  // pose: phase, stride, reach (arms up), fallen;  look: coat colour, seed
  vec3 limbOf(float id,vec3 p,bool dir){
   if(id>9.5){if(!dir)p.y+=.03*abs(sin(pose.x))*pose.y;return p;}
-  float k=sin(pose.x),swing=k*pose.y,up=pose.z,q=look.w;
+  float up=pose.z,q=look.w;
+  // Everybody walks differently: length of step, a lame leg (longer on the
+  // good one, dipping on the bad one), stoop, sway, and what the arms do.
+  float len=.62+.62*fract(q*13.1),L=fract(q*5.3),lame=L<.24?1.:L>.76?-1.:0.,ph=pose.x+.55*lame*sin(pose.x);
+  float k=sin(ph),swing=k*pose.y*len,dip=.07*max(0.,k*lame)*pose.y;
   vec3 z0=vec3(0.);
   if(id>5.5){
    float side=id<7.5?1.:-1.,sg=swing*side,x=.105*-side;
-   float bend=max(0.,cos(pose.x)*-side)*.95*pose.y+.35*up+.1;
+   float bad=side==lame?.3:1.,bend=max(0.,cos(ph)*-side)*(.5+.55*len)*bad*pose.y+.35*up+.1*bad;sg*=.5+.5*bad;
    if(id==7.||id==9.)p=turnX(p,dir?z0:vec3(x,uRig.x,0.),bend);
    p=turnX(p,dir?z0:vec3(x,uRig.y-.02,0.),-sg*.72-.3*up*(q>.5?side:-side)-.04);
   }else if(id>1.5){
    float side=id<3.5?1.:-1.,sg=swing*side,x=.21*-side;
    float claw=sin(pose.x*1.3+side*1.7+q*9.);
-   float lift=mix(.55+.75*fract(q*7.3+side*.21)+.16*sg,2.55+.42*claw,up)*(1.-.75*pose.w);
+   float M=fract(q*17.7),lo=fract(q*7.3+side*.21),rest=M<.3?1.1+.35*lo:M<.55?.05+.3*lo:M<.85?(side*(M-.7)>0.?1.35:.12+.2*lo):.45+.6*lo;
+   float lift=mix(rest+(M<.3?.08:.45)*sg,2.55+.42*claw,up)*(1.-.75*pose.w);
    if(id==3.||id==5.)p=turnX(p,dir?z0:vec3(x,uRig.z,0.),-(.28+.3*q)*(1.-up)-.35*up*(.5+.5*claw));
    p=turnX(p,dir?z0:vec3(x,uRig.w,0.),-lift);
-  }else if(id>.5)p=turnX(p,dir?z0:vec3(0.,uNeck,0.),.18*sin(q*20.)-.35*up);
+  }else if(id>.5)p=turnX(p,dir?z0:vec3(0.,uNeck,0.),.16*sin(q*20.)-.5*fract(q*9.1)*fract(q*9.1)-.35*up);
   // The trunk sways and hunches above the hips.
-  if(id<5.5){p=turnX(p,dir?z0:vec3(0.,uRig.y,0.),.16+.14*q-.1*up);if(!dir)p.x+=(p.y-uRig.y)*.1*sin(pose.x+q*6.)*max(.35,pose.y);}
+  if(id<5.5){float st=fract(q*9.1);p=turnX(p,dir?z0:vec3(0.,uRig.y,0.),.06+.5*st*st-.1*up);if(!dir){p.x+=(p.y-uRig.y)*(.05+.17*fract(q*3.7))*sin(ph+q*6.)*max(.35,pose.y);p.y-=dip;}}
   else if(!dir)p.y+=.03*abs(k)*pose.y;
   return p;
  }
@@ -579,7 +593,7 @@ const Swarm=(()=>{
  const banner=()=>'HORDE '+alive.toLocaleString('de-DE');
  // Tallest heap, for tests and curiosity.
  const tallest=()=>stack.reduce((a,b)=>max(a,b),0);
- Object.assign(S,{start,scorch,survey,step,draw,shot,scatter,chop,sight,blast,place,banner,tallest,AT,kill,resize});
+ Object.assign(S,{start,scorch,survey,step,draw,shot,scatter,chop,around,pickNear,sight,blast,place,banner,tallest,AT,kill,resize});
  return Object.defineProperties(S,Object.getOwnPropertyDescriptors({
   get tris(){return [near,far].map(m=>m?.[0].geometry.index.count/3);},get count(){return N;},get alive(){return alive;},get piled(){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE)n++;return n;},
   near(x,z,r){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE&&hypot(px[i]-x,pz[i]-z)<r)n++;return n;},

@@ -11,7 +11,7 @@ ARCHIVE = GAME / "Frostwache.zip"
 LICENSES = (GAME / "world/THREE-LICENSE.txt", GAME / "assets/OFL.txt", GAME / "assets/textures/LICENSE.txt")
 MIME = {".ttf": "font/ttf", ".woff": "font/woff", ".woff2": "font/woff2",
         ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml",
-        ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".mp4": "video/mp4"}
+        ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".mp3": "audio/mpeg"}
 
 
 def asset(base, path):
@@ -36,7 +36,7 @@ def stylesheet(match):
 
 
 def inline_texture(match):
-    """Detail textures referenced as quoted paths in scripts (materials.js)."""
+    """Detail textures and recordings referenced as quoted paths in scripts (materials.js)."""
     file = asset(GAME, match[2])
     encoded = b64encode(file.read_bytes()).decode("ascii")
     return f'{match[1]}data:{MIME[file.suffix.lower()]};base64,{encoded}{match[1]}'
@@ -44,7 +44,7 @@ def inline_texture(match):
 
 def script(match):
     source = asset(GAME, match[1]).read_text("utf-8")
-    source = re.sub(r"(['\"])(assets/textures/[\w.-]+\.(?:jpg|jpeg|png|webp))\1", inline_texture, source)
+    source = re.sub(r"(['\"])(assets/(?:textures|sounds)/[\w.-]+\.(?:jpg|jpeg|png|webp|mp3))\1", inline_texture, source)
     # The optional previous edition is served separately on the website.
     source = source.replace('<a href="kreuzung.html">Zur klassischen Version</a>',
                             '<a href="">Erneut versuchen</a>')

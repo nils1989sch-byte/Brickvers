@@ -14,6 +14,7 @@ const Settings=(()=>{
   ['quality','Grafik',[['Automatisch',0],['Hoch',1],['Mittel',.8],['Niedrig',.62]],0,k=>fixSharpness(k)],
   ['shadows','Schatten',[['Aus',0],['Einfach',1],['Hoch',2]],2,shadows],
   ['crowd','Zombies',[['Wenige',.6],['Normal',1],['Viele',1.4]],1,k=>{v.crowd=k;}],
+  ['voices','Zombie-Laute',[['Aus',0],['Leise',.5],['Normal',1],['Laut',1.6]],1,k=>{Voices.level=k;}],
   ['gore','Blut',[['Aus',0],['Wenig',.5],['Normal',1],['Viel',2],['Extrem',3.5]],2,k=>{Gore.level=k;}],
   ['cross','Visier',[['Aus',0],['Kreuz',1],['Kreis mit Punkt',2],['Punkt',3]],0,k=>{document.body.dataset.cross=k;}],
   ['laser','Laser',ON,1,k=>{Aim.laser=!!k;}],

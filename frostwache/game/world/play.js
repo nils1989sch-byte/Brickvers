@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id);
 const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
 const wrap=a=>Math.atan2(sin(a),cos(a));
 const sound=new GameAudio(),engine=new DriveAudio(sound);
+if(typeof Voices!=='undefined')Voices.init();
 const pressed=new Set(),sticks={move:{x:0,y:0},fire:{x:0,y:0}},cursor={x:0,y:0,held:false,active:false};
 const isPhone=()=>getComputedStyle($('touch')).display!=='none';
 // Supply crates heal; no fuel, food or stamina to manage. Both guns have an
@@ -1108,13 +1109,13 @@ function spawn(x,z,kind,marching=false,hall=null){
  const K=Horde.TYPES[kind]||Horde.TYPES.shambler;
  const m=Horde.dress(Actors.person(1+floor(random()*4),typeof Zombie!=='undefined'&&Zombie.on?Zombie.pick(kind,random):undefined),kind);v.scene.add(m);
  const e={x,z,m,kind,yaw:Math.atan2(focus().x-x,focus().z-z),hp:K.hp,phase:range(0,TAU),speed:range(...(marching?K.march:K.speed)),
-  cool:0,stagger:0,alert:false,walk:0,dead:0,think:random()*.3,acc:0,id:enemies.length+frameNo};
+  gait:m.userData.animate.gait?.(kind),cool:0,stagger:0,alert:false,walk:0,dead:0,think:random()*.3,acc:0,id:enemies.length+frameNo};
  if(hall){e.hall=true;e.yaw=range(0,TAU);}
  enemies.push(e);
  return e;
 }
 function kill(e){
- e.hp=0;e.killed=true;e.m.visible=true;player.kills++;killPop=.35;action=played;sound.play('hit',0,.45);e.walk=0;
+ e.hp=0;e.killed=true;e.m.visible=true;player.kills++;killPop=.35;action=played;sound.play('hit',0,.45);e.walk=0;if(typeof Voices!=='undefined'&&random()<.4)Voices.say(e,'die');
 }
 // A ragdoll while the budget allows (physics.js simulates eight); past it the
 // body simply topples and slides (see hostiles and redraw), which stays cheap
@@ -1342,7 +1343,9 @@ function stride(e,dt,p,d){
  e.yaw+=wrap(Math.atan2(gx,gz)-e.yaw)*min(1,dt*10);
  // Stragglers hurry to their place in the horde.
  const hurry=!e.alert&&e.horde&&gl>4?1.35:1;
- const x=e.x,z=e.z,step=e.speed*hurry*dt;
+ // A limp and a lurch show in the pace and the line as well.
+ const g=e.gait,x=e.x,z=e.z,step=e.speed*hurry*dt*(g?1+g.surge*sin(e.phase*(g.limp?1:2)):1);
+ if(g?.weave&&gl>2.5)e.yaw+=g.weave*sin(clock*1.3+g.o)*dt;
  county.move(e,step*sin(e.yaw),step*cos(e.yaw));
  if(nearCar(e.x,e.z,driving?car:null)){e.x=x;e.z=z;}
  // Blocked (a house, a fence): step sideways. Each zombie keeps its own side
@@ -1353,7 +1356,7 @@ function stride(e,dt,p,d){
   county.move(e,e.side*step*cos(e.yaw),-e.side*step*sin(e.yaw));
   if(hypot(e.x-x,e.z-z)<step*.22&&(e.stuck=(e.stuck||0)+dt)>1.2){e.side=-e.side;e.stuck=0;}
  }else if(e.stuck)e.stuck=max(0,e.stuck-dt);
- e.walk=hypot(e.x-x,e.z-z);e.phase+=e.walk*5.8;
+ e.walk=hypot(e.x-x,e.z-z);e.phase+=e.walk*5.8*(g?g.rate:1);
  if(e.phase>TAU){e.phase-=TAU;if(d<40&&!county.roomAt(e.x,e.z))v.snow.stamp(e.x,e.z,e.yaw);}
 }
 // Per tick: spawning, senses and movement staggered by distance (near every
@@ -1409,11 +1412,11 @@ function hostiles(dt){
    }
   }else if(d<(county.up!=null&&!player.air?1.75:1.38)&&!player.tower&&e.cool<0&&player.inv<=0&&(player.air?Climb.above()<.55&&county.clearPath(e,player):county.up!=null?Climb.above()<1.75:county.clearPath(e,player))){
    pad.rumble(.83,180);
-   e.cool=1.4;player.inv=.65;player.hp=max(0,player.hp-K.bite);player.calm=0;hit=.39;action=played;sound.play('hurt');
+   e.cool=1.4;player.inv=.65;player.hp=max(0,player.hp-K.bite);if(typeof Voices!=='undefined')Voices.say(e,'bite');player.calm=0;hit=.39;action=played;sound.play('hurt');
    if(!player.hp){dialog('dead');sound.play('loss');return;}
   }
   if(e.alert&&d<15)action=played;
-  if(d<9&&random()<.09*dt)sound.play('growl',0,.38);
+  if(typeof Voices==='undefined'&&d<9&&random()<.09*dt)sound.play('growl',0,.38);
  }
  // Many bodies on the ground: clear them sooner.
  const rot=enemies.length>40?5:9;
@@ -1708,7 +1711,7 @@ function crowdLOD(f){
   if(e.cast!==cast){e.cast=cast;e.m.traverse(o=>{if(o.isMesh)o.castShadow=cast;});}
   v.settle(e.m,e.x,e.z,e.yaw);
   const every=e.hp<=0||d<18?1:d<32?2:4;
-  if(!e.pose||(frameNo+e.id)%every===0){e.m.userData.animate(e.phase,e.walk>.001?1:0,e.cool>1?1:0,0);e.pose=1;}
+  if(!e.pose||(frameNo+e.id)%every===0){e.go=mix(e.go??0,e.walk>.001?1:0,.22*every);e.m.userData.animate(e.phase,e.go,e.cool>1?1:0,0,clock);e.pose=1;}
   e.m.rotation.x=e.hp<=0?min(1.48,e.dead*6):e.stagger>0?-.3:0;
   if(e.hp<=0)e.m.position.y+=.17;
  }
@@ -1742,6 +1745,7 @@ function redraw(dt,snap=false){
  if(typeof Parked!=='undefined')Parked.draw();if(typeof Toss!=='undefined'){Toss.draw();Blaze.glow();}
  v.torch.intensity=max(0,flash)*230;if(activeShot){activeShot.visible=clock-activeShot.userData.at<.17;activeShot.material.uniforms.now.value=clock;}
  if(!driving&&!gun().melee)Fx.vent?.(player.x+sin(player.yaw)*1.05,county.standY(player.x,player.z)+gunY(),player.z+cos(player.yaw)*1.05);
+ if(typeof Voices!=='undefined')Voices.update(dt);
  sound.setIndoors?.(!driving&&!!indoors());
  engine.update(car.speed,driving,clamp(1-waterDist(focus().x,focus().z)/26));
  v.paint(focus(),car,dt,clock,driving,snap,()=>{if(typeof Holo!=='undefined')Holo.update(dt);});if(typeof Wheel!=='undefined')Wheel.update();hud(snap);

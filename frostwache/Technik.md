@@ -212,3 +212,9 @@ Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft
 - **Nachladen:** Der Richtungskreis füllt sich orange im Uhrzeigersinn.
 - **Startbildschirm und Laden:** der Schriftzug auf Schwarz mit leichtem Schnee, beim Laden nur ein drehender Ring. Der Titelfilm entfällt, die Einzeldatei wird dadurch kleiner.
 - **Autobahn:** Im Stau brennt kein Licht mehr.
+
+## Version 26: Axthaltung, Gangarten und Stimmen
+
+- **Axt:** Die Arme der Spielfigur haben jetzt Schulter und Ellenbogen. Die Axt läuft durch Schlüsselbilder (quer vor der Brust, über die Schulter, Einschlag, Durchziehen), beide Hände folgen per inverser Kinematik. Die rechte Hand rutscht beim Schlag zum Stielende. Beim Rennen und Ducken liegt die Axt anders.
+- **Gangarten:** elf Arten, darunter Schlurfen, Hinken, Bein nachziehen, Taumeln, gebückt, steif und mit ausgestrecktem Arm, für schnelle Infizierte drei eigene. Jede Figur weicht zusätzlich zufällig ab. Kurze Schritte kommen schneller, Hinkende gehen ungleichmäßig. In der Horde rechnet das der Vertex-Shader.
+- **Stimmen:** fünf Einzellaute und eine endlose Menge von 29,7 Sekunden, geschnitten aus den Aufnahmen des Nutzers, zusammen rund 300 KB. Jeder Infizierte hat seine eigene Tonhöhe. Richtung und Entfernung sind zu hören, Wände dämpfen. Höchstens sieben Stimmen gleichzeitig.

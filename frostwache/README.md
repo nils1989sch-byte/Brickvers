@@ -1,6 +1,6 @@
 # Frostwache · Pinebrook, Maine
 
-Dies ist das bearbeitbare Projekt zu Version 25. Der entpackte Ordner `Frostwache` ist der Projektordner. In ihm liegen diese Datei, `CLAUDE.md`, `game/`, `tests/` und `bundle.py`.
+Dies ist das bearbeitbare Projekt zu Version 26. Der entpackte Ordner `Frostwache` ist der Projektordner. In ihm liegen diese Datei, `CLAUDE.md`, `game/`, `tests/` und `bundle.py`.
 
 ## Mit Claude Code weiterarbeiten
 
