@@ -330,7 +330,7 @@ class Vista{
  settle(m,x,z,yaw,car=false){
   const ridge=bridge(x,z)?0:.28*(1-smooth(0,1.15,abs(roadDist(x,z)-5.04)))*smooth(10,19,waterDist(x,z));
   const y=ground(x,z)+ridge*(car?.28:1),sink=this.snow.depth(x,z);
-  const up=m===this.hero&&this.county.perch;
+  const up=m===this.hero&&(this.county.perch||this.county.up!=null);
   const hard=!car&&(up||this.county.roomAt(x,z)||this.county.porchAt(x,z));
   const sole=!car&&this.snow.floorAt?this.snow.floorAt(x,z):0;
   m.position.set(x,hard?(up?this.county.standY(x,z):this.county.walkY(x,z)):y+sole-sink*(car?.2:.53)-(car?.048:.032),z);
@@ -421,12 +421,14 @@ class Vista{
   }
   c.updateMatrixWorld();
   this.focusInView.set(x,y+.9,z,1).applyMatrix4(c.matrixWorldInverse);
-  this.focusInView.w=driving?3.7:1.75;
+  this.focusInView.w=driving?3.7:this.county.up!=null?.8:1.75; // up on a roof: do not cut a hole into it
   if(room){this.cutaway.set(room.x,room.floor,room.z,1).applyMatrix4(c.matrixWorldInverse);this.cutaway.w=roomCode(room);}
   else this.cutaway.w=0;
   this.fill.position.set(x,y+2.4,z+.62);this.fill.intensity=(driving?.12:room?.96:.59)*Math.max(Daycycle.exposure,.35);
   this.localLights.update(x,z,this.hero,!!this.lampOn);
   Materials.frame(dt,time,this,x,z);
+  // Warning lights of the staged scenes: phase 0 and .5 alternate, 2 stays on.
+  for(const [m,p] of this.county.blinkers||[])m.visible=p>1||(time*1.7+p)%1<.5;
   this.beams.update(x,z,time,this.localLights,this.land.uniforms.randMap.value);
   this.flakes.update(this,time,!!this.gpu);
   this.atmosphere.draw(this,time);

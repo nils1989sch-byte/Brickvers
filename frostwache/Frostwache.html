@@ -1617,19 +1617,36 @@ var Autos=(()=>{
  }
  // ---------- Parked wrecks ----------
  const CAP=[.07,.19];
+ // Shadow caster for parked cars: a coarse shell just inside the bodywork.
+ // Some 500 triangles instead of 8000 per car in the shadow pass.
+ function shell(name){
+  const key=name+'#';if(geos.has(key))return geos.get(key);
+  const {d,top}=read(name),NX=15,NZ=41,ni=20,nj=7,h=(i,j)=>i<0||j<0||i>ni||j>nj?0:top[i*2*NX+j*2],P=[],N=[],U=[],I=[];
+  const px=j=>(j/nj*2-1)*d.hw*.95,pz=i=>(i/ni*2-1)*d.hl*.98,quad=(...q)=>{const o=P.length/3;for(const [a,b,c] of q){P.push(a,b,c);N.push(0,1,0);U.push(0,0);}I.push(o,o+1,o+2,o,o+2,o+3);};
+  const solid=(i,j)=>i>=0&&j>=0&&i<ni&&j<nj&&Math.min(h(i,j),h(i+1,j),h(i,j+1),h(i+1,j+1))>.4,y=(i,j)=>Math.max(.3,h(i,j)-.07);
+  for(let i=0;i<ni;i++)for(let j=0;j<nj;j++){
+   if(!solid(i,j))continue;
+   const A=[px(j),y(i,j),pz(i)],B=[px(j),y(i+1,j),pz(i+1)],C=[px(j+1),y(i+1,j+1),pz(i+1)],E=[px(j+1),y(i,j+1),pz(i)],low=p=>[p[0],.28,p[2]];
+   quad(A,B,C,E);
+   for(const [a,b,di,dj] of [[E,A,-1,0],[B,C,1,0],[A,B,0,-1],[C,E,0,1]])if(!solid(i+di,j+dj))quad(b,a,low(a),low(b));
+  }
+  const g=make(P,N,U,I);geos.set(key,g);return g;
+ }
+ const HIDDEN=new T.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:T.DoubleSide});
  class Lot{
   constructor(scene,low=false){
-   this.scene=scene;this.cars=[];this.meshes=[];this.types=new Map();this.max=low?56:96;
+   this.scene=scene;this.cars=[];this.meshes=[];this.types=new Map();this.max=low?90:140;
    // Hazard lamps some drivers left on.
    this.time={value:0};
   }
   // snow 0..1.6; returns the entry. Pitch and roll follow the ground.
-  add(name,x,z,yaw,{variant=0,snow=.6,tint}={}){
+  add(name,x,z,yaw,{variant=0,snow=.6,tint,pose}={}){
    const d=D[name],s=Math.sin(yaw),c=Math.cos(yaw),b=d.wheel.length?(d.wheel[1]-d.wheel[2])/2:d.hl*.7;
    const f=ground(x+s*b,z+c*b),r=ground(x-s*b,z-c*b),l=ground(x+c*d.hw,z-s*d.hw),e=ground(x-c*d.hw,z+s*d.hw);
    const p=PAINT[name]||[null],col=tint!==undefined?tint:p[(variant|0)%p.length];
    const q={name,x,z,y:(f+r)/2-.03,yaw,pitch:Math.atan2(r-f,2*b),roll:Math.atan2(l-e,2*d.hw),tint:col,snow};
-   this.cars.push(q);return q;
+   if(pose)Object.assign(q,pose);
+   this.cars.push(q);if(!(Math.abs(q.roll)>1))this.onAdd?.(q);return q;
   }
   type(name){
    if(this.types.has(name))return this.types.get(name);
@@ -1640,7 +1657,8 @@ var Autos=(()=>{
    if(typeof Materials!=='undefined')Materials.snowify(mat,{amount:'.55+.45*fwSnowCover'});
    t.body=new T.InstancedMesh(whole(name),mat,n);t.body.instanceColor=new T.InstancedBufferAttribute(new Float32Array(n*3),3);
    t.caps=CAP.map(k=>new T.InstancedMesh(cap(name,k),Props.snowMat,n));
-   for(const m of [t.body,...t.caps]){m.count=0;m.castShadow=m.receiveShadow=true;m.frustumCulled=false;this.scene.add(m);this.meshes.push(m);}
+   t.shell=new T.InstancedMesh(shell(name),HIDDEN,n);
+   for(const m of [t.body,...t.caps,t.shell]){m.count=0;m.castShadow=m===t.shell;m.receiveShadow=m!==t.shell;m.frustumCulled=false;this.scene.add(m);this.meshes.push(m);}
    this.types.set(name,t);return t;
   }
   // Build every mesh up front so scene.js can extend the materials once.
@@ -1652,17 +1670,22 @@ var Autos=(()=>{
     const d=D[c.name];if(!inView(c.x,c.y+1,c.z,d.hl+3.5))continue;
     const t=this.types.get(c.name);if(t.body.count>=this.max)continue;
     o.position.set(c.x,c.y,c.z);o.rotation.set(c.pitch,c.yaw,c.roll);o.updateMatrix();
-    const i=t.body.count++;t.body.setMatrixAt(i,o.matrix);
+    const i=t.body.count++;t.shell.count++;t.body.setMatrixAt(i,o.matrix);t.shell.setMatrixAt(i,o.matrix);
     if(c.tint==null)t.body.instanceColor.setXYZ(i,-1,-1,-1);else{col.set(c.tint);t.body.instanceColor.setXYZ(i,col.r,col.g,col.b);}
     if(c.snow>.12){const m=t.caps[c.snow>.75?1:0];m.setMatrixAt(m.count++,o.matrix);}
    }
    for(const m of this.meshes){m.visible=m.count>0;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
   }
  }
+ // Roof, glass or hood height above the car's base at local (x right.., z ahead).
+ const height=(name,x,z)=>{
+  const {d,top}=read(name),NX=15,NZ=41,u=(x/d.hw+1)*(NX-1)/2,w=(z/d.hl+1)*(NZ-1)/2,j=Math.max(0,Math.min(NX-2,Math.floor(u))),i=Math.max(0,Math.min(NZ-2,Math.floor(w))),a=u-j,b=w-i,k=i*NX+j;
+  return (top[k]*(1-a)+top[k+1]*a)*(1-b)+(top[k+NX]*(1-a)+top[k+NX+1]*a)*b;
+ };
  // Props.car kinds (sedan, SUV, pickup, police, estate) to a model name.
  const h1=(x,z)=>{const s=Math.sin(x*127.1+z*311.7)*43758.5453;return s-Math.floor(s);};
  const model=(kind,x,z)=>kind===1&&h1(z,x)<.5?(h1(x+9,z)<.5?'pickup':'wagon'):['','suv','pickup','police','wagon'][kind]||KINDS.sedan[Math.floor(h1(x,z)*3)];
- return {on:!!D,D,KINDS,PAINT,pick,build,Lot,model,hash:h1,part,whole,cap,REPAINT,lin};
+ return {on:!!D,D,KINDS,PAINT,pick,build,Lot,model,hash:h1,height,part,whole,cap,REPAINT,lin};
 })();
 
 </script>
@@ -1832,6 +1855,12 @@ var Autos=(()=>{
         const blend=Math.max(0,.024-Math.abs(ceiling-height));
         height=Math.min(ceiling,height)-blend*blend/.096;
       }
+      // Climbing: knees drawn up, one leg leading; the arms reach over the edge
+      // first and press down while the body comes up.
+      const climb=motion.climb,effort=climb?Math.sin(PI*smooth(0,1,climb.k)):0,grab=climb?.pull?1-smooth(.35,.85,climb.k):0;
+      if(climb)for(const leg of legs){
+        leg.y+=effort*(climb.pull?.2:.3+.12*leg.s);leg.z+=effort*(.1+.2*leg.s);leg.pitch+=effort*.35;
+      }
       hip.position.set(c*sway,height,-s*sway);
       for(const leg of legs)plant(leg,leg.x,height-leg.y,leg.z,leg.pitch,leg.toe);
 
@@ -1845,6 +1874,7 @@ var Autos=(()=>{
       upper.position.set(0,.485+.004*breath-.14*(height-.875),-.059*shoot);
       upper.rotation.set(.052-lean+.027*weight+.007*breath-.13*shoot+.64*load,
         -.82*counter,-.77*roll-.42*load,'YXZ');
+      if(climb){torso.rotation.x+=.42*effort;upper.rotation.x-=1.75*grab+.35*effort;upper.position.y+=.05*grab;}
       scarf.rotation.set(.053+.52*speed+.12*speed*Math.sin(2*phase-.47),
         .091+.215*weight-.37*side*speed,.071*drive);
     };
@@ -3936,11 +3966,15 @@ var Props=(() => {
 // Distances are "effective": metres from the centre of an ordinary 8.4 m
 // street. Wider roads subtract their extra half width, forest tracks add it,
 // so one set of thresholds (4.4 asphalt edge, 5.04 ridge, 5.4 deep snow) fits
-// all classes. Class 0 street, 1 highway, 2 forest track, 4 paved area.
+// all classes. Class 0 street, 1 highway, 2 forest track, 3 motorway ramp,
+// 4 paved area. The highway is a dual carriageway on an embankment: 2 m of
+// median to each side of the centre line, two lanes, a hard shoulder up to
+// 12.8 m (see HWY). Streets reach it over ramps built by interchange().
 const WORLD={x0:-1387,z0:-997,z1:997,fx:-1424,fz:-1024,size:2048};
 const Roads=(()=>{
  const {hypot,min,max,abs,floor,PI}=Math;
- const REACH=22,FAR=40,CELL=2,N=WORLD.size/CELL,EXTRA=[0,5.4,-2,0,0];
+ const REACH=22,FAR=40,CELL=2,N=WORLD.size/CELL,EXTRA=[0,8.6,-2,-1.2,0];
+ const HWY={median:2,lanes:[4.75,8.45],shoulder:11.5,edge:12.8,rise:2};
  const list=[],segs=[],areas=[];
  const byName=name=>list.find(r=>r.name===name);
  // Nearest point on a road's polyline.
@@ -3987,12 +4021,82 @@ const Roads=(()=>{
   const e=pts[pts.length-1];
   if(to)[e[0],e[1]]=project(byName(to),...e);
   const road={name,cls,id:list.length+1,path:trace(pts),len:0};
-  for(let i=0;i+1<road.path.length;i++){
-   const [ax,az]=road.path[i],[bx,bz]=road.path[i+1];
-   segs.push({ax,az,bx,bz,extra:EXTRA[cls],cls,road:road.id,t:road.len});
-   road.len+=hypot(bx-ax,bz-az);
-  }
+  if(cls===0){if(from===I95)exits.push({road,end:0});if(to===I95)exits.push({road,end:1});}
   list.push(road);return road;
+ }
+ // Position on a road t metres from its start.
+ function pointAt(road,t){
+  const p=road.path;let base=0;
+  for(let i=0;i+1<p.length;i++){
+   const dx=p[i+1][0]-p[i][0],dz=p[i+1][1]-p[i][1],l=hypot(dx,dz);
+   if(t<=base+l||i+2===p.length){const u=(t-base)/l;return {x:p[i][0]+dx*u,z:p[i][1]+dz*u,yaw:Math.atan2(dx,dz)};}
+   base+=l;
+  }
+ }
+ // Metres along a road of the point nearest to (x,z).
+ function along(road,x,z){
+  const p=road.path;let base=0,best=0,bd=1e9;
+  for(let i=0;i+1<p.length;i++){
+   const dx=p[i+1][0]-p[i][0],dz=p[i+1][1]-p[i][1],l=hypot(dx,dz),u=max(0,min(1,((x-p[i][0])*dx+(z-p[i][1])*dz)/(l*l))),d=hypot(x-p[i][0]-dx*u,z-p[i][1]-dz*u);
+   if(d<bd){bd=d;best=base+u*l;}
+   base+=l;
+  }
+  return best;
+ }
+ const exits=[],interchanges=[];
+ // Replace the T junctions of the streets with the interstate by a pair of
+ // ramps each: the street ends well before the embankment and forks; both
+ // arms swing round and run beside the shoulder before they merge.
+ function interchange(){
+  const hw=byName(I95);
+  for(const e of exits){
+   const p=e.road.path,q=e.end?p[p.length-1]:p[0],b=e.end?p[p.length-4]:p[3];
+   e.t=along(hw,q[0],q[1]);const c=pointAt(hw,e.t);
+   e.side=Math.sign((b[0]-c.x)*Math.cos(c.yaw)-(b[1]-c.z)*Math.sin(c.yaw))||1;
+  }
+  for(const e of exits){
+   const {road}=e,p=e.end?road.path.slice():road.path.slice().reverse();
+   // Room along the highway until the neighbouring interchange on this side.
+   const room=d=>min(118,...exits.filter(o=>o!==e&&o.side===e.side&&(o.t-e.t)*d>0).map(o=>abs(o.t-e.t)/2-7));
+   const reach=[-1,1].map(room),cut=min(62,max(40,min(...reach)*.75));
+   let left=cut;
+   while(p.length>2){
+    const a=p[p.length-2],z=p[p.length-1],l=hypot(z[0]-a[0],z[1]-a[1]);
+    if(l>left+.5){p[p.length-1]=[z[0]+(a[0]-z[0])*left/l,z[1]+(a[1]-z[1])*left/l];break;}
+    left-=l;p.pop();
+   }
+   const J=p[p.length-1],K=p[p.length-2],hl=hypot(J[0]-K[0],J[1]-K[1]),ux=(J[0]-K[0])/hl,uz=(J[1]-K[1])/hl;
+   road.path=e.end?p:p.reverse();
+   const at=(t,off)=>{const c=pointAt(hw,t);return [c.x+Math.cos(c.yaw)*off*e.side,c.z-Math.sin(c.yaw)*off*e.side,c.yaw];};
+   const mouth={road,t:e.t,side:e.side,J,yaw:Math.atan2(ux,uz),ramps:[]};
+   [-1,1].forEach((d,i)=>{
+    const R=reach[i],t1=e.t+d*R*.52,[x1,z1,yaw]=at(t1,16.4);
+    if(R<34)return;
+    const m=hypot(x1-J[0],z1-J[1])*1.05,vx=Math.sin(yaw)*d,vz=Math.cos(yaw)*d,path=[];
+    for(let k=0;k<=14;k++){ // Hermite curve from the fork to the parallel lane
+     const u=k/14,h1=2*u*u*u-3*u*u+1,h2=u*u*u-2*u*u+u,h3=1-h1,h4=u*u*u-u*u;
+     path.push([J[0]*h1+x1*h3+(ux*h2+vx*h4)*m,J[1]*h1+z1*h3+(uz*h2+vz*h4)*m]);
+    }
+    for(let k=1;k<=10;k++){const u=k/10;path.push(at(t1+d*R*.48*u,16.4-6*u*u*(3-2*u)).slice(0,2));}
+    if(path.some(([x,z])=>wet(x,z)))return;
+    // Traffic keeps right: seen from the street, the right-hand arm leads on.
+    const ramp={name:road.name+(d>0?' Ramp A':' Ramp B'),cls:3,id:list.length+1,path,len:0,on:(d>0)===(e.side<0),exit:mouth};
+    list.push(ramp);mouth.ramps.push(ramp);
+   });
+   interchanges.push(mouth);
+  }
+ }
+ // River gorge around the interstate bridge: no ramps there.
+ const wet=(x,z)=>x>150&&x<262&&z<-560&&z>-720;
+ function cutSegments(){
+  for(const road of list){
+   road.len=0;
+   for(let i=0;i+1<road.path.length;i++){
+    const [ax,az]=road.path[i],[bx,bz]=road.path[i+1];
+    segs.push({ax,az,bx,bz,extra:EXTRA[road.cls],cls:road.cls,road:road.id,t:road.len});
+    road.len+=hypot(bx-ax,bz-az);
+   }
+  }
  }
  // A paved rectangle (car park, mall floor).
  function area(x,z,hw,hd){
@@ -4034,6 +4138,7 @@ const Roads=(()=>{
  // Forest tracks: up to the fire lookout, and one that ends in the trees.
  add('Lookout Trail',2,[[-250,740],[-262,820,45],[-205,872,45],[-236,930]],{from:R9});
  add('Hunter Trail',2,[[-1045,-305],[-1140,-330,55],[-1185,-450,70],[-1110,-560,60],[-1158,-640]],{from:I95});
+ interchange();cutSegments();
  area(-720,-379,55,34.5); // mall car park
  area(-720,-434,33,21);   // mall floor
  area(-1195,-668,5,4);    // bunker floor
@@ -4078,6 +4183,27 @@ const Roads=(()=>{
   let d=1e9,seg=null;
   for(let i=k;i<k+4&&cells[i];i++){const s=segs[cells[i]-1],e=reach(s,x,z);if(e<d){d=e;seg=s;}}
   return {d:max(0,d),seg,road:list[seg.road-1]||null};
+ }
+ // Height of the interstate's embankment at (x,z): full below the lanes, then
+ // a snowy slope. It runs out before the river bridge. Baked on the 2 m grid.
+ const bank=new Float32Array(N*N);
+ {
+  const hw=byName(I95),R=34,soft=(a,b,x)=>{const k=max(0,min(1,(x-a)/(b-a)));return k*k*(3-2*k);},far=new Float32Array(N*N).fill(99);
+  for(const s of segs)if(s.road===hw.id){
+   const dx=s.bx-s.ax,dz=s.bz-s.az,l=dx*dx+dz*dz;
+   for(let j=max(0,floor((min(s.az,s.bz)-R-WORLD.fz)/CELL));j<=min(N-1,floor((max(s.az,s.bz)+R-WORLD.fz)/CELL));j++)
+    for(let i=max(0,floor((min(s.ax,s.bx)-R-WORLD.fx)/CELL));i<=min(N-1,floor((max(s.ax,s.bx)+R-WORLD.fx)/CELL));i++){
+     const x=WORLD.fx+i*CELL,z=WORLD.fz+j*CELL,u=max(0,min(1,((x-s.ax)*dx+(z-s.az)*dz)/l));
+     far[j*N+i]=min(far[j*N+i],hypot(x-s.ax-dx*u,z-s.az-dz*u));
+    }
+  }
+  for(let k=0;k<far.length;k++)if(far[k]<31)bank[k]=HWY.rise*(1-soft(15.8,31,far[k]))*soft(52,118,abs(WORLD.fx+k%N*CELL-203));
+ }
+ function rise(x,z){
+  const q=(x-WORLD.fx)/CELL,r=(z-WORLD.fz)/CELL,i=floor(q),j=floor(r);
+  if(i<0||j<0||i>=N-1||j>=N-1)return 0;
+  const k=j*N+i,u=q-i,w=r-j;
+  return (bank[k]*(1-u)+bank[k+1]*u)*(1-w)+(bank[k+N]*(1-u)+bank[k+N+1]*u)*w;
  }
  // Visit points every `step` metres: fn(x,z,yaw,t); yaw 0 looks south (+z).
  function walk(road,step,fn,t0=0,t1=road.len){
@@ -4139,7 +4265,7 @@ const Roads=(()=>{
   r.w=other;return r;
  }
  `;
- return {list,segs,areas,byName,project,walk,dist,at,uniforms,glsl,coast,cells,N};
+ return {list,segs,areas,byName,project,pointAt,along,interchanges,HWY,rise,walk,dist,at,uniforms,glsl,coast,cells,N};
 })();
 
 </script>
@@ -4153,7 +4279,7 @@ let seed=2117;
 function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
 const range=(l,h)=>mix(l,h,random()), pick=a=>a[floor(random()*a.length)];
 // River crossings: road axis z, half the deck width. All run east-west.
-const bridges=[{z:-280,hw:4.9},{z:0,hw:4.9},{z:280,hw:4.9},{z:640,hw:4.9},{z:-640,hw:10.3}];
+const bridges=[{z:-280,hw:4.9},{z:0,hw:4.9},{z:280,hw:4.9},{z:640,hw:4.9},{z:-640,hw:13.7}];
 const east=z=>524+sin(z*.021)*14+sin(z*.044)*6;
 const river=z=>202+sin(z*.019)*25+sin(z*.047)*8;
 const widthRiver=z=>10+3*sin(.033*z)+8*smooth(180,120,abs(z+195));
@@ -4197,7 +4323,7 @@ const sites=[
 for(const s of sites)s.y=naturalY(s.x,s.z)+(s.rise||0);
 const site=id=>sites.find(s=>s.id===id);
 function baseY(x,z){
- let h=naturalY(x,z);
+ let h=naturalY(x,z)+Roads.rise(x,z);
  if(x<-180)for(const s of sites){
   const q=max(abs(x-s.x)-s.hw,abs(z-s.z)-s.hd);
   if(q<s.blend)h=mix(s.y,h,smooth(0,s.blend,q));
@@ -4331,6 +4457,8 @@ const places=[
  ['Pine Ridge Mall',-720,-400,82],['Millbrook',-756,426,140],['Lookout Hill',-236,940,75],
  ['Old Cemetery',-1096,745,75],['Hunter Woods',-1180,-560,170],['Crash Site',-480,-762,60]
 ];
+// Smaller scenes named on arrival only (places.js fills them in).
+const spots=[];
 // Half extents of the open room packed for the shaders: width*10 in the
 // integer part, depth/100 in the fraction. Homes are 5.05 x 4.06.
 const roomCode=r=>floor((r.hall?r.hw:5.05)*10)+(r.hall?r.hd:4.06)/100;
@@ -4338,6 +4466,7 @@ function district(x,z){
  if(seaDist(x,z)<35)return 'Cape Haven';
  if(bank(x,z)<25)return 'Elk River';
  if(abs(x)<99&&abs(z)<82)return 'Pinebrook';
+ for(const [name,a,b,r] of spots)if(hypot(x-a,z-b)<r)return name;
  for(const [name,a,b,r] of places)if(hypot(x-a,z-b)<r)return name;
  if(Roads.at(x,z)?.road?.cls===1)return 'Interstate 95';
  if(x>230)return 'East Valley';
@@ -4802,13 +4931,15 @@ ${Roads.glsl}
     // Class, position along the road and distance to a crossing road.
     vec2 mid;vec4 lane=roadAt(p,mid);
     float raw=lane.x,t=lane.z;
-    bool wide=lane.y>.5&&lane.y<1.5,lot=lane.y>3.5;
+    bool wide=lane.y>.5&&lane.y<1.5,lot=lane.y>3.5,ramp=lane.y>2.5&&lane.y<3.5;
     float trail=lane.y>1.5&&lane.y<2.5?1.:0.;
     if(lot)t=p.x;
     // Shore distances; no asphalt down the river banks below the bridges.
     float seaD=e.b*72.-18.,bankD=e.a*72.-18.;
     float asphalt=(1.-smoothstep(4.01,4.41,d+snowNoise*.27))*smoothstep(1.2,3.2,bankD);
-    float rut=lot?.6:abs(mod(raw,1.96)-.98);
+    // Snowed-in median between the carriageways.
+    if(wide)asphalt*=smoothstep(1.75,2.15,raw+snowNoise*.3);
+    float rut=lot?.6:wide?abs(abs(mod(raw-2.9,3.7)-1.85)-.85):abs(mod(raw,1.96)-.98);
     float sand=1.-smoothstep(.39,.54,e.b+snowNoise*.046);
     float rough=(fleck.b-.5)*.19+(ice.r-.5)*.134;
     float grooves=grain(vec2(t*.28,raw*5.2))*.41+grain(vec2(t*1.38,raw*17.))*.33+grain(vec2(t*.024,raw*2.7))*.26;
@@ -4821,10 +4952,18 @@ ${Roads.glsl}
     float edge=(1.-smoothstep(.041,.078,abs(d-3.78)))*intersection;
     float line=(1.-smoothstep(.05,.074,abs(d-.102)))*intersection;
     if(wide){
-     // Four lanes: white edge and dashes, a yellow line beside the barrier.
-     float dash=step(fract(t/9.),.36);
-     edge=max(1.-smoothstep(.05,.09,abs(raw-8.6)),(1.-smoothstep(.05,.09,abs(raw-4.75)))*dash)*intersection;
-     line=(1.-smoothstep(.05,.09,abs(raw-.95)))*intersection;
+     // Per carriageway: yellow line at the median, dashes between the two
+     // lanes, white line and rumble strip at the hard shoulder. Where a ramp
+     // joins, the outer line breaks into short blocks.
+     float dash=step(fract(t/12.),.3),block=step(fract(t/3.),.45);
+     float outer=1.-smoothstep(.06,.1,abs(raw-10.3));
+     edge=max(outer*mix(block,1.,smoothstep(1.,3.5,lane.w)),(1.-smoothstep(.05,.09,abs(raw-6.6)))*dash);
+     roadCol*=1.-.35*(1.-smoothstep(.1,.16,abs(raw-10.75)))*step(fract(t/.42),.5);
+     line=1.-smoothstep(.05,.09,abs(raw-2.7));
+    }else if(ramp){
+     // One lane: white line on both sides, open where it merges.
+     edge=(1.-smoothstep(.05,.09,abs(raw-2.45)))*smoothstep(4.3,4.6,lane.w);
+     line=0.;
     }else if(lot){
      // Car park: double rows of bays with lanes between them.
      vec2 q=p-mid;float row=abs(mod(q.y,17.)-8.5);
@@ -5488,7 +5627,9 @@ const _postAxis=new T.Vector3(),_postUp=new T.Vector3(0,1,0),_postYaw=new T.Quat
 class County{
  constructor(scene,low){
   this.scene=scene;this.low=low;this.blocks=new Map();this.meshes=[];this.items=[];this.homes=[];this.lamps=[];this.posts=[];this.batch=[];
+  this.tops=new Map();this.up=null;
   this.lot=typeof Autos!=='undefined'&&Autos.on?new Autos.Lot(scene,low):null;
+  if(this.lot)this.lot.onAdd=q=>this.top({x:q.x,z:q.z,yaw:q.yaw,hl:Autos.D[q.name].hl,hw:Autos.D[q.name].hw,name:q.name,y:q.y,pitch:q.pitch});
   this.loose=[];this.looseCells=new Map();this.looseParts=new Map();
   this.houses=[];this.halls=[];this.perches=[];this.openHouse=null;this.last={x:9999,z:9999};this.worldSeed=473;seed=this.worldSeed;
   // Batch types: 0-3 trees, 4 grass, 5 bush, 6 rock, 7 spruce, 8 snowy shrub, 9 bare street maple.
@@ -5511,7 +5652,7 @@ class County{
    const x=j*17+2*(row?1:0),z=(13+row*34+(s>0?6:0))*s,angle=s<0?0:Math.PI;
    this.home(x,z,angle,Math.abs((j+row*2+(s>0?2:0)+4)%4),this.look(x,z,x===0&&z===-13?0:.72));
    this.loosen('mailbox',this.put(Buildings.mailbox(),x-3.6,z-s*6.86,angle),[this.solid(x-3.6,z-s*7.05,.17,.3)]);
-   this.loosen('fence',this.put(Buildings.fence(5),x+4.4,z-s*6.32),[this.solid(x+4.4,z-s*6.32,2.5,.1)]);
+   this.loosen('fence',this.put(Buildings.fence(5),x+4.4,z-s*6.32),[Object.assign(this.solid(x+4.4,z-s*6.32,2.5,.1),{low:1.35})]);
    this.plant(pick([0,2,3]),x+6.6,z-s*4.8,range(.72,1.2));
    this.plant(1,x-6.63,z+2,range(.74,1.14));
    if(!row&&j%2===0){
@@ -5538,7 +5679,7 @@ class County{
    this.home(x-17,z+1,0,1,this.look(x,z,.5));
    for(let i=0;i<4;i++){this.item(x-5+i*4,z+10+range(0,3),i);this.plant(1,x-25,z-9+i*6,.96);}
    for(let side of [-1,1])for(let f=0;f<3;f++){
-    this.put(Buildings.fence(6),x+side*(10+f*6),z+17);this.solid(x+side*(10+f*6),z+17,3,.12);
+    this.put(Buildings.fence(6),x+side*(10+f*6),z+17);this.solid(x+side*(10+f*6),z+17,3,.12).low=1.35;
    }
   }
   // Tree belts alternate with extensive clearings of dormant grass.
@@ -5572,6 +5713,7 @@ class County{
   this.wildwood();
   this.grass=this.batch[4];
   this.landmarks();
+  this.scenes();
   this.dress();
   this.jam();
   // From here on vehicles also stop at porches: with the yard fences
@@ -5643,13 +5785,14 @@ class County{
   };
   const prop=(fn,x,z,yaw,r,road,solid=true,...args)=>{
    if(!free(x,z,r,road))return false;
-   fn(at(x,z,yaw),...args);if(solid)this.solid(x,z,r,r);return true;
+   fn(at(x,z,yaw),...args);if(solid){const b=this.solid(x,z,r,r);if(fn===Props.bale)b.low=1.5;}return true;
   };
   // Same footprint and collider as prop(), but built as its own object that
   // a vehicle can knock over. A row of bins shares the one collider.
   const loose=(kind,fn,x,z,yaw,r,road,solid=true,...args)=>{
    if(!free(x,z,r,road))return false;
    const block=solid?this.solid(x,z,r,r):null,blocks=block?[block]:[];
+   if(block&&(kind==='sawhorse'||kind==='can'||kind==='hydrant'))block.low=1;
    if(fn===Props.trashCans){
     for(let i=0;i<args[0];i++){
      const lx=i*.72-(args[0]-1)*.36,cx=x+lx*cos(yaw),cz=z-lx*sin(yaw);
@@ -5713,8 +5856,8 @@ class County{
    }
   };
   for(const road of Roads.list){
-   if(road.cls===2||road.len<220)continue;
-   const pts=[],off=road.cls===1?14.4:8.6;
+   if(road.cls===2||road.cls===3||road.len<220)continue;
+   const pts=[],off=road.cls===1?17.6:8.6;
    Roads.walk(road,34,(x,z,yaw)=>pts.push([x+cos(yaw)*off,z-sin(yaw)*off,yaw]),17);
    line(pts);
   }
@@ -5784,7 +5927,7 @@ class County{
   }
   // Fallen trees and stumps where the woods meet the road.
   for(let i=0;i<560;i++){
-   const road=choose(Roads.list),off=choose([-1,1])*rnd(9,18)*(road.cls===1?1.5:1),t=rnd(5,road.len-5);
+   const road=choose(Roads.list),off=choose([-1,1])*rnd(9,18)*(road.cls===1?1.75:1),t=rnd(5,road.len-5);
    let x,z;Roads.walk(road,1e9,(a,b,dir)=>{x=a+cos(dir)*off;z=b-sin(dir)*off;},t);
    const yaw=rnd(0,TAU),len=rnd(4.5,8);
    if(abs(x)<100&&abs(z)<70)continue;
@@ -5828,7 +5971,7 @@ class County{
   for(const s of [-1,1])for(let x=-88;x<=88;x+=2.7)plowBank(x+rnd(-.3,.3),s*rnd(6.5,7.1),Math.PI/2,2.8,rnd(.75,1.25),rnd(1.1,1.5));
   for(const road of Roads.list){
    if(road.cls===2)continue;
-   const wide=road.cls===1?5.4:0;
+   const wide=road.cls===1?8.6:road.cls===3?-1.2:0;
    for(const s of [-1,1]){
     let on=rnd()<.3;
     Roads.walk(road,3.2,(x,z,yaw)=>{
@@ -5958,8 +6101,32 @@ class County{
  doorAt(x,z){
   return this.houses.find(h=>abs(x-h.x)<1.76&&(z-h.z)*h.sign>2.42&&(z-h.z)*h.sign<7.56);
  }
- // Where the player stands: the lookout deck while up there, else walkY().
+ // A roof, hood or hulk the player can stand on. y: height of its base
+ // (default the ground), h: flat height, or name: measured car model.
+ top(o){
+  o.y??=ground(o.x,o.z);o.s=sin(o.yaw);o.c=cos(o.yaw);const r=hypot(o.hl,o.hw);
+  for(let i=floor((o.x-r)/20);i<=floor((o.x+r)/20);i++)for(let j=floor((o.z-r)/20);j<=floor((o.z+r)/20);j++){
+   const k=this.cellKey(i*20,j*20);if(!this.tops.has(k))this.tops.set(k,[]);this.tops.get(k).push(o);
+  }
+  return o;
+ }
+ // Height of one surface at (x,z), or -1 beside it.
+ topY(o,x,z){
+  const dx=x-o.x,dz=z-o.z,a=dx*o.s+dz*o.c,b=dx*o.c-dz*o.s;
+  if(abs(a)>o.hl||abs(b)>o.hw)return -1;
+  const h=o.name?Autos.height(o.name,b,a):o.h;
+  return h<.4?-1:o.y+h-(o.pitch||0)*a;
+ }
+ // Highest standable surface at (x,z): {y,o} or null.
+ topAt(x,z){
+  let best=null;const list=this.tops.get(this.cellKey(x,z));
+  if(list)for(const o of list){const y=this.topY(o,x,z);if(y>0&&(!best||y>best.y))best={y,o};}
+  return best;
+ }
+ // Where the player stands: the lookout deck while up there, a car roof or
+ // the middle of a jump (climb.js sets `up`), else walkY().
  standY(x,z){
+  if(this.up!=null)return this.up;
   const up=this.perch;
   return up&&abs(x-up.x)<3.3&&abs(z-up.z)<3.3?up.floor:this.walkY(x,z);
  }
@@ -6091,7 +6258,7 @@ class County{
  // A car nobody will drive again: an instance of a textured model, or the
  // merged boxes of props.js where the models are not loaded.
  wreckCar(at,x,z,yaw,dy,kind,color,snowy,open){
-  if(!this.lot)return void Props.car(at(x,z,yaw,dy),kind,color,snowy,open);
+  if(!this.lot){this.top({x,z,yaw,hl:2.4,hw:.95,h:1.45});return void Props.car(at(x,z,yaw,dy),kind,color,snowy,open);}
   this.lot.add(Autos.model(kind,x,z),x,z,yaw,{variant:floor(Autos.hash(z,x)*60),snow:snowy});
   if(snowy>1.05){const y=at(x,z,yaw,dy);for(const s of [-1,1])y.lump(s*.95,-.08,0,.55,.42,2.2,s+1);}
  }
@@ -6260,9 +6427,10 @@ class County{
  };
  const block=(c,x,z,yaw,len,half)=>{
   const ax=abs(sin(yaw)),az=abs(cos(yaw));
-  if(ax<.08||az<.08)return void c.solid(x,z,ax<.08?half:len/2,ax<.08?len/2:half);
-  const n=Math.ceil(len/(1.5*half));
-  for(let i=0;i<n;i++){const t=(i/(n-1)-.5)*(len-half*1.7);c.solid(x+sin(yaw)*t,z+cos(yaw)*t,half*.86,half*.86);}
+  if(ax<.08||az<.08)return [c.solid(x,z,ax<.08?half:len/2,ax<.08?len/2:half)];
+  const n=Math.ceil(len/(1.5*half)),out=[];
+  for(let i=0;i<n;i++){const t=(i/max(1,n-1)-.5)*(len-half*1.7);out.push(c.solid(x+sin(yaw)*t,z+cos(yaw)*t,half*.86,half*.86));}
+  return out;
  };
 
  // ---------- Vehicles that only stand around ----------
@@ -6710,11 +6878,11 @@ class County{
    else{y.box(0,.45,0,.8,.9,.18,c,{pitch:rnd(-.14,.1)});if(k)y.cyl(0,.75,0,.4,.36,.2,c,8);y.lump(0,.88,0,.42,.13,.16,k);}
    if(rnd()<.18){y.box(0,.03,1.6,1.1,.06,2.1,0x1c1511);y.lump(1,-.05,1.6,.5,.5,1,k);for(const q of [-1,1])y.box(q*.6,.08,1.6,.12,.16,2.2,0x3a2a1e);}
    else y.lump(0,-.05,1.5,.55,.24,1,k);
-   this.solid(a,b,.42,.16);
+   this.solid(a,b,.42,.16).low=.9;
   }
   for(let i=-9;i<=9;i++)for(const q of [-1,1]){
    const a=s.x+12+i*1.75,b=s.z+q*17.6;if(q>0&&abs(i)<2||!this.valid(a,b,.2))continue;
-   const y=at(a,b);y.box(0,1.05,0,1.75,.06,.06,dark);y.box(0,.35,0,1.75,.06,.06,dark);for(let e=0;e<6;e++)y.box(-.75+e*.3,.65,0,.05,1.3,.05,dark);this.solid(a,b,.87,.08);
+   const y=at(a,b);y.box(0,1.05,0,1.75,.06,.06,dark);y.box(0,.35,0,1.75,.06,.06,dark);for(let e=0;e<6;e++)y.box(-.75+e*.3,.65,0,.05,1.3,.05,dark);this.solid(a,b,.87,.08).low=1.3;
   }
   this.stash(s.x+4,s.z+9);this.stash(s.x+22,s.z-11);this.stash(x+7,z-6);
  };
@@ -6761,86 +6929,280 @@ class County{
  const Autos_hash=(x,z)=>{const s=sin(x*12.9898+z*78.233)*43758.5453;return s-Math.floor(s);};
 
  // ---------- Interstate 95 ----------
- // Both carriageways are choked. In every row one lane or the shoulder stays
- // open and wanders, so there is always a way through at walking pace, and
- // stretches of open road between the pile-ups to pick up speed.
+ // Bumper to bumper on all four lanes. Only the hard shoulders stay passable;
+ // here and there a car broke down on them. The median opens at each exit.
  P.jam=function(){
-  const road=Roads.byName('Interstate 95'),yard=new Props.Yard(36);
+  const road=Roads.byName('Interstate 95'),H=Roads.HWY,yard=new Props.Yard(36);
   const at=(x,z,yaw=0,dy=-.03)=>yard.at(x,ground(x,z)+dy,z,yaw);
-  const cross=(x,z)=>{ // near a junction another road comes close
-   for(const r of Roads.list)if(r!==road&&r.cls!==1){const q=r.path[0],e=r.path[r.path.length-1];if(hypot(q[0]-x,q[1]-z)<17||hypot(e[0]-x,e[1]-z)<17)return true;}
-   return false;
+  const spot=(t,off)=>{const p=Roads.pointAt(road,t);return [p.x+cos(p.yaw)*off,p.z-sin(p.yaw)*off,p.yaw];};
+  const gate=(t,r)=>Roads.interchanges.some(e=>abs(e.t-t)<r);
+  // Forest track junctions: the only roads that still end at the lanes.
+  const track=(x,z)=>Roads.list.some(r=>r.cls===2&&hypot(r.path[0][0]-x,r.path[0][1]-z)<9);
+  const fits=(x,z,yaw,hl,hw)=>{
+   for(let i=-3;i<=3;i++)if(!this.valid(x+sin(yaw)*(hl-hw+.1)*i/3,z+cos(yaw)*(hl-hw+.1)*i/3,hw))return false;
+   return true;
   };
-  const pileups=[[90,600],[690,1190],[1270,1740],[1850,2250],[2330,2720]];
   this.jamCars=0;
   Roads.walk(road,3.6,(x,z,yaw,t)=>{
-   if(cross(x,z)||t>road.len-30||rnd()<.05)return;
+   if(gate(t,6)||track(x,z)||t>road.len-30||rnd()<.03||!this.valid(x,z,.9))return;
    barrier(at(x,z,yaw),3.6);
-   block(this,x,z,yaw,3.6,.34);
+   for(const b of block(this,x,z,yaw,3.6,.34))b.low=.85;
   },8);
-  const lanes=[2.85,6.65],open={'-1':1,'1':0};
-  let gap={'-1':0,'1':0};
-  Roads.walk(road,6.7,(x,z,yaw,t)=>{
-   const heavy=pileups.some(([a,b])=>t>a&&t<b);
-   if(cross(x,z)||bridge(x,z)&&rnd()<.4)return;
+  // Guard rails on the crest of the embankment, open where ramps join.
+  Roads.walk(road,4,(x,z,yaw,t)=>{
+   if(floor(t/90)%5===4||bridge(x,z))return;
    for(const s of [-1,1]){
-    if(gap[s]>0){gap[s]--;continue;}
-    if(rnd()<.1){open[s]=1-open[s];gap[s]=1;continue;}
-    const lane=1-open[s];
-    if(rnd()>(heavy?.9:.28))continue;
-    const off=s*(lanes[lane]+(lane?.35:-.2)),px=x+cos(yaw)*off+sin(yaw)*rnd(-.8,.8),pz=z-sin(yaw)*off+cos(yaw)*rnd(-.8,.8);
-    const dir=yaw+(s>0?PI:0)+(rnd()<.16?rnd(-.3,.3):rnd(-.05,.05)),k=rnd();
-    // Long vehicles start behind the previous car instead of on top of it.
-    const ahead=hl=>[px+sin(yaw)*(hl-2.3),pz+cos(yaw)*(hl-2.3)];
-    if(k<.07&&heavy){const a=choose([0xb9bec2,0x8a4a3a,0x4a6a80,0xd8d4c8]),b=choose([0x7c2a24,0x2c4a66,0x3c4a3c]);
-     if(!this.lot){lorry(at(px,pz,dir),a,b);block(this,px,pz,dir,13,1.25);}
-     else{const big=['semi','trailer','semi'][floor(rnd()*3)],hl=Autos.D[big].hl,[a,b]=ahead(hl);this.lot.add(big,a,b,dir,{variant:floor(rnd()*60),snow:rnd(.3,1.2)});block(this,a,b,dir,2*hl-.3,1.25);}
-     gap[s]=this.lot?2:1;}
-    else if(k<.1&&heavy){if(this.lot){const [a,b]=ahead(5.4);this.lot.add('bus',a,b,dir,{snow:rnd(.3,1.2)});block(this,a,b,dir,10.6,1.25);}else{bus(at(px,pz,dir));block(this,px,pz,dir,10.6,1.25);}gap[s]=1;}
-    else if(k<.17&&this.lot){const [a,b]=ahead(3.2);this.lot.add('van',a,b,dir,{variant:floor(rnd()*60),snow:rnd(.2,1.2)});block(this,a,b,dir,6.3,1.15);}
-    else{
-     const kind=choose([0,0,0,1,1,2,4]),paint=choose(Props.carColors),snow=rnd()<.2?0:rnd(.35,1.15),open=rnd()<.2;
-     if(this.spare(px,pz,dir,kind,paint,snow,.1)){this.jamCars++;continue;}
-     this.wreckCar(at,px,pz,dir,-.03,kind,paint,snow,open);
-     block(this,px,pz,dir,4.5,.95);
-     // Some still blink their hazards or light the lane ahead.
-     if(rnd()<.16){const q=at(px,pz,dir);for(const a of [-1,1])for(const b of [-1,1])q.box(a*.72,.72,b*2.36,.26,.13,.06,0xffa024,{lit:true,shade:2.2});}
-     if(rnd()<.12){const q=at(px+cos(yaw)*1.6*s,pz-sin(yaw)*1.6*s,dir);q.box(0,.3,-1.4,.5,.42,.75,choose([0x7a3b32,0x35566e,0x4a4038]));}
-    }
-    this.jamCars++;
+    const [a,b]=[x+cos(yaw)*s*15.4,z-sin(yaw)*s*15.4];
+    if(Roads.at(a,b)?.road!==road||!this.valid(a,b,.9)||bank(a,b)<4)continue;
+    const y=at(a,b,yaw);y.box(0,.62,0,.07,.3,4.05,0x9aa3a8);y.box(-s*.05,.62,0,.05,.08,4.05,0x6d767c);y.box(0,.8,0,.12,.06,4.05,snow);
+    for(const k of [-1,1])y.box(s*.1,.36,k,.12,.74,.14,0x6d767c);
+    for(const o of block(this,a,b,yaw,4,.12))o.low=.8;
    }
-  },20);
-  // Fires someone kept going on the verge.
+  },6);
+  // One vehicle at the head of a queue. Returns its half length.
+  const wreck=(x,z,dir,name,snowy,extra={})=>{
+   const hl=Autos.D[name].hl,hw=Autos.D[name].hw;
+   this.lot.add(name,x,z,dir,{variant:floor(rnd()*60),snow:snowy,...extra});
+   block(this,x,z,dir,2*hl-.25,hw);this.jamCars++;
+  };
+  const names=['sedan','sedan','sedan','sedan','suv','wagon','wagon','pickup','pickup'];
+  for(const s of [-1,1])for(const lane of [0,1]){
+   let t=24+rnd(0,3);
+   while(t<road.len-34){
+    const k=rnd(),kind=k<.045?'semi':k<.075?'trailer':k<.1?'bus':k<.17?'van':k<.185?'police':choose(names);
+    const V=Actors.VEHICLES[kind],name=this.lot?kind in Autos.KINDS?choose(Autos.KINDS[kind]):kind:null;
+    const hl=name?Autos.D[name].hl:V?V.hl:6.6,hw=name?Autos.D[name].hw:V?V.hw:1.25;
+    const snowy=rnd()<.12?0:rnd(.3,1.2),skew=rnd()<.1&&hl<3?rnd(-.16,.16):rnd(-.025,.025),off=s*(H.lanes[lane]+rnd(-.22,.22));
+    const [x,z,yaw]=spot(t+hl,off),dir=yaw+(s>0?PI:0)+skew;
+    // A slot across the lanes at each exit keeps the crossing in the median usable.
+    if(gate(t+hl,hl+3)||track(x,z)||rnd()<.008||!fits(x,z,dir,hl,hw)){t+=.6;continue;}
+    if(name)wreck(x,z,dir,name,snowy);
+    else{
+     if(hl>4)lorry(at(x,z,dir));else Props.car(at(x,z,dir),['sedan','suv','pickup','police','wagon'].indexOf(kind)|0,choose(Props.carColors),snowy,false);
+     block(this,x,z,dir,2*hl-.2,hw);this.top({x,z,yaw:dir,hl,hw,h:hl>4?3.4:1.45});this.jamCars++;
+    }
+    if(rnd()<.07&&hl<3){const q=at(x,z,dir);for(const a of [-1,1])for(const b of [-1,1])q.box(a*.72,.72,b*(hl+.02),.24,.12,.05,0xffa024,{lit:true,shade:2.2});}
+    // Luggage people dropped between the lanes.
+    if(lane===0&&rnd()<.08){const [a,b]=spot(t+hl+rnd(-2,2),s*6.6),q=at(a,b,rnd(0,6));q.box(0,.22,0,.6,.44,.32,choose([0x7a3b32,0x35566e,0x4a4038]));q.box(.5,.16,.3,.42,.3,.28,choose([0x8a6a3a,0x3d5d46]));}
+    t+=2*hl+rnd(.3,1.05);
+   }
+  }
+  // Breakdowns on the shoulder; some still start, and there is room to leave.
+  for(const s of [-1,1])for(let t=70+rnd(0,60);t<road.len-60;t+=rnd(75,170)){
+   const [x,z,yaw]=spot(t,s*11),dir=yaw+(s>0?PI:0)+rnd(-.05,.05),kind=choose([0,0,1,2,4]);
+   if(gate(t,60)||[370,1150,1830,2470].some(k=>abs(k-t)<14)||bridge(x,z)||!fits(x,z,dir,2.6,1.05))continue;
+   if(this.spare(x,z,dir,kind,choose(Props.carColors),rnd(.2,1),.5)){this.jamCars++;continue;}
+   this.wreckCar(at,x,z,dir,-.03,kind,choose(Props.carColors),rnd(.3,1.1),true);block(this,x,z,dir,4.7,.95);this.jamCars++;
+  }
+  // Queues on the ramps, keeping to the right.
+  for(const e of Roads.interchanges)for(const r of e.ramps){
+   const side=r.on?-1.45:1.45;let left=0;
+   Roads.walk(r,1,(x,z,yaw,t)=>{
+    if((left-=1)>0||rnd()<(r.on?.35:.75))return;
+    const kind=choose([0,0,1,2,4]),V=Actors.VEHICLES[['sedan','suv','pickup','police','wagon'][kind]],a=x+cos(yaw)*side,b=z-sin(yaw)*side,dir=yaw+(r.on?0:PI)+rnd(-.05,.05);
+    if(!fits(a,b,dir,V.hl,1))return;
+    this.wreckCar(at,a,b,dir,-.03,kind,choose(Props.carColors),rnd(.3,1.2),rnd()<.2);block(this,a,b,dir,2*V.hl-.2,.95);this.jamCars++;left=2*V.hl+rnd(.8,3);
+   },6,r.len-34);
+   // Light and an arrow board at the fork.
+   Roads.walk(r,1e9,(x,z,yaw)=>{for(const k of [1,-1]){const a=x+cos(yaw)*k*4.6,b=z-sin(yaw)*k*4.6;if(roadDist(a,b)>5.4&&this.valid(a,b,.5)){this.post(a,b,yaw-k*PI/2);return;}}},r.len*.4);
+  }
+  Roads.interchanges.forEach((e,i)=>{
+   const [jx,jz]=e.J,ux=sin(e.yaw),uz=cos(e.yaw),x=jx+ux*15,z=jz+uz*15,name=e.road.name;
+   if(roadDist(x,z)>4.6&&this.valid(x,z,1.7))this.sign('INTERSTATE 95',e.side<0?'← South   North →':'← North   South →',x,z,e.yaw+PI);
+   const y=at(jx+ux*11.5,jz+uz*11.5,e.yaw+PI);
+   if(this.valid(jx+ux*11.5,jz+uz*11.5,.8)&&roadDist(jx+ux*11.5,jz+uz*11.5)>4.5)for(let k=-2;k<=2;k++)y.box(k*.42,.75,.1*abs(k),.3,.5,.05,k%2?0xe0a92a:0x22262a);
+   const d=e.side<0?-1:1,[sx,sz,sy]=spot(e.t+d*74,e.side*16.6);
+   if(roadDist(sx,sz)>4.8&&this.valid(sx,sz,1.7))this.sign('EXIT '+(i+4),name,sx,sz,sy+(d<0?PI:0));
+  });
+  // Fires someone kept going below the embankment.
   Roads.walk(road,()=>rnd(110,190),(x,z,yaw)=>{
-   const s=choose([-1,1])*11.4,a=x+cos(yaw)*s,b=z-sin(yaw)*s;
+   const s=choose([-1,1])*18.5,a=x+cos(yaw)*s,b=z-sin(yaw)*s;
    if(roadDist(a,b)<4.9||!this.valid(a,b,.8))return;
    fire(at(a,b),1.1);this.solid(a,b,.4,.4);this.lamps.push(new T.Vector3(a,.66,b));
    for(const q of [-1,1]){const c=a+sin(yaw)*q*1.7,d=b+cos(yaw)*q*1.7;if(this.valid(c,d,.5)){const y=at(c,d,yaw+q);y.box(0,.4,0,.5,.07,.5,0x2f6d8a);y.box(0,.7,-.22,.5,.5,.06,0x2f6d8a);}}
   },140);
   // Overhead signs.
-  for(const [t,a,b] of [[300,'PORTLAND · 128 mi','EVACUATION ROUTE'],[1010,'EXIT 12 · MILLBROOK','PINE RIDGE MALL'],[1800,'BANGOR · 61 mi','ALL LANES CLOSED'],[2420,'CAPE HAVEN','ROAD CLOSED AHEAD']])
-   Roads.walk(road,1e9,(x,z,yaw)=>{
-    const y=at(x,z,yaw);
-    for(const s of [-1,1]){const px=x+cos(yaw)*s*11,pz=z-sin(yaw)*s*11;y.box(s*11,3.2,0,.35,6.4,.35,0x8d9499);this.solid(px,pz,.3,.3);}
-    for(const h of [5.9,6.5])y.box(0,h,0,22,.12,.12,0x8d9499);y.box(0,6.62,0,22,.1,.35,snow);
-    const g=new T.Group();
-    for(const [u,txt,bg] of [[-5,a,'#135c46'],[5.2,b,b.includes('CLOSED')||b.includes('EVAC')?'#7a3c10':'#135c46']])
-     for(const f of [0,PI]){const p=textPlane(txt,8,1.7,{bg,fg:'#fff',size:.44,glow:.7});p.position.set(u,6.2,f?-.12:.12);p.rotation.y=f;g.add(p);}
-    this.put(g,x,z,yaw).userData.reach=26;
-   },t);
-  // Army roadblock where Main Street meets the interstate: overrun.
-  Roads.walk(road,1e9,(x,z,yaw)=>{
-   for(const [u,w,r] of [[15.5,6,.2],[15.8,-6,-.1],[-15.5,2,PI]]){
+  for(const [t,a,b] of [[370,'PORTLAND · 128 mi','EVACUATION ROUTE'],[1150,'EXIT 12 · MILLBROOK','PINE RIDGE MALL'],[1830,'BANGOR · 61 mi','ALL LANES CLOSED'],[2470,'CAPE HAVEN','ROAD CLOSED AHEAD']]){
+   const [x,z,yaw]=spot(t,0),y=at(x,z,yaw);
+   for(const s of [-1,1]){const px=x+cos(yaw)*s*15.1,pz=z-sin(yaw)*s*15.1;y.box(s*15.1,3.4,0,.4,7.2,.4,0x8d9499);this.solid(px,pz,.3,.3);}
+   for(const h of [6.5,7.1])y.box(0,h,0,30.2,.12,.12,0x8d9499);y.box(0,7.22,0,30.2,.1,.35,snow);
+   const g=new T.Group();
+   for(const [u,txt,bg] of [[-7,a,'#135c46'],[7,b,b.includes('CLOSED')||b.includes('EVAC')?'#7a3c10':'#135c46']])
+    for(const f of [0,PI]){const p=textPlane(txt,9,1.9,{bg,fg:'#fff',size:.44,glow:.7});p.position.set(u,6.8,f?-.12:.12);p.rotation.y=f;g.add(p);}
+   this.put(g,x,z,yaw).userData.reach=30;
+  }
+  // Army roadblock below the Main Street exit: overrun.
+  {
+   const [x,z,yaw]=spot(640,0);
+   for(const [u,w,r] of [[22,6,.2],[22.4,-6,-.1],[-22,2,PI]]){
     const px=x+cos(yaw)*u+sin(yaw)*w,pz=z-sin(yaw)*u+cos(yaw)*w;
     if(roadDist(px,pz)<5||!this.valid(px,pz,2.6))continue;
     tent(at(px,pz,yaw+r+PI/2));this.solid(px,pz,3,3);
    }
-   for(let i=0;i<9;i++){const u=-9+i*2.1,px=x+cos(yaw)*u+sin(yaw)*13,pz=z-sin(yaw)*u+cos(yaw)*13;if(abs(u)<1||i===2||i===6||!this.valid(px,pz,.7))continue;
-    const y=at(px,pz,yaw);for(let k=0;k<2;k++)for(let q=0;q<3;q++)y.lump(-.6+q*.6,k*.3,0,.42,.32,.36,q+k);y.box(0,.32,0,1.8,.62,.55,0x8a7d5e);this.solid(px,pz,.95,.35);}
-   this.stash(x+cos(yaw)*13+sin(yaw)*11,z-sin(yaw)*13+cos(yaw)*11);
-  },585);
+   this.stash(x+cos(yaw)*19+sin(yaw)*11,z-sin(yaw)*19+cos(yaw)*11);
+  }
   for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
   this.jamTris=yard.tris;
+ };
+
+ // ---------- Scenes along the way ----------
+ // Small stories told with the car models: tipped over, stacked, hanging over
+ // the river. Placed before dress(), so everything later keeps clear.
+ P.clearWoods=function(x,z,r){
+  for(let i=floor((x-r)/20);i<=floor((x+r)/20);i++)for(let j=floor((z-r)/20);j<=floor((z+r)/20);j++){
+   const b=this.bucket(i*20,j*20,false);if(!b)continue;
+   const gone=new Set();
+   b.flora=b.flora.filter(f=>{if(hypot(f.x-x,f.z-z)>r)return true;gone.add(f.x+','+f.z);return false;});
+   b.solid=b.solid.filter(o=>!gone.has(o.x+','+o.z));
+  }
+ };
+ // Solid along a yawed body that players can climb.
+ P.hulk=function(x,z,yaw,hl,hw,h,y){for(const b of block(this,x,z,yaw,2*hl-.2,hw))b.hulk=true;this.top({x,z,yaw,hl,hw,h,y});};
+ // A vehicle on its side (+1 left, -1 right) or on its roof (0).
+ // paint(yard) adds details in the vehicle's own frame.
+ P.tip=function(name,x,z,yaw,side,{tint,paint}={}){
+  const D=this.lot?Autos.D[name]:{hl:3.2,hw:1.15,h:3},h=name==='van'?D.h-.05:D.h;
+  const roll=side?side*PI/2:PI,lift=side?D.hw:h,shift=side*h/2;
+  const px=x+cos(yaw)*shift,pz=z-sin(yaw)*shift,y=ground(x,z)+lift-.06;
+  if(this.lot)this.lot.add(name,px,pz,yaw,{snow:0,tint,pose:{y,pitch:.012,roll}});
+  if(paint){const g=bake(paint);this.put(g,px,pz,yaw,y);g.rotation.set(.012,yaw,roll,'YXZ');g.userData.reach=14;}
+  this.hulk(x,z,yaw,D.hl,side?h/2:D.hw,side?2*D.hw:h*.93);
+ };
+ // Nearest open meadow to (x,z) with radius r.
+ P.meadow=function(x,z,r){
+  for(let i=0;i<500;i++){
+   const d=Math.sqrt(i)*7,a=x+sin(i*2.4)*d,b=z+cos(i*2.4)*d;
+   let ok=roadDist(a,b)>min(21,r+5)&&!this.onSite(a,b)&&!this.nearFarm(a,b,34)&&!this.houses.some(h=>hypot(h.x-a,h.z-b)<r+9);
+   for(let k=0;ok&&k<12;k++){const u=a+sin(k*TAU/12)*r,w=b+cos(k*TAU/12)*r;ok=land(u,w)&&roadDist(u,w)>5.4&&bank(u,w)>4&&seaDist(u,w)>20&&abs(ground(u,w)-ground(a,b))<1.6;}
+   if(ok){this.clearWoods(a,b,r+1);return [a,b];}
+  }
+  return null;
+ };
+ P.scenes=function(){
+  const yard=new Props.Yard(36),at=(x,z,yaw=0,dy=-.03)=>yard.at(x,ground(x,z)+dy,z,yaw);
+  const blood=0x5a0d0d,white=0xe9ecec;
+  this.blinkers=[];
+  const glow=(x,y,z,col,phase)=>{
+   const m=new T.Mesh(new T.SphereGeometry(.13,8,6),new T.MeshBasicMaterial({color:new T.Color(col).multiplyScalar(2.2)}));
+   m.scale.set(1.5,1,1);const g=new T.Group();g.add(m);this.put(g,x,z,0,y);this.blinkers.push([m,phase]);
+  };
+  const along=(name,t,off=0)=>{const p=Roads.pointAt(Roads.byName(name),t);return [p.x+cos(p.yaw)*off,p.z-sin(p.yaw)*off,p.yaw];};
+  const solid=(x,z,w,low)=>{this.solid(x,z,w,w).low=low;};
+
+  // 1. The ambulance that never made it, west of Pinebrook.
+  {
+   const main=Roads.byName('Main Street'),[x,z,ry]=along('Main Street',Roads.along(main,-168,0),1.7),yaw=ry+.42;
+   this.clearWoods(x,z,9);
+   this.tip('van',x,z,yaw,-1,{tint:0xe6e9ea,paint:y=>{
+    for(const s of [-1,1]){
+     y.box(s*1.165,1.18,-.95,.03,.34,4.3,0xc8281e,{lit:true,shade:.6});y.box(s*1.165,1.5,-.95,.03,.07,4.3,0x24406e,{lit:true,shade:.6});
+     for(let i=0;i<3;i++)y.box(s*1.17,2.25,-.9,.03,1,.26,0x2a5fae,{pitch:i*PI/3,lit:true,shade:.6});
+     y.box(s*.55,1.75,-3.21,.9,2,.03,white);y.box(s*.55,1.2,-3.23,.9,.3,.02,0xc8281e);
+    }
+    y.box(0,3.2,-1,.4,.04,1.5,0xc8281e,{lit:true,shade:.6});y.box(0,3.2,-1,1.5,.04,.4,0xc8281e,{lit:true,shade:.6});y.box(0,2.5,1.75,1.5,.16,.34,0x22262a);
+   }});
+   const f=[sin(yaw),cos(yaw)],r=[cos(yaw),-sin(yaw)],P=(a,b)=>[x+f[0]*a+r[0]*b,z+f[1]*a+r[1]*b];
+   const g0=ground(x,z);
+   { const [a,b]=P(1.75,-1.0);glow(a,g0+.7,b,0xff2414,0);const [c,d]=P(1.75,-1.05);glow(c,g0+1.65,d,0x2a66ff,.5);this.lamps.push(new T.Vector3(a-r[0]*1.5,.66,b-r[1]*1.5)); }
+   { const [a,b]=P(-5.6,.4),y=at(a,b,yaw+.5); // stretcher
+    y.box(0,.62,0,.62,.1,1.95,0xd6dadb);y.box(0,.72,.1,.56,.1,1.5,0xe8b23a);y.box(0,.74,.75,.5,.12,.35,white);y.box(.05,.785,-.1,.32,.01,.6,blood,{lit:true,shade:.6});
+    for(const s of [-1,1])for(const k of [-1,1]){y.tube([s*.26,.6,k*.8],[s*.26,.1,k*.5],.025,.025,0x9aa3a8);y.box(s*.26,.07,k*.5,.06,.14,.14,dark);}
+    this.solid(a,b,.7,.7).low=.8; }
+   for(const [a,b,c] of [[-4,-1.2,0xc8281e],[-4.6,2.1,0xe07a1e],[-6.8,-.9,0x2a5fae]]){const [u,w]=P(a,b),y=at(u,w,a);y.box(0,.17,0,.55,.34,.34,c);y.box(0,.35,0,.14,.02,.14,white);}
+   for(let i=0;i<7;i++){const [u,w]=P(-6.4-i*.8,.7+sin(i)*.6);at(u,w,i).cyl(0,.0,0,.16+.1*rnd(),.1,.05,blood,8,{lit:true,shade:.55});}
+   for(const [a,b] of [[-9,0],[7.5,1],[8.5,-2]]){const [u,w]=P(a,b),y=at(u,w,a);y.box(0,.08,0,.05,.05,.34,0xc8281e);y.box(0,.09,.2,.07,.07,.1,0xff5a2a,{lit:true,shade:2.4});}
+   this.stash(...P(-6.6,2.6));
+  }
+  // 2. City bus through the railing of the Farm Road bridge.
+  {
+   const bz=280,x=river(bz)-6,z=bz+5.4,yaw=.16,y0=2.72+.12,pitch=.2;
+   if(this.lot)this.lot.add('bus',x,z,yaw,{snow:.7,pose:{y:y0,pitch,roll:.05}});
+   for(let k=0;k<5;k++)this.solid(x-sin(yaw)*(4.6-k*1.3),z-cos(yaw)*(4.6-k*1.3),1.2,.75);
+   this.top({x,z,yaw,hl:5.3,hw:1.2,h:2.75,y:y0,pitch});
+   for(const k of [-1,1]){const y=yard.at(x+k*1.9,2.72,bz+4.75,k*.5);y.box(k*.5,.62,.25,1.6,.12,.12,0x47505c,{yaw:.4*k,pitch:.1});y.box(k*.3,.3,.4,1.4,.1,.1,0x47505c,{yaw:.8*k});}
+   glow(x-1,3.4,z-5.5,0xffa024,0);glow(x+.8,3.4,z-5.6,0xffa024,0);
+  }
+  // 3. Overturned lorry on the interstate, its load across both lanes.
+  {
+   const [x,z,ry]=along('Interstate 95',905,-6.7),yaw=ry+.1;
+   this.clearWoods(x,z,13);
+   if(this.lot)this.tip('trailer',x,z,yaw,-1);else this.hulk(x,z,yaw,6,1.7,2.5);
+   for(let i=0;i<13;i++){const a=-6.8-rnd(0,5.4),b=rnd(-3,3),u=x+sin(yaw)*a+cos(yaw)*b,w=z+cos(yaw)*a-sin(yaw)*b;if(!this.valid(u,w,.5))continue;
+    const s=rnd(.6,1.05),y=at(u,w,rnd(0,3));y.box(0,s/2,0,s,s,s,choose([0x9a7748,0x86663c,0xb08d5a]));y.box(0,s+.03,0,s*.98,.07,s*.98,snow);if(s>.8)solid(u,w,s/2,s);}
+   const [cx,cz,cy]=along('Interstate 95',888,-10);
+   if(this.lot&&this.valid(cx,cz,1.6)){const n=this.lot.add('scarlet',cx,cz,cy+1.1,{snow:0,tint:0x1a1817});block(this,cx,cz,cy+1.1,4.5,.95);
+    at(cx+1.8,cz+.8).cyl(0,.6,0,.5,.06,1.1,0xff8a2a,7,{lit:true,shade:1.7});yard.cyl(.1,.7,.1,.3,.03,.8,0xffd36a,6,{lit:true,shade:2});this.lamps.push(new T.Vector3(cx+2.6,.66,cz+1.4));}
+  }
+  // 4. Last stand of the state police on the road to the mall.
+  {
+   const r=Roads.byName('Mall Drive'),[x,z,ry]=along('Mall Drive',r.len*.5);
+   this.clearWoods(x,z,11);
+   for(const [u,w,a] of [[-2.1,0,.95],[2.5,.6,-.95],[7.2,-1.4,-.5]]){
+    const px=x+cos(ry)*u+sin(ry)*w,pz=z-sin(ry)*u+cos(ry)*w,yaw=ry+a;
+    if(this.lot)this.lot.add('police',px,pz,yaw,{snow:.3});block(this,px,pz,yaw,4.8,.95);if(!this.lot)this.top({x:px,z:pz,yaw,hl:2.5,hw:.95,h:1.5});
+    for(const k of [-1,1])glow(px+cos(yaw)*k*.34,ground(px,pz)+1.84,pz-sin(yaw)*k*.34,k>0?0xff2414:0x2a66ff,k>0?0:.5);
+   }
+   for(let i=0;i<4;i++){const u=-5.6+(i%2)*11.6,w=4+floor(i/2)*1.9,px=x+cos(ry)*u+sin(ry)*w,pz=z-sin(ry)*u+cos(ry)*w,y=at(px,pz,ry);
+    for(let k=0;k<2;k++)for(let q=0;q<3;q++)y.lump(-.6+q*.6,k*.3,0,.42,.32,.36,q+k);y.box(0,.32,0,1.8,.62,.55,0x8a7d5e);for(const b of block(this,px,pz,ry+PI/2,1.8,.35))b.low=.8;}
+   for(let i=0;i<9;i++){const u=rnd(-4,4),w=rnd(5,12),px=x+cos(ry)*u+sin(ry)*w,pz=z-sin(ry)*u+cos(ry)*w;at(px,pz,i).cyl(0,0,0,rnd(.15,.4),.1,.05,blood,8,{lit:true,shade:.55});}
+   this.stash(x+cos(ry)*7+sin(ry)*4,z-sin(ry)*7+cos(ry)*4);
+  }
+  // 5. Pile-up on Route 9: one on its roof, one on top of another.
+  {
+   const [x,z,ry]=along('Route 9',430,-2.6),v3=(a,b)=>[x+sin(ry)*a+cos(ry)*b,z+cos(ry)*a-sin(ry)*b];this.clearWoods(x,z,12);
+   if(this.lot){
+    this.lot.add('merc',x,z,ry+.15,{snow:.2});block(this,x,z,ry+.15,4.7,.95);
+    const [a,b]=v3(2.3,.25);this.lot.add('classic',a,b,ry+.5,{snow:.15,variant:2,pose:{y:ground(a,b)+.92,pitch:.26,roll:.08}});this.top({x:a,z:b,yaw:ry+.5,hl:2.2,hw:.85,h:2.25});
+    block(this,...v3(4.2,.6),ry+.5,1.6,.8);
+    const [c,d]=v3(-5.6,-.7);this.tip('scarlet',c,d,ry-.7,0,{tint:0xc98a2b});
+    const [e,f]=v3(8.4,-2.7);this.tip('wagon',e,f,ry+.9,-1);
+   }
+   for(let i=0;i<10;i++){const [a,b]=v3(rnd(-7,9),rnd(-2,3));if(this.valid(a,b,.2))at(a,b,rnd(0,6)).box(0,.05,0,rnd(.2,.6),.06,rnd(.1,.4),choose([dark,0x7a2a22,0x9aa3a8]));}
+  }
+  // 6. Wagon fort: vans and pickups in a ring round a fire. The only way in is
+  // over the roofs, and that is where the supplies are.
+  {
+   const m=this.meadow(-228,40,12.5);
+   if(m){
+    const [x,z]=m,n=9,R=8.7;spots.push(['Wagenburg',x,z,15]);
+    for(let i=0;i<n;i++){
+     const a=i*TAU/n,px=x+sin(a)*R,pz=z+cos(a)*R,yaw=a+PI/2+(i%2?PI:0),name=['van','pickup','suv'][i%3],hl=this.lot?Autos.D[name].hl:2.7,hw=this.lot?Autos.D[name].hw:1;
+     if(this.lot)this.lot.add(name,px,pz,yaw,{variant:i,snow:rnd(.4,1)});else this.top({x:px,z:pz,yaw,hl,hw,h:1.5});
+     block(this,px,pz,yaw,2*hl,hw);
+     // Planks and tyres close the gaps.
+     const b=a+PI/n,u=x+sin(b)*(R+.2),w=z+cos(b)*(R+.2),y=at(u,w,b);
+     for(let k=0;k<3;k++)y.box(0,.35+k*.42,.05*k,1.9,.3,.07,k%2?0x7a5f43:0x6a4f36,{roll:rnd(-.08,.08)});y.lump(0,1.3,.04,.9,.08,.1,1);
+     this.solid(u,w,.62,.62).low=1.35;
+    }
+    fire(at(x,z),1.5);this.solid(x,z,.55,.55);this.lamps.push(new T.Vector3(x,.66,z));
+    for(const a of [.7,2.6,4.4]){const y=at(x+sin(a)*2.6,z+cos(a)*2.6,a);y.box(0,.38,0,.55,.07,.55,0x2f6d8a);y.box(0,.7,.25,.55,.55,.06,0x2f6d8a);}
+    {const y=at(x-3.6,z+3.1,.8);y.box(0,.6,0,2.3,1.1,2,0x4d5a42,{shade:.9});y.box(0,1.2,0,2.4,.12,2.1,snow);this.solid(x-3.6,z+3.1,1.1,1.1);}
+    for(const a of [1.7,3.4,5.2])this.stash(x+sin(a)*4.4,z+cos(a)*4.4);
+   }
+  }
+  // 7. Evacuation point: buses that never left, tents, luggage.
+  {
+   const m=this.meadow(-560,300,17)||this.meadow(-250,-420,17);
+   if(m){
+    const [x,z]=m;spots.push(['Evakuierungspunkt',x,z,20]);
+    for(const [u,w,a] of [[-5.4,-5,PI/2+.05],[7.4,-8.6,PI/2-.04],[2,-1.2,PI/2]]){const px=x+u,pz=z+w;if(this.lot)this.lot.add('bus',px,pz,a,{snow:1});block(this,px,pz,a,10.6,1.25);if(!this.lot)this.top({x:px,z:pz,yaw:a,hl:5.4,hw:1.25,h:2.7});}
+    for(const [u,w,r] of [[-8,8,0],[0,10,.1]]){tent(at(x+u,z+w,PI+r));this.solid(x+u,z+w,2.5,3.3);}
+    for(let i=0;i<34;i++){const a=x+rnd(-11,11),b=z+rnd(1.2,6);if(!this.valid(a,b,.35))continue;const s=rnd(.35,.6),y=at(a,b,rnd(0,6));y.box(0,s*.5,0,s*1.2,s,s*.6,choose([0x7a3b32,0x35566e,0x4a4038,0x8a6a3a,0x3d5d46,0x6d3f64]));y.box(0,s+.03,0,s*1.15,.06,s*.55,snow);}
+    for(let i=0;i<6;i++){const a=x+5+i*1.95,b=z+7.4;if(!this.valid(a,b,.8))continue;Props.sawhorse(at(a,b,0));this.solid(a,b,.9,.15).low=1;}
+    const g=new T.Group();for(const f of [0,PI]){const p=textPlane('EVACUATION POINT',6,1,{bg:'#7a3c10',fg:'#fff',size:.5,glow:.8});p.position.set(0,3.4,f?-.06:.06);p.rotation.y=f;g.add(p);}
+    this.put(g,x+8,z+10.5,0);{const y=at(x+8,z+10.5);for(const s of [-1,1])y.box(s*2.9,1.95,0,.12,3.9,.12,0x8d9499);y.box(0,3.95,0,6.1,.1,.2,snow);}
+    for(const s of [-1,1])this.solid(x+8+s*2.9,z+10.5,.15,.15);
+    this.lamps.push(new T.Vector3(x-8,.66,z+4.2));this.stash(x-4,z+3.4);this.stash(x+11,z+3);
+   }
+  }
+  // 8. Wrapped round a pine on Oak Lane, engine still smoking.
+  {
+   const [x,z,ry]=along('Oak Lane',120,7.6),yaw=ry+1.05;this.clearWoods(x,z,5);
+   if(this.lot)this.lot.add('scarlet',x,z,yaw,{snow:.1,variant:1});block(this,x,z,yaw,4.5,.95);if(!this.lot)this.top({x,z,yaw,hl:2.3,hw:.95,h:1.45});
+   this.plant(0,x+sin(yaw)*2.55,z+cos(yaw)*2.55,1.35);
+   for(let k=0;k<2;k++)glow(x+sin(yaw)*2.35+cos(yaw)*(k-.5)*1.4,ground(x,z)+.72,z+cos(yaw)*2.35-sin(yaw)*(k-.5)*1.4,0xffd9a0,2);
+  }
+  for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
  };
 })();
 
@@ -6936,12 +7298,12 @@ class County{
     }
     for(const edge of [left,right,beach])pathLine(c,edge,1.3,'#8bd5de');
     // Road casings first so intersections remain open.
-    const chain=r=>r.path.flat(),wide=r=>r.cls===1?2.3:r.cls===2?.55:1;
+    const chain=r=>r.path.flat(),wide=r=>r.cls===1?2.3:r.cls===2?.55:r.cls===3?.62:1;
     for(const a of Roads.areas)if(a.hw>10){c.fillStyle='#526575';c.fillRect(a.x-a.hw,a.z-a.hd,2*a.hw,2*a.hd);}
     for(const [w,col] of [[13,'#0a1a2c'],[10.5,'#78929d'],[8.3,'#526575']])
       for(const r of Roads.list)if(r.cls!==2)pathLine(c,chain(r),w*wide(r),r.cls===1&&col==='#526575'?'#6c5a48':col);
     c.setLineDash([6,7]);
-    for(const r of Roads.list)pathLine(c,chain(r),r.cls===2?2.4:.98,r.cls===1?'#ffc46a':r.cls===2?'#9fb3a7':'#a4b7c8b3');
+    for(const r of Roads.list)pathLine(c,chain(r),r.cls===2?2.4:.98,r.cls===1||r.cls===3?'#ffc46a':r.cls===2?'#9fb3a7':'#a4b7c8b3');
     c.setLineDash([]);
     for(const {z,hw} of bridges)for(const s of [-1,1]){
       const x=river(z);
@@ -8677,7 +9039,7 @@ class Vista{
  settle(m,x,z,yaw,car=false){
   const ridge=bridge(x,z)?0:.28*(1-smooth(0,1.15,abs(roadDist(x,z)-5.04)))*smooth(10,19,waterDist(x,z));
   const y=ground(x,z)+ridge*(car?.28:1),sink=this.snow.depth(x,z);
-  const up=m===this.hero&&this.county.perch;
+  const up=m===this.hero&&(this.county.perch||this.county.up!=null);
   const hard=!car&&(up||this.county.roomAt(x,z)||this.county.porchAt(x,z));
   const sole=!car&&this.snow.floorAt?this.snow.floorAt(x,z):0;
   m.position.set(x,hard?(up?this.county.standY(x,z):this.county.walkY(x,z)):y+sole-sink*(car?.2:.53)-(car?.048:.032),z);
@@ -8768,12 +9130,14 @@ class Vista{
   }
   c.updateMatrixWorld();
   this.focusInView.set(x,y+.9,z,1).applyMatrix4(c.matrixWorldInverse);
-  this.focusInView.w=driving?3.7:1.75;
+  this.focusInView.w=driving?3.7:this.county.up!=null?.8:1.75; // up on a roof: do not cut a hole into it
   if(room){this.cutaway.set(room.x,room.floor,room.z,1).applyMatrix4(c.matrixWorldInverse);this.cutaway.w=roomCode(room);}
   else this.cutaway.w=0;
   this.fill.position.set(x,y+2.4,z+.62);this.fill.intensity=(driving?.12:room?.96:.59)*Math.max(Daycycle.exposure,.35);
   this.localLights.update(x,z,this.hero,!!this.lampOn);
   Materials.frame(dt,time,this,x,z);
+  // Warning lights of the staged scenes: phase 0 and .5 alternate, 2 stays on.
+  for(const [m,p] of this.county.blinkers||[])m.visible=p>1||(time*1.7+p)%1<.5;
   this.beams.update(x,z,time,this.localLights,this.land.uniforms.randMap.value);
   this.flakes.update(this,time,!!this.gpu);
   this.atmosphere.draw(this,time);
@@ -9492,8 +9856,8 @@ class DualPad {
 const pad=new DualPad();
 let padUI=false,padRow=0,padNext=0,repeatDirection=0,mapCursor=null;
 function controlHints(){
- const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['○','Ausweichen'],['L1','Licht'],['↑','Karte']]:
-  [['WASD','Laufen'],['Maus','Feuern'],['R','Nachladen'],['Leertaste','Ausweichen'],['T','Licht'],['M','Karte']];
+ const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['○','Ausweichen · Klettern'],['L1','Licht'],['↑','Karte']]:
+  [['WASD','Laufen'],['Maus','Feuern'],['R','Nachladen'],['Leertaste','Ausweichen · Klettern'],['T','Licht'],['M','Karte']];
  const ride=pad.active?[['R2','Gas'],['L2','Bremse'],['L','Lenken'],['✕','Aussteigen'],['↑','Karte']]:
   [['W/S','Gas & Bremse'],['A/D','Lenken'],['Leertaste','Handbremse'],['E','Aussteigen'],['M','Karte']];
  const row=([code,text])=>'<span><kbd>'+code+'</kbd>'+text+'</span>';
@@ -9503,9 +9867,9 @@ function controlHints(){
  const phone=!pad.active&&isPhone();
  $('guide').classList.toggle('prose',phone);
  $('guide').innerHTML=phone?
-  'Links bewegen oder lenken, rechts zielen und feuern. Der runde Pfeil neben dem Feuerstick lädt nach. Vor Türen und Fahrzeugen erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
-  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['○','Ausweichen'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['L2','Blick halten'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2 · L2','Gas · Bremse']]:
-   [['WASD','Laufen'],['Umschalt','Sprinten'],['Maus','Zielen und feuern'],['R','Nachladen'],['F','Zielhilfe'],['Leertaste','Ausweichen · Handbremse'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['V','Zoom'],['N','Uhrzeit'],['B','Wetter']]).map(row).join('');
+  'Links bewegen oder lenken, rechts zielen und feuern. Der runde Pfeil neben dem Feuerstick lädt nach. Vor Türen, Fahrzeugen und Kletterstellen erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
+  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['○','Ausweichen · Klettern'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['L2','Blick halten'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2 · L2','Gas · Bremse']]:
+   [['WASD','Laufen'],['Umschalt','Sprinten'],['Maus','Zielen und feuern'],['R','Nachladen'],['F','Zielhilfe'],['Leertaste','Ausweichen · Klettern · Bremse'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['V','Zoom'],['N','Uhrzeit'],['B','Wetter']]).map(row).join('');
 }
 function toggleLight(){
  if(driving||!['play','ready'].includes(mode))return;
@@ -10997,6 +11361,156 @@ var Gore=(()=>{
 
 </script><script>
 'use strict';
+// Climbing. Space (or E when nothing else is in reach) takes the player over a
+// fence, up onto a car, up the side of a bus, across from roof to roof and
+// down again. Surfaces come from county.top()/topAt(), low obstacles are the
+// solids tagged with `low` (their height in metres).
+// While up, county.up holds the height of the player's feet; player.hop is the
+// jump in progress.
+const Climb=(()=>{
+ const REACH=3.35,STEP=.6;
+ const feet=()=>county.standY(player.x,player.z);
+ // Drivable vehicles move, so their roofs are looked up in the fleet.
+ function roof(s,x,z){
+  if(abs(x-s.x)>6||abs(z-s.z)>6)return -1;
+  const S=spec(s),dx=x-s.x,dz=z-s.z,a=dx*sin(s.yaw)+dz*cos(s.yaw),b=dx*cos(s.yaw)-dz*sin(s.yaw);
+  if(abs(a)>S.hl||abs(b)>S.hw||abs(s.speed||0)>1.5)return -1;
+  const auto=typeof Autos!=='undefined'&&Autos.on&&Autos.KINDS[s.kind]?Autos.pick(s.kind,s.variant).name:null;
+  const h=auto?Autos.height(auto,b,a):a>.5*S.hl||s.kind==='pickup'&&a<-.3*S.hl?S.h*.68:S.h;
+  return h<.4?-1:ground(s.x,s.z)+h;
+ }
+ // Highest standable surface at a point, or -1.
+ function surface(x,z){
+  let y=county.topAt(x,z)?.y??-1;
+  for(const s of fleet)y=max(y,roof(s,x,z));
+  return y;
+ }
+ const free=(x,z)=>county.valid(x,z,.34)&&!nearCar(x,z);
+ // What stands at a point: 'low' obstacles only (with height), something else, or nothing.
+ function wall(x,z,r=.3){
+  let low=0;
+  for(let i=floor((x-r)/20);i<=floor((x+r)/20);i++)for(let j=floor((z-r)/20);j<=floor((z+r)/20);j++)
+   for(const o of county.bucket(i*20,j*20,false)?.solid||[])if(abs(x-o.x)<o.w+r&&abs(z-o.z)<o.d+r){if(!o.low)return Infinity;low=max(low,o.low);}
+  return low;
+ }
+ // The move open to the player towards an angle: {x,z,y,ground,h,label} or null.
+ function find(angle){
+  if(driving||player.tower||player.hop||county.roomAt(player.x,player.z))return null;
+  const u=sin(angle),w=cos(angle),x=player.x,z=player.z,y0=feet(),up=county.up!=null;
+  // Up onto something. The spot must carry the player a little further in too.
+  for(let s=.3;s<(up?2.7:1.45);s+=.1){
+   const px=x+u*s,pz=z+w*s,y=surface(px,pz);if(y<0)continue;
+   const rise=y-y0;
+   if(up&&s<1.6&&abs(rise)<=STEP&&walkable(x,z,px,pz,y0))continue; // simply walk there
+   if(rise>REACH||rise<(up?-2.6:.35))continue;
+   // Window sills and door openings give way to the roof behind them.
+   let best=-1,at=0;
+   for(let k=.1;k<.95;k+=.1){const q=surface(x+u*(s+k),z+w*(s+k));if(q<0)break;if(q-y0<=REACH&&q>best+.12){best=q;at=s+k;}}
+   if(best<0)continue;
+   if(surface(x+u*(at+.15),z+w*(at+.15))>best-.15)at+=.15;
+   return {x:x+u*at,z:z+w*at,y:surface(x+u*at,z+w*at),h:max(0,best-y0),label:best-y0>1.9?'Hochziehen':up?'Springen':'Hochklettern'};
+  }
+  if(up){ // down to the ground ahead
+   for(let s=.4;s<2.6;s+=.15){
+    const px=x+u*s,pz=z+w*s;
+    if(surface(px,pz)<0&&free(px,pz)&&land(px,pz))return {x:px,z:pz,y:county.walkY(px,pz),ground:true,h:0,label:'Hinunterspringen'};
+   }
+   return null;
+  }
+  // Over something low and thin.
+  let low=0;
+  for(let s=.1;s<2.7;s+=.1){
+   const px=x+u*s,pz=z+w*s,k=wall(px,pz);
+   if(k===Infinity||nearCar(px,pz)||!land(px,pz)||!low&&s>.75&&!k)return null;
+   if(k){low=max(low,k);continue;}
+   if(low&&free(px,pz)&&!county.roomAt(px,pz))return {x:px+u*.08,z:pz+w*.08,y:county.walkY(px,pz),ground:true,over:low,h:low,label:'Drüberklettern'};
+  }
+  return null;
+ }
+ // Is there an unbroken surface without high steps between two points?
+ function walkable(ax,az,bx,bz,y){
+  const n=Math.ceil(hypot(bx-ax,bz-az)/.12);
+  for(let i=1;i<=n;i++){const q=surface(mix(ax,bx,i/n),mix(az,bz,i/n));if(q<0||q-y>STEP)return false;y=q;}
+  return true;
+ }
+ function start(o){
+  const y0=feet(),rise=o.y-y0,d=hypot(o.x-player.x,o.z-player.z),pull=!o.over&&rise>1.9;
+  const T=pull?.75+.16*rise:o.over?.5:rise>.3?.34+.16*rise:.26+.1*d+.05*max(0,-rise);
+  player.hop={x0:player.x,z0:player.z,y0,...o,t:0,T,pull,arc:o.over?o.over+.12:rise>.3?.25:.16+.13*d};
+  player.yaw=player.heading=Math.atan2(o.x-player.x,o.z-player.z);
+  player.inv=max(player.inv,T+.1);player.vx=player.vz=0;county.up=y0;action=played;
+  sound.play('dodge',0,.7);pad.rumble?.(.12,50);
+ }
+ // Space: climb if there is something ahead. True when a move started.
+ function go(){
+  if(player.hop)return true;
+  const m=controls(),o=find(hypot(m.x,m.z)<.2?player.yaw:Math.atan2(m.x,m.z));
+  if(o)start(o);
+  return !!o||county.up!=null;
+ }
+ // Advances the jump; the position is scripted, so nothing can be hit midway.
+ function fly(dt){
+  const h=player.hop,k=min(1,(h.t+=dt)/h.T),rise=h.y-h.y0;
+  let go=k,y;
+  if(h.pull){ // hang at the edge, heave up, roll over it
+   go=k<.6?.3*smooth(0,.3,k):mix(.3,1,smooth(.6,1,k));
+   y=h.y0+(rise+.1)*smooth(.06,.7,k)-.1*smooth(.75,1,k);
+  }else y=mix(h.y0,h.y,rise>0?smooth(0,.75,k):k*k)+4*h.arc*k*(1-k)*(h.over?1:.8);
+  player.x=mix(h.x0,h.x,go);player.z=mix(h.z0,h.z,go);county.up=y;player.pace=player.run=0;
+  if(k<1)return;
+  player.hop=null;
+  const hard=!h.ground;county.up=hard?h.y:null;
+  sound.play(hard?'floor':'step',0,.8);pad.rumble?.(.15,60);
+  if(!hard&&!bridge(player.x,player.z)){v.snow.stamp(player.x,player.z,player.yaw);v.spray(player.x,player.z,0,0,6);}
+ }
+ // A step on top of something: follow the roof line, hop off or across at the
+ // rim, stop at steps too high to walk.
+ function walk(dx,dz){
+  const y=county.up,to=surface(player.x+dx,player.z+dz);
+  if(surface(player.x,player.z)<0){settle();return;}
+  if(to>=0&&to-y<=STEP&&to-y>-.9){player.x+=dx;player.z+=dz;county.up=mix(y,to,min(1,.25+abs(to-y)));return;}
+  if(to>=0&&to>y)return;
+  const o=hypot(dx,dz)>.012&&find(Math.atan2(dx,dz));
+  if(o&&o.h<=STEP&&hypot(o.x-player.x,o.z-player.z)<2.1)start(o);
+ }
+ // The surface went away (a car drove off): down to the nearest free ground.
+ function settle(){
+  for(let k=0;k<160;k++){
+   const a=k*2.4,r=.12*Math.sqrt(k)*2,x=player.x+sin(a)*r,z=player.z+cos(a)*r;
+   if(free(x,z)){Object.assign(player,{x,z});break;}
+  }
+  county.up=null;player.hop=null;
+ }
+ // After loading: still on the roof where the game was saved.
+ function restore(){
+  delete player.hop;county.up=null;
+  if(driving||player.tower||county.valid(player.x,player.z,.3)&&!nearCar(player.x,player.z))return;
+  const y=surface(player.x,player.z);
+  if(y>=0)county.up=y;else settle();
+ }
+ const off=()=>{county.up=null;if(player)player.hop=null;};
+ // Prompt, refreshed a few times a second.
+ let next=0,label='';
+ function prompt(){
+  if(driving||!player){label='';return label;}
+  if(player.hop)return '';
+  if(played<next&&next-played<.2)return label;
+  next=played+.1;
+  const m=controls(),o=find(hypot(m.x,m.z)<.2?player.yaw:Math.atan2(m.x,m.z));
+  label=o?o.label:'';return label;
+ }
+ // Height above the ground zombies would have to reach.
+ const above=()=>county.up==null?0:county.up-ground(player.x,player.z);
+ // Does a bullet at height y pass over whatever stands at (x,z)?
+ function clears(x,z,y){
+  const top=surface(x,z);if(top>=0)return y>top;
+  return wall(x,z,.04)<y-ground(x,z);
+ }
+ return {find,go,start,fly,walk,restore,off,prompt,above,clears,surface};
+})();
+
+</script><script>
+'use strict';
 const $=id=>document.getElementById(id);
 const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
 const wrap=a=>Math.atan2(sin(a),cos(a));
@@ -11089,6 +11603,12 @@ function reset(load=false){
   }
  }catch{}
  if(!loaded&&homeStart)moveIn();
+ // Saves from before the jam grew: the vehicle may now stand inside a wreck.
+ if(loaded&&!county.valid(car.x,car.z,.6))for(let k=1;k<900;k++){
+  const x=car.x+sin(k*2.4)*Math.sqrt(k)*.7,z=car.z+cos(k*2.4)*Math.sqrt(k)*.7;
+  if(land(x,z)&&fits(x,z,car.yaw)&&!nearCar(x,z,car)){Object.assign(car,{x,z});break;}
+ }
+ Climb.restore();
  v.yaw=Math.PI/4;v.zoom=ZOOM_FAR;
  clear();cursor.active=false;mode='ready';$('overlay').hidden=true;$('hud').hidden=false;
  sound.pause(false);flash=0;v.torch.intensity=0;v.motes.length=0;
@@ -11151,14 +11671,15 @@ function enter(){
   Object.assign(car,{speed:0,vx:0,vz:0,spin:0,ax:0,ay:0,slip:0});driving=false;
   car.pitchV-=.35;sound.play('door',0,.5);pad.rumble(.12,50);
  }else{
-  if(climb())return;
+  if(player.hop||climb())return;
   const door=county.doorAt(player.x,player.z);
   if(door){transitionDoor(door);return;}
   const room=county.roomAt(player.x,player.z);if(room&&!room.hall)return;
   const pick=reachable();
+  if(!pick&&Climb.go())return;
   if(!pick){say('Geh näher an ein Fahrzeug');return;}
   if(pick!==car)mount(pick);
-  driving=true;
+  Climb.off();driving=true;
   // Settle into the seat: the body dips on its springs.
   Object.assign(car,{vx:car.vx||0,vz:car.vz||0,spin:car.spin||0});car.pitchV+=.45;car.rollV+=.3;
   sound.play('door',0,.6);pad.rumble(.18,70);
@@ -11417,11 +11938,12 @@ function nearCar(x,z,skip=null){
 caseLabel=function(){
  if(driving)return 'Aussteigen';
  if(player.tower)return 'Hinunterklettern';
- if(tower())return 'Turm besteigen';
+ if(player.hop)return '';
+ if(county.up==null&&tower())return 'Turm besteigen';
  const door=county.doorAt(player.x,player.z);
  if(door)return county.roomAt(player.x,player.z)?'Haus verlassen':'Haus betreten';
  const s=reachable();
- return !s?'':s.kind==='pickup'?'Einsteigen':'Einsteigen · '+spec(s).name;
+ return !s?Climb.prompt():s.kind==='pickup'?'Einsteigen':'Einsteigen · '+spec(s).name;
 };
 // Friction coefficient of the ground and the class's tyre factor for it.
 function grip(x,z,s=null){
@@ -11852,20 +12374,22 @@ function controls(){
  return {x:(x*cos(v.yaw)+y*sin(v.yaw))/len,z:(-x*sin(v.yaw)+y*cos(v.yaw))/len,analog:!keyboard};
 }
 function dodge(){
- if(driving||player.dash>0||player.rest>0)return;
+ if(driving||Climb.go()||player.dash>0||player.rest>0)return;
  const m=controls(),n=hypot(m.x,m.z);
  player.dodge=n<.2?{x:sin(player.yaw),z:cos(player.yaw)}:{x:m.x/n,z:m.z/n};
  player.dash=.215;player.inv=.42;player.rest=DODGE_COOL;sound.play('dodge');
 }
 function walk(dt){
+ if(player.hop){Climb.fly(dt);return;}
+ const up=county.up!=null;
  const dash=player.dash>0,m=dash?player.dodge:controls(),power=clamp(hypot(m.x,m.z));
  const onFloor=county.roomAt(player.x,player.z);
  let sprint=m.analog?smooth(.72,1,power):Number(pressed.has('ShiftLeft'));
  if(onFloor)sprint=0; // no stamina: sprint as long as you like
  // Deep powder slows the next step (measured ahead, so trodden furrows are quick again).
- const ahead=Math.atan2(m.x,m.z),deep=onFloor||!power?0:v.snow.depthAt?.(player.x+sin(ahead)*.5,player.z+cos(ahead)*.5)||0;
+ const ahead=Math.atan2(m.x,m.z),deep=onFloor||up||!power?0:v.snow.depthAt?.(player.x+sin(ahead)*.5,player.z+cos(ahead)*.5)||0;
  player.deep=mix(player.deep||0,deep,1-Math.exp(-dt*6));
- const rate=(dash?12:onFloor?3.5:mix(4.15,6.5,sprint))*(1-.55*smooth(.05,.6,player.deep));
+ const rate=(dash?12:onFloor||up?3.5:mix(4.15,6.5,sprint))*(1-.55*smooth(.05,.6,player.deep));
  const blend=dash?1:1-Math.exp(-dt*(power>0?16:23));
  player.vx=mix(player.vx,m.x*rate,blend);
  player.vz=mix(player.vz,m.z*rate,blend);
@@ -11875,8 +12399,9 @@ function walk(dt){
  if(player.tower&&county.perch){
   const q=county.perch;
   player.x=clamp(player.x+player.vx*dt,q.x-q.r,q.x+q.r);player.z=clamp(player.z+player.vz*dt,q.z-q.r,q.z+q.r);
- }else county.move(player,player.vx*dt,player.vz*dt);
- if(!player.tower&&nearCar(player.x,player.z)){
+ }else if(up)Climb.walk(player.vx*dt,player.vz*dt);
+ else county.move(player,player.vx*dt,player.vz*dt);
+ if(!player.tower&&!up&&nearCar(player.x,player.z)){
   if(!nearCar(ox,player.z))player.x=ox;
   else if(!nearCar(player.x,oz))player.z=oz;
   else{player.x=ox;player.z=oz;}
@@ -11898,7 +12423,7 @@ function walk(dt){
    const lead=Actors.footLead(pace),offset=step%2?-.11:.11;
    const facing=cos(angle-player.yaw)<0?angle+Math.PI:angle;
    const fx=player.x+offset*cos(facing)+lead*sin(angle),fz=player.z-offset*sin(facing)+lead*cos(angle);
-   const hard=player.tower||county.roomAt(fx,fz)||county.porchAt(fx,fz);
+   const hard=player.tower||up||county.roomAt(fx,fz)||county.porchAt(fx,fz);
    sound.play(hard?'floor':'step',offset,.25+.54*clamp(pace/4));
    if(!hard){
     v.snow.stamp(fx,fz,facing);
@@ -12081,14 +12606,15 @@ function fire(){
  if(player.mag<=0){player.cool=.3;sound.play('empty',0,.6);reload();return;}
  player.shots++;player.mag--;player.cool=.112;action=played;pad.rumble(.28,65);sound.play('shoot');
  const u=sin(player.yaw),w=cos(player.yaw);
- let range=player.tower?74:52,victim=null;
+ const up=county.up!=null&&Climb.above()>.5,eye=county.standY(player.x,player.z)+1.4;
+ let range=player.tower?74:up?62:52,victim=null;
  for(const e of enemies){
   const x=e.x-player.x,z=e.z-player.z,d=x*u+z*w;
   if(e.hp>0&&d>0&&d<range&&abs(x*w-z*u)<.52+d*.018){range=d;victim=e;}
  }
 
  // From the lookout the shot clears its own railing and the undergrowth.
- for(let d=player.tower?range:.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)){range=d;victim=null;break;}
+ for(let d=player.tower?range:.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)&&!(up&&Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,county.walkY(victim.x,victim.z)+1.1,d/range):eye-.1*d))){range=d;victim=null;break;}
  if(victim){
   const heavy=Horde.TYPES[victim.kind]?.heavy||0;
   sound.play('hit');victim.stagger=heavy?.07:.17;wake(victim);Materials.hit(victim.m);
@@ -12210,7 +12736,7 @@ function hostiles(dt){
     if(abs(car.speed)>3.2){runOver(e);continue;}
     const len=max(.01,d);county.move(e,(e.x-p.x)*dt*3/len,(e.z-p.z)*dt*3/len);
    }
-  }else if(d<1.38&&!player.tower&&e.cool<0&&player.inv<=0&&county.clearPath(e,player)){
+  }else if(d<(county.up!=null?1.75:1.38)&&!player.tower&&e.cool<0&&player.inv<=0&&(county.up!=null?Climb.above()<1.75:county.clearPath(e,player))){
    pad.rumble(.83,180);
    e.cool=1.4;player.inv=.65;player.hp=max(0,player.hp-K.bite);player.calm=0;hit=.39;action=played;sound.play('hurt');
    if(!player.hp){dialog('dead');sound.play('loss');return;}
@@ -12420,6 +12946,7 @@ function hud(force=false){
  if($('toast'))$('toast').style.opacity=notice>0?'1':'0';
  if($('help'))$('help').style.opacity=played<9?'1':'0';
  const label=caseLabel();$('enter').hidden=!label||driving&&abs(car.speed)>2.6;
+ if($('enter').dataset)$('enter').dataset.climb=!driving&&label&&label===Climb.prompt()?'1':'';
  const prompt=$('enter').querySelector('span');if(prompt.textContent!==label)prompt.textContent=label;
  txt('region',((player.tower?'AUF DEM TURM':county.roomAt(p.x,p.z)?.name||(county.roomAt(p.x,p.z)?'IM HAUS':innerWidth<600?'':'MAINE · USA'))+' · TAG '+(dayCount()+1)+' · '+clockText()+(climate()?' · '+Climate.label:'')).replace(/^ · /,''));
  if(climate()){sound.setWind?.(Climate.now.gale);if(Climate.state!==sky){sky=Climate.state;if(notice<=0)say(Climate.note(),2.8);}}
@@ -12473,7 +13000,7 @@ function redraw(dt,snap=false){
  // Reload pose: the rifle dips and comes back up over the reload.
  const loading=player.reload>0?sin(Math.PI*clamp(1-player.reload/reloadTime())):0;
  v.hero.userData.animate(player.phase,player.run,flash>0?1:0,loading,
-  {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace});
+  {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace,climb:player.hop?{k:player.hop.t/player.hop.T,pull:player.hop.pull}:null});
  v.lampOn=player.light&&!driving;
  v.settle(v.truck,car.x,car.z,car.yaw,true);
  // A snowed-in car sheds its load once it gets going.

@@ -7,7 +7,7 @@ let seed=2117;
 function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
 const range=(l,h)=>mix(l,h,random()), pick=a=>a[floor(random()*a.length)];
 // River crossings: road axis z, half the deck width. All run east-west.
-const bridges=[{z:-280,hw:4.9},{z:0,hw:4.9},{z:280,hw:4.9},{z:640,hw:4.9},{z:-640,hw:10.3}];
+const bridges=[{z:-280,hw:4.9},{z:0,hw:4.9},{z:280,hw:4.9},{z:640,hw:4.9},{z:-640,hw:13.7}];
 const east=z=>524+sin(z*.021)*14+sin(z*.044)*6;
 const river=z=>202+sin(z*.019)*25+sin(z*.047)*8;
 const widthRiver=z=>10+3*sin(.033*z)+8*smooth(180,120,abs(z+195));
@@ -51,7 +51,7 @@ const sites=[
 for(const s of sites)s.y=naturalY(s.x,s.z)+(s.rise||0);
 const site=id=>sites.find(s=>s.id===id);
 function baseY(x,z){
- let h=naturalY(x,z);
+ let h=naturalY(x,z)+Roads.rise(x,z);
  if(x<-180)for(const s of sites){
   const q=max(abs(x-s.x)-s.hw,abs(z-s.z)-s.hd);
   if(q<s.blend)h=mix(s.y,h,smooth(0,s.blend,q));
@@ -185,6 +185,8 @@ const places=[
  ['Pine Ridge Mall',-720,-400,82],['Millbrook',-756,426,140],['Lookout Hill',-236,940,75],
  ['Old Cemetery',-1096,745,75],['Hunter Woods',-1180,-560,170],['Crash Site',-480,-762,60]
 ];
+// Smaller scenes named on arrival only (places.js fills them in).
+const spots=[];
 // Half extents of the open room packed for the shaders: width*10 in the
 // integer part, depth/100 in the fraction. Homes are 5.05 x 4.06.
 const roomCode=r=>floor((r.hall?r.hw:5.05)*10)+(r.hall?r.hd:4.06)/100;
@@ -192,6 +194,7 @@ function district(x,z){
  if(seaDist(x,z)<35)return 'Cape Haven';
  if(bank(x,z)<25)return 'Elk River';
  if(abs(x)<99&&abs(z)<82)return 'Pinebrook';
+ for(const [name,a,b,r] of spots)if(hypot(x-a,z-b)<r)return name;
  for(const [name,a,b,r] of places)if(hypot(x-a,z-b)<r)return name;
  if(Roads.at(x,z)?.road?.cls===1)return 'Interstate 95';
  if(x>230)return 'East Valley';
@@ -656,13 +659,15 @@ ${Roads.glsl}
     // Class, position along the road and distance to a crossing road.
     vec2 mid;vec4 lane=roadAt(p,mid);
     float raw=lane.x,t=lane.z;
-    bool wide=lane.y>.5&&lane.y<1.5,lot=lane.y>3.5;
+    bool wide=lane.y>.5&&lane.y<1.5,lot=lane.y>3.5,ramp=lane.y>2.5&&lane.y<3.5;
     float trail=lane.y>1.5&&lane.y<2.5?1.:0.;
     if(lot)t=p.x;
     // Shore distances; no asphalt down the river banks below the bridges.
     float seaD=e.b*72.-18.,bankD=e.a*72.-18.;
     float asphalt=(1.-smoothstep(4.01,4.41,d+snowNoise*.27))*smoothstep(1.2,3.2,bankD);
-    float rut=lot?.6:abs(mod(raw,1.96)-.98);
+    // Snowed-in median between the carriageways.
+    if(wide)asphalt*=smoothstep(1.75,2.15,raw+snowNoise*.3);
+    float rut=lot?.6:wide?abs(abs(mod(raw-2.9,3.7)-1.85)-.85):abs(mod(raw,1.96)-.98);
     float sand=1.-smoothstep(.39,.54,e.b+snowNoise*.046);
     float rough=(fleck.b-.5)*.19+(ice.r-.5)*.134;
     float grooves=grain(vec2(t*.28,raw*5.2))*.41+grain(vec2(t*1.38,raw*17.))*.33+grain(vec2(t*.024,raw*2.7))*.26;
@@ -675,10 +680,18 @@ ${Roads.glsl}
     float edge=(1.-smoothstep(.041,.078,abs(d-3.78)))*intersection;
     float line=(1.-smoothstep(.05,.074,abs(d-.102)))*intersection;
     if(wide){
-     // Four lanes: white edge and dashes, a yellow line beside the barrier.
-     float dash=step(fract(t/9.),.36);
-     edge=max(1.-smoothstep(.05,.09,abs(raw-8.6)),(1.-smoothstep(.05,.09,abs(raw-4.75)))*dash)*intersection;
-     line=(1.-smoothstep(.05,.09,abs(raw-.95)))*intersection;
+     // Per carriageway: yellow line at the median, dashes between the two
+     // lanes, white line and rumble strip at the hard shoulder. Where a ramp
+     // joins, the outer line breaks into short blocks.
+     float dash=step(fract(t/12.),.3),block=step(fract(t/3.),.45);
+     float outer=1.-smoothstep(.06,.1,abs(raw-10.3));
+     edge=max(outer*mix(block,1.,smoothstep(1.,3.5,lane.w)),(1.-smoothstep(.05,.09,abs(raw-6.6)))*dash);
+     roadCol*=1.-.35*(1.-smoothstep(.1,.16,abs(raw-10.75)))*step(fract(t/.42),.5);
+     line=1.-smoothstep(.05,.09,abs(raw-2.7));
+    }else if(ramp){
+     // One lane: white line on both sides, open where it merges.
+     edge=(1.-smoothstep(.05,.09,abs(raw-2.45)))*smoothstep(4.3,4.6,lane.w);
+     line=0.;
     }else if(lot){
      // Car park: double rows of bays with lanes between them.
      vec2 q=p-mid;float row=abs(mod(q.y,17.)-8.5);

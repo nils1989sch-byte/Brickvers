@@ -8,11 +8,15 @@
 // Distances are "effective": metres from the centre of an ordinary 8.4 m
 // street. Wider roads subtract their extra half width, forest tracks add it,
 // so one set of thresholds (4.4 asphalt edge, 5.04 ridge, 5.4 deep snow) fits
-// all classes. Class 0 street, 1 highway, 2 forest track, 4 paved area.
+// all classes. Class 0 street, 1 highway, 2 forest track, 3 motorway ramp,
+// 4 paved area. The highway is a dual carriageway on an embankment: 2 m of
+// median to each side of the centre line, two lanes, a hard shoulder up to
+// 12.8 m (see HWY). Streets reach it over ramps built by interchange().
 const WORLD={x0:-1387,z0:-997,z1:997,fx:-1424,fz:-1024,size:2048};
 const Roads=(()=>{
  const {hypot,min,max,abs,floor,PI}=Math;
- const REACH=22,FAR=40,CELL=2,N=WORLD.size/CELL,EXTRA=[0,5.4,-2,0,0];
+ const REACH=22,FAR=40,CELL=2,N=WORLD.size/CELL,EXTRA=[0,8.6,-2,-1.2,0];
+ const HWY={median:2,lanes:[4.75,8.45],shoulder:11.5,edge:12.8,rise:2};
  const list=[],segs=[],areas=[];
  const byName=name=>list.find(r=>r.name===name);
  // Nearest point on a road's polyline.
@@ -59,12 +63,82 @@ const Roads=(()=>{
   const e=pts[pts.length-1];
   if(to)[e[0],e[1]]=project(byName(to),...e);
   const road={name,cls,id:list.length+1,path:trace(pts),len:0};
-  for(let i=0;i+1<road.path.length;i++){
-   const [ax,az]=road.path[i],[bx,bz]=road.path[i+1];
-   segs.push({ax,az,bx,bz,extra:EXTRA[cls],cls,road:road.id,t:road.len});
-   road.len+=hypot(bx-ax,bz-az);
-  }
+  if(cls===0){if(from===I95)exits.push({road,end:0});if(to===I95)exits.push({road,end:1});}
   list.push(road);return road;
+ }
+ // Position on a road t metres from its start.
+ function pointAt(road,t){
+  const p=road.path;let base=0;
+  for(let i=0;i+1<p.length;i++){
+   const dx=p[i+1][0]-p[i][0],dz=p[i+1][1]-p[i][1],l=hypot(dx,dz);
+   if(t<=base+l||i+2===p.length){const u=(t-base)/l;return {x:p[i][0]+dx*u,z:p[i][1]+dz*u,yaw:Math.atan2(dx,dz)};}
+   base+=l;
+  }
+ }
+ // Metres along a road of the point nearest to (x,z).
+ function along(road,x,z){
+  const p=road.path;let base=0,best=0,bd=1e9;
+  for(let i=0;i+1<p.length;i++){
+   const dx=p[i+1][0]-p[i][0],dz=p[i+1][1]-p[i][1],l=hypot(dx,dz),u=max(0,min(1,((x-p[i][0])*dx+(z-p[i][1])*dz)/(l*l))),d=hypot(x-p[i][0]-dx*u,z-p[i][1]-dz*u);
+   if(d<bd){bd=d;best=base+u*l;}
+   base+=l;
+  }
+  return best;
+ }
+ const exits=[],interchanges=[];
+ // Replace the T junctions of the streets with the interstate by a pair of
+ // ramps each: the street ends well before the embankment and forks; both
+ // arms swing round and run beside the shoulder before they merge.
+ function interchange(){
+  const hw=byName(I95);
+  for(const e of exits){
+   const p=e.road.path,q=e.end?p[p.length-1]:p[0],b=e.end?p[p.length-4]:p[3];
+   e.t=along(hw,q[0],q[1]);const c=pointAt(hw,e.t);
+   e.side=Math.sign((b[0]-c.x)*Math.cos(c.yaw)-(b[1]-c.z)*Math.sin(c.yaw))||1;
+  }
+  for(const e of exits){
+   const {road}=e,p=e.end?road.path.slice():road.path.slice().reverse();
+   // Room along the highway until the neighbouring interchange on this side.
+   const room=d=>min(118,...exits.filter(o=>o!==e&&o.side===e.side&&(o.t-e.t)*d>0).map(o=>abs(o.t-e.t)/2-7));
+   const reach=[-1,1].map(room),cut=min(62,max(40,min(...reach)*.75));
+   let left=cut;
+   while(p.length>2){
+    const a=p[p.length-2],z=p[p.length-1],l=hypot(z[0]-a[0],z[1]-a[1]);
+    if(l>left+.5){p[p.length-1]=[z[0]+(a[0]-z[0])*left/l,z[1]+(a[1]-z[1])*left/l];break;}
+    left-=l;p.pop();
+   }
+   const J=p[p.length-1],K=p[p.length-2],hl=hypot(J[0]-K[0],J[1]-K[1]),ux=(J[0]-K[0])/hl,uz=(J[1]-K[1])/hl;
+   road.path=e.end?p:p.reverse();
+   const at=(t,off)=>{const c=pointAt(hw,t);return [c.x+Math.cos(c.yaw)*off*e.side,c.z-Math.sin(c.yaw)*off*e.side,c.yaw];};
+   const mouth={road,t:e.t,side:e.side,J,yaw:Math.atan2(ux,uz),ramps:[]};
+   [-1,1].forEach((d,i)=>{
+    const R=reach[i],t1=e.t+d*R*.52,[x1,z1,yaw]=at(t1,16.4);
+    if(R<34)return;
+    const m=hypot(x1-J[0],z1-J[1])*1.05,vx=Math.sin(yaw)*d,vz=Math.cos(yaw)*d,path=[];
+    for(let k=0;k<=14;k++){ // Hermite curve from the fork to the parallel lane
+     const u=k/14,h1=2*u*u*u-3*u*u+1,h2=u*u*u-2*u*u+u,h3=1-h1,h4=u*u*u-u*u;
+     path.push([J[0]*h1+x1*h3+(ux*h2+vx*h4)*m,J[1]*h1+z1*h3+(uz*h2+vz*h4)*m]);
+    }
+    for(let k=1;k<=10;k++){const u=k/10;path.push(at(t1+d*R*.48*u,16.4-6*u*u*(3-2*u)).slice(0,2));}
+    if(path.some(([x,z])=>wet(x,z)))return;
+    // Traffic keeps right: seen from the street, the right-hand arm leads on.
+    const ramp={name:road.name+(d>0?' Ramp A':' Ramp B'),cls:3,id:list.length+1,path,len:0,on:(d>0)===(e.side<0),exit:mouth};
+    list.push(ramp);mouth.ramps.push(ramp);
+   });
+   interchanges.push(mouth);
+  }
+ }
+ // River gorge around the interstate bridge: no ramps there.
+ const wet=(x,z)=>x>150&&x<262&&z<-560&&z>-720;
+ function cutSegments(){
+  for(const road of list){
+   road.len=0;
+   for(let i=0;i+1<road.path.length;i++){
+    const [ax,az]=road.path[i],[bx,bz]=road.path[i+1];
+    segs.push({ax,az,bx,bz,extra:EXTRA[road.cls],cls:road.cls,road:road.id,t:road.len});
+    road.len+=hypot(bx-ax,bz-az);
+   }
+  }
  }
  // A paved rectangle (car park, mall floor).
  function area(x,z,hw,hd){
@@ -106,6 +180,7 @@ const Roads=(()=>{
  // Forest tracks: up to the fire lookout, and one that ends in the trees.
  add('Lookout Trail',2,[[-250,740],[-262,820,45],[-205,872,45],[-236,930]],{from:R9});
  add('Hunter Trail',2,[[-1045,-305],[-1140,-330,55],[-1185,-450,70],[-1110,-560,60],[-1158,-640]],{from:I95});
+ interchange();cutSegments();
  area(-720,-379,55,34.5); // mall car park
  area(-720,-434,33,21);   // mall floor
  area(-1195,-668,5,4);    // bunker floor
@@ -150,6 +225,27 @@ const Roads=(()=>{
   let d=1e9,seg=null;
   for(let i=k;i<k+4&&cells[i];i++){const s=segs[cells[i]-1],e=reach(s,x,z);if(e<d){d=e;seg=s;}}
   return {d:max(0,d),seg,road:list[seg.road-1]||null};
+ }
+ // Height of the interstate's embankment at (x,z): full below the lanes, then
+ // a snowy slope. It runs out before the river bridge. Baked on the 2 m grid.
+ const bank=new Float32Array(N*N);
+ {
+  const hw=byName(I95),R=34,soft=(a,b,x)=>{const k=max(0,min(1,(x-a)/(b-a)));return k*k*(3-2*k);},far=new Float32Array(N*N).fill(99);
+  for(const s of segs)if(s.road===hw.id){
+   const dx=s.bx-s.ax,dz=s.bz-s.az,l=dx*dx+dz*dz;
+   for(let j=max(0,floor((min(s.az,s.bz)-R-WORLD.fz)/CELL));j<=min(N-1,floor((max(s.az,s.bz)+R-WORLD.fz)/CELL));j++)
+    for(let i=max(0,floor((min(s.ax,s.bx)-R-WORLD.fx)/CELL));i<=min(N-1,floor((max(s.ax,s.bx)+R-WORLD.fx)/CELL));i++){
+     const x=WORLD.fx+i*CELL,z=WORLD.fz+j*CELL,u=max(0,min(1,((x-s.ax)*dx+(z-s.az)*dz)/l));
+     far[j*N+i]=min(far[j*N+i],hypot(x-s.ax-dx*u,z-s.az-dz*u));
+    }
+  }
+  for(let k=0;k<far.length;k++)if(far[k]<31)bank[k]=HWY.rise*(1-soft(15.8,31,far[k]))*soft(52,118,abs(WORLD.fx+k%N*CELL-203));
+ }
+ function rise(x,z){
+  const q=(x-WORLD.fx)/CELL,r=(z-WORLD.fz)/CELL,i=floor(q),j=floor(r);
+  if(i<0||j<0||i>=N-1||j>=N-1)return 0;
+  const k=j*N+i,u=q-i,w=r-j;
+  return (bank[k]*(1-u)+bank[k+1]*u)*(1-w)+(bank[k+N]*(1-u)+bank[k+N+1]*u)*w;
  }
  // Visit points every `step` metres: fn(x,z,yaw,t); yaw 0 looks south (+z).
  function walk(road,step,fn,t0=0,t1=road.len){
@@ -211,5 +307,5 @@ const Roads=(()=>{
   r.w=other;return r;
  }
  `;
- return {list,segs,areas,byName,project,walk,dist,at,uniforms,glsl,coast,cells,N};
+ return {list,segs,areas,byName,project,pointAt,along,interchanges,HWY,rise,walk,dist,at,uniforms,glsl,coast,cells,N};
 })();

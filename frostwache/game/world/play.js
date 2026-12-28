@@ -91,6 +91,12 @@ function reset(load=false){
   }
  }catch{}
  if(!loaded&&homeStart)moveIn();
+ // Saves from before the jam grew: the vehicle may now stand inside a wreck.
+ if(loaded&&!county.valid(car.x,car.z,.6))for(let k=1;k<900;k++){
+  const x=car.x+sin(k*2.4)*Math.sqrt(k)*.7,z=car.z+cos(k*2.4)*Math.sqrt(k)*.7;
+  if(land(x,z)&&fits(x,z,car.yaw)&&!nearCar(x,z,car)){Object.assign(car,{x,z});break;}
+ }
+ Climb.restore();
  v.yaw=Math.PI/4;v.zoom=ZOOM_FAR;
  clear();cursor.active=false;mode='ready';$('overlay').hidden=true;$('hud').hidden=false;
  sound.pause(false);flash=0;v.torch.intensity=0;v.motes.length=0;
@@ -153,14 +159,15 @@ function enter(){
   Object.assign(car,{speed:0,vx:0,vz:0,spin:0,ax:0,ay:0,slip:0});driving=false;
   car.pitchV-=.35;sound.play('door',0,.5);pad.rumble(.12,50);
  }else{
-  if(climb())return;
+  if(player.hop||climb())return;
   const door=county.doorAt(player.x,player.z);
   if(door){transitionDoor(door);return;}
   const room=county.roomAt(player.x,player.z);if(room&&!room.hall)return;
   const pick=reachable();
+  if(!pick&&Climb.go())return;
   if(!pick){say('Geh näher an ein Fahrzeug');return;}
   if(pick!==car)mount(pick);
-  driving=true;
+  Climb.off();driving=true;
   // Settle into the seat: the body dips on its springs.
   Object.assign(car,{vx:car.vx||0,vz:car.vz||0,spin:car.spin||0});car.pitchV+=.45;car.rollV+=.3;
   sound.play('door',0,.6);pad.rumble(.18,70);
@@ -419,11 +426,12 @@ function nearCar(x,z,skip=null){
 caseLabel=function(){
  if(driving)return 'Aussteigen';
  if(player.tower)return 'Hinunterklettern';
- if(tower())return 'Turm besteigen';
+ if(player.hop)return '';
+ if(county.up==null&&tower())return 'Turm besteigen';
  const door=county.doorAt(player.x,player.z);
  if(door)return county.roomAt(player.x,player.z)?'Haus verlassen':'Haus betreten';
  const s=reachable();
- return !s?'':s.kind==='pickup'?'Einsteigen':'Einsteigen · '+spec(s).name;
+ return !s?Climb.prompt():s.kind==='pickup'?'Einsteigen':'Einsteigen · '+spec(s).name;
 };
 // Friction coefficient of the ground and the class's tyre factor for it.
 function grip(x,z,s=null){
@@ -854,20 +862,22 @@ function controls(){
  return {x:(x*cos(v.yaw)+y*sin(v.yaw))/len,z:(-x*sin(v.yaw)+y*cos(v.yaw))/len,analog:!keyboard};
 }
 function dodge(){
- if(driving||player.dash>0||player.rest>0)return;
+ if(driving||Climb.go()||player.dash>0||player.rest>0)return;
  const m=controls(),n=hypot(m.x,m.z);
  player.dodge=n<.2?{x:sin(player.yaw),z:cos(player.yaw)}:{x:m.x/n,z:m.z/n};
  player.dash=.215;player.inv=.42;player.rest=DODGE_COOL;sound.play('dodge');
 }
 function walk(dt){
+ if(player.hop){Climb.fly(dt);return;}
+ const up=county.up!=null;
  const dash=player.dash>0,m=dash?player.dodge:controls(),power=clamp(hypot(m.x,m.z));
  const onFloor=county.roomAt(player.x,player.z);
  let sprint=m.analog?smooth(.72,1,power):Number(pressed.has('ShiftLeft'));
  if(onFloor)sprint=0; // no stamina: sprint as long as you like
  // Deep powder slows the next step (measured ahead, so trodden furrows are quick again).
- const ahead=Math.atan2(m.x,m.z),deep=onFloor||!power?0:v.snow.depthAt?.(player.x+sin(ahead)*.5,player.z+cos(ahead)*.5)||0;
+ const ahead=Math.atan2(m.x,m.z),deep=onFloor||up||!power?0:v.snow.depthAt?.(player.x+sin(ahead)*.5,player.z+cos(ahead)*.5)||0;
  player.deep=mix(player.deep||0,deep,1-Math.exp(-dt*6));
- const rate=(dash?12:onFloor?3.5:mix(4.15,6.5,sprint))*(1-.55*smooth(.05,.6,player.deep));
+ const rate=(dash?12:onFloor||up?3.5:mix(4.15,6.5,sprint))*(1-.55*smooth(.05,.6,player.deep));
  const blend=dash?1:1-Math.exp(-dt*(power>0?16:23));
  player.vx=mix(player.vx,m.x*rate,blend);
  player.vz=mix(player.vz,m.z*rate,blend);
@@ -877,8 +887,9 @@ function walk(dt){
  if(player.tower&&county.perch){
   const q=county.perch;
   player.x=clamp(player.x+player.vx*dt,q.x-q.r,q.x+q.r);player.z=clamp(player.z+player.vz*dt,q.z-q.r,q.z+q.r);
- }else county.move(player,player.vx*dt,player.vz*dt);
- if(!player.tower&&nearCar(player.x,player.z)){
+ }else if(up)Climb.walk(player.vx*dt,player.vz*dt);
+ else county.move(player,player.vx*dt,player.vz*dt);
+ if(!player.tower&&!up&&nearCar(player.x,player.z)){
   if(!nearCar(ox,player.z))player.x=ox;
   else if(!nearCar(player.x,oz))player.z=oz;
   else{player.x=ox;player.z=oz;}
@@ -900,7 +911,7 @@ function walk(dt){
    const lead=Actors.footLead(pace),offset=step%2?-.11:.11;
    const facing=cos(angle-player.yaw)<0?angle+Math.PI:angle;
    const fx=player.x+offset*cos(facing)+lead*sin(angle),fz=player.z-offset*sin(facing)+lead*cos(angle);
-   const hard=player.tower||county.roomAt(fx,fz)||county.porchAt(fx,fz);
+   const hard=player.tower||up||county.roomAt(fx,fz)||county.porchAt(fx,fz);
    sound.play(hard?'floor':'step',offset,.25+.54*clamp(pace/4));
    if(!hard){
     v.snow.stamp(fx,fz,facing);
@@ -1083,14 +1094,15 @@ function fire(){
  if(player.mag<=0){player.cool=.3;sound.play('empty',0,.6);reload();return;}
  player.shots++;player.mag--;player.cool=.112;action=played;pad.rumble(.28,65);sound.play('shoot');
  const u=sin(player.yaw),w=cos(player.yaw);
- let range=player.tower?74:52,victim=null;
+ const up=county.up!=null&&Climb.above()>.5,eye=county.standY(player.x,player.z)+1.4;
+ let range=player.tower?74:up?62:52,victim=null;
  for(const e of enemies){
   const x=e.x-player.x,z=e.z-player.z,d=x*u+z*w;
   if(e.hp>0&&d>0&&d<range&&abs(x*w-z*u)<.52+d*.018){range=d;victim=e;}
  }
 
  // From the lookout the shot clears its own railing and the undergrowth.
- for(let d=player.tower?range:.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)){range=d;victim=null;break;}
+ for(let d=player.tower?range:.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)&&!(up&&Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,county.walkY(victim.x,victim.z)+1.1,d/range):eye-.1*d))){range=d;victim=null;break;}
  if(victim){
   const heavy=Horde.TYPES[victim.kind]?.heavy||0;
   sound.play('hit');victim.stagger=heavy?.07:.17;wake(victim);Materials.hit(victim.m);
@@ -1212,7 +1224,7 @@ function hostiles(dt){
     if(abs(car.speed)>3.2){runOver(e);continue;}
     const len=max(.01,d);county.move(e,(e.x-p.x)*dt*3/len,(e.z-p.z)*dt*3/len);
    }
-  }else if(d<1.38&&!player.tower&&e.cool<0&&player.inv<=0&&county.clearPath(e,player)){
+  }else if(d<(county.up!=null?1.75:1.38)&&!player.tower&&e.cool<0&&player.inv<=0&&(county.up!=null?Climb.above()<1.75:county.clearPath(e,player))){
    pad.rumble(.83,180);
    e.cool=1.4;player.inv=.65;player.hp=max(0,player.hp-K.bite);player.calm=0;hit=.39;action=played;sound.play('hurt');
    if(!player.hp){dialog('dead');sound.play('loss');return;}
@@ -1422,6 +1434,7 @@ function hud(force=false){
  if($('toast'))$('toast').style.opacity=notice>0?'1':'0';
  if($('help'))$('help').style.opacity=played<9?'1':'0';
  const label=caseLabel();$('enter').hidden=!label||driving&&abs(car.speed)>2.6;
+ if($('enter').dataset)$('enter').dataset.climb=!driving&&label&&label===Climb.prompt()?'1':'';
  const prompt=$('enter').querySelector('span');if(prompt.textContent!==label)prompt.textContent=label;
  txt('region',((player.tower?'AUF DEM TURM':county.roomAt(p.x,p.z)?.name||(county.roomAt(p.x,p.z)?'IM HAUS':innerWidth<600?'':'MAINE · USA'))+' · TAG '+(dayCount()+1)+' · '+clockText()+(climate()?' · '+Climate.label:'')).replace(/^ · /,''));
  if(climate()){sound.setWind?.(Climate.now.gale);if(Climate.state!==sky){sky=Climate.state;if(notice<=0)say(Climate.note(),2.8);}}
@@ -1475,7 +1488,7 @@ function redraw(dt,snap=false){
  // Reload pose: the rifle dips and comes back up over the reload.
  const loading=player.reload>0?sin(Math.PI*clamp(1-player.reload/reloadTime())):0;
  v.hero.userData.animate(player.phase,player.run,flash>0?1:0,loading,
-  {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace});
+  {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace,climb:player.hop?{k:player.hop.t/player.hop.T,pull:player.hop.pull}:null});
  v.lampOn=player.light&&!driving;
  v.settle(v.truck,car.x,car.z,car.yaw,true);
  // A snowed-in car sheds its load once it gets going.

@@ -30,6 +30,6 @@ vm.runInContext(`(()=>{
  const scene=new T.Scene(),lot=new Autos.Lot(scene);
  lot.add('semi',0,0,1,{snow:1});lot.add('classic',9,0,1,{snow:0});lot.add('van',500,0,1,{snow:.4});
  lot.ready().stream((x)=>x<100);
- const n=lot.meshes.reduce((s,m)=>s+m.count,0);assert.equal(n,3,'two bodies and one snow cap in view');
+ const n=lot.meshes.reduce((s,m)=>s+m.count,0);assert.equal(n,5,'two bodies, their shadow shells and one snow cap in view');
 })()`,c);
 console.log('Autos: data, sizes, parts, snow, dents and parked instances passed.');

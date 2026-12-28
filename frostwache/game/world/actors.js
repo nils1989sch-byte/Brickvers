@@ -163,6 +163,12 @@
         const blend=Math.max(0,.024-Math.abs(ceiling-height));
         height=Math.min(ceiling,height)-blend*blend/.096;
       }
+      // Climbing: knees drawn up, one leg leading; the arms reach over the edge
+      // first and press down while the body comes up.
+      const climb=motion.climb,effort=climb?Math.sin(PI*smooth(0,1,climb.k)):0,grab=climb?.pull?1-smooth(.35,.85,climb.k):0;
+      if(climb)for(const leg of legs){
+        leg.y+=effort*(climb.pull?.2:.3+.12*leg.s);leg.z+=effort*(.1+.2*leg.s);leg.pitch+=effort*.35;
+      }
       hip.position.set(c*sway,height,-s*sway);
       for(const leg of legs)plant(leg,leg.x,height-leg.y,leg.z,leg.pitch,leg.toe);
 
@@ -176,6 +182,7 @@
       upper.position.set(0,.485+.004*breath-.14*(height-.875),-.059*shoot);
       upper.rotation.set(.052-lean+.027*weight+.007*breath-.13*shoot+.64*load,
         -.82*counter,-.77*roll-.42*load,'YXZ');
+      if(climb){torso.rotation.x+=.42*effort;upper.rotation.x-=1.75*grab+.35*effort;upper.position.y+=.05*grab;}
       scarf.rotation.set(.053+.52*speed+.12*speed*Math.sin(2*phase-.47),
         .091+.215*weight-.37*side*speed,.071*drive);
     };

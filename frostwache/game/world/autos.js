@@ -145,19 +145,36 @@ var Autos=(()=>{
  }
  // ---------- Parked wrecks ----------
  const CAP=[.07,.19];
+ // Shadow caster for parked cars: a coarse shell just inside the bodywork.
+ // Some 500 triangles instead of 8000 per car in the shadow pass.
+ function shell(name){
+  const key=name+'#';if(geos.has(key))return geos.get(key);
+  const {d,top}=read(name),NX=15,NZ=41,ni=20,nj=7,h=(i,j)=>i<0||j<0||i>ni||j>nj?0:top[i*2*NX+j*2],P=[],N=[],U=[],I=[];
+  const px=j=>(j/nj*2-1)*d.hw*.95,pz=i=>(i/ni*2-1)*d.hl*.98,quad=(...q)=>{const o=P.length/3;for(const [a,b,c] of q){P.push(a,b,c);N.push(0,1,0);U.push(0,0);}I.push(o,o+1,o+2,o,o+2,o+3);};
+  const solid=(i,j)=>i>=0&&j>=0&&i<ni&&j<nj&&Math.min(h(i,j),h(i+1,j),h(i,j+1),h(i+1,j+1))>.4,y=(i,j)=>Math.max(.3,h(i,j)-.07);
+  for(let i=0;i<ni;i++)for(let j=0;j<nj;j++){
+   if(!solid(i,j))continue;
+   const A=[px(j),y(i,j),pz(i)],B=[px(j),y(i+1,j),pz(i+1)],C=[px(j+1),y(i+1,j+1),pz(i+1)],E=[px(j+1),y(i,j+1),pz(i)],low=p=>[p[0],.28,p[2]];
+   quad(A,B,C,E);
+   for(const [a,b,di,dj] of [[E,A,-1,0],[B,C,1,0],[A,B,0,-1],[C,E,0,1]])if(!solid(i+di,j+dj))quad(b,a,low(a),low(b));
+  }
+  const g=make(P,N,U,I);geos.set(key,g);return g;
+ }
+ const HIDDEN=new T.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:T.DoubleSide});
  class Lot{
   constructor(scene,low=false){
-   this.scene=scene;this.cars=[];this.meshes=[];this.types=new Map();this.max=low?56:96;
+   this.scene=scene;this.cars=[];this.meshes=[];this.types=new Map();this.max=low?90:140;
    // Hazard lamps some drivers left on.
    this.time={value:0};
   }
   // snow 0..1.6; returns the entry. Pitch and roll follow the ground.
-  add(name,x,z,yaw,{variant=0,snow=.6,tint}={}){
+  add(name,x,z,yaw,{variant=0,snow=.6,tint,pose}={}){
    const d=D[name],s=Math.sin(yaw),c=Math.cos(yaw),b=d.wheel.length?(d.wheel[1]-d.wheel[2])/2:d.hl*.7;
    const f=ground(x+s*b,z+c*b),r=ground(x-s*b,z-c*b),l=ground(x+c*d.hw,z-s*d.hw),e=ground(x-c*d.hw,z+s*d.hw);
    const p=PAINT[name]||[null],col=tint!==undefined?tint:p[(variant|0)%p.length];
    const q={name,x,z,y:(f+r)/2-.03,yaw,pitch:Math.atan2(r-f,2*b),roll:Math.atan2(l-e,2*d.hw),tint:col,snow};
-   this.cars.push(q);return q;
+   if(pose)Object.assign(q,pose);
+   this.cars.push(q);if(!(Math.abs(q.roll)>1))this.onAdd?.(q);return q;
   }
   type(name){
    if(this.types.has(name))return this.types.get(name);
@@ -168,7 +185,8 @@ var Autos=(()=>{
    if(typeof Materials!=='undefined')Materials.snowify(mat,{amount:'.55+.45*fwSnowCover'});
    t.body=new T.InstancedMesh(whole(name),mat,n);t.body.instanceColor=new T.InstancedBufferAttribute(new Float32Array(n*3),3);
    t.caps=CAP.map(k=>new T.InstancedMesh(cap(name,k),Props.snowMat,n));
-   for(const m of [t.body,...t.caps]){m.count=0;m.castShadow=m.receiveShadow=true;m.frustumCulled=false;this.scene.add(m);this.meshes.push(m);}
+   t.shell=new T.InstancedMesh(shell(name),HIDDEN,n);
+   for(const m of [t.body,...t.caps,t.shell]){m.count=0;m.castShadow=m===t.shell;m.receiveShadow=m!==t.shell;m.frustumCulled=false;this.scene.add(m);this.meshes.push(m);}
    this.types.set(name,t);return t;
   }
   // Build every mesh up front so scene.js can extend the materials once.
@@ -180,15 +198,20 @@ var Autos=(()=>{
     const d=D[c.name];if(!inView(c.x,c.y+1,c.z,d.hl+3.5))continue;
     const t=this.types.get(c.name);if(t.body.count>=this.max)continue;
     o.position.set(c.x,c.y,c.z);o.rotation.set(c.pitch,c.yaw,c.roll);o.updateMatrix();
-    const i=t.body.count++;t.body.setMatrixAt(i,o.matrix);
+    const i=t.body.count++;t.shell.count++;t.body.setMatrixAt(i,o.matrix);t.shell.setMatrixAt(i,o.matrix);
     if(c.tint==null)t.body.instanceColor.setXYZ(i,-1,-1,-1);else{col.set(c.tint);t.body.instanceColor.setXYZ(i,col.r,col.g,col.b);}
     if(c.snow>.12){const m=t.caps[c.snow>.75?1:0];m.setMatrixAt(m.count++,o.matrix);}
    }
    for(const m of this.meshes){m.visible=m.count>0;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
   }
  }
+ // Roof, glass or hood height above the car's base at local (x right.., z ahead).
+ const height=(name,x,z)=>{
+  const {d,top}=read(name),NX=15,NZ=41,u=(x/d.hw+1)*(NX-1)/2,w=(z/d.hl+1)*(NZ-1)/2,j=Math.max(0,Math.min(NX-2,Math.floor(u))),i=Math.max(0,Math.min(NZ-2,Math.floor(w))),a=u-j,b=w-i,k=i*NX+j;
+  return (top[k]*(1-a)+top[k+1]*a)*(1-b)+(top[k+NX]*(1-a)+top[k+NX+1]*a)*b;
+ };
  // Props.car kinds (sedan, SUV, pickup, police, estate) to a model name.
  const h1=(x,z)=>{const s=Math.sin(x*127.1+z*311.7)*43758.5453;return s-Math.floor(s);};
  const model=(kind,x,z)=>kind===1&&h1(z,x)<.5?(h1(x+9,z)<.5?'pickup':'wagon'):['','suv','pickup','police','wagon'][kind]||KINDS.sedan[Math.floor(h1(x,z)*3)];
- return {on:!!D,D,KINDS,PAINT,pick,build,Lot,model,hash:h1,part,whole,cap,REPAINT,lin};
+ return {on:!!D,D,KINDS,PAINT,pick,build,Lot,model,hash:h1,height,part,whole,cap,REPAINT,lin};
 })();

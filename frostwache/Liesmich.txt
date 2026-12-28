@@ -37,8 +37,10 @@ fährst du Schilder, Hydranten und Laternen einfach um.
 Weiter nach Westen
 
 Das County ist jetzt fast dreimal so groß. Die Straßen schwingen sich
-durch Hügel und Wälder. Auf der Interstate 95 stehen hunderte Autos im
-Stau, eine schmale Gasse bleibt aber immer frei. Fragezeichen auf der
+durch Hügel und Wälder. Die Interstate 95 hat zwei getrennte Fahrbahnen,
+Standstreifen und Auffahrten. Alle vier Spuren sind mit rund 2000
+Fahrzeugen verstopft. Mit dem Auto kommst du nur am Rand daran vorbei,
+zu Fuß über die Dächer. Fragezeichen auf der
 Karte sind Orte, die du noch nicht kennst:
 
 - Pine Ridge Mall: das Einkaufszentrum hinter dem Stau. Es ist voll.
@@ -64,8 +66,8 @@ Maus                    Zielen
 Linke Maustaste         Feuern, für Dauerfeuer gedrückt halten
 F gedrückt halten       Automatisch auf nahe Infizierte feuern
 R                       Nachladen (leer: automatisch)
-Leertaste               Ausweichen
-E                       Haustür oder Pickup benutzen
+Leertaste               Ausweichen, vor Hindernissen klettern
+E                       Haustür, Fahrzeug oder Kletterstelle benutzen
 T                       Taschenlampe ein- und ausschalten
 W und S im Pickup       Beschleunigen oder bremsen und rückwärtsfahren
 A und D im Pickup       Lenken
@@ -109,6 +111,19 @@ Ziehe links zum Laufen und rechts zum Zielen und Feuern. Halte die Mitte
 des rechten Steuerknüppels gedrückt, um automatisch auf nahe Infizierte
 zu feuern. Tippe auf das Radar, um die Karte zu öffnen. Im Pickup lenkst
 du links und bedienst rechts Gas und Bremse.
+
+Klettern
+
+Stell dich vor einen Zaun, eine Leitplanke, ein Auto oder einen Bus und
+drücke die Leertaste (Controller: Kreis, Touch: Ausweichen-Taste). Du
+steigst über Zäune, kletterst auf Autos und ziehst dich an Bussen und
+Lastwagen hoch. Von Dach zu Dach springst du mit der Leertaste oder
+läufst einfach über die Kante. Auf Autos erreichen dich die Infizierten
+noch, auf Bussen und Lastwagen nicht.
+
+Unterwegs findest du neue Szenen: einen umgekippten Krankenwagen
+westlich von Pinebrook, eine Polizeisperre, eine Wagenburg, einen
+Evakuierungspunkt und mehr.
 
 Wetter und Fahrzeuge
 

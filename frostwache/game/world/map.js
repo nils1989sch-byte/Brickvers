@@ -88,12 +88,12 @@
     }
     for(const edge of [left,right,beach])pathLine(c,edge,1.3,'#8bd5de');
     // Road casings first so intersections remain open.
-    const chain=r=>r.path.flat(),wide=r=>r.cls===1?2.3:r.cls===2?.55:1;
+    const chain=r=>r.path.flat(),wide=r=>r.cls===1?2.3:r.cls===2?.55:r.cls===3?.62:1;
     for(const a of Roads.areas)if(a.hw>10){c.fillStyle='#526575';c.fillRect(a.x-a.hw,a.z-a.hd,2*a.hw,2*a.hd);}
     for(const [w,col] of [[13,'#0a1a2c'],[10.5,'#78929d'],[8.3,'#526575']])
       for(const r of Roads.list)if(r.cls!==2)pathLine(c,chain(r),w*wide(r),r.cls===1&&col==='#526575'?'#6c5a48':col);
     c.setLineDash([6,7]);
-    for(const r of Roads.list)pathLine(c,chain(r),r.cls===2?2.4:.98,r.cls===1?'#ffc46a':r.cls===2?'#9fb3a7':'#a4b7c8b3');
+    for(const r of Roads.list)pathLine(c,chain(r),r.cls===2?2.4:.98,r.cls===1||r.cls===3?'#ffc46a':r.cls===2?'#9fb3a7':'#a4b7c8b3');
     c.setLineDash([]);
     for(const {z,hw} of bridges)for(const s of [-1,1]){
       const x=river(z);

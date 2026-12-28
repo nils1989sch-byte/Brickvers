@@ -105,3 +105,11 @@ Pinebrook liegt in einem frei erkundbaren, fiktiven Landstrich in Maine. Er enth
 - **Schaden:** deform.js verformt die texturierten Netze ohne weitere Unterteilung. Normalen werden über Texturnähte hinweg gemittelt.
 - **Wetter:** `climate.js` wechselt alle zweieinhalb Spielstunden zwischen klar, leichtem Schnee, Schneefall, Schneesturm, Nebel und Bodennebel und blendet etwa eine halbe Minute über. Wind wirkt über einen aufsummierten Weg, damit Flocken und Schwaden nie springen. Nebel und Bodennebel entstehen im Atmosphären-Durchgang aus der rekonstruierten Weltposition. Nebel und Sturm verkürzen die Entfernung, in der Infizierte den Spieler bemerken, um bis zu 40 %.
 - **Kosten (SwiftShader, gleiche Szene, v11 zu v12):** Start 8,4 zu 8,1 s. Pinebrook 497 zu 461 Zeichenaufrufe, Stau 78 zu 111, Parkplatz der Mall 128 zu 293 bei 0,5 zu 0,8 Mio. Dreiecken.
+
+## Version 13: Autobahn, Stau, Szenen und Klettern
+
+- **Autobahn:** zwei Fahrbahnen mit verschneitem Mittelstreifen, je zwei Spuren, Standstreifen und Leitplanken auf einem 2 m hohen Damm. 14 Anschlüsse mit Rampen (Hermite-Kurven, danach Beschleunigungsstreifen). Das Gelände ist ein Höhenfeld, deshalb gibt es keine befahrbaren Brücken über die Autobahn. Quer geht es durch Lücken im Mittelstreifen.
+- **Stau:** knapp 2000 Fahrzeuge, alle vier Spuren zu über 80 % belegt. Rand und Standstreifen bleiben passierbar (tests/world.cjs).
+- **Szenen:** Krankenwagen auf der Seite, Linienbus durch das Brückengeländer, umgekippter Auflieger, Polizeisperre, Massenunfall, Wagenburg, Evakuierungspunkt, Auto am Baum.
+- **Klettern:** `Climb.find` tastet die Blickrichtung ab und liefert Aufstieg, Klimmzug (ab 1,9 m, bis 3,35 m), Sprung, Abstieg oder Überklettern. Die Bewegung ist eine feste Bahn, die Höhe auf Autos kommt aus dem Oberkantenraster der Modelle. Schüsse von oben gehen über niedrigere Hindernisse hinweg.
+- **Kosten (SwiftShader, weitester Zoom):** Stau 151 Zeichenaufrufe und 1,07 Mio. Dreiecke. Geparkte Autos werfen Schatten über einfache Hüllen, vorher waren es 1,79 Mio.

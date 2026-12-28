@@ -7,7 +7,7 @@ const nodes={},g={document:{querySelector:mock,getElementById:id=>nodes[id]??=mo
  Daycycle:{time:12,days:0,set(h){this.time=h}}};
 g.window=g;const context=vm.createContext(g);
 const t0=Date.now();
-for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','horde','gore','play'])
+for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','horde','gore','climb','play'])
  vm.runInContext(fs.readFileSync(require.resolve('../game/world/'+n+'.js'),'utf8').replace(/boot\(\);\s*$/,''),context,{filename:n+'.js'});
 vm.runInContext(`
 // 1. Roads: gentle enough to drive, never in the water, all one network.
@@ -16,7 +16,7 @@ for(const r of Roads.list){
  Roads.walk(r,4,(x,z)=>{
   const h=ground(x,z);
   if(x>WORLD.x0&&abs(z)<996)assert(land(x,z),r.name+' under water at '+[x,z]);
-  assert(roadDist(x,z)<=(r.cls===2?2.01:.02),r.name+' centre');
+  assert(roadDist(x,z)<=(r.cls===2?2.01:r.cls===3?1.21:.02),r.name+' centre');
   if(last!=null)steep=max(steep,abs(h-last)/4);last=h;
  });
  assert(steep<.28,r.name+' too steep: '+steep);
@@ -27,7 +27,7 @@ assert(bends.length>=20,'most roads wind: '+bends.length);
  const seen=new Set([0]),q=[0];
  for(const i of q)Roads.list.forEach((r,j)=>{
   if(seen.has(j))return;
-  const a=Roads.list[i],touch=(s,t)=>[s.path[0],s.path[s.path.length-1]].some(([x,z])=>{const n=Roads.project(t,x,z);return hypot(n[0]-x,n[1]-z)<.6;});
+  const a=Roads.list[i],touch=(s,t)=>[s.path[0],s.path[s.path.length-1]].some(([x,z])=>{const n=Roads.project(t,x,z);return hypot(n[0]-x,n[1]-z)<(s.cls===3&&t.cls===1?11:.6);});
   let cross=touch(a,r)||touch(r,a);
   if(!cross)Roads.walk(r,3,(x,z)=>{if(!cross){const n=Roads.project(a,x,z);if(hypot(n[0]-x,n[1]-z)<2.2)cross=true;}});
   if(cross){seen.add(j);q.push(j);}
@@ -42,7 +42,7 @@ assert(county.jamCars>250);
 {
  const road=Roads.byName('Interstate 95'),rows=[];
  Roads.walk(road,.7,(x,z,yaw)=>{if(x>WORLD.x0+6&&abs(z)<WORLD.z1-6)rows.push([x,z,yaw]);},0,road.len);
- const W=16,free=(i,k)=>{const [x,z,yaw]=rows[i],o=(k-W)*.8;return county.valid(x+cos(yaw)*o,z-sin(yaw)*o,1.0);};
+ const W=18,free=(i,k)=>{const [x,z,yaw]=rows[i],o=(k-W)*.8;return county.valid(x+cos(yaw)*o,z-sin(yaw)*o,1.0);};
  const seen=new Set(),q=[];let far=0;
  for(let k=0;k<=2*W;k++)if(free(0,k)){seen.add(k);q.push([0,k]);}
  for(const [i,k] of q){far=max(far,i);

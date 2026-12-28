@@ -81,7 +81,9 @@ const _postAxis=new T.Vector3(),_postUp=new T.Vector3(0,1,0),_postYaw=new T.Quat
 class County{
  constructor(scene,low){
   this.scene=scene;this.low=low;this.blocks=new Map();this.meshes=[];this.items=[];this.homes=[];this.lamps=[];this.posts=[];this.batch=[];
+  this.tops=new Map();this.up=null;
   this.lot=typeof Autos!=='undefined'&&Autos.on?new Autos.Lot(scene,low):null;
+  if(this.lot)this.lot.onAdd=q=>this.top({x:q.x,z:q.z,yaw:q.yaw,hl:Autos.D[q.name].hl,hw:Autos.D[q.name].hw,name:q.name,y:q.y,pitch:q.pitch});
   this.loose=[];this.looseCells=new Map();this.looseParts=new Map();
   this.houses=[];this.halls=[];this.perches=[];this.openHouse=null;this.last={x:9999,z:9999};this.worldSeed=473;seed=this.worldSeed;
   // Batch types: 0-3 trees, 4 grass, 5 bush, 6 rock, 7 spruce, 8 snowy shrub, 9 bare street maple.
@@ -104,7 +106,7 @@ class County{
    const x=j*17+2*(row?1:0),z=(13+row*34+(s>0?6:0))*s,angle=s<0?0:Math.PI;
    this.home(x,z,angle,Math.abs((j+row*2+(s>0?2:0)+4)%4),this.look(x,z,x===0&&z===-13?0:.72));
    this.loosen('mailbox',this.put(Buildings.mailbox(),x-3.6,z-s*6.86,angle),[this.solid(x-3.6,z-s*7.05,.17,.3)]);
-   this.loosen('fence',this.put(Buildings.fence(5),x+4.4,z-s*6.32),[this.solid(x+4.4,z-s*6.32,2.5,.1)]);
+   this.loosen('fence',this.put(Buildings.fence(5),x+4.4,z-s*6.32),[Object.assign(this.solid(x+4.4,z-s*6.32,2.5,.1),{low:1.35})]);
    this.plant(pick([0,2,3]),x+6.6,z-s*4.8,range(.72,1.2));
    this.plant(1,x-6.63,z+2,range(.74,1.14));
    if(!row&&j%2===0){
@@ -131,7 +133,7 @@ class County{
    this.home(x-17,z+1,0,1,this.look(x,z,.5));
    for(let i=0;i<4;i++){this.item(x-5+i*4,z+10+range(0,3),i);this.plant(1,x-25,z-9+i*6,.96);}
    for(let side of [-1,1])for(let f=0;f<3;f++){
-    this.put(Buildings.fence(6),x+side*(10+f*6),z+17);this.solid(x+side*(10+f*6),z+17,3,.12);
+    this.put(Buildings.fence(6),x+side*(10+f*6),z+17);this.solid(x+side*(10+f*6),z+17,3,.12).low=1.35;
    }
   }
   // Tree belts alternate with extensive clearings of dormant grass.
@@ -165,6 +167,7 @@ class County{
   this.wildwood();
   this.grass=this.batch[4];
   this.landmarks();
+  this.scenes();
   this.dress();
   this.jam();
   // From here on vehicles also stop at porches: with the yard fences
@@ -236,13 +239,14 @@ class County{
   };
   const prop=(fn,x,z,yaw,r,road,solid=true,...args)=>{
    if(!free(x,z,r,road))return false;
-   fn(at(x,z,yaw),...args);if(solid)this.solid(x,z,r,r);return true;
+   fn(at(x,z,yaw),...args);if(solid){const b=this.solid(x,z,r,r);if(fn===Props.bale)b.low=1.5;}return true;
   };
   // Same footprint and collider as prop(), but built as its own object that
   // a vehicle can knock over. A row of bins shares the one collider.
   const loose=(kind,fn,x,z,yaw,r,road,solid=true,...args)=>{
    if(!free(x,z,r,road))return false;
    const block=solid?this.solid(x,z,r,r):null,blocks=block?[block]:[];
+   if(block&&(kind==='sawhorse'||kind==='can'||kind==='hydrant'))block.low=1;
    if(fn===Props.trashCans){
     for(let i=0;i<args[0];i++){
      const lx=i*.72-(args[0]-1)*.36,cx=x+lx*cos(yaw),cz=z-lx*sin(yaw);
@@ -306,8 +310,8 @@ class County{
    }
   };
   for(const road of Roads.list){
-   if(road.cls===2||road.len<220)continue;
-   const pts=[],off=road.cls===1?14.4:8.6;
+   if(road.cls===2||road.cls===3||road.len<220)continue;
+   const pts=[],off=road.cls===1?17.6:8.6;
    Roads.walk(road,34,(x,z,yaw)=>pts.push([x+cos(yaw)*off,z-sin(yaw)*off,yaw]),17);
    line(pts);
   }
@@ -377,7 +381,7 @@ class County{
   }
   // Fallen trees and stumps where the woods meet the road.
   for(let i=0;i<560;i++){
-   const road=choose(Roads.list),off=choose([-1,1])*rnd(9,18)*(road.cls===1?1.5:1),t=rnd(5,road.len-5);
+   const road=choose(Roads.list),off=choose([-1,1])*rnd(9,18)*(road.cls===1?1.75:1),t=rnd(5,road.len-5);
    let x,z;Roads.walk(road,1e9,(a,b,dir)=>{x=a+cos(dir)*off;z=b-sin(dir)*off;},t);
    const yaw=rnd(0,TAU),len=rnd(4.5,8);
    if(abs(x)<100&&abs(z)<70)continue;
@@ -421,7 +425,7 @@ class County{
   for(const s of [-1,1])for(let x=-88;x<=88;x+=2.7)plowBank(x+rnd(-.3,.3),s*rnd(6.5,7.1),Math.PI/2,2.8,rnd(.75,1.25),rnd(1.1,1.5));
   for(const road of Roads.list){
    if(road.cls===2)continue;
-   const wide=road.cls===1?5.4:0;
+   const wide=road.cls===1?8.6:road.cls===3?-1.2:0;
    for(const s of [-1,1]){
     let on=rnd()<.3;
     Roads.walk(road,3.2,(x,z,yaw)=>{
@@ -551,8 +555,32 @@ class County{
  doorAt(x,z){
   return this.houses.find(h=>abs(x-h.x)<1.76&&(z-h.z)*h.sign>2.42&&(z-h.z)*h.sign<7.56);
  }
- // Where the player stands: the lookout deck while up there, else walkY().
+ // A roof, hood or hulk the player can stand on. y: height of its base
+ // (default the ground), h: flat height, or name: measured car model.
+ top(o){
+  o.y??=ground(o.x,o.z);o.s=sin(o.yaw);o.c=cos(o.yaw);const r=hypot(o.hl,o.hw);
+  for(let i=floor((o.x-r)/20);i<=floor((o.x+r)/20);i++)for(let j=floor((o.z-r)/20);j<=floor((o.z+r)/20);j++){
+   const k=this.cellKey(i*20,j*20);if(!this.tops.has(k))this.tops.set(k,[]);this.tops.get(k).push(o);
+  }
+  return o;
+ }
+ // Height of one surface at (x,z), or -1 beside it.
+ topY(o,x,z){
+  const dx=x-o.x,dz=z-o.z,a=dx*o.s+dz*o.c,b=dx*o.c-dz*o.s;
+  if(abs(a)>o.hl||abs(b)>o.hw)return -1;
+  const h=o.name?Autos.height(o.name,b,a):o.h;
+  return h<.4?-1:o.y+h-(o.pitch||0)*a;
+ }
+ // Highest standable surface at (x,z): {y,o} or null.
+ topAt(x,z){
+  let best=null;const list=this.tops.get(this.cellKey(x,z));
+  if(list)for(const o of list){const y=this.topY(o,x,z);if(y>0&&(!best||y>best.y))best={y,o};}
+  return best;
+ }
+ // Where the player stands: the lookout deck while up there, a car roof or
+ // the middle of a jump (climb.js sets `up`), else walkY().
  standY(x,z){
+  if(this.up!=null)return this.up;
   const up=this.perch;
   return up&&abs(x-up.x)<3.3&&abs(z-up.z)<3.3?up.floor:this.walkY(x,z);
  }
@@ -684,7 +712,7 @@ class County{
  // A car nobody will drive again: an instance of a textured model, or the
  // merged boxes of props.js where the models are not loaded.
  wreckCar(at,x,z,yaw,dy,kind,color,snowy,open){
-  if(!this.lot)return void Props.car(at(x,z,yaw,dy),kind,color,snowy,open);
+  if(!this.lot){this.top({x,z,yaw,hl:2.4,hw:.95,h:1.45});return void Props.car(at(x,z,yaw,dy),kind,color,snowy,open);}
   this.lot.add(Autos.model(kind,x,z),x,z,yaw,{variant:floor(Autos.hash(z,x)*60),snow:snowy});
   if(snowy>1.05){const y=at(x,z,yaw,dy);for(const s of [-1,1])y.lump(s*.95,-.08,0,.55,.42,2.2,s+1);}
  }
