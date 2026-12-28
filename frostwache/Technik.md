@@ -171,3 +171,9 @@ Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft
 - **Laser und Richtungskreis (aim.js):** Der Laser endet genau dort, wo der nächste Gewehrschuss träfe, auch in der Horde.
 - **Blut:** fünf Stufen, voreingestellt „Viel“ mit doppelt so vielen Tropfen, zusätzlichen Spritzern und größeren Lachen.
 - **Zombies:** Die übergroßen Zombies sind entfernt.
+
+## Version 21: STILL HERE, Titelfilm und neue Menüs
+
+- **Titelfilm:** aus einem Standbild mit Muse Video 2.0 (Higgsfield) erzeugt, 10 Sekunden, dann mit 1,5 Sekunden Überblendung zu einer Schleife von 8,5 Sekunden geschnitten (H.264, 1280 x 720, 0,6 MB). Kann ein Browser den Film nicht abspielen, bleibt das Standbild.
+- **Schriftzug (title.js):** 23 einzelne Striche, die nacheinander aufscheinen.
+- **Menüs:** Start, Pause und Ende sind schlichte, leicht in den Raum gedrehte Listen für Pfeiltasten, Maus, Controller und Touch. Im Startmenü ruht die 3D-Szene.

@@ -1393,26 +1393,26 @@ function dialog(type){
  $('hud').hidden=true;$('loader').hidden=true;
  if(type==='map'&&typeof Holo!=='undefined'&&Holo.on){Holo.show();return;}
  $('overlay').hidden=false;
- $('outcome').textContent={pause:'PAUSE',map:'KARTE',dead:'ÜBERRANNT'}[mode];
+ $('outcome').textContent={pause:'PAUSE',map:'KARTE',dead:'ÜBERRANNT'}[mode];$('outcome').classList?.toggle('long',mode==='dead');
  $('pauseInfo').hidden=mode==='map';$('atlas').hidden=mode!=='map';
  if($('inventory'))$('inventory').hidden=true;
  document.querySelector('#overlay section').classList.toggle('mapPanel',mode==='map');
  $('resume').hidden=mode==='dead';$('again').hidden=!['pause','dead'].includes(mode);$('again').textContent='NEU STARTEN';
- $('objective').textContent=mode==='dead'?'Nach '+minutes(played)+' überrannt.':
+ $('objective').textContent=mode==='dead'?'Nach '+minutes(played)+'.':
   typeof Swarm!=='undefined'&&Swarm.on?'Halte das Dach, solange du kannst. Rote Fässer explodieren.':'Fahr, erkunde, halte Horden stand. Goldene Kisten heilen.';
  $('stats').textContent=typeof Swarm!=='undefined'&&Swarm.on?player.kills+' ERLEDIGT · '+Swarm.count+' AUF EINMAL':player.kills+' ERLEDIGT · '+(player.hordes|0)+' HORDEN · '+player.found+'/'+county.items.length+' KISTEN';
  controlHints();
  if(mode==='map')atlas();
- const name=v.gpu?'WebGPU + Three.js':'Three.js · WebGL';
- const eyebrow=document.querySelector('.eyebrow');if(eyebrow)eyebrow.textContent='FROSTWACHE   /   '+name;
+ if($('guide'))$('guide').hidden=true;if($('pauseMap'))$('pauseMap').hidden=mode==='dead';
+ if(!pad.active)$(mode==='dead'?'again':'resume').focus?.({preventScroll:true});
 }
 // Start screen: the game itself or the horde mode (?start=spiel|horde skips it).
 let hordeSize=1500;
 function showMenu(){
- mode='menu';padRow=0;$('hud').hidden=true;$('menu').hidden=false;$('playStory').focus?.({preventScroll:true});
+ mode='menu';padRow=0;$('hud').hidden=true;Title.show(played>5);
 }
 function choose(what){
- $('menu').hidden=true;$('hud').hidden=false;mode='ready';sound.unlock();
+ Title.hide();$('hud').hidden=false;mode='ready';sound.unlock();
  if(what!=='horde'){last=performance.now();redraw(.01,true);return;}
  // Let the browser paint the notice before the arena is built.
  $('loader').querySelector('small').textContent='HORDE WIRD GEWECKT';$('loader').hidden=false;mode='loading';
@@ -1433,6 +1433,7 @@ function bind(){
   pad.deactivate();
   const code=e.code;
   if(typeof Settings!=='undefined'&&Settings.key(e))return;
+  if(typeof Title!=='undefined'&&Title.key(e))return;
   if(code==='KeyT'){toggleLight();return;}
   if(code==='Escape'&&typeof Wheel!=='undefined'&&Wheel.open){Wheel.close();return;}
   if(['Escape','KeyP','KeyM'].includes(code)){
@@ -1513,8 +1514,11 @@ function bind(){
  };
  $('pause').onclick=()=>dialog('pause');$('resume').onclick=resume;
  $('again').onclick=()=>{if(mode==='dead'||$('again').dataset.confirm==='yes'){delete $('again').dataset.confirm;reset();}
- else{$('again').dataset.confirm='yes';$('again').textContent='SPIELSTAND ZURÜCKSETZEN?';}};
+ else{$('again').dataset.confirm='yes';$('again').textContent='WIRKLICH NEU?';}};
  if($('toMenu'))$('toMenu').onclick=()=>{save();const u=location.href.replace(/([?&])start=[^&#]*/,'$1');if(u===location.href)location.reload();else location.href=u;};
+ if($('pauseMap'))$('pauseMap').onclick=()=>{resume();dialog('map');};
+ if($('pauseGuide'))$('pauseGuide').onclick=()=>{const g=$('guide');g.hidden=!g.hidden;$('pauseGuide').setAttribute('aria-expanded',String(!g.hidden));if(!g.hidden)g.scrollIntoView?.({block:'nearest'});};
+ if($('playNew'))$('playNew').onclick=()=>{const b=$('playNew');if(b.dataset.confirm){delete b.dataset.confirm;reset();choose('spiel');}else{b.dataset.confirm='yes';b.textContent='Wirklich neu?';}};
  if($('playStory'))$('playStory').onclick=()=>choose('spiel');
  if($('playHorde'))$('playHorde').onclick=()=>choose('horde');
  for(const b of document.querySelectorAll?.('#menu [data-n]')||[])b.onclick=()=>{hordeSize=+b.dataset.n;for(const o of document.querySelectorAll('#menu [data-n]'))o.setAttribute('aria-pressed',String(o===b));};
@@ -1629,7 +1633,7 @@ function redraw(dt,snap=false){
 function frame(now){
  const before=last,dt=clamp((now-last)/1000,0,.135);last=now;
  pollController(dt,now);
- if(!document.hidden&&(mode==='play'||mode==='ready'||mode==='menu'||mode==='map'&&typeof Holo!=='undefined'&&Holo.open)){
+ if(!document.hidden&&(mode==='play'||mode==='ready'||mode==='map'&&typeof Holo!=='undefined'&&Holo.open)){
   clock+=dt;
   if(mode==='play'){
    // Brief hit-stop on hard impacts: simulated time crawls, real time runs on.

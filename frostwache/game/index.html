@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Frostwache – Pinebrook, Maine</title>
+<title>STILL HERE</title>
 <meta name="theme-color" content="#111a24">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23f75442' d='M10 0h12v10h10v12H22v10H10V22H0V10h10z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=18">
-<link rel="stylesheet" href="world/ui.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="world/ui.css?v=19">
 </head>
 <body>
 <svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
@@ -15,7 +15,7 @@
 <symbol id="soundOn" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6m3-9a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
 <symbol id="soundOff" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor"/><path d="m16 9.5 5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
 </defs></svg>
-<canvas id="field" aria-label="Frostwache – Erkunde Pinebrook, Maine"></canvas>
+<canvas id="field" aria-label="Still Here – Erkunde Pinebrook, Maine"></canvas>
 <div id="glass"></div>
 <div id="hud">
  <div class="fw-status">
@@ -54,34 +54,36 @@
 
 <div id="overlay" hidden>
  <section role="dialog" aria-modal="true" aria-labelledby="outcome">
-  <div class="eyebrow">FROSTWACHE &nbsp; / &nbsp; MAINE</div>
   <h1 id="outcome">PAUSE</h1>
-  <div id="pauseInfo">
-   <p id="objective"></p><div id="stats"></div><div id="guide"></div>
-  </div>
   <div id="atlas" hidden>
    <canvas width="1024" height="1024" id="county" aria-label="Karte zum Setzen eines Wegpunkts"></canvas>
    <div id="legend"><span>Kisten</span><span>Infizierte</span><span>Fahrzeuge</span><span>Ziel</span></div>
    <p id="mapHint">Tippe auf die Karte, um dein Ziel zu markieren.</p>
    <button id="removeTarget" hidden>Ziel löschen</button>
   </div>
-  <button class="primary" id="resume">Weiterspielen</button>
-  <button id="pauseSettings">Einstellungen</button>
-  <button id="again">Neu starten</button>
-  <button id="toMenu">Hauptmenü</button>
+  <nav class="fw-list">
+   <button id="resume">Weiterspielen</button>
+   <button id="pauseMap">Karte</button>
+   <button id="pauseSettings">Einstellungen</button>
+   <button id="pauseGuide" aria-expanded="false">Steuerung</button>
+   <button id="again">Neu starten</button>
+   <button id="toMenu">Hauptmenü</button>
+  </nav>
+  <div id="pauseInfo"><p id="objective"></p><div id="stats"></div><div id="guide" hidden></div></div>
  </section>
+ <p class="fw-hints"></p>
 </div>
 <div id="menu" hidden>
- <section aria-label="Startbildschirm">
-  <div class="eyebrow">PINEBROOK &nbsp; / &nbsp; MAINE</div>
-  <h1>FROSTWACHE</h1>
-  <div class="fw-modes">
-   <button id="playStory"><b>Spiel</b><span>Das ganze County erkunden, fahren, überleben. Dein Spielstand läuft weiter.</span></button>
-   <button id="playHorde"><b>Horde-Modus</b><span>Testgelände: ein Dach, zwei Häuser, Autos, Schnee – und die Masse klettert zu dir hoch.</span></button>
-  </div>
-  <div class="fw-count"><span>Infizierte im Horde-Modus</span><button data-n="500" aria-pressed="false">500</button><button data-n="1000" aria-pressed="false">1000</button><button data-n="1500" aria-pressed="true">1500</button></div>
+ <video id="film" data-src="assets/title.mp4" muted loop playsinline disablepictureinpicture tabindex="-1" aria-hidden="true"></video>
+ <h1 id="logo" aria-label="Still Here"></h1>
+ <nav class="fw-list" aria-label="Startbildschirm">
+  <button id="playStory">Spielen</button>
+  <button id="playNew" hidden>Neues Spiel</button>
+  <button id="playHorde">Horde-Modus</button>
+  <div class="fw-count"><span>Infizierte</span><button data-n="500" aria-pressed="false">500</button><button data-n="1000" aria-pressed="false">1000</button><button data-n="1500" aria-pressed="true">1500</button></div>
   <button id="menuSettings">Einstellungen</button>
- </section>
+ </nav>
+ <p class="fw-hints"></p>
 </div>
 <div id="settings" hidden>
  <section role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
@@ -91,33 +93,34 @@
  </section>
 </div>
 <div id="fps" hidden></div>
-<div id="loader"><div>FROSTWACHE</div><small>PINEBROOK · MAINE</small><progress></progress></div>
-<script src="world/three.min.js?v=18"></script>
-<script src="audio.js?v=18"></script>
-<script src="world/engine.js?v=18"></script>
-<script src="world/houses.js?v=18"></script>
-<script src="world/autos-data.js?v=18"></script>
-<script src="world/wrecks-data.js?v=18"></script>
-<script src="world/gear-data.js?v=18"></script>
-<script src="world/autos.js?v=18"></script>
-<script src="world/zombie-data.js?v=18"></script>
-<script src="world/zombie.js?v=18"></script>
-<script src="world/actors.js?v=18"></script>
-<script src="world/materials.js?v=18"></script>
-<script src="world/flora.js?v=18"></script>
-<script src="world/props.js?v=18"></script>
-<script src="world/roads.js?v=18"></script>
-<script src="world/terrain.js?v=18"></script>
-<script src="world/interiors.js?v=18"></script>
-<script src="world/county.js?v=18"></script>
-<script src="world/places.js?v=18"></script>
-<script src="world/map.js?v=18"></script>
-<script src="world/climate.js?v=18"></script><script src="world/beams.js?v=18"></script><script src="world/ocean.js?v=18"></script>
-<script src="world/lighting.js?v=18"></script><script src="world/atmosphere.js?v=18"></script>
-<script src="world/scene.js?v=18"></script>
-<script src="world/weather.js?v=18"></script><script src="world/gpu.js?v=18"></script><script src="world/gamepad.js?v=18"></script><script src="world/input.js?v=18"></script><script src="world/deform.js?v=18"></script><script src="world/physics.js?v=18"></script><script src="world/horde.js?v=18"></script><script src="world/gore.js?v=18"></script><script src="world/lake.js?v=18"></script><script src="world/climb.js?v=18"></script><script src="world/swarm.js?v=18"></script>
-<script src="world/aim.js?v=18"></script>
-<script src="world/holo.js?v=18"></script><script src="world/wheel.js?v=18"></script>
-<script src="world/settings.js?v=18"></script>
-<script src="world/play.js?v=18"></script>
+<div id="loader"><div>STILL HERE</div><small>PINEBROOK · MAINE</small><progress></progress></div>
+<script src="world/three.min.js?v=19"></script>
+<script src="audio.js?v=19"></script>
+<script src="world/engine.js?v=19"></script>
+<script src="world/houses.js?v=19"></script>
+<script src="world/autos-data.js?v=19"></script>
+<script src="world/wrecks-data.js?v=19"></script>
+<script src="world/gear-data.js?v=19"></script>
+<script src="world/autos.js?v=19"></script>
+<script src="world/zombie-data.js?v=19"></script>
+<script src="world/zombie.js?v=19"></script>
+<script src="world/actors.js?v=19"></script>
+<script src="world/materials.js?v=19"></script>
+<script src="world/flora.js?v=19"></script>
+<script src="world/props.js?v=19"></script>
+<script src="world/roads.js?v=19"></script>
+<script src="world/terrain.js?v=19"></script>
+<script src="world/interiors.js?v=19"></script>
+<script src="world/county.js?v=19"></script>
+<script src="world/places.js?v=19"></script>
+<script src="world/map.js?v=19"></script>
+<script src="world/climate.js?v=19"></script><script src="world/beams.js?v=19"></script><script src="world/ocean.js?v=19"></script>
+<script src="world/lighting.js?v=19"></script><script src="world/atmosphere.js?v=19"></script>
+<script src="world/scene.js?v=19"></script>
+<script src="world/weather.js?v=19"></script><script src="world/gpu.js?v=19"></script><script src="world/gamepad.js?v=19"></script><script src="world/input.js?v=19"></script><script src="world/deform.js?v=19"></script><script src="world/physics.js?v=19"></script><script src="world/horde.js?v=19"></script><script src="world/gore.js?v=19"></script><script src="world/lake.js?v=19"></script><script src="world/climb.js?v=19"></script><script src="world/swarm.js?v=19"></script>
+<script src="world/aim.js?v=19"></script>
+<script src="world/holo.js?v=19"></script><script src="world/wheel.js?v=19"></script>
+<script src="world/settings.js?v=19"></script>
+<script src="world/title.js?v=19"></script>
+<script src="world/play.js?v=19"></script>
 </body></html>

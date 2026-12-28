@@ -21,6 +21,14 @@ with sync_playwright() as p:
     assert page.is_visible('#menu') and not page.is_visible('#hud')
     page.keyboard.press('w')
     assert page.evaluate('mode') == 'menu', 'keys must not start the game behind the menu'
+    # The list runs in a circle by arrow keys; a fresh visitor has nothing to continue.
+    assert page.inner_text('#playStory').lower() == 'spielen' and not page.is_visible('#playNew')
+    page.evaluate("$('playStory').focus()")
+    page.keyboard.press('ArrowDown')
+    assert page.evaluate('document.activeElement.id') == 'playHorde'
+    page.keyboard.press('ArrowUp'); page.keyboard.press('ArrowUp')
+    assert page.evaluate('document.activeElement.id') == 'menuSettings'
+    assert page.locator('#logo path').count() == 23 and page.get_attribute('#logo', 'aria-label') == 'Still Here'
     saved = page.evaluate("localStorage.getItem('frostwache.maine.1')")
     page.click('#menu [data-n="1000"]')
     page.click('#playHorde')
@@ -34,6 +42,12 @@ with sync_playwright() as p:
     page.keyboard.press('Escape')
     wait("typeof mode!=='undefined'&&typeof Swarm!=='undefined'&&mode==='pause'")
     assert page.is_visible('#toMenu')
+    page.click('#pauseGuide')
+    assert page.is_visible('#guide')
+    page.click('#pauseMap')
+    assert page.evaluate("mode==='map'")
+    page.keyboard.press('Escape'); page.keyboard.press('Escape')
+    assert page.evaluate("mode==='pause'") and not page.is_visible('#guide')
     page.click('#again')
     if page.evaluate('mode') == 'pause':
         page.click('#again')

@@ -5,7 +5,7 @@
  --snow:#f3f7fa;--snow-2:#c9d6e0;--ink:#0a121c;--frost:#a9d8ea;--ember:#ffb65c;--signal:#ff4b3e;
  --veil:rgba(9,16,26,.46);--hair:rgba(243,247,250,.22);
  --halo:0 1px 2px rgba(6,11,19,.75),0 0 14px rgba(6,11,19,.5);
- --ease:cubic-bezier(.2,.8,.2,1);
+ --ease:cubic-bezier(.2,.8,.2,1);--title:url(../assets/title.jpg);
  --safe-t:max(var(--edge),env(safe-area-inset-top));--safe-b:max(var(--edge),env(safe-area-inset-bottom));
  --safe-l:max(var(--edge),env(safe-area-inset-left));--safe-r:max(var(--edge),env(safe-area-inset-right));
 }
@@ -34,7 +34,7 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
 .fw-btn svg{width:1.35em;height:1.35em}
 .fw-btn:hover{background:rgba(20,32,46,.72);border-color:rgba(243,247,250,.42)}
 .fw-btn:active{transform:scale(.94)}
-.fw-btn:focus-visible,#enter:focus-visible,#overlay button:focus-visible{outline:2px solid var(--ember);outline-offset:3px}
+.fw-btn:focus-visible,#enter:focus-visible{outline:2px solid var(--ember);outline-offset:3px}
 #light[aria-pressed=true]{color:var(--ember);border-color:rgba(255,182,92,.55);background:rgba(58,40,18,.5);box-shadow:0 0 18px rgba(255,170,70,.16)}
 
 /* Oben links: Gesundheit als feine Linie, darunter erledigte Zombies */
@@ -205,31 +205,37 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
 }
 @media(min-width:681px) and (max-width:1060px){.fw-keys span:nth-child(n+6){display:none}}
 
-/* Overlay: Pause, Karte, Ende – eine ruhige Spalte statt Kasten */
-#overlay{background:rgba(5,10,18,.58);backdrop-filter:blur(7px) saturate(.8);-webkit-backdrop-filter:blur(7px) saturate(.8)}
-#overlay section{width:min(480px,90vw);max-height:96dvh;overflow:auto;padding:24px 8px;text-align:center;background:none;border:0;box-shadow:none;touch-action:pan-y;color:var(--snow)}
-#overlay .eyebrow{font-size:12px;letter-spacing:.32em;color:var(--frost);text-transform:uppercase;white-space:pre}
-#overlay h1{font-size:clamp(44px,8vh,76px);font-weight:inherit;letter-spacing:.18em;padding-left:.18em;margin:14px 0 8px;line-height:1}
-#overlay h1::after{content:'';display:block;width:64px;height:1px;margin:20px auto 0;background:linear-gradient(90deg,transparent,var(--snow),transparent)}
-#objective{font:15px/1.55 'Avenir Next','Segoe UI',system-ui,sans-serif;color:var(--snow-2);margin:18px auto 14px;max-width:32ch;text-wrap:balance}
-#stats{font-size:14px;letter-spacing:.16em;color:var(--snow);border:0;padding:6px 0 0}
-#guide{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 20px;margin:26px 0 28px;padding-top:22px;border-top:1px solid rgba(243,247,250,.12);
+/* Listen: Pause, Ende und Startbildschirm. Großes Wort links, Punkte rechts,
+   leicht in den Raum gedreht; nur der gewählte Punkt leuchtet. */
+.fw-list{display:grid;justify-items:start;transform:perspective(900px) rotateY(-16deg);transform-origin:left center}
+.fw-list>button,#overlay #removeTarget{margin:0;padding:0 14px 0 2px;min-height:44px;font:600 clamp(26px,min(5.6vh,4.4vw),50px)/1.14 Barlow,'Arial Narrow',sans-serif;letter-spacing:.01em;text-transform:uppercase;text-align:left;white-space:nowrap;
+ color:rgba(243,247,250,.36);background:none;border:0;outline:0;cursor:pointer;transition:color .1s,transform .16s var(--ease)}
+#menu .fw-list>button:focus,#overlay .fw-list>button:focus,.fw-list>button:hover{color:#fff;transform:translateX(6px)}
+.fw-list:focus-within>button:hover:not(:focus){color:rgba(243,247,250,.7);transform:none}
+.fw-list>button[data-confirm]{color:var(--signal)}
+.fw-list>button[hidden]{display:none}
+.fw-hints{font-family:Barlow,'Arial Narrow',sans-serif;position:absolute;left:0;right:0;bottom:max(22px,env(safe-area-inset-bottom));margin:0;display:flex;justify-content:center;gap:28px;font-size:16px;letter-spacing:.03em;color:#e8eef2;pointer-events:none}
+.fw-hints kbd{font:inherit;font-size:13px;padding:2px 7px;margin-right:8px;border:1px solid rgba(243,247,250,.5);border-radius:3px;background:none}
+#overlay{background:rgba(0,0,0,.66);backdrop-filter:grayscale(1) brightness(.6) blur(5px);-webkit-backdrop-filter:grayscale(1) brightness(.6) blur(5px)}
+#overlay section{max-height:100dvh;overflow:auto;box-sizing:border-box;padding:16px 20px 64px;background:none;border:0;box-shadow:none;touch-action:pan-y;color:var(--snow)}
+#overlay section:not(.mapPanel){display:grid;grid-template-columns:auto auto;column-gap:clamp(18px,2.6vw,38px);align-items:center;justify-content:center;width:100vw}
+#overlay h1{margin:0;font-weight:800;font-size:clamp(76px,min(25vh,15vw),220px);line-height:.92;letter-spacing:0;color:#f4f4f4;transform:perspective(700px) rotateY(20deg);transform-origin:right center;
+ text-shadow:-1px 0.3px #8c8c8c,-2px 0.7px #7c7c7c,-3px 1.0px #6e6e6e,-4px 1.4px #626262,-5px 1.8px #575757,-6px 2.1px #4d4d4d,-7px 2.4px #444,-8px 2.8px #3c3c3c,-9px 3.1px #343434,-10px 3.5px #2d2d2d,-11px 3.8px #262626,-12px 4.2px #202020,0 14px 40px #000}
+#overlay h1.long{font-size:clamp(48px,min(17vh,9.4vw),140px)}
+#pauseInfo{grid-column:1/-1;justify-self:center;text-align:center;margin-top:clamp(10px,3vh,30px)}
+#objective{font:17px/1.5 Barlow,'Arial Narrow',sans-serif;letter-spacing:.02em;color:var(--snow-2);margin:0 0 6px}
+#stats{font-size:15px;letter-spacing:.08em;color:rgba(243,247,250,.62);border:0;padding:0}
+#guide{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 20px;margin:18px 0 0;
  font:14px/1.4 Barlow,'Arial Narrow',sans-serif;letter-spacing:.06em;color:var(--snow-2);text-align:left}
 #guide span{display:grid;grid-template-columns:4.7em 1fr;align-items:center;gap:10px;min-width:0}
 #guide kbd{justify-self:start;font-size:13px;min-width:2.2em}
 #guide.prose{display:block;text-align:center;font:14px/1.6 'Avenir Next','Segoe UI',system-ui,sans-serif;letter-spacing:0;max-width:34ch;margin-inline:auto}
-#overlay section button{width:100%;min-height:48px;margin:8px 0 0;padding:12px 0;border-radius:6px;font-size:16px;letter-spacing:.28em;text-transform:uppercase;
- background:transparent;color:var(--snow);border:1px solid rgba(243,247,250,.18)}
-#overlay section button:hover{background:rgba(243,247,250,.08);border-color:rgba(243,247,250,.36)}
-#overlay .primary{background:var(--snow);color:var(--ink);border-color:var(--snow)}
-#overlay .primary:hover{background:#fff;color:var(--ink)}
-#overlay #again{border-color:transparent}
-#overlay #again:hover{border-color:rgba(243,247,250,.2)}
-#overlay #again[data-confirm]{color:var(--signal);border-color:rgba(255,75,62,.5)}
+#guide[hidden]{display:none}
 
 /* Karte */
 #overlay .mapPanel{width:auto;padding:12px;display:grid;justify-items:center}
-.mapPanel h1,.mapPanel .eyebrow{display:none}
+.mapPanel h1,.mapPanel .fw-list>button:not(#resume),.mapPanel~.fw-hints{display:none}
+.mapPanel .fw-list{transform:none}
 #atlas{display:grid;justify-items:center}
 #county{width:min(74dvh,86vw,720px);height:auto;cursor:crosshair;border-radius:6px;box-shadow:0 0 0 1px rgba(243,247,250,.14),0 18px 60px rgba(0,0,0,.4)}
 #legend{display:flex;gap:22px;justify-content:center;flex-wrap:wrap;font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--snow-2);margin:14px auto 4px}
@@ -239,21 +245,23 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
 #legend span:nth-child(3)::before{background:#78daff;transform:none}
 #legend span:last-child::before{background:#ffde72;width:9px;height:9px}
 #mapHint{font:13px/1.4 'Avenir Next','Segoe UI',system-ui,sans-serif;color:var(--snow-2);margin:6px 0 4px}
-#overlay #removeTarget{width:auto;min-height:40px;padding:6px 16px;margin:2px 0 4px;font-size:13px;color:var(--ember);border-color:rgba(255,182,92,.45)}
-.mapPanel #resume{max-width:320px;margin-top:10px}
+#overlay #removeTarget{font-size:18px;color:var(--ember)}#removeTarget[hidden]{display:none}
 @media(max-height:540px){
- #overlay section{padding:10px 8px}
- #overlay h1{margin:4px 0;font-size:40px}#overlay h1::after{margin-top:10px}
- #objective{margin:8px auto;font-size:13px}
- #guide{margin:12px 0;padding-top:10px;gap:4px 16px;font-size:12px}
- #overlay section button{min-height:44px;padding:8px 0}
+ #guide{margin:8px 0 0;gap:4px 16px;font-size:12px}
  #county{width:min(62dvh,76vw)}
  #legend{margin:6px auto 0;font-size:11px}
- .mapPanel #resume{max-width:280px}
+ .fw-hints{display:none}#overlay section{padding-bottom:16px}
 }
+@media(max-width:620px) and (orientation:portrait){
+ #overlay section:not(.mapPanel){grid-template-columns:auto;justify-items:start;row-gap:22px;padding-left:9vw;justify-content:start}
+ #overlay h1{font-size:27vw;transform:perspective(700px) rotateY(12deg);transform-origin:left}#overlay h1.long{font-size:16vw}
+ .fw-list>button{font-size:34px;min-height:48px}.fw-list{transform:perspective(900px) rotateY(-8deg)}
+ #pauseInfo{justify-self:start;text-align:left}.fw-hints{display:none}
+}
+body.touch-only .fw-hints{display:none}
 
 /* Ladebildschirm */
-#loader{background:#0b141f;letter-spacing:.42em;font-size:28px;gap:16px;padding-left:.42em}
+#loader{background:linear-gradient(rgba(4,11,12,.72),rgba(4,11,12,.86)),var(--title) 50% 60%/cover;font-weight:300;letter-spacing:.62em;font-size:26px;gap:16px;padding-left:.62em}
 #loader small{font-size:12px;letter-spacing:.38em;color:var(--frost)}
 #loader progress{width:140px;height:2px;appearance:none;-webkit-appearance:none;border:0;background:rgba(243,247,250,.15);accent-color:var(--snow)}
 #loader progress::-webkit-progress-bar{background:rgba(243,247,250,.15)}
@@ -273,25 +281,31 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
 #kills.pop{transform:scale(1.3);color:#fff}
 @media(prefers-reduced-motion:reduce){#kills{transition:none}#kills.pop{transform:none}}
 
-/* Startbildschirm */
-#menu{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(180deg,rgba(5,10,18,.6),rgba(5,10,18,.12) 45%,rgba(5,10,18,.62));color:var(--snow);z-index:5}
+/* Startbildschirm: Film, Schriftzug aus einzelnen Strichen, Liste */
+#menu{position:fixed;inset:0;overflow:hidden;color:var(--snow);z-index:5;background:#263f3c var(--title) 50% 60%/cover}
 #menu[hidden]{display:none}
-#menu section{width:min(760px,92vw);max-height:100dvh;overflow:auto;padding:20px 6px;text-align:center}
-#menu .eyebrow{font-size:12px;letter-spacing:.32em;color:var(--frost)}
-#menu h1{font-size:clamp(42px,9vw,104px);font-weight:inherit;letter-spacing:.16em;padding-left:.16em;margin:10px 0 clamp(18px,6vh,56px);line-height:1}
-#menu button{margin:0;font:inherit;color:var(--snow);background:rgba(8,16,28,.55);border:1px solid rgba(243,247,250,.2);border-radius:8px;cursor:pointer}
-#menu button:hover{border-color:rgba(243,247,250,.6);background:rgba(20,34,52,.7)}
-#menu button:focus-visible{outline:2px solid var(--ember);outline-offset:3px}
-.fw-modes{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-.fw-modes button{padding:24px 22px;text-align:left;display:grid;gap:10px;align-content:start}
-.fw-modes b{font-weight:inherit;font-size:26px;letter-spacing:.14em;text-transform:uppercase}
-.fw-modes span{font:15px/1.5 'Avenir Next','Segoe UI',system-ui,sans-serif;color:var(--snow-2)}
-#playHorde b{color:var(--ember)}
-.fw-count{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;margin-top:22px;font-size:14px;letter-spacing:.1em;color:var(--snow-2)}
-#menu .fw-count button{width:auto;min-width:72px;min-height:44px;margin:0;padding:0 14px}
-#menu .fw-count button[aria-pressed=true]{background:var(--snow);color:var(--ink)}
-@media(max-width:600px){.fw-modes{grid-template-columns:1fr}.fw-count span{flex-basis:100%;text-align:center}.fw-modes button{padding:16px 18px}}
-#overlay #toMenu{border-color:transparent;color:var(--snow-2)}
+#film{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 60%;opacity:0;transition:opacity 1.2s;pointer-events:none}
+#film.on{opacity:1}
+#menu::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(3,10,11,.62),rgba(3,10,11,.2) 34%,transparent 52%),linear-gradient(0deg,rgba(3,10,11,.55),transparent 30%)}
+#logo{--u:calc(min(52vw,820px)/1152);position:absolute;z-index:1;left:0;right:0;top:17%;margin:0;display:flex;justify-content:center;gap:calc(165*var(--u))}
+#logo svg{height:calc(100*var(--u));overflow:visible}
+#logo path{fill:none;stroke:#e9f3ee;stroke-width:6.5;opacity:0;animation:stroke 2.2s var(--at) ease-out forwards}
+@keyframes stroke{to{opacity:.82}}
+#menu .fw-list{position:absolute;z-index:1;left:max(6vw,env(safe-area-inset-left));bottom:clamp(64px,13vh,130px);animation:menu 1.4s 1.1s ease-out backwards}
+@keyframes menu{from{opacity:0}}
+#menu .fw-hints{z-index:1}
+.fw-count{display:flex;align-items:center;gap:4px;margin:2px 0 10px 3px;font-size:15px;letter-spacing:.04em;color:rgba(243,247,250,.6)}
+.fw-count button{min-width:52px;min-height:36px;margin:0;padding:0 8px;font:inherit;color:rgba(243,247,250,.5);background:none;border:0;border-bottom:2px solid transparent;cursor:pointer}
+.fw-count button[aria-pressed=true]{color:#fff;border-color:var(--ember)}
+.fw-count button:focus-visible{outline:1px solid var(--snow)}
+@media(max-width:620px) and (orientation:portrait){
+ #menu{background-size:auto 66%;background-position:50% 0;background-repeat:no-repeat;background-color:#0d1b1b}
+ #film{height:66%}
+ #menu::after{background:linear-gradient(180deg,transparent 48%,#0d1b1b 66%)}
+ #logo{--u:calc(54vw/556);flex-direction:column;align-items:center;gap:calc(48*var(--u));top:9%}
+ #menu .fw-list{left:9vw;bottom:max(34px,env(safe-area-inset-bottom))}
+}
+@media(prefers-reduced-motion:reduce){#logo path{animation:none;opacity:.82}#menu .fw-list{animation:none}}
 
 /* Einstellungen: eine Zeile = ein Knopf, der die Stufen durchschaltet. */
 #settings{position:fixed;inset:0;display:grid;place-items:center;background:rgba(5,10,18,.78);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);color:var(--snow);z-index:12}
@@ -311,7 +325,6 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
 #settings .fw-pair button{border:1px solid rgba(243,247,250,.2);letter-spacing:.18em;text-transform:uppercase;font-size:15px}
 #settings .fw-pair button:hover{border-color:rgba(243,247,250,.6)}
 #settings .fw-pair .primary{background:var(--snow);color:var(--ink)}
-#menu #menuSettings{margin-top:18px;min-height:48px;padding:0 28px;font-size:15px;letter-spacing:.18em;text-transform:uppercase}
 #fps{position:fixed;left:50%;bottom:6px;transform:translateX(-50%);font:12px/1 ui-monospace,Menlo,monospace;color:var(--snow);opacity:.75;z-index:4;pointer-events:none}
 @media(max-height:520px){#settings section{width:min(760px,94vw)}#rows{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}#settings h1{margin-bottom:8px}#settings button{min-height:44px}}
 
