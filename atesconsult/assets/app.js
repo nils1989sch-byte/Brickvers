@@ -76,13 +76,28 @@
      Ein gemeinsamer Durchlauf pro Bild. Positionen werden nur beim Laden und
      bei Größenänderungen gemessen, beim Scrollen wird nur transform gesetzt. */
   const header = $('#header');
+  const hero = $('#hero');
+  const heroDark = $('.hero-dark');
+  if (hero) {
+    // Hero-Text für die dunkle Hälfte spiegeln (nur Optik, für Screenreader und Tastatur gesperrt)
+    const copy = $('.hero-copy', hero).cloneNode(true);
+    const title = $('h1', copy);
+    const mirror = document.createElement('p');
+    mirror.className = `${title.className} hero-title`;
+    mirror.innerHTML = title.innerHTML;
+    title.replaceWith(mirror);
+    heroDark.append(copy);
+    heroDark.inert = true;
+  }
   const layers = $$('[data-parallax]').map((el) => ({ el, speed: Number(el.dataset.parallax), hero: 'hero' in el.dataset }));
   const steps = $$('.step').map((el) => ({ el, fill: $('.step-fill', el) }));
   let vh = 0;
+  let heroHeight = 1;
   let queued = false;
 
   const measure = () => {
     vh = innerHeight;
+    if (heroDark) heroHeight = heroDark.offsetHeight;
     layers.forEach((l) => {
       l.el.style.transform = '';
       const r = l.el.getBoundingClientRect();
@@ -99,6 +114,11 @@
     queued = false;
     const y = scrollY;
     header?.classList.toggle('is-scrolled', y > 24);
+
+    // Diagonal-Schnitt: von 57 % bis ganz nach links, während der Hero hinausscrollt
+    if (heroDark && !reduceMotion.matches && y < heroHeight) {
+      heroDark.style.setProperty('--cut', `${(57 - 70 * clamp(y / (heroHeight * 0.55))).toFixed(2)}%`);
+    }
 
     // Auf Mobilgeräten und bei reduzierter Bewegung bleibt alles an seinem Platz
     if (wide.matches && !reduceMotion.matches) {

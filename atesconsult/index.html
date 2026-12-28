@@ -79,53 +79,32 @@
 
 <main id="inhalt">
 
-<!-- ===================== 2. Hero ===================== -->
-<section class="relative overflow-hidden pt-32 pb-20 lg:pt-36 lg:pb-28">
-  <!-- Hintergrund: bewegt sich beim Scrollen langsamer als der Text -->
-  <div class="raster absolute inset-0 -bottom-40" data-parallax="0.35" data-hero aria-hidden="true">
-    <svg class="h-full w-full" xmlns="http://www.w3.org/2000/svg">
-      <defs><pattern id="grid" width="56" height="56" patternUnits="userSpaceOnUse"><path d="M56 0H0V56" fill="none" stroke="#e2e8f0"/></pattern></defs>
-      <!-- Raster ab der Seitenmitte, damit die Haken neben dem Text liegen -->
-      <svg x="50%" overflow="visible">
-        <rect x="-2016" width="4032" height="100%" fill="url(#grid)"/>
-        <g class="hidden lg:block">
-        <g class="tick" style="--i:0"><rect x="0" y="168" width="56" height="56"/><path d="M20 197l6 6 11-13"/></g>
-        <g class="tick" style="--i:1"><rect x="560" y="224" width="56" height="56"/><path d="M580 253l6 6 11-13"/></g>
-        <g class="tick" style="--i:2"><rect x="616" y="336" width="56" height="56"/><path d="M636 365l6 6 11-13"/></g>
-        <g class="tick" style="--i:3"><rect x="0" y="560" width="56" height="56"/><path d="M20 589l6 6 11-13"/></g>
-        <g class="tick" style="--i:4"><rect x="560" y="504" width="56" height="56"/><path d="M580 533l6 6 11-13"/></g>
-        <g class="tick" style="--i:5"><rect x="616" y="616" width="56" height="56"/><path d="M636 645l6 6 11-13"/></g>
-        <g class="tick" style="--i:6"><rect x="-56" y="672" width="56" height="56"/><path d="M-36 701l6 6 11-13"/></g>
-        </g>
-      </svg>
-    </svg>
+<!-- ===================== 2. Hero: Diagonal-Schnitt =====================
+     Zwei deckungsgleiche Ebenen: hell = Papierchaos, dunkel = geordnet mit Zertifikat.
+     Die dunkle Ebene ist diagonal beschnitten. Beim Scrollen wandert der Schnitt
+     nach links (assets/app.js), aus Chaos wird Ordnung. Beide Bilder sind 3D-Renderings. -->
+<section id="hero" class="hero" aria-labelledby="hero-titel">
+  <div class="hero-stage">
+    <p class="hero-word" data-parallax="0.22" data-hero aria-hidden="true">AZAV</p>
+    <img class="hero-object" data-parallax="-0.05" data-hero src="assets/img/papierstapel-chaos-1500.webp" srcset="assets/img/papierstapel-chaos-800.webp 800w, assets/img/papierstapel-chaos-1500.webp 1500w" sizes="(min-width: 1024px) 56vw, 110vw" width="1500" height="1300" alt="Papierstapel im Wandel: links lose, durcheinanderfliegende Unterlagen, rechts ein geordneter Stapel mit AZAV-Zertifikat" fetchpriority="high">
   </div>
 
-  <div class="wrap relative grid items-center gap-14 lg:grid-cols-[1.4fr_1fr] lg:gap-14">
-    <div>
-      <h1 class="hero-in text-[clamp(1.75rem,10vw,2.5rem)] font-extrabold leading-[1.08] tracking-[-0.035em] sm:text-5xl md:text-6xl lg:text-[2.75rem] xl:text-[3.15rem]">Sicher zum <span class="whitespace-nowrap">AZAV-Zertifikat.</span> <span class="sm:block sm:whitespace-nowrap">Ohne <span class="whitespace-nowrap">Bürokratie-Stress.</span></span></h1>
-      <p class="hero-in mt-6 max-w-[36rem] text-lg text-slate-600" style="--delay:80ms">Wir begleiten Bildungsträger, Coaches und Akademien bei der Träger- und Maßnahmezertifizierung nach §&nbsp;45 und §&nbsp;81 SGB&nbsp;III – planbar, verständlich und bis zum erfolgreichen Audit.</p>
-      <div class="hero-in mt-9 flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-8" style="--delay:160ms">
-        <a class="btn btn-primary min-h-14 w-full px-7 sm:w-auto" href="#kontakt">Kostenloses Erstgespräch buchen</a>
-        <a class="link inline-flex min-h-11 items-center" href="#ablauf">So läuft es ab</a>
+  <div class="hero-copy">
+    <h1 id="hero-titel" class="text-[clamp(1.9rem,9.6vw,2.6rem)] font-extrabold leading-[1.08] tracking-[-0.035em] sm:text-5xl lg:text-[clamp(1.9rem,2.9vw,2.9rem)]">Sicher zum <span class="whitespace-nowrap">AZAV-Zertifikat.</span> Ohne <span class="whitespace-nowrap">Bürokratie-Stress.</span></h1>
+    <div class="lg:col-start-3">
+      <p class="hero-sub">Wir begleiten Bildungsträger, Coaches und Akademien bei der Träger- und Maßnahmezertifizierung nach §&nbsp;45 und §&nbsp;81 SGB&nbsp;III – planbar, verständlich und bis zum erfolgreichen Audit.</p>
+      <div class="hero-cta mt-7 flex flex-col gap-3 sm:flex-row lg:flex-col">
+        <a class="btn btn-primary min-h-14 lg:px-5" href="#kontakt">Kostenloses Erstgespräch buchen</a>
+        <a class="btn min-h-14 border border-slate-300 bg-white text-navy hover:bg-slate-100" href="#ablauf">So läuft es ab</a>
       </div>
     </div>
+  </div>
 
-    <div class="hero-in relative mx-auto w-full max-w-sm lg:max-w-none" style="--delay:200ms">
-      <div data-parallax="-0.06" data-hero>
-        <!-- FOTO EINSETZEN: den Platzhalter-Block (span) löschen und stattdessen
-             <img src="assets/img/erkan-ates.jpg" width="960" height="1160" alt="Erkan Ates, AZAV-Berater" fetchpriority="high"> -->
-        <div class="portrait aspect-[4/5] lg:aspect-[5/6]">
-          <span class="absolute inset-0 grid place-items-center text-[7rem] font-extrabold tracking-[-0.06em] text-white/80" aria-hidden="true">EA</span>
-          <span class="absolute inset-x-0 bottom-0 p-6 text-right text-sm font-medium text-navy">Platzhalter: Porträtfoto Erkan Ates</span>
-        </div>
-      </div>
-      <div class="absolute -left-3 top-10 sm:-left-8" data-parallax="-0.14" data-hero>
-        <p class="flex items-center gap-3 rounded-card border border-line bg-white py-3 pl-4 pr-5 shadow-[0_18px_40px_-18px_rgb(15_23_42/0.3)]">
-          <span class="text-3xl font-extrabold tracking-tight text-accent">10+</span>
-          <span class="text-sm font-semibold leading-tight text-navy">Jahre<br>Erfahrung</span>
-        </p>
-      </div>
+  <!-- Dunkle Ebene, rein dekorativ. Der Text wird per JavaScript in Weiß gespiegelt. -->
+  <div class="hero-dark" aria-hidden="true">
+    <div class="hero-stage">
+      <p class="hero-word" data-parallax="0.22" data-hero>AZAV</p>
+      <img class="hero-object" data-parallax="-0.05" data-hero src="assets/img/papierstapel-geordnet-1500.webp" srcset="assets/img/papierstapel-geordnet-800.webp 800w, assets/img/papierstapel-geordnet-1500.webp 1500w" sizes="(min-width: 1024px) 56vw, 110vw" width="1500" height="1300" alt="">
     </div>
   </div>
 </section>
@@ -282,7 +261,8 @@
 <section id="ueber-mich" class="section overflow-hidden bg-mist md:py-36" aria-labelledby="ueber-titel">
   <div class="wrap grid items-center md:grid-cols-12">
     <div class="min-w-0 md:col-span-6 md:col-start-1 md:row-start-1" data-parallax="0.05">
-      <!-- FOTO EINSETZEN: siehe Hero, hier mit loading="lazy" statt fetchpriority -->
+      <!-- FOTO EINSETZEN: den Platzhalter-Block (span) löschen und stattdessen
+           <img src="assets/img/erkan-ates.jpg" width="960" height="1200" alt="Erkan Ates im Beratungsgespräch" loading="lazy"> -->
       <div class="portrait aspect-[4/5]">
         <span class="absolute inset-0 grid place-items-center pr-0 text-[8rem] font-extrabold tracking-[-0.06em] text-white/80 md:pr-24" aria-hidden="true">EA</span>
         <span class="absolute left-0 top-0 p-6 text-sm font-medium text-navy">Platzhalter: Foto im Beratungsgespräch</span>

@@ -3,7 +3,7 @@
    Bauen: npm run build  ->  assets/styles.css
    Einige Effekte sind Vanilla-Portierungen von Magic UI (MIT, auch auf
    21st.dev gelistet): Bento Grid, Magic Card, Number Ticker, Blur Fade,
-   Animated Grid Pattern.
+   Hero-Bilder: eigene 3D-Renderings.
    ========================================================================== */
 @import "tailwindcss" source(none);
 @source "../*.html";
@@ -17,6 +17,8 @@
   font-style: normal;
   font-display: swap;
 }
+
+@property --sweep { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
 
 @theme {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
@@ -93,11 +95,35 @@
     .nav, .is-scrolled .nav { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
   }
 
-  /* --- Hero: Prüfraster, einzelne Felder werden abgehakt --- */
-  .raster { mask-image: radial-gradient(70% 75% at 72% 40%, #000 25%, transparent 100%); }
-  .raster .tick rect { fill: rgb(13 148 136 / 0.08); }
-  .raster .tick path { fill: none; stroke: var(--color-accent-bright); stroke-width: 2; stroke-linecap: round;
-                       stroke-linejoin: round; stroke-dasharray: 26; opacity: 0.55; }
+  /* --- Hero: Diagonal-Schnitt zwischen Chaos (hell) und Ordnung (dunkel) --- */
+  .hero { @apply relative isolate overflow-hidden; --stage: min(104vw, 34rem);
+          background: linear-gradient(180deg, #dbe4ee 0%, #f1f5f9 60%, #fff 100%); }
+  .hero-stage { @apply relative overflow-hidden; height: var(--stage); }
+  .hero-word { @apply absolute inset-x-0 text-center font-extrabold text-navy select-none; top: 4.6rem;
+               font-size: 34vw; line-height: 0.8; letter-spacing: -0.045em; }
+  .hero-object { @apply absolute inset-x-0 bottom-0 mx-auto h-auto max-w-none; width: 100%; max-width: 38rem;
+                 mask-image: linear-gradient(90deg, transparent, #000 7%, #000 91%, transparent),
+                   radial-gradient(26% 24% at 6% 90%, transparent 72%, #000 100%);
+                 mask-composite: intersect; }
+  .hero-copy { @apply relative grid gap-5 bg-white px-5 pt-8 pb-16 sm:px-8; }
+  .hero-sub { @apply text-lg text-slate-600; }
+  .hero-cta { @apply relative z-20; }
+  .hero-dark { @apply pointer-events-none absolute inset-x-0 top-0 z-10 bg-navy;
+               background-image: radial-gradient(55% 60% at 72% 38%, rgb(13 148 136 / 0.42), transparent 75%);
+               clip-path: polygon(calc(var(--cut, 57%) + var(--sweep) + 9%) 0, 101% 0, 101% 100%, calc(var(--cut, 57%) + var(--sweep) - 9%) 100%); }
+  html:not(.js) .hero-dark { display: none; }
+  .hero-dark .hero-word { @apply text-white; }
+  .hero-dark .hero-copy { @apply hidden bg-transparent; }
+  .hero-dark .hero-title { @apply text-white; }
+  .hero-dark .hero-sub { @apply text-slate-300; }
+  .hero-dark .hero-cta { visibility: hidden; }
+  @media (min-width: 64rem) {
+    .hero { --stage: clamp(40rem, 100svh, 62rem); }
+    .hero-word { top: 6.6rem; font-size: min(27vw, 46svh); }
+    .hero-object { width: auto; max-width: none; height: min(74%, 47vw); }
+    .hero-copy, .hero-dark .hero-copy { @apply absolute inset-x-0 bottom-0 mx-auto grid max-w-[88rem] items-end bg-transparent px-10 pb-14;
+      grid-template-columns: minmax(0, 1fr) 38% minmax(0, 1fr); gap: 0; }
+  }
 
   /* --- Porträt-Platzhalter: Hintergrund, bis das Foto da ist --- */
   .portrait { @apply relative overflow-hidden rounded-card;
@@ -164,13 +190,9 @@
     transition-delay: var(--delay, 0ms); }
   .js [data-reveal].is-visible { opacity: 1; transform: none; }
 
-  .hero-in { animation: hero-in 800ms var(--ease-out-strong) both; animation-delay: var(--delay, 0ms); }
-  @keyframes hero-in { from { opacity: 0; transform: translateY(18px); } }
-
-  .raster .tick { animation: tick-in 500ms ease both; animation-delay: calc(500ms + var(--i) * 260ms); }
-  .raster .tick path { animation: tick-draw 500ms var(--ease-out-strong) both; animation-delay: calc(650ms + var(--i) * 260ms); }
-  @keyframes tick-in { from { opacity: 0; } }
-  @keyframes tick-draw { from { stroke-dashoffset: 26; } }
+  /* Beim Laden schiebt sich die dunkle Ebene einmal herein */
+  .hero-dark { animation: sweep 1400ms cubic-bezier(0.77, 0, 0.175, 1) 250ms backwards; }
+  @keyframes sweep { from { --sweep: 55%; } }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 1ms !important; transition-delay: 0ms !important; }

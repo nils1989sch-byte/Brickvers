@@ -11,7 +11,7 @@ Statische Seite: HTML, Tailwind CSS v4, Vanilla JS. Zum Veröffentlichen diese D
 
 ## Vor dem Livegang
 
-- [ ] Zwei Fotos einsetzen (in `index.html` nach `FOTO EINSETZEN` suchen)
+- [ ] Porträtfoto einsetzen (in `index.html` nach `FOTO EINSETZEN` suchen)
 - [ ] Drei echte Kundenstimmen eintragen oder den Abschnitt löschen (nach `Platzhalter` suchen)
 - [ ] `CONFIG.formEndpoint` in `assets/app.js` setzen. Bis dahin öffnet das Formular das E-Mail-Programm des Besuchers.
 - [ ] `CONFIG.bookingUrl` in `assets/app.js` setzen. Der Kalender lädt erst nach Klick.
@@ -20,4 +20,4 @@ Statische Seite: HTML, Tailwind CSS v4, Vanilla JS. Zum Veröffentlichen diese D
 
 ## Herkunft
 
-Effekte nach Magic UI (MIT, gelistet auf 21st.dev), als Vanilla JS/CSS neu umgesetzt. Icons: Lucide (ISC). Schrift: Plus Jakarta Sans (OFL), lokal eingebunden.
+Effekte nach Magic UI (MIT, gelistet auf 21st.dev), als Vanilla JS/CSS neu umgesetzt. Hero-Bilder: eigene 3D-Renderings. Icons: Lucide (ISC). Schrift: Plus Jakarta Sans (OFL), lokal eingebunden.
