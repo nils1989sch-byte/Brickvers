@@ -458,7 +458,8 @@
   this.gifts.push({id:'drum',x:s.x+.2,z:s.z-1.6,home:h,y:h.floor,name:'TROMMELMAGAZIN',text:'Trommelmagazin gefunden · 60 Schuss statt 30'});
   // Clues for those who leave the trail: a chair, tins on a wire, stacked wood.
   const y=this.places.at;
-  for(const [a,b,fn,...r] of [[9,8,Props.woodpile,2.2],[-9,9,Props.trashCans,2]])if(this.valid(s.x+a,s.z+b,1.2)){fn(y(s.x+a,s.z+b,rnd(0,6)),...r);this.solid(s.x+a,s.z+b,.9,.6);}
+  const bins=this.lot&&Autos.D.bin?[]:[[-9,9,Props.trashCans,2]];if(!bins.length)for(const k of [0,1])this.lot.add('bin',s.x-9+k*.8,s.z+9,k*2,{snow:.8,pose:{top:false}});
+  for(const [a,b,fn,...r] of [[9,8,Props.woodpile,2.2],...bins])if(this.valid(s.x+a,s.z+b,1.2)){fn(y(s.x+a,s.z+b,rnd(0,6)),...r);this.solid(s.x+a,s.z+b,.9,.6);}
  };
 
  P.lookout=function(){
@@ -725,7 +726,7 @@
     if(roadDist(px,pz)<5||!this.valid(px,pz,2.6))continue;
     tent(at(px,pz,yaw+r+PI/2));this.solid(px,pz,3,3);
    }
-   this.stash(x+cos(yaw)*19+sin(yaw)*11,z-sin(yaw)*19+cos(yaw)*11);
+   this.stash(x+cos(yaw)*19+sin(yaw)*11,z-sin(yaw)*19+cos(yaw)*11);this.post={x,z,yaw};
   }
   for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
   this.jamTris=yard.tris;
@@ -873,7 +874,7 @@
   {
    const m=this.meadow(-560,300,17)||this.meadow(-250,-420,17);
    if(m){
-    const [x,z]=m;spots.push(['Evakuierungspunkt',x,z,20]);
+    const [x,z]=m;spots.push(['Evakuierungspunkt',x,z,20]);this.evac={x,z};
     for(const [u,w,a] of [[-5.4,-5,PI/2+.05],[7.4,-8.6,PI/2-.04],[2,-1.2,PI/2]]){const px=x+u,pz=z+w;if(this.lot)this.lot.add('bus',px,pz,a,{snow:1});block(this,px,pz,a,10.6,1.25);if(!this.lot)this.top({x:px,z:pz,yaw:a,hl:5.4,hw:1.25,h:2.7});}
     for(const [u,w,r] of [[-8,8,0],[0,10,.1]]){tent(at(x+u,z+w,PI+r));this.solid(x+u,z+w,2.5,3.3);}
     for(let i=0;i<34;i++){const a=x+rnd(-11,11),b=z+rnd(1.2,6);if(!this.valid(a,b,.35))continue;const s=rnd(.35,.6),y=at(a,b,rnd(0,6));y.box(0,s*.5,0,s*1.2,s,s*.6,choose([0x7a3b32,0x35566e,0x4a4038,0x8a6a3a,0x3d5d46,0x6d3f64]));y.box(0,s+.03,0,s*1.15,.06,s*.55,snow);}
@@ -930,7 +931,10 @@
   this.ladder(yard,X+W+1.05,Z-12,X+W-.75,Z-12,y);
   this.ladder(yard,X-W-1.05,Z-15,X-W+.75,Z-15,y);
   const at=(u,v,a=0)=>yard.at(X+u,y,Z+v,a);
-  tent(at(13,10.5,.2),0x6b5b3a);T1(13,10.5,2.2,3,1.8);tent(at(-9,-10.5,1.4));T1(-9,-10.5,3,2.2,1.8);
+  if(this.lot&&Autos.D.tent){
+   for(const [n,u,v,a,r] of [['dome',13,11,.2,1.3],['tent',9.6,13.4,2.6,1.2],['camp',-9,-10.5,1.4,1.2],['dome',-13.2,-9,.7,1.3]]){
+    this.lot.add(n,X+u,Z+v,a,{snow:.7,pose:{y,pitch:0,roll:0,top:false}});T1(u,v,r,r,1.5);}
+  }else{tent(at(13,10.5,.2),0x6b5b3a);T1(13,10.5,2.2,3,1.8);tent(at(-9,-10.5,1.4));T1(-9,-10.5,3,2.2,1.8);}
   fire(at(6.6,9.4),1.1);
   for(const [u,v,a] of [[5,8.4,.6],[7.8,8,-.5],[5.4,11.2,2.4]]){const q=at(u,v,a);q.box(0,.4,0,.55,.07,.55,0x2f6d8a);q.box(0,.7,-.25,.55,.55,.06,0x2f6d8a);}
   for(let i=0;i<9;i++){const q=at(17.4+(i%3)*.75,14.4+floor(i/3)*.8,.1*i);q.box(0,.3,0,.6,.6,.6,choose([0x8a6a3a,0x6b5b45,0x4d5a42]));}
@@ -977,7 +981,7 @@
   for(const [x,z,a,c] of [[-1283,652,.5,0x2a5f86],[-1281,633,1.9,0xb8392b]])if(this.valid(x,z,1.4)){Props.rowboat(at(x,z,a),c);this.solid(x,z,1.2,1.2).low=.9;}
   // The island: worth the walk across.
   for(const [a,r,s] of [[.3,5,1.2],[1.7,5.6,1],[2.9,4.6,1.35],[4.2,5.4,.95],[5.3,5,1.1]])this.plant(0,L.ix+sin(a)*r,L.iz+cos(a)*r,s);
-  tent(at(L.ix-.6,L.iz-.8,.5),0x7a4a2a);this.solid(L.ix-.6,L.iz-.8,2.3,2.8);
+  if(!this.pitch('tent',L.ix-.6,L.iz-.8,.9,1.3)){tent(at(L.ix-.6,L.iz-.8,.5),0x7a4a2a);this.solid(L.ix-.6,L.iz-.8,2.3,2.8);}
   fire(at(L.ix+2.6,L.iz+2.4),1);this.solid(L.ix+2.6,L.iz+2.4,.35,.35);this.lamps.push(new T.Vector3(L.ix+2.6,.66,L.iz+2.4));
   for(const [a,b] of [[3.8,-1.6],[-1,3.6],[1.4,4.4]])this.stash(L.ix+a,L.iz+b);
   // The snowmobile: light enough for the ice.
@@ -1060,8 +1064,74 @@
  };
  P.outposts=function(){
   const yard=new Props.Yard(36);
-  this.mooseLake(yard);this.derail(yard);this.rooftops(yard);this.mallRoof(yard);
+  this.mooseLake(yard);this.derail(yard);this.rooftops(yard);this.mallRoof(yard);this.garrison(yard);
   for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
+ };
+ // ---------- Army, camps and rubbish (gear-data.js) ----------
+ // A camping tent as model; false without the data.
+ P.pitch=function(name,x,z,yaw,r=1.2,snow=.8){
+  if(!this.lot||!Autos.D[name])return false;
+  this.lot.add(name,x,z,yaw,{snow,pose:{top:false}});this.solid(x,z,r,r).low=1.5;return true;
+ };
+ P.garrison=function(yard){
+  if(!this.lot||!Autos.D.army)return;
+  const at=(x,z,yaw=0)=>yard.at(x,ground(x,z),z,yaw);
+  const room=(hl,hw,x,z,yaw,r=hw+.15)=>{for(let k=-3;k<=3;k++)if(!this.valid(x+sin(yaw)*(hl-hw)*k/3,z+cos(yaw)*(hl-hw)*k/3,r))return false;return !this.parked.some(p=>hypot(p.x-x,p.z-z)<hl+3);};
+  // Nearest free place around (x,z), a wreck for the scenery or one to drive.
+  const put=(name,x,z,yaw,{ride=false,snow=.7,road=5,reach=9}={})=>{
+   const D=Autos.D[name];
+   for(let i=0;i<60;i++){
+    const d=reach*Math.sqrt(i/60),a=x+sin(i*2.4)*d,b=z+cos(i*2.4)*d;
+    if(roadDist(a,b)<road+D.hw||!land(a,b)||!room(D.hl,D.hw,a,b,yaw)||abs(ground(a+sin(yaw)*D.hl,b+cos(yaw)*D.hl)-ground(a-sin(yaw)*D.hl,b-cos(yaw)*D.hl))>1.2)continue;
+    if(ride&&![1,-1].some(s=>[1,2,3,4,5,6,7,8].every(t=>{const r=(D.hl-D.hw*.8+t)*s;return this.valid(a+sin(yaw)*r,b+cos(yaw)*r,D.hw+.12);})))continue;
+    if(ride)this.parked.push({kind:name,x:a,z:b,yaw,paint:0,snow,street:true});
+    else{this.lot.add(name,a,b,yaw,{snow});block(this,a,b,yaw,2*D.hl-.2,D.hw);}
+    return [a,b];
+   }
+   return null;
+  };
+  // Roadblock: lorry and Humvee stand behind the barriers as they were left.
+  const p=this.post;
+  if(p){
+   const q=(u,w)=>[p.x+cos(p.yaw)*u+sin(p.yaw)*w,p.z-sin(p.yaw)*u+cos(p.yaw)*w];
+   put('army',...q(16,20),p.yaw+.12,{snow:.9});put('humvee',...q(-14,14),p.yaw-.5);put('humvee',...q(15,-20),p.yaw+2.7,{ride:true,snow:.5,reach:18});
+  }
+  // Bunker: the hunter had friends in the army.
+  const b=site('bunker');
+  put('humvee',b.x-15,b.z+12,.5,{ride:true,snow:.8,reach:16});put('army',b.x+18,b.z+13,-.4,{snow:1,reach:16});
+  // Evacuation point: a lorry with the keys in it, one that never left, tents
+  // of those who waited.
+  const e=this.evac;
+  if(e){
+   put('army',e.x+15,e.z-1,2.9,{snow:1});put('humvee',e.x+3,e.z+15,1.4);
+   [['dome',-2.6,13.2,.4],['camp',5.4,13.6,2.7],['tent',9.6,2.6,-1],['dome',-12.5,-9,1.9]].forEach(([n,u,w,a])=>{if(this.valid(e.x+u,e.z+w,1.5))this.pitch(n,e.x+u,e.z+w,a);});
+   put('army',e.x-14,e.z+2,.15,{ride:true,snow:.6,reach:28});
+  }
+  // Campsite in the woods: whoever fled from the towns.
+  const m=this.meadow(-930,-260,11)||this.meadow(-300,560,11);
+  if(m){
+   const [x,z]=m;this.camp=m;
+   [['dome',0],['tent',1.15],['camp',2.3],['dome',3.5],['tent',4.75]].forEach(([n,a],i)=>{const u=x+sin(a)*6.4,w=z+cos(a)*6.4;this.pitch(n,u,w,a+PI+(i%2?.25:-.2));});
+   fire(at(x,z),1.15);this.solid(x,z,.42,.42);this.lamps.push(new T.Vector3(x,.66,z));
+   for(const a of [.6,1.8,3,4.2,5.5])at(x+sin(a)*2.5,z+cos(a)*2.5,a+PI/2).tube([-.75,.24,0],[.75,.24,0],.22,.2,wood,8);
+   put('humvee',x+12,z+6,2.2,{ride:true,snow:.9,reach:12});
+   this.stash(x+3.4,z-3.1);this.stash(x-3.6,z+2.9);
+   for(let i=0;i<4;i++)this.lot.add('bag',x+9.4+(i%2)*.6,z-2+i*.5,i*1.7,{snow:.6,pose:{top:false}});
+   spots.push(['Zeltplatz',x,z,14]);
+  }
+  // Skips with bags behind the shops, along the mall and by the petrol stations.
+  const skip=(x,z,yaw)=>{
+   const D=Autos.D.dumpster;
+   if(!room(1.3,.95,x,z,yaw+PI/2,.98)||roadDist(x,z)<6||this.ladders.some(l=>hypot(l.x-x,l.z-z)<3)||this.items.some(d=>hypot(d.x-x,d.z-z)<2.2))return false;
+   this.lot.add('dumpster',x,z,yaw,{snow:.8});block(this,x,z,yaw+PI/2,2*D.hw,D.hl);
+   for(let i=0;i<4;i++){const u=(i%2?1:-1)*(1.75+.3*(i>>1)),w=.35-.6*(i>>1);const a=x+cos(yaw)*u+sin(yaw)*w,b=z-sin(yaw)*u+cos(yaw)*w;if(this.valid(a,b,.2))this.lot.add('bag',a,b,i*1.9,{snow:.6,pose:{top:false}});}
+   return true;
+  };
+  for(const r of this.roofs)search:for(const [nx,nz] of [[0,-1],[0,1],[1,0],[-1,0]])for(const u of [.45,-.45,0,.75,-.75]){
+   const x=r.x+(nx?nx*(r.hw+1.35):u*r.hw),z=r.z+(nz?nz*(r.hd+1.35):u*r.hd);
+   if(this.valid(x+nx*2.6,z+nz*2.6,.5)&&skip(x,z,Math.atan2(nx,nz)))break search;
+  }
+  for(const [x,z,a] of [[-720+34.6,-426,PI/2],[-720+34.6,-450,PI/2],[-720-34.6,-428,-PI/2],[-730,-456.6,PI],[-700,-456.6,PI]])skip(x,z,a);
  };
  // ---------- Horde mode ----------
  // Test ground on an empty meadow, built only when the mode is chosen: a shop

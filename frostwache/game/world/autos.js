@@ -7,7 +7,7 @@
 var Autos=(()=>{
  const T=THREE,D=typeof AUTOS_DATA!=='undefined'?AUTOS_DATA:null;
  // Models per vehicle class. Saloons share one class and vary by paint.
- const KINDS={pickup:['pickup'],sedan:['classic','scarlet','merc'],wagon:['wagon'],suv:['suv'],police:['police'],van:['van',...(D?.ambulance?['ambulance']:[])],bus:['bus']};
+ const KINDS={pickup:['pickup'],sedan:['classic','scarlet','merc'],wagon:['wagon'],suv:['suv'],police:['police'],van:['van',...(D?.ambulance?['ambulance']:[])],bus:['bus'],...(D?.army?{plow:['plough'],army:['army'],humvee:['humvee']}:{})};
  // Paint colours (null keeps the original finish).
  const PAINT={
   pickup:[0x8a2a22,null,0x2f4a6b,0xb9b4a4,0x3b4a38,0x9a6a2c],
@@ -62,7 +62,7 @@ var Autos=(()=>{
   if(!d.wheel.length)return out;
   const [r,f,b]=d.wheel,hood=d.hood?d.hood[1]:r*2.2;
   out.push([0,r*1.25,0,w*1.12,r*1.5,hl*1.7]);
-  for(const z of [f,b])out.push([0,r*1.35,z,w*1.66,r*1.45,r*2.1]);
+  for(const z of [f,b,...(d.more||[])])out.push([0,r*1.35,z,w*1.66,r*1.45,r*2.1]);
   if(d.hood)out.push([0,(hood*.86+r)/2,(d.hood[0]+hl)/2-.12,w*1.5,hood*.86-r,hl-d.hood[0]-.34]);
   return out;
  }
@@ -73,7 +73,7 @@ var Autos=(()=>{
   const r=read(name),d=r.d,P=[],N=[],U=[],I=[];
   const add=(g,fn)=>{const o=P.length/3,p=g.attributes.position,n=g.attributes.normal,u=g.attributes.uv;for(let i=0;i<p.count;i++){P.push(...fn(p.getX(i),p.getY(i),p.getZ(i),1));N.push(...fn(n.getX(i),n.getY(i),n.getZ(i),0));U.push(u.getX(i),u.getY(i));}for(const i of g.index.array)I.push(i+o);};
   for(let k=0;k<4;k++)if(part(name,k))add(part(name,k),(x,y,z)=>[x,y,z]);
-  if(d.wheel.length)for(const s of [1,-1])for(const z of [d.wheel[1],d.wheel[2]])add(part(name,4),(x,y,q,w)=>[s*x+w*s*d.wheel[3],y+w*d.wheel[0],s*q+w*z]);
+  if(d.wheel.length)for(const s of [1,-1])for(const z of [d.wheel[1],d.wheel[2],...(d.more||[])])add(part(name,4),(x,y,q,w)=>[s*x+w*s*d.wheel[3],y+w*d.wheel[0],s*q+w*z]);
   // uv (-1,-1) marks the unpainted dark filler for the shader.
   for(const [x,y,z,w,h,l] of filler(d)){const b=new T.BoxGeometry(w,h,l);b.attributes.uv.array.fill(-1);add(b,(a,c,e,m)=>[a+m*x,c+m*y,e+m*z]);}
   const g=make(P,N,U,I);geos.set(key,g);return g;
@@ -143,6 +143,15 @@ var Autos=(()=>{
   for(const [x,y,z,w,h,l] of filler(d)){const m=new T.Mesh(new T.BoxGeometry(w,h,l),fillMat);m.position.set(x,y,z);m.castShadow=true;fill.add(m);}
   return {d,mesh,fill,cap:k=>{const m=new T.Mesh(cap(name,.05+.17*k),Props.snowMat);m.castShadow=m.receiveShadow=true;return m;}};
  }
+ // A single object outside the lot (bins that tumble, guns).
+ const solos=new Map();
+ function solo(name,outside=false){
+  if(!solos.has(name)){
+   const m=new T.MeshStandardMaterial({map:texture(name),roughness:.75,metalness:.1,side:T.DoubleSide});solos.set(name,m);
+   if(outside&&typeof Materials!=='undefined')Materials.snowify(m,{amount:'.55+.45*fwSnowCover',modelled:false});
+  }
+  const m=new T.Mesh(whole(name),solos.get(name));m.castShadow=m.receiveShadow=true;return m;
+ }
  // ---------- Parked wrecks ----------
  const CAP=[.07,.19];
  // Shadow caster for parked cars: a coarse shell just inside the bodywork.
@@ -178,7 +187,7 @@ var Autos=(()=>{
   }
   type(name){
    if(this.types.has(name))return this.types.get(name);
-   const t={},d=D[name],wreck=!!d.scale,vast=d.hl>12,n=wreck?12:this.max;
+   const t={},d=D[name],wreck=!!d.scale,vast=d.hl>12,n=wreck&&!d.many?12:this.max;
    const mat=new T.MeshStandardMaterial({map:texture(name),roughness:wreck?.8:.55,metalness:.08,side:wreck?T.DoubleSide:T.FrontSide});
    if(vast)mat.shadowSide=T.BackSide; // no shadow stripes on the wings
    mat.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',REPAINT('vColor',d.lum.toFixed(3))).replace('#include <color_fragment>','');};
@@ -217,5 +226,5 @@ var Autos=(()=>{
  // Props.car kinds (sedan, SUV, pickup, police, estate) to a model name.
  const h1=(x,z)=>{const s=Math.sin(x*127.1+z*311.7)*43758.5453;return s-Math.floor(s);};
  const model=(kind,x,z)=>kind===1&&h1(z,x)<.5?(h1(x+9,z)<.5?'pickup':'wagon'):['','suv','pickup','police','wagon'][kind]||KINDS.sedan[Math.floor(h1(x,z)*3)];
- return {on:!!D,D,KINDS,PAINT,pick,build,Lot,model,hash:h1,height,part,whole,cap,REPAINT,lin};
+ return {on:!!D,D,KINDS,PAINT,pick,build,Lot,model,hash:h1,height,part,whole,solo,cap,REPAINT,lin};
 })();

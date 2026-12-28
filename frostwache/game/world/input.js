@@ -4,8 +4,8 @@
 const pad=new DualPad();
 let padUI=false,padRow=0,padNext=0,repeatDirection=0,mapCursor=null;
 function controlHints(){
- const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['△','Springen'],['○','Ausweichen'],['L1','Licht'],['↑','Karte']]:
-  [['WASD','Laufen'],['Maus','Feuern'],['R','Nachladen'],['Leertaste','Springen'],['Q','Ausweichen'],['T','Licht'],['M','Karte']];
+ const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['R1','Waffe'],['□','Nachladen'],['△','Springen'],['○','Ausweichen'],['L1','Licht'],['↑','Karte']]:
+  [['WASD','Laufen'],['Maus','Feuern'],['1/2','Waffe'],['R','Nachladen'],['Leertaste','Springen'],['Q','Ausweichen'],['T','Licht'],['M','Karte']];
  const ride=pad.active?[['R2','Gas'],['L2','Bremse'],['L','Lenken'],['✕','Aussteigen'],['↑','Karte']]:
   [['W/S','Gas & Bremse'],['A/D','Lenken'],['Leertaste','Handbremse'],['E','Aussteigen'],['M','Karte']];
  const row=([code,text])=>'<span><kbd>'+code+'</kbd>'+text+'</span>';
@@ -15,9 +15,9 @@ function controlHints(){
  const phone=!pad.active&&isPhone();
  $('guide').classList.toggle('prose',phone);
  $('guide').innerHTML=phone?
-  'Links bewegen oder lenken, rechts zielen und feuern. Neben dem Feuerstick: springen und klettern, ausweichen, nachladen. Vor Türen, Fahrzeugen und Kletterstellen erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
-  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['△','Springen · Klettern'],['○','Ausweichen'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['L2','Blick halten'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2 · L2','Gas · Bremse']]:
-   [['WASD','Laufen'],['Umschalt','Sprinten'],['Maus','Zielen und feuern'],['R','Nachladen'],['F','Zielhilfe'],['Leertaste','Springen · Klettern'],['Q','Ausweichen'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['V','Zoom'],['N','Uhrzeit'],['B','Wetter']]).map(row).join('');
+  'Links bewegen oder lenken, rechts zielen und feuern. Neben dem Feuerstick: springen und klettern, ausweichen, nachladen. Tippe auf die Waffe, um zu wechseln. Vor Türen, Fahrzeugen und Kletterstellen erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
+  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['R1','Waffe wechseln'],['□','Nachladen'],['△','Springen · Klettern'],['○','Ausweichen'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['L2','Blick halten'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2 · L2','Gas · Bremse']]:
+   [['WASD','Laufen'],['Umschalt','Sprinten'],['Maus','Zielen und feuern'],['1/2 · X','Waffe wechseln'],['R','Nachladen'],['F','Zielhilfe'],['Leertaste','Springen · Klettern'],['Q','Ausweichen'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['V','Zoom'],['N','Uhrzeit'],['B','Wetter']]).map(row).join('');
 }
 function toggleLight(){
  if(driving||!['play','ready'].includes(mode))return;
@@ -79,17 +79,20 @@ function pollController(dt,now){
   if(pad.hit(4))toggleLight();
   if(pad.hit(0)){enter();return;}
   const moving=pad.move.x||pad.move.y||pad.aim.x||pad.aim.y;
-  if(mode==='ready'&&(moving||pad.r2||pad.l2||pad.hit(2)||pad.hit(1)))begin();
+  if(mode==='ready'&&(moving||pad.r2||pad.l2||pad.hit(2)||pad.hit(1)||pad.hit(5)))begin();
   if(!driving&&mode==='play'){
    if(pad.hit(1))dodge();
    if(pad.hit(3))Climb.press();
    if(pad.hit(2))reload();
+   if(pad.hit(5))swap();
   }
   return;
  }
- if(mode!=='menu'&&(pad.hit(1)||pad.hit(9))||mode==='map'&&(pad.hit(17)||pad.hit(8))){resume();return;}
+ const tune=typeof Settings!=='undefined'&&Settings.open;
+ if(tune&&(pad.hit(1)||pad.hit(9))){Settings.close();return;}
+ if(!tune&&mode!=='menu'&&(pad.hit(1)||pad.hit(9))||mode==='map'&&(pad.hit(17)||pad.hit(8))){resume();return;}
  if(mode==='map'){controllerMap(dt);return;}
- const choices=[...$(mode==='menu'?'menu':'overlay').querySelectorAll('button')].filter(b=>b.offsetWidth&&!b.disabled);
+ const choices=[...$(tune?'settings':mode==='menu'?'menu':'overlay').querySelectorAll('button')].filter(b=>b.offsetWidth&&!b.disabled);
  if(!choices.length)return;
  const dir=pad.down(13)||pad.move.y>.53?1:pad.down(12)||pad.move.y<-.53?-1:0;
  if(dir&&(repeatDirection!==dir||now>=padNext)){
@@ -98,5 +101,6 @@ function pollController(dt,now){
  repeatDirection=dir;padRow=(padRow+choices.length)%choices.length;
  const focus=choices[padRow];
  if(document.activeElement!==focus){focus.focus({preventScroll:true});focus.scrollIntoView({block:'nearest'});}
+ if(tune&&(pad.hit(14)||pad.hit(15)))Settings.step(focus,pad.hit(15)?1:-1);
  if(pad.hit(0))focus.click();
 }

@@ -147,21 +147,21 @@ function scenarios(){
 
  // 7. Reloading (30 rounds, 1.6 s, endless reserve), no stamina, health regeneration.
  reset();begin();clearZombies();spawnTimer=1e9;H.timer=1e9;
- assert.equal(player.mag,MAG);
+ assert.equal(player.mag,WEAPONS.rifle.mag);
  for(let i=0;i<400;i++){player.cool=0;fire();}
- assert.equal(player.shots,MAG,'the magazine runs dry after 30 shots');
+ assert.equal(player.shots,WEAPONS.rifle.mag,'the magazine runs dry after 30 shots');
  assert.equal(player.mag,0);assert.ok(player.reload>0,'pulling the trigger on empty reloads');
  assert.ok(sounds.includes('reload'));
  run(1.2);for(let i=0;i<20;i++){player.cool=0;fire();}
- assert.equal(player.shots,MAG,'no shots while reloading');assert.equal(player.mag,0);
- run(.5);assert.equal(player.mag,MAG,'full after 1.6 s');assert.equal(player.reload,0);
- dodge();run(.1);player.cool=0;fire();assert.equal(player.mag,MAG-1);
+ assert.equal(player.shots,WEAPONS.rifle.mag,'no shots while reloading');assert.equal(player.mag,0);
+ run(.5);assert.equal(player.mag,WEAPONS.rifle.mag,'full after 1.6 s');assert.equal(player.reload,0);
+ dodge();run(.1);player.cool=0;fire();assert.equal(player.mag,WEAPONS.rifle.mag-1);
  reload();assert.ok(player.reload>0,'manual reload of a part-spent magazine');
  dodge();run(1);assert.ok(player.reload>0,'a dodge does not cancel the reload');
- run(.7);assert.equal(player.mag,MAG);
+ run(.7);assert.equal(player.mag,WEAPONS.rifle.mag);
  assert.ok(!('reserve' in player),'no reserve to manage');
  player.mag=7;save();reset(true);assert.equal(player.mag,7,'the save keeps the magazine');
- player.mag=MAG;
+ player.mag=WEAPONS.rifle.mag;
  player.hp=30;player.calm=0;
  run(3.9);assert.equal(player.hp,30,'waits after a bite');
  run(3);assert.ok(player.hp>60,'heals quickly');
@@ -202,7 +202,7 @@ function scenarios(){
   for(let i=0;i<120;i++){player.inv=9;tick(dt);}
   const t0=performance.now(),N=1200;
   let n=0;
-  for(;n<N;n++){player.inv=9;player.hp=100;player.mag=MAG;tick(dt);if(enemies.length<count)break;}
+  for(;n<N;n++){player.inv=9;player.hp=100;player.mag=WEAPONS.rifle.mag;tick(dt);if(enemies.length<count)break;}
   const per=(performance.now()-t0)/max(1,n);
   console.log('tick() with',enemies.length,'zombies:',(per*1000).toFixed(0),'µs per 1/120 s step,',(per*2).toFixed(2),'ms per 60 Hz frame');
   assert.ok(per<(count>50?3:2),'tick under 2-3 ms');

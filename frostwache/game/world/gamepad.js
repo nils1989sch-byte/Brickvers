@@ -128,7 +128,7 @@ class DualPad {
  }
 
  rumble(strength=.4,ms=90){
-  if(!this.active||this._blurred||globalThis.document?.hidden)return;
+  if(this.quiet||!this.active||this._blurred||globalThis.document?.hidden)return;
   const amount=Math.max(0,Math.min(1,strength));
   try{
    const actuator=this._device?.vibrationActuator;

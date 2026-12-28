@@ -154,3 +154,12 @@ Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft
 - **Flugzeug:** 42 m lang, 40 m Spannweite, 4,2 m Rumpfdurchmesser. Die Flügel sind begehbar, durch das aufgerissene Dach gelangt man in die Kabine mit Sitzen und einer Kiste.
 - **Züge:** Lokomotive, Reisezugwagen, Kesselwagen und ein ausgebrannter Triebwagen am Zugunglück, 11,6 bis 20,8 m lang.
 - **Krankenwagen:** steht an der Unfallstelle westlich von Pinebrook, kommt im Verkehr vor und lässt sich fahren.
+
+## Version 19: Zweite Waffe, Einstellungen, neue Spielfigur und Armee
+
+- **Waffen:** Sturmgewehr (30 Schuss) und Schrotflinte (8 Schuss), beide mit unbegrenzter Reserve. Schrot trifft bis zu sieben Ziele im Kegel bis 17 m, aus der Nähe mit fünffachem, am Ende mit einfachem Schaden, und wirft sie zurück. Deckung hält Schrot auf. Im Horde-Modus trifft eine Ladung bis zu 16 Körper.
+- **Einstellungen:** im Startbildschirm und im Pausemenü, bedienbar mit Maus, Finger, Tastatur und Controller. „Grafik: Automatisch“ regelt die Auflösung wie bisher selbst, die festen Stufen schalten das ab.
+- **Spielfigur:** 7.000 Dreiecke, 1.024er-Textur, 13 Knochen. Die Laufanimation mit inverser Kinematik ist dieselbe geblieben.
+- **Zombies:** zwei Soldaten im normalen Gedränge, zwei Riesen als Brocken (2,4 bis 2,6 m, 12 Treffer mit dem Gewehr).
+- **Fahrzeuge:** Der Schneepflug ist jetzt der Pickup mit Räumschild. Militärlaster (dreiachsig) und Humvee stehen an Straßensperre, Bunker, Evakuierungspunkt und Zeltplatz, einige davon fahrbereit.
+- **Kleinteile:** Zelte (neuer Zeltplatz, Malldach, Evakuierungspunkt, Insel), Müllcontainer hinter den Läden, Mülltonnen und Säcke an den Häusern.

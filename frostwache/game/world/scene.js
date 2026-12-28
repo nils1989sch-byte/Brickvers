@@ -287,7 +287,7 @@ class Vista{
   }
  }
  // Feedback for impacts, 0..1 accumulates and decays within half a second.
- shake(amount){this.trauma=clamp(this.trauma+amount,0,.85);}
+ shake(amount){if(this.still)return;this.trauma=clamp(this.trauma+amount,0,.85);}
  // Only foreground scenery can occlude the avatar in the fixed projection.
  // Fade a soft aperture in view space, following the actor even during camera lag.
  revealActor(){

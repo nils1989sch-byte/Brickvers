@@ -75,6 +75,7 @@ Linke Umschalttaste     Beim Laufen gedrückt halten, um zu sprinten
 Maus                    Zielen
 Linke Maustaste         Feuern, für Dauerfeuer gedrückt halten
 F gedrückt halten       Automatisch auf nahe Infizierte feuern
+1 / 2 oder X            Sturmgewehr oder Schrotflinte (auch: auf die Waffe tippen)
 R                       Nachladen (leer: automatisch)
 Leertaste               Springen, vor Hindernissen klettern
 Q                       Ausweichen
@@ -90,6 +91,12 @@ B                      Nächstes Wetter
 E                       Ein- und Aussteigen, auch bei anderen Fahrzeugen
 Esc oder P              Pause oder weiterspielen
 
+Einstellungen
+
+Im Startbildschirm und im Pausemenü: Lautstärke, Grafik, Schatten,
+Menge der Zombies, Blut, Kamerawackeln, Vibration, Größe der Anzeigen
+und Bildrate. Sie bleiben im Browser gespeichert.
+
 PS5-Controller (DualSense)
 
 Verbinde den Controller über USB oder Bluetooth. Öffne das Spiel in
@@ -103,6 +110,7 @@ Linker Stick            Je weiter geneigt, desto schneller gehst du.
 Rechter Stick           Zielen und Taschenlampe ausrichten
 L2 halten               Blickrichtung beim Laufen beibehalten
 R2                      Feuern
+R1                      Waffe wechseln
 L1                      Taschenlampe
 Kreuz                   Haustür oder Pickup benutzen, im Menü bestätigen
 Kreis                   Ausweichen, im Menü zurück

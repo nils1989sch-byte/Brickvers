@@ -188,14 +188,14 @@
     };
   }
 
-  function zombieMotion(type,hip,torso,head,limbs,arms){
+  function zombieMotion(type,hip,torso,head,limbs,arms,base=.909,slump=.24+.055*type){
     return (phase,speed,shoot=0,reload=0)=>{
       const stride=Math.sin(phase), run=.76, sway=Math.sin(phase+.3*type), load=Math.sin(PI*reload);
-      hip.position.y=.909-.037*speed*(1-Math.abs(Math.cos(phase)))-.004*Math.sin(phase*.5);
+      hip.position.y=base-.037*speed*(1-Math.abs(Math.cos(phase)))-.004*Math.sin(phase*.5);
       hip.rotation.z=-sway*speed*.091;
-      torso.rotation.x=.24+.055*type+.1*speed-.095*shoot+.045*load;
+      torso.rotation.x=slump+.1*speed-.095*shoot+.045*load;
       torso.rotation.y=.097*stride*speed;
-      head.rotation.x=.12-.045*speed+.2*load;
+      head.rotation.x=(slump<.2?-.2:.12)-.045*speed+.2*load;
       head.rotation.z=Math.sin(type*2.7)*.267;
       head.rotation.y=-torso.rotation.y;
       for(const {s,thigh,shin} of limbs){
@@ -212,20 +212,43 @@
   }
   // The scanned zombie: the same limb groups, one skinned mesh instead of parts.
   function walker(type,who){
-    const root=group(),hip=group(root,0,.91,0),torso=group(hip),head=group(torso,0,.62,.034),limbs=[],arms=[],upper=group(torso,0,.485,0);
+    const [K,H,E,S,N]=Zombie.rig(who),root=group(),hip=group(root,0,H+.01,0),torso=group(hip),head=group(torso,0,N-H+.02,.034),limbs=[],arms=[],upper=group(torso,0,S-H-.015,0);
     for(const s of sides){
-      const thigh=group(hip,.11*s,0,0),shin=group(thigh,0,-thighLength,0),sleeve=group(upper,s*.205,0,0),fore=group(sleeve,s*.05,-.245,0);
+      const thigh=group(hip,.11*s,0,0),shin=group(thigh,0,K-H+.004,0),sleeve=group(upper,s*.205,0,0),fore=group(sleeve,s*.05,E-S+.005,0);
       limbs.push({s,thigh,shin,boot:null});arms.push({s,sleeve,fore});
     }
     const [L,R]=limbs[0].s<0?[0,1]:[1,0];
     root.userData.skin=Zombie.mesh(root,[hip,torso,head,arms[L].sleeve,arms[R].sleeve,arms[L].fore,arms[R].fore,limbs[L].thigh,limbs[R].thigh,limbs[L].shin,limbs[R].shin],who);root.userData.who=who;
     root.scale.setScalar([1,.98,1.03,.96,1.05][type]*Zombie.size(who));
-    root.userData.animate=zombieMotion(type,hip,torso,head,limbs,arms);root.userData.animate(0,0);
+    root.userData.animate=zombieMotion(type,hip,torso,head,limbs,arms,H+.009,Zombie.giant(who)?.13:undefined);root.userData.animate(0,0);
+    root.userData.rig={hip,torso,head,upper,legs:limbs,arms};
+    return root;
+  }
+
+  // The player's own model: legs and boots follow heroMotion, the arms are
+  // baked around the gun, which hangs on `upper` like the hands do.
+  function survivor(){
+    const root=group(),hip=group(root,0,.91,0),torso=group(hip),head=group(torso,0,.62,.034),upper=group(torso,0,.485,0),limbs=[],arms=[];
+    for(const s of sides){
+      const thigh=group(hip,.11*s,0,0),shin=group(thigh,0,-thighLength,0),boot=group(shin,0,-shinLength,0);
+      limbs.push({s,thigh,shin,boot});arms.push({s,sleeve:group(upper,s*.214,0,0)});
+    }
+    const [l,r]=limbs,[a,b]=arms;
+    root.userData.skin=Zombie.mesh(root,[hip,torso,head,a.sleeve,b.sleeve,a.sleeve,b.sleeve,l.thigh,r.thigh,l.shin,r.shin,l.boot,r.boot],-1);
+    const guns={};
+    if(typeof Autos!=='undefined'&&Autos.D?.rifle)for(const [name,y,z] of [['rifle',-.252,.388],['shotgun',-.205,.4]]){
+      const g=guns[name]=Autos.solo(name);g.position.set(-.1,y,z);g.visible=name==='rifle';upper.add(g);
+    }
+    const lens=part(upper,'flashlight',({rod})=>rod(0xfff9da,[0,0,0],[0,0,.005],.015,.015,12),lamps);
+    lens.position.set(-.145,-.02,.74);root.userData.flashlight=lens;
+    root.userData.weapon=name=>{for(const k in guns)guns[k].visible=k===name;};
+    root.userData.animate=heroMotion(hip,torso,head,upper,group(),limbs);root.userData.animate(0,0);
     root.userData.rig={hip,torso,head,upper,legs:limbs,arms};
     return root;
   }
 
   function person(type=0,who){
+    if(type===0&&typeof Zombie!=='undefined'&&Zombie.hero)return survivor();
     if(type>0&&typeof Zombie!=='undefined'&&Zombie.on)return walker(type,who??Zombie.pick());
     const hero=type===0, [coat,seam,pants,skin,hair]=palettes[type];
     const red=0xbd2722,blood=0x601d20, webbing=0x786948, leather=0x383128;
@@ -612,7 +635,13 @@
     bus:{name:'Linienbus',lamp:[.922,.66,5.394],hl:5.4,hw:1.28,h:2.6,ride:.5,dent:1.2},
     sled:{name:'Schneemobil',lamp:[.3,.82,1.56],hl:1.66,hw:.62,h:1.2,ride:.3,dent:.6}
   };
+  if(typeof Autos!=='undefined'&&Autos.D?.army)Object.assign(VEHICLES,{
+    plow:{name:'Schneepflug',lamp:[.65,.98,1.95],hl:2.8,hw:1.18,h:1.95,ride:.45,dent:1,flash:1.3},
+    army:{name:'Militärlaster',lamp:[.85,1.33,3.6],hl:3.7,hw:1.28,h:3.2,ride:.62,dent:1.2},
+    humvee:{name:'Humvee',lamp:[.62,1.08,2.4],hl:2.45,hw:1.15,h:1.9,ride:.4,dent:1}
+  });
   const TONES={
+    army:[0x4d5a42],humvee:[0x8a7a5c],
     sedan:[0x5d7189,0x8d908c,0x5b2531,0x2e3a2c],
     wagon:[0x3f5643,0x8c7b5a,0x6e3326],
     suv:[0x27333f,0x7a2c22,0xcfcabd,0x4b5a3a],
@@ -666,18 +695,19 @@
     const saloon=kind==='sedan'||kind==='wagon'||kind==='police';
     if(built){
       // Textured model: body, hinged hood, bumpers and four copies of one wheel.
-      const d=built.d,[r,f,b,x0]=d.wheel;
+      const d=built.d,[r,f,b,x0]=d.wheel,more=d.more||[];
       shell.add(built.fill);
       const add=(k,to)=>{const m=built.mesh(k);if(m){to.add(m);crumple.push(m);}return m;};
       add(0,shell);
       const hinge=(name,k,y,z)=>{const g=group(shell,0,y,z),inner=group(g,0,-y,-z),m=built.mesh(k);if(!m)return null;inner.add(m);parts[name]=g;return g;};
       if(d.hood)hood=hinge('hood',1,d.hood[1],d.hood[0]);
       hinge('bumper1',2,.45,d.hl-.2);hinge('bumper0',3,.45,-d.hl+.2);
-      for(const s of sides)for(const z of [f,b]){
+      for(const s of sides)for(const z of [f,b,...more]){
         const pivot=group(root,s*x0,r,z),side=group(pivot);if(s<0)side.rotation.y=PI;
         const wheel=built.mesh(4);side.add(wheel);axle.push({pivot,wheel,d:z===f?1:-1,r,steer:z===f,spin:s});
       }
       screen=[(d.hood?d.hood[1]:1.4)+.26,(d.hood?d.hood[0]:d.hl)-.3,-.95,.8];
+      if(kind==='plow')beacons.push({m:part(shell,tag+'-beacon',({box})=>{for(const s of sides)box(0xffffff,s*.42,2.34,-.78,.36,.1,.14);},lamps.clone()),on:0xffa020,off:0x4a2a08,phase:0,at:[0,2.4,-.6]});
       if(kind==='police')for(const [s,on,off,phase] of [[1,0xff3020,0x3a0c0a,0],[-1,0x3060ff,0x0c1636,.5]])
         beacons.push({m:part(shell,tag+'-beacon'+s,({box})=>box(0xffffff,s*.34,1.76,.12,.5,.08,.2),lamps.clone()),on,off,phase,at:[s*.34,1.8,.12]});
     }else if(kind==='van'||kind==='bus'){

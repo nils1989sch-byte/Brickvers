@@ -39,6 +39,20 @@ MODELS={
  'railcar':dict(file='Rustbound',hl=10.4,hw=1.46,tris=5600,wheels=0,paint=None,size=1536),
  # Airliner: fuselage 4.2 m across, so a person could sit in it. Keeps its proportions.
  'plane':  dict(file='Wreckage_Of_The_Sky',hl=21,hw=20,tris=11000,wheels=0,paint=None,size=2048,true=True),
+ # Gear (gear-data.js): army and plough vehicles, camp and rubbish, the two guns.
+ # true: keep proportions, hw only frames the height map. turn=False: +z of the
+ # file already is the front.
+ 'army':   dict(file='Canvas_Convoy',hl=3.7,hw=1.25,tris=5200,wheels=3,paint=None),
+ 'humvee': dict(file='Desert_Ironclad',hl=2.45,hw=1.12,tris=5200,wheels=2,paint=None,h=2.0),
+ 'plough': dict(file='Modern_Pickup',hl=2.8,hw=1.18,tris=5200,wheels=2,paint=None,true=True,fix=dict(front=1.23,r=.45)),
+ 'dumpster':dict(file='6dc0aa15',hl=.92,hw=1.3,tris=3000,wheels=0,paint=None,true=True,turn=False,size=768),
+ 'bag':    dict(file='sac_poubelle',hl=.24,hw=.29,tris=500,wheels=0,paint=None,true=True,turn=False,size=256),
+ 'bin':    dict(file='Galvanized',hl=.28,hw=.29,tris=900,wheels=0,paint=None,true=True,turn=False,size=512),
+ 'dome':   dict(file='basic_tent',hl=1.95,hw=1.95,tris=1600,wheels=0,paint=None,true=True,turn=False,size=768),
+ 'tent':   dict(file='2_Man_Tent',hl=1.4,hw=1.26,tris=1500,wheels=0,paint=None,true=True,turn=False,size=768),
+ 'camp':   dict(file='Camping_Tent',hl=1.26,hw=1.5,tris=4200,wheels=0,paint=None,true=True,turn=False,size=768),
+ 'rifle':  dict(file='tactical_rifle',hl=.46,hw=.04,tris=2600,wheels=0,paint=None,true=True,size=512),
+ 'shotgun':dict(file='tactical_shotgun',hl=.5,hw=.03,tris=1800,wheels=0,paint=None,true=True,size=512),
 }
 def load(f):
     b=open(f,'rb').read();n=struct.unpack('<I',b[12:16])[0];j=json.loads(b[20:20+n]);o=20+n+8
@@ -130,11 +144,11 @@ def mask_of(C,Q,paint):
     return (1-s(r*.35,r*.75,d))*s(.4,.7,l)*(1-s(2.4,3.2,l))
 def main(name,src,out):
     M=MODELS[name];f=[g for g in glob.glob(src+'/**/*.glb',recursive=True) if M['file'] in g][0]
-    P,UV,F,tex=load(f);P=np.stack([P[:,2],P[:,1],-P[:,0]],1);L=P[:,2].max()-P[:,2].min();k=2*M['hl']/L;P*=k
+    P,UV,F,tex=load(f);P=np.stack([P[:,2],P[:,1],-P[:,0]],1) if M.get('turn',True) else P.copy();L=P[:,2].max()-P[:,2].min();k=2*M['hl']/L;P*=k
     P[:,1]-=P[:,1].min();P[:,2]-=(P[:,2].max()+P[:,2].min())/2;P[:,0]-=(P[:,0].max()+P[:,0].min())/2
     # Body width without mirrors: 98 % of the points at belt height or below.
     lowx=np.abs(P[P[:,1]<P[:,1].max()*.42][:,0]);bw=np.quantile(lowx,.985);P[:,0]*=1 if M.get('true') else M['hw']/bw
-    h=float(P[:,1].max())
+    h=float(P[:,1].max());more=[]
     # Colour source: dense points over the original surface.
     n,area=fn(P,F);N=2600000;t=rng.choice(len(F),N,p=area/area.sum());r=rng.random((N,2));z=r.sum(1)>1;r[z]=1-r[z]
     w=np.stack([1-r.sum(1),r[:,0],r[:,1]],1);T=F[t];sp=(P[T]*w[...,None]).sum(1);su=(UV[T]*w[...,None]).sum(1)
@@ -147,10 +161,13 @@ def main(name,src,out):
         print(name,'wheels',[(s,round(z,2),round(r,3)) for s,z,r in ax],'h',round(h,2))
         rear=min(a[1] for a in ax);front=max(a[1] for a in ax);rr=float(np.median([a[2] for a in ax if a[1]<0]))
         M.update(M.get('fix',{}));rr=M.get('r',rr);rear=M.get('rear',rear);front=M.get('front',front)
+        if M['wheels']>2: # second rear axle
+            zs=sorted(a[1] for a in ax if a[1]<0);mid=float(np.mean([z for z in zs if z-zs[0]>.6]));more=[mid];rear=float(np.mean([z for z in zs if z-zs[0]<=.6]))
         c=P[F].mean(1);inn=M['hw']*.52
         def zone(z,rad):return (np.hypot(c[:,1]-rr,c[:,2]-z)<rad)&(np.abs(c[:,0])>inn)&(np.abs(c[:,0])<M['hw']+.06)
         # The tyre stands behind the arch lip: above the hub only what is not the outer skin.
         wh=zone(rear,rr*1.03)&(c[:,0]>0);cutz=zone(rear,rr*1.03)|zone(front,rr*1.06)
+        for z in more:cutz|=zone(z,rr*1.03)
         cutz&=~((c[:,1]>rr)&(np.abs(c[:,0])<M['hw']*.72));wheel=cut(P,F,wh);P,F=cut(P,F,~cutz)
     P,F=simp(P,F,120000 if M.get('true') else 60000)
     # Large flat faces of a light model may be half hidden: keep them all.
@@ -163,7 +180,7 @@ def main(name,src,out):
     R=RayMeshIntersector(trimesh.Trimesh(P,F,process=False));gx=np.linspace(-1,1,15)*M['hw'];gz=np.linspace(-1,1,41)*M['hl']*.99
     G=np.stack(np.meshgrid(gz,gx,indexing='ij'),-1).reshape(-1,2);o=np.stack([G[:,1],np.full(len(G),h+1),G[:,0]],1)
     loc,ri,_=R.intersects_location(o,np.tile([0,-1,0],(len(o),1)),multiple_hits=False);top=np.zeros(len(G));top[ri]=loc[:,1]
-    np.savez_compressed(f'{out}/{name}.npz',p=PV,n=NV,uv=U,i=I,top=top.reshape(41,15),h=h,hl=M['hl'],hw=M['hw'],nb=nb if wheel is not None else len(P),
+    np.savez_compressed(f'{out}/{name}.npz',p=PV,n=NV,uv=U,i=I,top=top.reshape(41,15),h=M.get('h',h),more=more,hl=M['hl'],hw=M['hw'],nb=nb if wheel is not None else len(P),
       wheel=np.array([rr,front,rear]) if wheel is not None else np.zeros(0),vm=vm)
     Image.fromarray(img,'RGBA').save(f'{out}/{name}.png')
     print(name,'tris',len(I),'verts',len(PV),'atlas %.0f%%'%(fill*100),flush=True)

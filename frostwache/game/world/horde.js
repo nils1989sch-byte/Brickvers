@@ -21,7 +21,7 @@ var Horde=(()=>{
   // Quick and fragile, hears further. Pale, a little smaller.
   runner:{hp:2,speed:[2.7,3.5],march:[2.7,3.4],scale:[.9,.97],bite:9,hear:1.35,heavy:0,tint:0xc4d2de},
   // Big and slow, takes many hits, bites hard, shoves vehicles.
-  brute:{hp:9,speed:[.85,1.15],march:[1.3,1.6],scale:[1.2,1.3],bite:22,hear:.85,heavy:1,tint:0x9a8676}
+  brute:{hp:12,speed:[.85,1.15],march:[1.3,1.6],scale:[1.3,1.42],bite:22,hear:.85,heavy:1,tint:0x9a8676}
  };
  const NAMES=['NORDEN','NORDOSTEN','OSTEN','SÜDOSTEN','SÜDEN','SÜDWESTEN','WESTEN','NORDWESTEN'];
  // Timing in seconds of play. Night hordes come more often.
@@ -38,7 +38,7 @@ var Horde=(()=>{
  function dress(m,kind){
   const t=TYPES[kind]||TYPES.shambler;
   m.scale.multiplyScalar(roll(t.scale[0],t.scale[1]));
-  if(!t.tint)return m;
+  if(!t.tint||kind==='brute'&&m.userData.skin)return m; // the giants have their own look
   m.traverse(o=>{
    if(!o.isMesh||!o.material)return;
    const id=kind+':'+o.material.uuid;

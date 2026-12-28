@@ -52,6 +52,11 @@ class GameAudio {
     this._volume();
   }
 
+  setLevel(value) {
+    this.level = value;
+    this._volume();
+  }
+
   pause(value) {
     this.paused = !!value;
     this._volume();
@@ -82,7 +87,7 @@ class GameAudio {
 
   _volume() {
     if (!this.ctx) return;
-    this.master.gain.setTargetAtTime(this.muted || this.paused ? 0 : 0.8, this.ctx.currentTime, 0.016);
+    this.master.gain.setTargetAtTime(this.muted || this.paused ? 0 : 0.8 * (this.level ?? 1), this.ctx.currentTime, 0.016);
   }
 
   play(name, pan = 0, volume = 1) {
@@ -128,7 +133,7 @@ class GameAudio {
     const tau = Math.PI * 2, rand = () => Math.random() * 2 - 1;
     const seconds = {
       wind1: 6.7, wind2: 8.3, distant: 19.8,
-      shoot: 0.87, empty: 0.13, reload: 1.4, step: 0.3, floor: 0.36, door: 0.94, growl: 1.24,
+      shoot: 0.87, shotgun: 1.25, empty: 0.13, reload: 1.4, step: 0.3, floor: 0.36, door: 0.94, growl: 1.24,
       hit: 0.32, hurt: 0.6, dodge: 0.56, pickup: 0.39,
       ice: 1.9, blast: 2.3, wave: 1.16, win: 1.65, loss: 2.4
     }[name];
@@ -255,6 +260,16 @@ class GameAudio {
           band(t, 0.29, 1360, 0.77, power * 0.48, 0.006);
           band(t, 0.58, 340, 0.72, power, 0.01);
         }
+        break;
+      case 'shotgun':
+        // Deeper and longer than the rifle, then the pump goes back and forth.
+        band(0, 0.07, 2700, 0.6, 1.0, 0.0004);
+        band(0.002, 0.26, 620, 0.6, 1.5);
+        band(0.003, 0.42, 128, 0.75, 2.3);
+        thump(0, 0.26, 142, 38, 0.62);
+        for (const [t, power] of [[0.09, 0.55], [0.2, 0.3], [0.34, 0.16]]) band(t, 0.6, 290, 0.7, power, 0.01);
+        bolt(0.36, 0.4);
+        bolt(0.5, 0.5);
         break;
       case 'empty': bolt(0, 0.47); break;
       case 'reload':

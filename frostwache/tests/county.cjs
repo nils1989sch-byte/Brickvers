@@ -183,7 +183,7 @@ for(const h of county.halls){
   collect();assert(d.collected||player.gifts.includes(d.id),'Cannot take '+[h.name,d.id]);
  }
 }
-assert.equal(player.gifts.length,2);assert.equal(magSize(),60);assert.equal(reloadTime(),RELOAD/2);
+assert.equal(player.gifts.length,2);assert.equal(magSize(),60);assert.equal(reloadTime(),WEAPONS.rifle.reload/2);
 assert.equal(player.found,county.items.filter(d=>!d.roof).length);
 // No ammunition to collect, no fuel or food: every crate is a heal kit and a
 // count. The magazine reloads from an endless reserve.

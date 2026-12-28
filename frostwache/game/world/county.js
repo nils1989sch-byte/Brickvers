@@ -251,7 +251,11 @@ class County{
    if(fn===Props.trashCans){
     for(let i=0;i<args[0];i++){
      const lx=i*.72-(args[0]-1)*.36,cx=x+lx*cos(yaw),cz=z-lx*sin(yaw);
-     this.loosen(kind,this.looseProp(kind,Props.trashCan,cx,cz,yaw,i%2?0x2f4d3a:0x3a3f45),blocks,[{x:cx,z:cz,w:.36,d:.36}]);
+     this.loosen(kind,this.bin(cx,cz,yaw+i*2.1,i%2?0x2f4d3a:0x3a3f45),blocks,[{x:cx,z:cz,w:.36,d:.36}]);
+    }
+    // Rubbish nobody collects any more (no draw from rnd(): the world stays as it was).
+    if(this.lot&&Autos.D.bag)for(let i=0;i<1+floor(3*Props.hash(x*.7,z*.3));i++){
+     const lx=args[0]*.36+.42+i*.5,lz=(i%2)*.3-.1;this.lot.add('bag',x+lx*cos(yaw)+lz*sin(yaw),z-lx*sin(yaw)+lz*cos(yaw),yaw+i*2.3,{snow:.5,pose:{top:false}});
     }
    }else this.loosen(kind,this.looseProp(kind,fn,x,z,yaw,...args),blocks,[{x,z,w:max(r,.2),d:max(r,.2)}]);
    return true;
@@ -468,6 +472,11 @@ class County{
   return o;
  }
  cellKey(x,z){return (floor(x/20)+100)*250+floor(z/20)+100}
+ // A dustbin: the model with its own snow, else the drawn one.
+ bin(x,z,yaw,color){
+  if(!this.lot||!Autos.D.bin)return this.looseProp('can',Props.trashCan,x,z,yaw,color);
+  const g=new T.Group();g.add(Autos.solo('bin',true));return this.put(g,x,z,yaw);
+ }
  // A prop from props.js as a standalone object; one geometry per variant.
  looseProp(kind,fn,x,z,yaw,...args){
   const key=kind+':'+args.join(',');

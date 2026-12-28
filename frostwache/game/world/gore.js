@@ -419,5 +419,6 @@ var Gore=(()=>{
   flash.visible=heat>0;flash.material.uniforms.heat.value=heat;
  }
 
- return {init,shot,splat,update,stain:(...a)=>stain(...a),get stats(){return {drops:dn,mist:mn,ring}}};
+ const G={off:false}; // off: no blood (settings.js); the muzzle flash stays
+ return Object.assign(G,{init,update,shot:(...a)=>{if(!G.off)shot(...a);},splat:(...a)=>{if(!G.off)splat(...a);},stain:(...a)=>{if(!G.off)stain(...a);}});
 })();

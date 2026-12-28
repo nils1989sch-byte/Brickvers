@@ -103,18 +103,18 @@ function scenarios(){
  // Held fire empties the 30-round magazine, then a reload starts by itself
  // (1.6 s, no shots meanwhile) and fire resumes with a full magazine.
  frames(240);
- assert.equal(player.shots,MAG,'one magazine of sustained fire');
- assert.ok(player.reload>0||player.mag===MAG,'auto reload on an empty magazine');
+ assert.equal(player.shots,WEAPONS.rifle.mag,'one magazine of sustained fire');
+ assert.ok(player.reload>0||player.mag===WEAPONS.rifle.mag,'auto reload on an empty magazine');
  const reloaded=player.shots;
  frames(60);
  assert.equal(player.shots,reloaded,'no shots while reloading');
  frames(60);
- assert.ok(player.shots>reloaded&&player.mag<MAG,'fire resumes after the reload');
+ assert.ok(player.shots>reloaded&&player.mag<WEAPONS.rifle.mag,'fire resumes after the reload');
  button(R2,0);device.axes[2]=0;frames();
  // Square reloads a partly spent magazine; the reserve is endless.
- const left=player.mag;assert.ok(left>0&&left<MAG);
+ const left=player.mag;assert.ok(left>0&&left<WEAPONS.rifle.mag);
  tap(square);assert.ok(player.reload>0,'square starts a reload');assert.equal(player.mag,left);
- frames(100);assert.equal(player.mag,MAG);assert.equal(player.reload,0);
+ frames(100);assert.equal(player.mag,WEAPONS.rifle.mag);assert.equal(player.reload,0);
  tap(square);assert.equal(player.reload,0,'a full magazine does not reload');
  assert.ok(!('reserve' in player),'no reserve to manage');
  assert.match($('keys').innerHTML,/□<\/kbd>Nachladen/);

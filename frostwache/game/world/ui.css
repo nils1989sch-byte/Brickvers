@@ -76,7 +76,12 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
 
 /* Unten rechts: Magazin. Zahl und Haarlinie wie die Gesundheit; beim Nachladen
    füllt sich die Linie in Glut, leer wird die Zahl rot und bittet ums Nachladen. */
-#mag{position:absolute;right:var(--safe-r);bottom:var(--safe-b);display:grid;justify-items:end;gap:.5em;line-height:.8;pointer-events:none}
+#mag{position:absolute;right:var(--safe-r);bottom:var(--safe-b);display:grid;justify-items:end;gap:.5em;line-height:.8;pointer-events:auto;cursor:pointer;padding:.5em 0 0 1em;margin:0;border:0;background:none;color:inherit;font:inherit;text-align:right}
+#mag:focus-visible{outline:2px solid var(--ember);outline-offset:4px;border-radius:4px}
+#mag em{display:flex;gap:.9em;align-items:center}
+#mag svg{width:3.6em;height:auto;opacity:.32;transition:opacity .15s}
+#mag[data-gun=rifle] .rifle,#mag[data-gun=shotgun] .shotgun{opacity:1}
+#mag small{font-size:.72em;letter-spacing:.2em;text-transform:uppercase;color:var(--snow-2)}
 #ammo{font-size:2.3em;font-weight:inherit;letter-spacing:.02em;min-width:2ch;text-align:right;transition:color .2s,opacity .2s}
 .fw-mag{position:relative;width:5.2em;height:2px;border-radius:2px;background:rgba(243,247,250,.22);box-shadow:0 0 0 1px rgba(6,11,19,.22);overflow:hidden}
 #magBar{position:absolute;left:0;top:0;bottom:0;width:100%;background:var(--snow);border-radius:inherit}
@@ -286,3 +291,25 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
 #menu .fw-count button[aria-pressed=true]{background:var(--snow);color:var(--ink)}
 @media(max-width:600px){.fw-modes{grid-template-columns:1fr}.fw-count span{flex-basis:100%;text-align:center}.fw-modes button{padding:16px 18px}}
 #overlay #toMenu{border-color:transparent;color:var(--snow-2)}
+
+/* Einstellungen: eine Zeile = ein Knopf, der die Stufen durchschaltet. */
+#settings{position:fixed;inset:0;display:grid;place-items:center;background:rgba(5,10,18,.78);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);color:var(--snow);z-index:12}
+#settings[hidden],#fps[hidden]{display:none}
+#settings section{width:min(520px,92vw);max-height:100dvh;overflow:auto;padding:18px 8px;box-sizing:border-box;touch-action:pan-y}
+#settings h1{font-size:clamp(26px,5vh,44px);font-weight:inherit;letter-spacing:.16em;padding-left:.16em;margin:4px 0 18px;text-align:center;line-height:1}
+#settings button{margin:0;font:inherit;color:var(--snow);background:none;border:0;cursor:pointer;min-height:48px;border-radius:6px}
+#settings button:focus-visible{outline:2px solid var(--ember);outline-offset:-2px}
+#rows button{width:100%;display:grid;grid-template-columns:1fr auto;column-gap:16px;row-gap:5px;align-items:center;padding:9px 12px;border-bottom:1px solid rgba(243,247,250,.12);border-radius:0;font-size:17px;text-align:left}
+#rows button:hover{background:rgba(243,247,250,.07)}
+#rows b{font-weight:inherit;text-align:right}
+#rows em{grid-column:2;display:flex;gap:4px;justify-content:flex-end}
+#rows span{grid-row:1/3;color:var(--snow-2)}
+#rows i{width:18px;height:3px;border-radius:2px;background:rgba(243,247,250,.2)}
+#rows i.on{background:var(--ember)}
+.fw-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
+#settings .fw-pair button{border:1px solid rgba(243,247,250,.2);letter-spacing:.18em;text-transform:uppercase;font-size:15px}
+#settings .fw-pair button:hover{border-color:rgba(243,247,250,.6)}
+#settings .fw-pair .primary{background:var(--snow);color:var(--ink)}
+#menu #menuSettings{margin-top:18px;min-height:48px;padding:0 28px;font-size:15px;letter-spacing:.18em;text-transform:uppercase}
+#fps{position:fixed;left:50%;bottom:6px;transform:translateX(-50%);font:12px/1 ui-monospace,Menlo,monospace;color:var(--snow);opacity:.75;z-index:4;pointer-events:none}
+@media(max-height:520px){#settings section{width:min(760px,94vw)}#rows{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}#settings h1{margin-bottom:8px}#settings button{min-height:44px}}

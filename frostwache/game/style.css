@@ -7,7 +7,7 @@ body{margin:0;background:#0e1725;color:#f7fbff;font-family:Barlow,'Arial Narrow'
 #field{cursor:none}
 #glass,#hud{pointer-events:none}
 #glass{background:linear-gradient(180deg,rgba(0,10,23,.4),transparent 16%,transparent 80%,rgba(0,9,21,.46)),radial-gradient(ellipse at center,transparent 46%,#08132347 100%)}
-#hud{font-size:calc(16 * var(--u));--gap:calc(1.05 * var(--edge))}
+#hud{font-size:calc(16 * var(--u) * var(--hud,1));--gap:calc(1.05 * var(--edge))}
 .pane{background:var(--base);border:1px solid #d6edff38;box-shadow:0 3px 14px #0002,inset 0 1px 0 #f7fcff0d;border-radius:.5em;backdrop-filter:blur(10px)}
 .vitals,.actions,.battle{position:absolute;top:max(env(safe-area-inset-top),var(--edge))}
 .vitals{left:max(env(safe-area-inset-left),var(--edge));display:grid;gap:.47em;padding:.84em 1em;width:16em}
