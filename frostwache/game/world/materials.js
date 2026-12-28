@@ -30,6 +30,8 @@ var Materials=(()=>{
  };
  const U={
   fwSnowCover:{value:.6},fwClock:{value:0},fwWind:{value:new T.Vector3(.985,.7,.17)},fwDetailReady:{value:0},
+  // Noise of the ground shader (terrain.js), so all snow has the same grain.
+  fwRand:{value:null},fwLattice:{value:null},
   fwAsphalt:{value:null},fwSiding:{value:null},fwShingles:{value:null},fwBricks:{value:null},fwRust:{value:null},
   // Environment seen in glossy paint (was lighting.js finishTruck): sky
   // gradient, frosty horizon band and the two nearest street bulbs.
@@ -56,6 +58,7 @@ var Materials=(()=>{
   const out=src.replace(/(getPointLightInfo\( pointLight, geometryPosition, directLight \);[\s\S]*?)(RE_Direct\( directLight,)/,'$1if ( directLight.visible ) $2');
   if(out!==src&&!src.includes('if ( directLight.visible ) RE_Direct'))C.lights_fragment_begin=out;
  }
+ const wind=k=>{const w=typeof WIND_X!=='undefined'?[WIND_X,WIND_Z]:[.985,.17];return Number(w[k]).toFixed(5);};
  const lin=hex=>{const c=new T.Color(hex);return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`;};
 
  // ---------- GLSL building blocks ----------
@@ -92,25 +95,73 @@ var Materials=(()=>{
    return mix(mix(fwHash(i),fwHash(i+vec2(1.,0.)),f.x),mix(fwHash(i+vec2(0.,1.)),fwHash(i+1.),f.x),f.y);}
  `;
  // World normal from the (perturbed) view-space normal.
- const WORLD_N=`vec3 fwN=normalize((vec4(normal,0.)*viewMatrix).xyz);float fwSnow=0.,fwGlint=0.,fwFrost=0.;\n`;
- // Snow on faces whose world normal points up; a noisy, soft edge. Already
- // white (bluish) vertex colours are modelled snow and stay as they are.
- const snowBlock=(amount,kind)=>`
+ const WORLD_N=`vec3 fwN=normalize((vec4(normal,0.)*viewMatrix).xyz);float fwFrost=0.;\n`;
+ // The snow of the ground, for everything above it: same colour noise, wind
+ // ripples, blue scattering and crystal glints as in terrain.js (keep in step).
+ const SNOW_PARS=`uniform sampler2D fwRand,fwLattice;float fwSnow=0.,fwGlint=0.;vec3 fwGlintN=vec3(0.,1.,0.);
+  vec4 fwLat(vec2 q){vec2 i=floor(q),f=q-i;f=f*f*(3.-2.*f);return texture2D(fwLattice,(i+f+.5)/256.);}
+ `;
+ const LIT={lambert:['lights_lambert_pars_fragment','Lambert','LambertMaterial'],phong:['lights_phong_pars_fragment','BlinnPhong','BlinnPhongMaterial'],standard:['lights_physical_pars_fragment','Physical','PhysicalMaterial']};
+ function snowLight(shader,kind){
+  const [chunk,name,type]=LIT[kind],args='geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight',
+   pars=`const in vec3 geometryPosition,const in vec3 geometryNormal,const in vec3 geometryViewDir,const in vec3 geometryClearcoatNormal,const in ${type} material,inout ReflectedLight reflectedLight`;
+  shader.fragmentShader=SNOW_PARS+shader.fragmentShader.replace(`#include <${chunk}>`,`#include <${chunk}>
+   void RE_Direct_FwSnow(const in IncidentLight directLight,${pars}){
+    RE_Direct_${name}(directLight,${args});
+    if(fwSnow<=0.)return;
+    float ndl=dot(geometryNormal,directLight.direction),wrap=max(0.,(ndl+.4)/1.4)-max(0.,ndl);
+    vec3 H=normalize(directLight.direction+geometryNormal*.35);
+    float through=pow(saturate(dot(geometryViewDir,-H)),3.)*.3;
+    reflectedLight.directDiffuse+=fwSnow*directLight.color*BRDF_Lambert(material.diffuseColor)*(wrap*vec3(.5,.74,1.)+through*vec3(.36,.7,1.));
+    float facet=saturate(dot(fwGlintN,normalize(directLight.direction+geometryViewDir)));
+    reflectedLight.directSpecular+=directLight.color*pow(facet,200.)*fwGlint*6.*saturate(ndl*4.);
+   }
+   void RE_IndirectDiffuse_FwSnow(const in vec3 irradiance,${pars}){
+    reflectedLight.indirectDiffuse+=irradiance*BRDF_Lambert(material.diffuseColor)*mix(vec3(1.),vec3(.84,.95,1.12),fwSnow);
+   }
+   #undef RE_Direct
+   #define RE_Direct RE_Direct_FwSnow
+   #undef RE_IndirectDiffuse
+   #define RE_IndirectDiffuse RE_IndirectDiffuse_FwSnow`);
+ }
+ // Falls on faces that point up, with a noisy soft edge. modelled: bluish white
+ // vertex colours are snow already ('all': the whole mesh is).
+ const snowBlock=(amount,kind,modelled=true)=>`
   {
    float amt=clamp(${amount},0.,1.);
-   // Walls and undersides never hold snow: skip the noise there.
-   if(fwN.y>.2&&amt>.02){
-   float n=fwNoise(fwWorld.xz*2.1)*.62+fwNoise(fwWorld.xz*6.3+fwWorld.y*3.)*.38;
-   float k=fwN.y+(n-.5)*.55;
-   fwSnow=smoothstep(.93-.5*amt,1.03-.45*amt,k);
    vec3 b=diffuseColor.rgb;
-   fwSnow*=1.-smoothstep(.40,.58,min(b.r,min(b.g,b.b)))*step(b.r,b.b+.03);
-   diffuseColor.rgb=mix(b,vec3(.80,.86,.95)*(.93+.1*n),fwSnow);
-   fwGlint=step(.991,fwHash(floor(fwWorld.xz*34.)+floor(fwWorld.y*34.)*7.13))*fwSnow;
-   ${kind==='standard'?'roughnessFactor=mix(roughnessFactor,.62,fwSnow);metalnessFactor*=1.-fwSnow;':''}
-   ${kind==='phong'?'specularStrength*=1.-.85*fwSnow;':''}
+   float made=${modelled==='all'?'1.':modelled?'smoothstep(.36,.54,min(b.r,min(b.g,b.b)))*step(b.r,b.b'+(modelled==='tinted'?'*1.3+.05':'+.03')+')*smoothstep(-.05,.22,fwN.y)':'0.'};
+   if(made>.01||fwN.y>.2&&amt>.02){
+    vec2 sp=fwWorld.xz+fwWorld.y*vec2(.37,.61);
+    float n=fwNoise(fwWorld.xz*2.1)*.62+fwNoise(fwWorld.xz*6.3+fwWorld.y*3.)*.38;
+    fwSnow=amt>.02?smoothstep(.93-.5*amt,1.03-.45*amt,fwN.y+(n-.5)*.55):0.;
+    fwSnow=max(fwSnow,made);
+    if(fwSnow>.003){
+     vec4 fleck=texture2D(fwRand,sp*.192),ice=texture2D(fwRand,sp*.025);
+     float sn=texture2D(fwRand,sp*.14/256.).r*.45+texture2D(fwRand,sp*.54/256.).r*.34+ice.r*.15+fleck.g*.06,rough=(fleck.b-.5)*.19+(ice.r-.5)*.134;
+     vec3 snowCol=min(vec3(.79,.85,.94)*(.8+.3*sn+rough*.75),vec3(.93));
+     // Creases drawn into the models stay visible.
+     snowCol*=mix(1.,clamp(dot(b,vec3(.3,.5,.2))/.86,.55,1.04),made*.7);
+     diffuseColor.rgb=mix(b,snowCol,fwSnow);
+     vec2 wa=vec2(WINDX,WINDZ),wc=vec2(-wa.y,wa.x);float al=dot(sp,wa),ac=dot(sp,wc);
+     vec2 rq=vec2(al*2.2,ac*.45),sq=vec2(al*.42,ac*1.9);
+     vec3 r0=vec3(fwLat(rq).b,fwLat(rq+vec2(.05,0.)).b,fwLat(rq+vec2(0.,.05)).b);
+     vec3 s0=vec3(fwLat(sq+19.).g,fwLat(sq+vec2(19.05,19.)).g,fwLat(sq+vec2(19.,19.05)).g);
+     vec3 c0=vec3(fwLat(sp*2.3+5.).r,fwLat(sp*2.3+vec2(5.05,5.)).r,fwLat(sp*2.3+vec2(5.,5.05)).r);
+     vec2 rg=(r0.yz-r0.x)*.22,sg=(s0.yz-s0.x)*.7;
+     vec2 slope=wa*(rg.x*2.2+sg.x*.42)+wc*(rg.y*.45+sg.y*1.9)+(c0.yz-c0.x)*20.*.045;
+     // The rim of a patch is rounded: it bends down where the layer ends.
+     vec3 sN=normalize(fwN-vec3(slope.x,0.,slope.y)*fwSnow+vec3(0.,.25*fwSnow*(1.-made),0.));
+     normal=normalize(mat3(viewMatrix)*sN);
+     vec2 gq=sp*18.,gc=floor(gq);vec4 gh=textureLod(fwRand,(gc+floor(gc/256.)*vec2(37.,91.)+.5)/256.,0.);
+     float px=max(length(fwidth(gq)),.02);
+     fwGlint=(1.-smoothstep(.1,.1+px,length(fract(gq)-.25-.5*gh.xy)))*step(.7,gh.z)*fwSnow*(1.-smoothstep(.9,1.8,px));
+     fwGlintN=normalize(mat3(viewMatrix)*normalize(vec3((gh.w-.5)*1.5,1.,(gh.y-.5)*1.5)));
+     ${kind==='standard'?'roughnessFactor=mix(roughnessFactor,1.,fwSnow);metalnessFactor*=1.-fwSnow;':''}
+     ${kind==='phong'?'specularStrength*=1.-.95*fwSnow;':''}
+    }
    }
-  }`;
+  }`.replace('WINDX',wind(0)).replace('WINDZ',wind(1));
  // Detail maps: a vertical projection along the face for walls, top-down for
  // roofs. Only modulates the authored vertex colours and bends the normal.
  const CHIMNEY=[0x884a39,0xb47c62,0x64382d].map(lin);
@@ -166,16 +217,16 @@ var Materials=(()=>{
    .replace('#include <project_vertex>','#include <project_vertex>'+VERT_WORLD);
   shader.fragmentShader=FRAG_HEAD+`uniform sampler2D fwAsphalt,fwSiding,fwShingles,fwBricks,fwRust;\n`+shader.fragmentShader;
  }
- const GLINT_OUT=`outgoingLight+=fwGlint*reflectedLight.directDiffuse*5.;\n#include <opaque_fragment>`;
+ const GLINT_OUT='#include <opaque_fragment>';
 
  function snowify(mat,opts={}){
   if(!mat||sigs.get(mat)?.includes('snow'))return mat;
-  const kind=kindOf(mat),amount=opts.amount||'fwSnowCover',detail=opts.detail||'',wind=!!opts.wind;
-  patch(mat,'snow'+(detail?'-'+detail:'')+(wind?'-wind':''),function(shader){
-   common(shader,wind);
+  const kind=kindOf(mat),amount=opts.amount||'fwSnowCover',modelled=opts.modelled??true,detail=opts.detail||'',wind=!!opts.wind;
+  patch(mat,'snow'+(detail?'-'+detail:'')+(wind?'-wind':'')+'-'+modelled+amount,function(shader){
+   common(shader,wind);snowLight(shader,kind);
    const extra=detail==='house'?HOUSE_DETAIL:detail==='props'?PROPS_DETAIL:'';
    shader.fragmentShader=shader.fragmentShader
-    .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+WORLD_N+extra+snowBlock(amount,kind))
+    .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+WORLD_N+extra+snowBlock(amount,kind,modelled))
     .replace('#include <opaque_fragment>',GLINT_OUT);
   });
   if(wind)mat.userData.fwWind=true;
@@ -218,7 +269,7 @@ var Materials=(()=>{
  const SKY_HEAD='uniform mat4 modelMatrix;uniform vec3 fwSkyLow,fwSkyHigh,fwSkyFrost,fwBulbs[2];uniform vec2 fwBulbPower;uniform float fwLoad,fwRime;\n';
  const own=new WeakMap(); // material -> private uniforms
  function paintCompile(shader){
-  const u=own.get(this);common(shader,false);Object.assign(shader.uniforms,u);
+  const u=own.get(this);common(shader,false);snowLight(shader,'standard');Object.assign(shader.uniforms,u);
   shader.fragmentShader=SKY_HEAD+shader.fragmentShader
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     ${WORLD_N}
@@ -230,12 +281,12 @@ var Materials=(()=>{
      diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.5+vec3(.05,.045,.04),grime*.55);
      roughnessFactor=mix(roughnessFactor,.85,grime*.6);
     }
-    ${snowBlock('fwLoad*(.45+.55*fwSnowCover)','standard')}`)
+    ${snowBlock('fwLoad*(.45+.55*fwSnowCover)','standard',false)}`)
    .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n material.clearcoat*=1.-fwSnow;\n#endif')
    .replace('#include <opaque_fragment>',reflect('.07')+'\n'+GLINT_OUT);
  }
  function trimCompile(shader){
-  const u=own.get(this);common(shader,false);Object.assign(shader.uniforms,u);
+  const u=own.get(this);common(shader,false);snowLight(shader,'phong');Object.assign(shader.uniforms,u);
   shader.fragmentShader=SKY_HEAD+shader.fragmentShader
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     ${WORLD_N}
@@ -253,7 +304,7 @@ var Materials=(()=>{
      diffuseColor.rgb=mix(b,vec3(.52,.6,.68)*(.85+.3*ridge),fwFrost*.88);
      specularStrength*=1.-.7*fwFrost;
     }
-    ${snowBlock('fwLoad*(.45+.55*fwSnowCover)','phong')}`)
+    ${snowBlock('fwLoad*(.45+.55*fwSnowCover)','phong',false)}`)
    .replace('#include <opaque_fragment>',reflect('mix(.22,.31,smoothstep(.001,.027,diffuseColor.b-diffuseColor.r))*smoothstep(.68,1.93,body.y)')+'\n'+GLINT_OUT);
  }
  const vehicles=[];
@@ -343,6 +394,7 @@ var Materials=(()=>{
   }
  }
  function release(root){
+  root.userData.skin?.skeleton.dispose(); // frees its bone texture
   const a=actors.get(root);if(!a)return;
   actors.delete(root);
   for(const [c] of a.mats){

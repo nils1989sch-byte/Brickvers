@@ -182,7 +182,7 @@ var Autos=(()=>{
    const mat=new T.MeshStandardMaterial({map:texture(name),roughness:.55,metalness:.08});
    mat.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',REPAINT('vColor',d.lum.toFixed(3))).replace('#include <color_fragment>','');};
    mat.customProgramCacheKey=()=>'auto-'+d.lum;
-   if(typeof Materials!=='undefined')Materials.snowify(mat,{amount:'.55+.45*fwSnowCover'});
+   if(typeof Materials!=='undefined')Materials.snowify(mat,{amount:'.55+.45*fwSnowCover',modelled:false});
    t.body=new T.InstancedMesh(whole(name),mat,n);t.body.instanceColor=new T.InstancedBufferAttribute(new Float32Array(n*3),3);
    t.caps=CAP.map(k=>new T.InstancedMesh(cap(name,k),Props.snowMat,n));
    t.shell=new T.InstancedMesh(shell(name),HIDDEN,n);

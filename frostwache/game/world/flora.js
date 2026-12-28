@@ -1,5 +1,5 @@
 /* Winter foliage. A deterministic seed makes the same species shareable by
-   every instance, with no textures, scene nodes or per-frame tessellation. */
+   every instance, with one shared atlas (art/trees.py), no scene nodes or per-frame tessellation. */
 (() => {
  'use strict';
  const T=THREE, V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z), tau=Math.PI*2;
@@ -9,17 +9,25 @@
  const rgb=(hex,k=1)=>new T.Color(hex).multiplyScalar(k);
  const tint=(color,k)=>color.clone().multiplyScalar(k);
  const cached=new Map();
- const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+ // Atlas quarters: fir bough, spruce bough / snow pad, bark. WHITE is the opaque
+ // middle of the pad, for parts without a texture.
+ const WHITE=[.25,.75],atlas=new T.Texture();
+ atlas.colorSpace=T.SRGBColorSpace;atlas.flipY=false;atlas.anisotropy=4;
+ if(typeof Image!=='undefined'){const im=new Image();im.onload=()=>{atlas.image=im;atlas.needsUpdate=true;};im.src='assets/textures/fir.webp';}
+ const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,map:atlas,alphaTest:.42});
+ // Needles are thin: raise alpha in small mip levels or distant firs go bald.
+ mat.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+  {vec2 fx=dFdx(vMapUv)*1024.,fy=dFdy(vMapUv)*1024.;diffuseColor.a*=1.+.38*max(0.,.5*log2(max(dot(fx,fx),dot(fy,fy))));}`);};
  // Branches sway in the wind (materials.js); rocks share the snow layer only.
- const stillMat=mat.clone();
- if(typeof Materials!=='undefined'){Materials.snowify(mat,{wind:true,amount:'fwSnowCover*.5'});Materials.snowify(stillMat);}
- let seed,pos,norm,col,idx;
+ const stillMat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+ if(typeof Materials!=='undefined'){Materials.snowify(mat,{wind:true,amount:'fwSnowCover*.55',modelled:'tinted'});Materials.snowify(stillMat);}
+ let seed,pos,norm,col,idx,tex;
  function rnd(a=0,b=1) {
    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
    return a+(b-a)*seed/4294967296;
  }
- function vertex(p,n,c) {
-   pos.push(p.x,p.y,p.z);norm.push(n.x,n.y,n.z);col.push(c.r,c.g,c.b);
+ function vertex(p,n,c,u=WHITE[0],v=WHITE[1]) {
+   pos.push(p.x,p.y,p.z);norm.push(n.x,n.y,n.z);col.push(c.r,c.g,c.b);tex.push(u,v);
    return pos.length/3-1;
  }
  function tri(a,b,c,ca,cb=ca,cc=ca) {
@@ -31,14 +39,14 @@
    const axis=b.clone().sub(a).normalize();
    const side=Math.abs(axis.y)>.99999?V(1):V(axis.z,0,-axis.x).normalize();
    const upper=axis.clone().cross(side);
-   const p=[],q=[],phase=rnd(0,tau);
+   const p=[],q=[],phase=rnd(0,tau),len=a.distanceTo(b),v0=.53+(pos.length%97)/97*.2,dv=Math.min(.24,len*.16),bark2=sides>3?2.3:1;
    for(let j=0;j<sides;j++){
      const angle=phase+j*tau/sides;
      const n=side.clone().multiplyScalar(Math.cos(angle)).addScaledVector(upper,Math.sin(angle));
-     const bark=tint(color,rnd(.67,1.17));
+     const bark=tint(color,rnd(.67,1.17)*bark2),u=.52+.44*Math.abs(2*j/sides-1),uv=sides>3?w=>[u,v0+w]:()=>WHITE;
      if(snow>0&&n.y>.16)bark.lerp(rgb(0xf1f6ff),Math.min(1,(n.y-.16)*snow));
-     p.push(vertex(add(a,n,r),n,bark));
-     q.push(vertex(add(b,n,s),n,tint(bark,1.04)));
+     p.push(vertex(add(a,n,r),n,bark,...uv(0)));
+     q.push(vertex(add(b,n,s),n,tint(bark,1.04),...uv(dv)));
    }
    for(let j=0;j<sides;j++){
      const k=(j+1)%sides;
@@ -77,70 +85,42 @@
    const head=vertex(add(center,V(0,ry,0)),V(0,1),top);
    for(let j=0;j<sides;j++)idx.push(rows[4][(j+1)%sides],rows[4][j],head);
  }
- // kind: false = tall pine, true = short pine, 2 = narrow blue-green spruce.
+ // One bough: a drooping sheet of needles, a second one hanging below the stem
+ // for depth, and a cushion of snow on top. uv: quarter of the atlas.
+ function bough(y,az,length,rise,fall,spruce,load,shade){
+   const D=radial(az,1),S=radial(az+Math.PI/2,1),half=length*(spruce?.5:.54),q=spruce?.5:0,flip=rnd()<.5?-1:1;
+   const at=(u,v,h=0)=>{const x=.04+length*u;return D.clone().multiplyScalar(x).addScaledVector(S,v*half).add(V(0,y+rise*u-fall*u*u-Math.abs(v)*half*(.16+.34*u)+h,0));};
+   const up=(u,v)=>{const n=D.clone().multiplyScalar(.3+.35*u).addScaledVector(S,v*.75);n.y=1;return n.normalize();};
+   const sheet=(rows,cols,point,normal,color,uv)=>{
+     const base=[];
+     for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++){const u=i/rows,v=2*j/cols-1;base.push(vertex(point(u,v),normal(u,v),color(u,v),...uv(u,v)));}
+     for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){const k=i*(cols+1)+j;quad(base[k],base[k+1],base[k+cols+1],base[k+cols+2]);}
+   };
+   const needles=(u,v)=>rgb(spruce?0xdcf0ff:0xffffff,shade*(.5+.62*u)*(1-.12*Math.abs(v)));
+   sheet(3,2,(u,v)=>at(u,v),up,needles,(u,v)=>[q+.5*Math.min(.995,Math.max(.005,u)),.25+.245*v*flip]);
+   sheet(2,1,(u,v)=>at(u,0,-(v+1)*.5*half*.8*(1-.45*u)),(u,v)=>{const n=up(u,0);n.y=.45;return n.normalize();},(u,v)=>rgb(0xbfd0c8,shade*(.42+.35*u)),(u,v)=>[q+.5*Math.min(.995,Math.max(.005,u)),.25+.22*(v+1)*.5]);
+   if(load>.12){
+     const w=.5+.42*load,thick=half*(.1+.26*load);
+     const mound=(u,v)=>(1-v*v*.96)*Math.min(1,u*5+.25)*Math.min(1,(1-u)*4.5+.12);
+     sheet(4,4,(u,v)=>at(.06+u*.9*w,v*.93,mound(u,v)*thick+.012),(u,v)=>{const n=up(u,v*1.5);n.addScaledVector(D,(u-.45)*.7);return n.normalize();},
+       (u,v)=>rgb(0xffffff,.86+.14*mound(u,v)),(u,v)=>[.5*Math.min(.99,.01+u),.75+.245*v*flip]);
+   }
+ }
+ // kind: false = tall fir, true = short bushy fir, 2 = narrow blue-green spruce.
  function pine(short){
-   const spruce=short===2;
-   const height=spruce?9.4:short?6:8, width=spruce?1.38:short?1.64:1.96, trunk=spruce?.19:short?.16:.208;
-   const dark=rgb(spruce?0x1a3a3c:short?0x264f45:0x173b38);
-   const needle=rgb(spruce?0x3b5a5c:short?0x456358:0x33554d);
-   const levels=spruce?13:short?10:11, low=spruce?.7:short?1.12:1.56;
-   tube(V(0,-.45),V(0,height-.15),trunk,.021,rgb(0x513a2f),9);
-   for(let l=0;l<levels;l++) {
-     const f=l/levels, y=low+(height-low)*(1-Math.pow(1-f,1.14));
-     const count=l<levels-4?6:l<levels-2?5:4;
-     const offset=l*2.39+rnd(0,.27);
+   const spruce=short===2,height=spruce?9.6:short?6.1:8.3,width=spruce?1.5:short?1.95:2.3,trunk=spruce?.17:short?.15:.2;
+   tube(V(0,-.45),V(0,height-.3),trunk,.02,rgb(0x5a4436),8);
+   const levels=spruce?17:short?11:14,low=spruce?.55:short?.5:1.05;
+   for(let l=0;l<levels;l++){
+     const f=l/(levels-1),y=low+(height-.42-low)*(1-Math.pow(1-f,1.12)),count=f<.55?6:f<.85?5:4;
      for(let j=0;j<count;j++){
-       const az=offset+j*tau/count+rnd(-.19,.19);
-       const D=radial(az,1),S=radial(az+Math.PI/2,1);
-       const length=width*Math.pow(1-f,.64)*rnd(.79,1.16);
-       const breadth=length*rnd(.18,.275)+.125;
-       const start=y+rnd(-.17,.17);
-       const fall=length*rnd(.26,.65)-f*.12;
-       const sweep=rnd(-.18,.18),snowWeight=rnd();
-       const white=rgb(0xeff6ff,rnd(.79,1.04));
-       const blue=rgb(0x95acbe,rnd(.76,1));
-       const density=.62+.38*f;
-       const bough=(u,v,h)=>D.clone().multiplyScalar(length*u)
-          .addScaledVector(S,breadth*v+sweep*length*u*u)
-          .add(V(0,start-fall*u+.24*length*u*(u-1)+h,0));
-       const rows=[], skirts=[], depths=[];
-       for(let i=0;i<5;i++){
-         const u=i*.25,w=[.18,.79,1,.77,.235][i]*rnd(.69,1.23);
-         const row=[], skirt=[];
-         const peak=breadth*(.11+.42*w)*rnd(.55,1.25);
-         for(let p=-2;p<=2;p++){
-           const v=p*.5,edge=Math.abs(v), cap=peak*(1-1.23*edge**2);
-           const loc=bough(u+edge*rnd(-.092,.092),w*v*rnd(.72,1.21),cap+rnd(-.115,.115)*breadth);
-           const n=S.clone().multiplyScalar(v*1.5).addScaledVector(D,fall/length+.4*(u-.5));
-           n.y=1.08-edge*.84;n.addScaledVector(D,rnd(-.27,.27));n.normalize();
-           const snow=snowWeight>(spruce?.1:short?.28:.19)||l>levels-4;
-           const c=snow?mix(white,blue,edge**3):mix(needle,dark,edge);
-           c.multiplyScalar((.54+.46*Math.min(1,u*2.2))*density*rnd(.67,1.15));
-           row.push(vertex(loc,n,c));
-           if(edge===1)skirt.push(loc);
-         }
-         if(i)for(let k=0;k<4;k++)quad(rows[i-1][k],rows[i-1][k+1],row[k],row[k+1]);
-         rows.push(row);skirts.push(skirt);
-         depths.push(bough(u,0,-(.2+.42*w)*breadth));
-       }
-       // Drooping branchlets under the cushions form a serrated, open edge.
-       for(let i=0;i<4;i++)for(let side=0;side<2;side++){
-         const sign=side?1:-1;
-         const a=skirts[i][side],b=skirts[i+1][side],c=depths[i],e=depths[i+1];
-         const tip=add(mix(a,b,.78),S,sign*rnd(.15,.43)*breadth);
-         tip.addScaledVector(D,rnd(.07,.41)*breadth);tip.y-=breadth*rnd(.24,.56);
-         const inside=tint(dark,.6+.5*f);
-         tri(a,b,c,needle,dark,inside);tri(c,b,e,inside,dark,inside);
-         tri(a,b,tip,needle,needle,snowWeight>.16?blue:needle);
-         const tail=add(mix(b,e,.44),D,breadth*rnd(.21,.56));
-         tail.y-=breadth*rnd(.12,.43);
-         tri(b,c,tail,needle,inside,tint(needle,.82));
-       }
+       const az=l*2.39+j*tau/count+rnd(-.24,.24),length=(width*Math.pow(1-f,.78)+.3)*rnd(.8,1.14);
+       const top=f>.72,load=rnd()<.3?0:rnd(.25,1);
+       bough(y+rnd(-.13,.13),az,length,length*(top?.5:.16)*rnd(.7,1.2),length*(top?.42:.56)*rnd(.8,1.2),spruce,load,rnd(.78,1.12)*(.8+.3*f));
      }
    }
-   // The leader projects above the youngest radial branches.
-   tube(V(0,height-.83),V(0,height),.125,0,dark,6);
-   drift(V(0,height-.24),.108,.225,.086,needle,rgb(0xf0f6ff),6);
+   for(let j=0;j<4;j++)bough(height-.42,j*tau/4+.4,.42,.5,.12,spruce,j%2?.7:0,1.1);
+   tube(V(0,height-.4),V(0,height+.12),.03,0,rgb(0x3f5a3a),4,1.4);
  }
  function hardwood(birch){
    const height=birch?6:7, trunk=birch?.105:.19;
@@ -264,15 +244,16 @@
  function create(key,build){
    if(!cached.has(key)){
      seed=184071+key*761;
-     pos=[];norm=[];col=[];idx=[];
+     pos=[];norm=[];col=[];idx=[];tex=[];
      build();
      const g=new T.BufferGeometry();
      g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
      g.setAttribute('normal',new T.Float32BufferAttribute(norm,3));
      g.setAttribute('color',new T.Float32BufferAttribute(col,3));
+     g.setAttribute('uv',new T.Float32BufferAttribute(tex,2));
      g.setIndex(idx);g.computeBoundingSphere();g.computeBoundingBox();
      cached.set(key,g);
-     pos=norm=col=idx=null;
+     pos=norm=col=idx=tex=null;
    }
    const m=new T.Mesh(cached.get(key),key===6?stillMat:mat);
    m.castShadow=key!==4;m.receiveShadow=true;

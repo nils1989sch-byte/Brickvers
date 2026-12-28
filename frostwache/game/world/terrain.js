@@ -539,6 +539,7 @@ function makeTerrain(scene,snow,low){
  coverMap.magFilter=coverMap.minFilter=T.LinearFilter;coverMap.needsUpdate=true;
  const latticeMap=new T.DataTexture(LATTICE,256,256,T.RGBAFormat);
  latticeMap.wrapS=latticeMap.wrapT=T.RepeatWrapping;latticeMap.magFilter=latticeMap.minFilter=T.LinearFilter;latticeMap.needsUpdate=true;
+ if(typeof Materials!=='undefined'){Materials.uniforms.fwRand.value=noise;Materials.uniforms.fwLattice.value=latticeMap;}
  const uniforms={...Roads.uniforms(T),
   contactMap:{value:contacts.tex},contactOrigin:{value:contacts.origin},
   coverMap:{value:coverMap},latticeMap:{value:latticeMap},bermMap:{value:bermMap},

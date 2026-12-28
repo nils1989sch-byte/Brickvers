@@ -188,7 +188,45 @@
     };
   }
 
+  function zombieMotion(type,hip,torso,head,limbs,arms){
+    return (phase,speed,shoot=0,reload=0)=>{
+      const stride=Math.sin(phase), run=.76, sway=Math.sin(phase+.3*type), load=Math.sin(PI*reload);
+      hip.position.y=.909-.037*speed*(1-Math.abs(Math.cos(phase)))-.004*Math.sin(phase*.5);
+      hip.rotation.z=-sway*speed*.091;
+      torso.rotation.x=.24+.055*type+.1*speed-.095*shoot+.045*load;
+      torso.rotation.y=.097*stride*speed;
+      head.rotation.x=.12-.045*speed+.2*load;
+      head.rotation.z=Math.sin(type*2.7)*.267;
+      head.rotation.y=-torso.rotation.y;
+      for(const {s,thigh,shin} of limbs){
+        const bend=Math.max(0,-s*Math.cos(phase));
+        thigh.rotation.x=-.145+speed*run*(stride*.645*s-.32*bend);
+        shin.rotation.x=.266+speed*run*(.12+.921*bend);
+      }
+      for(const {s,sleeve,fore} of arms){
+        sleeve.rotation.x=-.86-.48*Math.sin(type+s*2)-.48*stride*s*speed-.66*shoot;
+        sleeve.rotation.z=.173*s+.087*sway;
+        if(fore)fore.rotation.x=-.42-.2*Math.sin(type*1.7+s)-.12*stride*s*speed;
+      }
+    };
+  }
+  // The scanned zombie: the same limb groups, one skinned mesh instead of parts.
+  function walker(type){
+    const root=group(),hip=group(root,0,.91,0),torso=group(hip),head=group(torso,0,.62,.034),limbs=[],arms=[],upper=group(torso,0,.485,0);
+    for(const s of sides){
+      const thigh=group(hip,.11*s,0,0),shin=group(thigh,0,-thighLength,0),sleeve=group(upper,s*.205,0,0),fore=group(sleeve,s*.05,-.245,0);
+      limbs.push({s,thigh,shin,boot:null});arms.push({s,sleeve,fore});
+    }
+    const [L,R]=limbs[0].s<0?[0,1]:[1,0];
+    root.userData.skin=Zombie.mesh(root,[hip,torso,head,arms[L].sleeve,arms[R].sleeve,arms[L].fore,arms[R].fore,limbs[L].thigh,limbs[R].thigh,limbs[L].shin,limbs[R].shin],type);
+    root.scale.setScalar([1,.98,1.05,.945,1.11][type]);
+    root.userData.animate=zombieMotion(type,hip,torso,head,limbs,arms);root.userData.animate(0,0);
+    root.userData.rig={hip,torso,head,upper,legs:limbs,arms};
+    return root;
+  }
+
   function person(type=0){
+    if(type>0&&typeof Zombie!=='undefined'&&Zombie.on)return walker(type);
     const hero=type===0, [coat,seam,pants,skin,hair]=palettes[type];
     const red=0xbd2722,blood=0x601d20, webbing=0x786948, leather=0x383128;
     const root=group(),hip=group(root,0,.91,0),torso=group(hip),head=group(torso,0,.62,.034);
@@ -329,25 +367,7 @@
     }
     const scale=[1,.98,1.05,.945,1.11][type];
     root.scale.setScalar(scale);
-    root.userData.animate=hero?heroMotion(hip,torso,head,upper,scarf,limbs):(phase,speed,shoot=0,reload=0)=>{
-      const stride=Math.sin(phase), run=.76, sway=Math.sin(phase+.3*type), load=Math.sin(PI*reload);
-      hip.position.y=.909-.037*speed*(1-Math.abs(Math.cos(phase)))-.004*Math.sin(phase*.5);
-      hip.rotation.z=-sway*speed*.091;
-      torso.rotation.x=.24+.055*type+.1*speed-.095*shoot+.045*load;
-      torso.rotation.y=.097*stride*speed;
-      head.rotation.x=.12-.045*speed+.2*load;
-      head.rotation.z=Math.sin(type*2.7)*.267;
-      head.rotation.y=-torso.rotation.y;
-      for(const {s,thigh,shin} of limbs){
-        const bend=Math.max(0,-s*Math.cos(phase));
-        thigh.rotation.x=-.145+speed*run*(stride*.645*s-.32*bend);
-        shin.rotation.x=.266+speed*run*(.12+.921*bend);
-      }
-      for(const {s,sleeve} of arms){
-        sleeve.rotation.x=-.86-.48*Math.sin(type+s*2)-.48*stride*s*speed-.66*shoot;
-        sleeve.rotation.z=.173*s+.087*sway;
-      }
-    };
+    root.userData.animate=hero?heroMotion(hip,torso,head,upper,scarf,limbs):zombieMotion(type,hip,torso,head,limbs,arms);
     root.userData.animate(0,0);
     // Limb groups for ragdolls (physics.js). Child order stays untouched.
     root.userData.rig={hip,torso,head,upper,legs:limbs,arms};

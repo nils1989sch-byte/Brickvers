@@ -17,3 +17,7 @@ Each file was repacked for the game (downscaled, re-encoded):
   G = normal map X (OpenGL convention), B = normal map Y
 The shaders use them only as subtle detail (albedo and normal modulation) on
 top of the vertex colours; the colours of the game remain the authored ones.
+
+fir.webp is composed by art/trees.py from the CC0 model "Fir Tree 01" by
+Poly Haven (https://polyhaven.com/a/fir_tree_01): needle sprigs arranged into
+two boughs, a snow pad and bark. It keeps its own colours.

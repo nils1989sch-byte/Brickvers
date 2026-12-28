@@ -379,12 +379,15 @@ const Swarm=(()=>{
   g.boundingSphere=new T.Sphere(new T.Vector3(),1e6);
   return g;
  }
+ const MODEL=typeof Zombie!=='undefined'&&Zombie.on;
+ // The scanned zombie blends two limbs per vertex, the simple figure has one.
  const HEADER=`
- attribute vec2 limb;attribute vec4 pose;attribute vec4 look;
+ ${MODEL?'attribute vec3 limb;varying vec3 vTone;':'attribute vec2 limb;'}attribute vec4 pose;attribute vec4 look;
  vec3 turnX(vec3 p,vec3 o,float a){float c=cos(a),s=sin(a);p-=o;return vec3(p.x,p.y*c-p.z*s,p.y*s+p.z*c)+o;}
  // pose: phase, stride, reach (arms up), fallen;  look: coat colour, seed
- vec3 posed(vec3 p,bool dir){
-  float id=limb.x,k=sin(pose.x),swing=k*pose.y,up=pose.z,q=look.w;
+ vec3 limbOf(float id,vec3 p,bool dir){
+  if(id>9.5){if(!dir)p.y+=.03*abs(sin(pose.x))*pose.y;return p;}
+  float k=sin(pose.x),swing=k*pose.y,up=pose.z,q=look.w;
   vec3 z0=vec3(0.);
   if(id>5.5){
    float side=id<7.5?1.:-1.,sg=swing*side,x=.105*-side;
@@ -392,10 +395,10 @@ const Swarm=(()=>{
    if(id==7.||id==9.)p=turnX(p,dir?z0:vec3(x,.48,0.),bend);
    p=turnX(p,dir?z0:vec3(x,.88,0.),-sg*.72-.3*up*(q>.5?side:-side)-.04);
   }else if(id>1.5){
-   float side=id<3.5?1.:-1.,sg=swing*side,x=.235*-side;
+   float side=id<3.5?1.:-1.,sg=swing*side,x=.21*-side;
    float claw=sin(pose.x*1.3+side*1.7+q*9.);
    float lift=mix(.55+.75*fract(q*7.3+side*.21)+.16*sg,2.55+.42*claw,up)*(1.-.75*pose.w);
-   if(id==3.||id==5.)p=turnX(p,dir?z0:vec3(x,1.14,0.),-(.28+.3*q)*(1.-up)-.35*up*(.5+.5*claw));
+   if(id==3.||id==5.)p=turnX(p,dir?z0:vec3(x,1.15,0.),-(.28+.3*q)*(1.-up)-.35*up*(.5+.5*claw));
    p=turnX(p,dir?z0:vec3(x,1.4,0.),-lift);
   }else if(id>.5)p=turnX(p,dir?z0:vec3(0.,1.46,0.),.18*sin(q*20.)-.35*up);
   // The trunk sways and hunches above the hips.
@@ -403,18 +406,22 @@ const Swarm=(()=>{
   else if(!dir)p.y+=.03*abs(k)*pose.y;
   return p;
  }
+ vec3 posed(vec3 p,bool dir){return ${MODEL?'limb.z>.995?limbOf(limb.x,p,dir):mix(limbOf(limb.y,p,dir),limbOf(limb.x,p,dir),limb.z)':'limbOf(limb.x,p,dir)'};}
 `;
  function dress(m,depth){
   m.onBeforeCompile=s=>{
    s.vertexShader=HEADER+s.vertexShader.replace('#include <begin_vertex>','vec3 transformed=posed(position,false);');
-   if(!depth)s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=posed(normal,true);')
+   if(MODEL&&!depth){
+    s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=posed(normal,true);vTone=(1.05+.6*fract(look.w*7.7))*mix(vec3(1.),look.rgb*2.6,.22);');
+    s.fragmentShader='varying vec3 vTone;\n'+s.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n diffuseColor.rgb*=vTone;');
+   }else if(!depth)s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=posed(normal,true);')
     .replace('#include <color_vertex>','#include <color_vertex>\n vColor.rgb*=mix(vec3(1.),look.rgb,limb.y);vColor.rgb=mix(vColor.rgb*(.8+.4*look.w),vec3(.62,.68,.76),smoothstep(.55,1.,normalize(normal).y)*.42*limb.y);');
   };
   m.customProgramCacheKey=()=>'swarm-'+depth;
   return m;
  }
  function crowd(fine,cap){
-  const m=new T.InstancedMesh(figure(fine),dress(new T.MeshLambertMaterial({vertexColors:true}),false),cap);
+  const m=new T.InstancedMesh(MODEL?Zombie.crowd(fine?1:2):figure(fine),dress(new T.MeshLambertMaterial(MODEL?{map:Zombie.texture(fine?1:2)}:{vertexColors:true}),false),cap);
   for(const n of ['pose','look'])m.geometry.setAttribute(n,new T.InstancedBufferAttribute(new Float32Array(cap*4),4).setUsage(T.DynamicDrawUsage));
   m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.customDepthMaterial=dress(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}),true);
   m.castShadow=m.receiveShadow=true;m.frustumCulled=false;m.count=0;v.scene.add(m);return m;
@@ -464,7 +471,7 @@ const Swarm=(()=>{
  }
  function start(n=1500){
   S.on=true;S.wanted=n;
-  if(!built){built=true;S.barrels=county.arena(AT.x,AT.z);survey();near=crowd(true,320);far=crowd(false,MAX);}
+  if(!built){built=true;S.barrels=county.arena(AT.x,AT.z);survey();near=crowd(true,MODEL?220:320);far=crowd(false,MAX);}
   reset();
  }
  // Called at the end of reset(): everybody and everything back to its place.

@@ -42,7 +42,7 @@ var Horde=(()=>{
   m.traverse(o=>{
    if(!o.isMesh||!o.material)return;
    const id=kind+':'+o.material.uuid;
-   if(!tinted.has(id)){const c=o.material.clone();c.color.setHex(t.tint);tinted.set(id,c);}
+   if(!tinted.has(id)){const c=o.material.clone();c.color.setHex(t.tint);if(o.isSkinnedMesh)c.color.lerp(new THREE.Color(0xffffff),.6);tinted.set(id,c);}
    o.material=tinted.get(id);
   });
   return m;

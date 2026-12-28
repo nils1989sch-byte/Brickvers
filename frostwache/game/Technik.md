@@ -130,3 +130,10 @@ Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft
 - **Bewegung:** Eine einzige Suche vom Spieler aus (Zellen von 0,6 m, Klettern kostet extra) gilt für alle. Im Freien laufen sie direkt auf den Spieler zu, damit sie von allen Seiten kommen.
 - **Haufen:** Wer vor einer zu hohen Wand steht, bleibt stehen und wird zur Stufe. Jede Lage hebt die Zelle um 0,56 m, bis der Haufen die Dachkante erreicht. Schüsse und Explosionen reißen Lücken, und steile Nachbarn rutschen nach. Verlässt der Spieler das Dach, löst sich der Haufen auf.
 - **Leistung:** Etwa 1,7 ms Rechenzeit je Bild für 1.500 Infizierte (gemessen in Node). Fällt die Bildrate länger unter etwa 27 Bilder je Sekunde, verkleinert das Spiel die Menge und meldet das.
+
+## Version 16: Zombiemodell, Tannen und einheitlicher Schnee
+
+- **Zombie:** Das Meshy-Modell „The Hollow Walker“ kam ohne Skelett in T-Pose. art/zombie/prep.py senkt die Arme, berechnet Gewichte für elf Knochen und erzeugt drei Stufen (3.600, 1.300 und 420 Dreiecke) mit eigener Textur. Eine Figur braucht einen Zeichenaufruf statt acht. Laufen, Treffer, Auflösen und Ragdoll nutzen dieselben Gliedergruppen wie vorher.
+- **Schnee:** Dächer, Autos, Bäume und Requisiten haben Farbe, Windriffel, blaues Streulicht und Kristallglitzern des Bodens.
+- **Tannen:** Äste mit echten Zweigtexturen, eine zweite hängende Lage für Tiefe und gewölbte Schneepolster. Stämme tragen eine Rindentextur.
+- **Kosten (SwiftShader, weitester Zoom):** Pinebrook 469 Zeichenaufrufe und 0,96 Mio. Dreiecke, Wald 67 und 0,78 Mio., Horde mit 1.500 Infizierten 337 und 4,6 Mio.

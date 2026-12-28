@@ -28,6 +28,8 @@ def test_controls(browser, offline=False):
         page.add_init_script(freeze)
         page.goto('http://127.0.0.1:3000/?start=spiel')
     page.wait_for_selector('#loader', state='hidden', timeout=60000)
+    if offline: # the single file has no address to skip the start screen with
+        page.tap('#playStory')
     session = page.context.new_cdp_session(page)
 
     def send(event, *points):
