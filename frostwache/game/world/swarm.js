@@ -424,7 +424,10 @@ const Swarm=(()=>{
   const m=new T.InstancedMesh(MODEL?Zombie.crowd(who,fine?1:2):figure(fine),dress(new T.MeshLambertMaterial(MODEL?{map:Zombie.texture(who,fine?1:2)}:{vertexColors:true}),false),cap);
   for(const n of ['pose','look'])m.geometry.setAttribute(n,new T.InstancedBufferAttribute(new Float32Array(cap*4),4).setUsage(T.DynamicDrawUsage));
   m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.customDepthMaterial=dress(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}),true);
-  m.castShadow=m.receiveShadow=true;m.frustumCulled=false;m.count=0;v.scene.add(m);return m;
+  m.castShadow=m.receiveShadow=true;m.frustumCulled=false;m.count=0;v.scene.add(m);
+  // The far crowd throws shadows in the sun only, not in every lamp's own map.
+  if(!fine){let n=0;m.onBeforeShadow=(r,o,c,lamp)=>{n=m.count;if(lamp.isPerspectiveCamera)m.count=0;};m.onAfterShadow=()=>{m.count=n;};}
+  return m;
  }
  // One mesh per model and level of detail; near[w] and far[w] by body number.
  const CREW=MODEL?Zombie.crew:[0];

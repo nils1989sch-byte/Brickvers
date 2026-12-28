@@ -48,7 +48,7 @@ const sites=[
  {id:'bunker',x:-1195,z:-668,hw:9,hd:9,blend:12,snow:.5},
  {id:'tower',x:-236,z:946,hw:8,hd:8,blend:26,rise:2.2,snow:.6},
  {id:'church',x:-1096,z:742,hw:28,hd:22,blend:22,snow:.6},
- {id:'plane',x:-480,z:-762,hw:16,hd:9,blend:18,snow:.5}
+ {id:'plane',x:-480,z:-762,hw:23,hd:21,blend:24,snow:.5}
 ];
 for(const s of sites)s.y=naturalY(s.x,s.z)+(s.rise||0);
 const site=id=>sites.find(s=>s.id===id);

@@ -30,7 +30,10 @@ var Zombie=(()=>{
  function texture(who,i){
   const id=who*3+i;if(maps[id])return maps[id];
   const t=maps[id]=new T.Texture();t.colorSpace=T.SRGBColorSpace;t.flipY=false;t.anisotropy=4;
-  if(typeof Image!=='undefined'){const im=new Image();im.onload=()=>{t.image=im;t.needsUpdate=true;};im.src=D[who].lods[i].tex;}
+  if(typeof Image!=='undefined'){
+   const im=new Image();im.src=D[who].lods[i].tex;
+   t.userData.ready=im.decode().catch(()=>{}).then(()=>{t.image=im;t.needsUpdate=true;});
+  }
   return t;
  }
  const material=who=>mats[who]??=new T.MeshStandardMaterial({map:texture(who,0),roughness:.86,side:T.DoubleSide});
@@ -53,9 +56,11 @@ var Zombie=(()=>{
   const m=new T.SkinnedMesh(geometry(who,0),material(who));
   if(!inverse){root.updateMatrixWorld(true);inverse=bones.map(b=>b.matrixWorld.clone().invert());}
   m.bind(new T.Skeleton(bones,inverse),new T.Matrix4());
-  m.castShadow=m.receiveShadow=true;m.frustumCulled=false;root.add(m);return m;
+  m.castShadow=m.receiveShadow=true;root.add(m);
+  // A fixed sphere: lights that do not reach the body skip it in their shadow map.
+  m.boundingSphere=new T.Sphere(new T.Vector3(0,.95,.1),1.5);return m;
  }
  return {on:!!D,mesh,crowd:geometry,texture,pick,crew,names:NAMES,size:who=>D[who].h,
-  // Decode the close-up textures ahead of the first encounter.
-  warm(){for(let w=0;w<NAMES.length;w++)texture(w,0);}};
+  // Decodes the close-up textures ahead of the first encounter.
+  ready:()=>Promise.all(NAMES.map((n,w)=>texture(w,0).userData.ready))};
 })();

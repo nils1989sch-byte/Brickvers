@@ -437,7 +437,7 @@ caseLabel=function(){
  const door=county.up==null&&county.doorAt(player.x,player.z);
  if(door)return indoors()?'Haus verlassen':'Haus betreten';
  const s=county.up!=null&&Climb.above()>2.6?null:reachable();
- return !s?Climb.prompt():s.kind==='pickup'?'Einsteigen':'Einsteigen · '+spec(s).name;
+ return !s?Climb.prompt():s.kind==='pickup'?'Einsteigen':'Einsteigen · '+(s.kind==='van'&&typeof Autos!=='undefined'&&Autos.on&&Autos.pick(s.kind,s.variant).name==='ambulance'?'Krankenwagen':spec(s).name);
 };
 // Friction coefficient of the ground and the class's tyre factor for it.
 function grip(x,z,s=null){
@@ -1496,10 +1496,10 @@ function crowdLOD(f){
  const cam=v.camera;
  if(cam){cam.updateMatrixWorld();viewBox.setFromProjectionMatrix(viewMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));}
  for(const e of enemies){
-  if(e.rag)continue;
+  if(e.rag){if(e.m.userData.skin)e.m.userData.skin.frustumCulled=false;continue;} // its limbs leave the root
   const d=dist(e,f);
   if(cam){
-   viewSphere.center.set(e.x,(e.m.position.y||0)+.9,e.z);
+   viewSphere.center.set(e.x,county.walkY(e.x,e.z)+.9,e.z); // not m.position: that is stale while hidden
    const seen=viewSphere.center.y===viewSphere.center.y&&viewBox.intersectsSphere(viewSphere);
    if(e.m.visible!==seen)e.m.visible=seen;
    if(!seen){e.pose=0;continue;}
@@ -1545,7 +1545,7 @@ function redraw(dt,snap=false){
  v.paint(focus(),car,dt,clock,driving,snap);hud(snap);
 }
 function frame(now){
- const dt=clamp((now-last)/1000,0,.135);last=now;
+ const before=last,dt=clamp((now-last)/1000,0,.135);last=now;
  pollController(dt,now);
  if(!document.hidden&&(mode==='play'||mode==='ready'||mode==='menu')){
   clock+=dt;
@@ -1554,19 +1554,43 @@ function frame(now){
    const scale=slowmo>0?.2:1;slowmo-=dt;
    const n=Math.ceil(dt*120);for(let i=0;i<n&&mode==='play';i++)tick(dt/n*scale);
   }else notice-=dt;
-  redraw(dt);
+  redraw(dt);steady((now-before)/1000);
  }
  requestAnimationFrame(frame);
+}
+// Shows every zombie model once behind the loading screen, also mid-hit: their
+// shaders, buffers and textures reach the graphics card now, not as a hitch in
+// the first fight.
+async function rehearse(){
+ if(typeof Zombie==='undefined'||!Zombie.on)return;
+ await Zombie.ready();
+ const cast=Zombie.names.map((n,w)=>Horde.dress(Actors.person(1+w%4,w),['shambler','runner','brute'][w%3]));
+ for(const m of cast){m.userData.skin.frustumCulled=false;m.position.set(player.x,-60,player.z);v.scene.add(m);}
+ redraw(.01,true);for(const m of cast)Materials.hit(m,.01);redraw(.01,true);
+ for(const m of cast){v.scene.remove(m);Materials.release(m);}
+}
+// Keeps the game fluid: when frames stay slow the picture is drawn a little
+// coarser, and finer again (at most twice) after a long smooth stretch.
+const SHARP=[1,.86,.74,.63];let sharp=0,pulse=0,beats=0,calm=0,retries=2;
+function steady(dt){
+ if(v.soft||mode!=='play'||dt>.13)return;
+ pulse+=dt;beats++;
+ if(pulse<1.5)return;
+ const fps=beats/pulse;pulse=beats=0;
+ calm=fps>56?calm+1:0;
+ if(fps<48&&sharp<SHARP.length-1)sharp++;
+ else if(calm>=14&&sharp&&retries){sharp--;retries--;calm=0;}
+ else return;
+ v.sharp=SHARP[sharp];v.resize();
 }
 async function boot(){
  try{
   v=new Vista($('field'));
-  if(typeof Zombie!=='undefined'&&Zombie.on)setTimeout(Zombie.warm,1500);
   const display=document.createElement('canvas');
   display.hidden=true;display.id='cinematic';$('field').after(display);
   v.gpu=window.CinemaGPU?await CinemaGPU.create(display):null;
   if(!v.gpu)display.remove();else document.body.classList.add("with-gpu");
-  county=v.county;map=new CountyMap(county);Gore.init(v);bind();reset(true);
+  county=v.county;map=new CountyMap(county);Gore.init(v);bind();reset(true);await rehearse();
   $('loader').hidden=true;last=performance.now();
   const start=/[?&]start=(\w+)/.exec(location.search)?.[1];
   if(start==='horde'){hordeSize=clamp(+(/[?&]n=(\d+)/.exec(location.search)?.[1])||1500,50,1600);choose('horde');}

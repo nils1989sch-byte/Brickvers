@@ -349,7 +349,7 @@ class Vista{
  resize(){
   let w=innerWidth,h=innerHeight;
   this.frameCamera();
-  this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.75,Math.sqrt((this.soft?790000:this.low?1170000:2500000)/(w*h))));
+  this.renderer.setPixelRatio((this.sharp||1)*Math.min(devicePixelRatio,1.75,Math.sqrt((this.soft?790000:this.low?1170000:2500000)/(w*h))));
   this.renderer.setSize(w,h,false);
  }
 

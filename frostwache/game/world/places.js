@@ -548,9 +548,34 @@
   this.stash(s.x+4,s.z+9);this.stash(s.x+22,s.z-11);this.stash(x+7,z-6);
  };
 
+ // Belly landing: sunk so far that the cabin floor lies level with the snow.
+ // The wings are flat enough to climb; from there the player can drop into the
+ // cabin where the roof is torn open (local z 1 to 7, +z = nose).
+ P.airliner=function(s,yaw,P2,at){
+  const SINK=.7,y0=ground(s.x,s.z)-SINK;
+  this.clearWoods(s.x,s.z,27);
+  this.lot.add('plane',s.x,s.z,yaw,{snow:0,pose:{y:y0,pitch:0,roll:0,top:false}});
+  const wall=(u,w,h)=>{const [a,b]=P2(u,w);this.solid(a,b,h,h);};
+  for(let w=8.8;w<18;w+=2.2)wall(0,w,1.5);wall(0,19.3,.8);
+  for(let w=-1.1;w>-15;w-=2.2)wall(0,w,1.5);for(const w of [-16.2,-17.8,-19.4])wall(0,w,1);
+  // Wing strips: distance from the axis, middle and half of the chord, height.
+  for(const k of [-1,1])for(const [u,w,half,h] of [[3.1,2.2,4.4,2.6],[5,1.2,4.4,2.85],[7,-.4,3.6,3],[9,-1.4,2.9,3],[11,-2.6,2.5,3.05],[13,-3.6,2.2,3.1],[15,-4.7,1.9,3.2],[17,-5.9,1.6,3.4],[19,-7.2,1.3,3.6]]){
+   const [a,b]=P2(k*u,w);this.top({x:a,z:b,yaw,hl:half,hw:1.1,h,y:y0});
+   const n=Math.max(1,Math.round(half/.95));for(let i=0;i<n;i++)wall(k*u,w+(n>1?(i/(n-1)*2-1)*(half-.95):0),.82);
+  }
+  // Seats, luggage and a crate in the open cabin.
+  const y=at(s.x,s.z,yaw);
+  for(const w of [2.1,3.3,5.7])for(const u of w<3?[-1.1]:[-1.1,1.1]){y.box(u,.38,w,.95,.16,.5,0x27435c);y.box(u,.78,w-.24,.95,.72,.13,0x27435c,{pitch:-.15});y.box(u,1.08,w-.27,.5,.16,.14,0xb9c0c4,{pitch:-.15});}
+  this.stash(...P2(.2,4.4));
+  // The furrow it ploughed behind the tail.
+  for(let i=0;i<26;i++){const w=-22-i*.9,q=i%2?1:-1,[a,b]=P2(q*rnd(2,3.4),w);if(this.valid(a,b,.4)&&roadDist(a,b)>9)at(a,b,rnd(0,6)).lump(0,-.15,0,rnd(.8,1.7),rnd(.35,.85),rnd(.8,1.5),i%4?0:2);}
+ };
  // A small airliner that did not make it to Bangor.
  P.crash=function(at){
   const s=site('plane'),white=0xdfe3e6,stripe=0x2f5f8a,yaw=PI/2-.32;
+  const P2=(u,w)=>[s.x+u*cos(yaw)+w*sin(yaw),s.z-u*sin(yaw)+w*cos(yaw)];
+  const big=this.lot&&Autos.D.plane; // the scanned airliner, 42 m long
+  if(big)this.airliner(s,yaw,P2,at);else{
   const y=at(s.x,s.z,yaw);
   y.tube([0,1.5,-1],[0,1.35,9.4],1.55,1.5,white,14);y.tube([0,1.35,9.4],[0,.9,12.6],1.5,.35,white,14);
   y.box(0,2.2,10.4,1.7,.5,.5,0x142030,{pitch:.5});
@@ -561,21 +586,21 @@
   // Broken ring where the tail tore off.
   y.tube([0,1.5,-1.05],[0,1.5,-.98],1.3,1.3,0x17191b,14);
   for(let i=0;i<9;i++)y.box(sin(i*.7)*1.5,1.5+cos(i*.7)*1.5,-1.2,.3,.12,rnd(.4,1),white,{roll:-i*.7,shade:.8});
-  const P2=(u,w)=>[s.x+u*cos(yaw)+w*sin(yaw),s.z-u*sin(yaw)+w*cos(yaw)];
   const [tx,tz]=P2(3.4,-9.5),t=at(tx,tz,yaw+.5);
   t.tube([0,1.2,2],[0,1.7,-5],1.45,.6,white,12);t.tube([0,1.2,2.05],[0,1.2,2],1.25,1.25,0x17191b,12);
   t.box(0,4,-4.3,.2,4,1.9,stripe,{pitch:-.35});t.box(0,2.2,-4.6,5.4,.16,1.3,white);t.lump(0,2.6,-1,.9,.3,2.6,1);
   for(const [u,w,l] of [[0,1,1.5],[0,4,1.5],[0,7,1.5],[0,10,1.4],[3.4,-8.5,1.4],[2.2,-12,1.3],[5.2,3.6,1.3],[8.6,4.4,1.1],[-3.8,3,1.2]]){const [a,b]=P2(u,w);this.solid(a,b,l*.92,l*.92);}
-  for(let i=0;i<34;i++){
-   const [a,b]=P2(rnd(-9,11),rnd(-24,14));if(!this.valid(a,b,.5))continue;
+  }
+  for(let i=0;i<(big?60:34);i++){
+   const [a,b]=big?P2(rnd(-17,17),rnd(-34,20)):P2(rnd(-9,11),rnd(-24,14));if(!this.valid(a,b,.5))continue;
    const q=at(a,b,rnd(0,6)),c=choose([white,stripe,0x8e969b,0x5a3a2c,0x2a4a5e]);
    if(rnd()<.35){q.box(0,.25,0,.5,.4,.75,c);q.lump(0,.42,0,.3,.12,.4,1);}else q.box(0,.12,0,rnd(.4,1.6),.06,rnd(.3,1.1),c,{roll:rnd(-.3,.3),pitch:rnd(-.3,.3)});
   }
-  const [fx,fz]=P2(-3.4,-4.5);fire(at(fx,fz),1.3);
+  const [fx,fz]=big?P2(5.2,-9):P2(-3.4,-4.5);fire(at(fx,fz),1.3);
   this.lamps.push(new T.Vector3(fx,.66,fz));
   this.wreckSmoke=[fx,ground(fx,fz)+1.6,fz,.3];
-  this.homes.push([s.x,s.z,16,5,false]);
-  for(const [u,w] of [[-5,-7],[6,-3.4],[-3,13]])this.stash(...P2(u,w));
+  this.homes.push(big?[s.x,s.z,40,5,false]:[s.x,s.z,16,5,false]);
+  for(const [u,w] of big?[[-6,-9],[8,8],[-4.5,14]]:[[-5,-7],[6,-3.4],[-3,13]])this.stash(...P2(u,w));
  };
 
  // Leave a wreck drivable now and then (play.js parking() turns it into a
@@ -722,7 +747,7 @@
  // A vehicle on its side (+1 left, -1 right) or on its roof (0).
  // paint(yard) adds details in the vehicle's own frame.
  P.tip=function(name,x,z,yaw,side,{tint,paint}={}){
-  const D=this.lot?Autos.D[name]:{hl:3.2,hw:1.15,h:3},h=name==='van'?D.h-.05:D.h;
+  const D=this.lot?Autos.D[name]:{hl:3.2,hw:1.15,h:3},h=name==='van'||name==='ambulance'?D.h-.05:D.h;
   const roll=side?side*PI/2:PI,lift=side?D.hw:h,shift=side*h/2;
   const px=x+cos(yaw)*shift,pz=z-sin(yaw)*shift,y=ground(x,z)+lift-.06;
   if(this.lot)this.lot.add(name,px,pz,yaw,{snow:0,tint,pose:{y,pitch:.012,roll}});
@@ -754,7 +779,9 @@
   {
    const main=Roads.byName('Main Street'),[x,z,ry]=along('Main Street',Roads.along(main,-168,0),1.7),yaw=ry+.42;
    this.clearWoods(x,z,9);
-   this.tip('van',x,z,yaw,-1,{tint:0xe6e9ea,paint:y=>{
+   const real=this.lot&&Autos.D.ambulance;
+   if(real){this.lot.add('ambulance',x,z,yaw,{snow:.1});for(const b of block(this,x,z,yaw,6.2,1.15))b.hulk=true;}
+   else this.tip('van',x,z,yaw,-1,{tint:0xe6e9ea,paint:y=>{
     for(const s of [-1,1]){
      y.box(s*1.165,1.18,-.95,.03,.34,4.3,0xc8281e,{lit:true,shade:.6});y.box(s*1.165,1.5,-.95,.03,.07,4.3,0x24406e,{lit:true,shade:.6});
      for(let i=0;i<3;i++)y.box(s*1.17,2.25,-.9,.03,1,.26,0x2a5fae,{pitch:i*PI/3,lit:true,shade:.6});
@@ -764,7 +791,8 @@
    }});
    const f=[sin(yaw),cos(yaw)],r=[cos(yaw),-sin(yaw)],P=(a,b)=>[x+f[0]*a+r[0]*b,z+f[1]*a+r[1]*b];
    const g0=ground(x,z);
-   { const [a,b]=P(1.75,-1.0);glow(a,g0+.7,b,0xff2414,0);const [c,d]=P(1.75,-1.05);glow(c,g0+1.65,d,0x2a66ff,.5);this.lamps.push(new T.Vector3(a-r[0]*1.5,.66,b-r[1]*1.5)); }
+   if(real){for(const [q,col,ph] of [[-.8,0xff2414,0],[.8,0x2a66ff,.5]]){const [a,b]=P(.98,q);glow(a,g0+2.4,b,col,ph);}const [a,b]=P(4.6,0);this.lamps.push(new T.Vector3(a,.66,b));}
+   else{ const [a,b]=P(1.75,-1.0);glow(a,g0+.7,b,0xff2414,0);const [c,d]=P(1.75,-1.05);glow(c,g0+1.65,d,0x2a66ff,.5);this.lamps.push(new T.Vector3(a-r[0]*1.5,.66,b-r[1]*1.5)); }
    { const [a,b]=P(-5.6,.4),y=at(a,b,yaw+.5); // stretcher
     y.box(0,.62,0,.62,.1,1.95,0xd6dadb);y.box(0,.72,.1,.56,.1,1.5,0xe8b23a);y.box(0,.74,.75,.5,.12,.35,white);y.box(.05,.785,-.1,.32,.01,.6,blood,{lit:true,shade:.6});
     for(const s of [-1,1])for(const k of [-1,1]){y.tube([s*.26,.6,k*.8],[s*.26,.1,k*.5],.025,.025,0x9aa3a8);y.box(s*.26,.07,k*.5,.06,.14,.14,dark);}
@@ -993,20 +1021,23 @@
   const climbs=[];
   const track=z=>{const p=RAIL.reduce((a,b)=>abs(b.z-z)<abs(a.z-z)?b:a);return p;};
   const set=(draw,hl,x,z,yaw,{pitch=0,roll=0,lift=0,h=4.2,hw=1.45,up=true,shift=0}={})=>{
-   const y0=ground(x,z)+lift,g=bake(draw);this.put(g,x+cos(yaw)*shift,z-sin(yaw)*shift,yaw,y0);g.rotation.set(pitch,yaw,roll,'YXZ');g.userData.reach=20;
+   const y0=ground(x,z)+lift;
+   if(typeof draw==='string')this.lot.add(draw,x+cos(yaw)*shift,z-sin(yaw)*shift,yaw,{snow:.9,pose:{y:y0,pitch,roll,top:false}});
+   else{const g=bake(draw);this.put(g,x+cos(yaw)*shift,z-sin(yaw)*shift,yaw,y0);g.rotation.set(pitch,yaw,roll,'YXZ');g.userData.reach=20;}
    this.hulk(x,z,yaw,hl,hw,h,y0);
    if(!up)return;
    climbs.push([x,z,yaw,hl,hw,y0+h]);
   };
-  for(const [m,hl,z,h] of [[hopper,5.7,-126,3.4],[box(0x7a3a2a),6,-112.6,4.2],[box(0x35566e,1),6,-99,4.2]]){const p=track(z);set(m,hl,p.x,p.z,p.yaw,{h,lift:.28,up:z>-120});}
+  const scan=this.lot&&Autos.D.coach;
+  for(const [m,hl,z,h] of scan?[['tanker',5.8,-130,3.9],['coach',7.85,-115.8,4.2],['coach',7.85,-99.6,4.2]]:[[hopper,5.7,-126,3.4],[box(0x7a3a2a),6,-112.6,4.2],[box(0x35566e,1),6,-99,4.2]]){const p=track(z);set(m,hl,p.x,p.z,p.yaw,{h,lift:.28,up:z>-120});}
   {const p=track(-84.6);set(flat,6.5,p.x+.4,p.z,p.yaw+.07,{h:1.32,lift:.2,up:false});
    this.top({x:p.x+.4-sin(p.yaw+.07)*2.9,z:p.z-cos(p.yaw+.07)*2.9,yaw:p.yaw+.07,hl:3.05,hw:1.22,h:3.95,y:ground(p.x,p.z)+.2});}
   set(box(0x6d5a34),6,-1313.4,-71.5,.8,{roll:-.05});
-  set(tank(0xb9bfc2),5.7,-1322.5,-59.5,-.55,{roll:PI/2,lift:1.45,h:1.35,hw:1.6,up:false,shift:-2.3});
-  set(box(0x7f8a52,-1),6,-1314.5,-45,1.2,{roll:.07,pitch:.02});
-  set(tank(0x2f3a42),5.7,-1324.5,-40,.3,{roll:-.12,h:3.75,up:false});
-  set(box(0x8a4a2e),6,-1316.5,-27.5,-.75,{roll:PI/2*.97,lift:1.5,h:1.45,hw:2,up:false,shift:-2.6});
-  set(loco,7.2,-1323,-12,.32,{roll:.16,pitch:.05,lift:-.2,h:3.85});
+  set(scan?'tanker':tank(0xb9bfc2),5.7,-1322.5,-59.5,-.55,{roll:PI/2,lift:1.45,h:1.35,hw:1.6,up:false,shift:-2.3});
+  if(scan)set('coach',7.85,-1313.6,-46,1.15,{roll:.07,pitch:.02,h:4.2});else set(box(0x7f8a52,-1),6,-1314.5,-45,1.2,{roll:.07,pitch:.02});
+  if(!scan)set(tank(0x2f3a42),5.7,-1324.5,-40,.3,{roll:-.12,h:3.75,up:false});
+  if(scan)set('railcar',10.4,-1319,-29.5,-.62,{roll:.1,pitch:-.02,lift:-.25,h:4.1,up:false});else set(box(0x8a4a2e),6,-1316.5,-27.5,-.75,{roll:PI/2*.97,lift:1.5,h:1.45,hw:2,up:false,shift:-2.6});
+  if(scan)set('loco',8.5,-1323.5,-8,.34,{roll:.13,pitch:.05,lift:-.2,h:4.1,up:false});else set(loco,7.2,-1323,-12,.32,{roll:.16,pitch:.05,lift:-.2,h:3.85});
   // Ploughed-up earth, spilled cargo, coal, barrels.
   for(let i=0;i<26;i++){const x=-1318+rnd(-10,10),z=rnd(-76,-2);if(!this.valid(x,z,.7))continue;
    const g=yard.at(x,ground(x,z),z,rnd(0,6)),k=i%4;

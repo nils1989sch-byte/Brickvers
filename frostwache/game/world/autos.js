@@ -7,7 +7,7 @@
 var Autos=(()=>{
  const T=THREE,D=typeof AUTOS_DATA!=='undefined'?AUTOS_DATA:null;
  // Models per vehicle class. Saloons share one class and vary by paint.
- const KINDS={pickup:['pickup'],sedan:['classic','scarlet','merc'],wagon:['wagon'],suv:['suv'],police:['police'],van:['van'],bus:['bus']};
+ const KINDS={pickup:['pickup'],sedan:['classic','scarlet','merc'],wagon:['wagon'],suv:['suv'],police:['police'],van:['van',...(D?.ambulance?['ambulance']:[])],bus:['bus']};
  // Paint colours (null keeps the original finish).
  const PAINT={
   pickup:[0x8a2a22,null,0x2f4a6b,0xb9b4a4,0x3b4a38,0x9a6a2c],
@@ -22,14 +22,14 @@ var Autos=(()=>{
  const raw=new Map(),geos=new Map(),texes=new Map();
  function read(name){
   if(raw.has(name))return raw.get(name);
-  const d=D[name],p=Float32Array.from(new Int16Array(bin(d.p)),v=>v/3000),n=Float32Array.from(new Int8Array(bin(d.n)),v=>v/127),
-   u=Float32Array.from(new Uint16Array(bin(d.u)),v=>v/65535),i=new Uint16Array(bin(d.i)),g=new Uint8Array(bin(d.g)),top=Float32Array.from(new Uint8Array(bin(d.top)),v=>v/255*4);
+  const d=D[name],p=Float32Array.from(new Int16Array(bin(d.p)),v=>v/(d.scale||3000)),n=Float32Array.from(new Int8Array(bin(d.n)),v=>v/127),
+   u=Float32Array.from(new Uint16Array(bin(d.u)),v=>v/65535),i=new Uint16Array(bin(d.i)),g=new Uint8Array(bin(d.g)),top=Float32Array.from(new Uint8Array(bin(d.top)),v=>v/255*(d.tall||4));
   const r={d,p,n,u,i,top,glass:k=>g[k>>3]>>(7-k%8)&1};raw.set(name,r);return r;
  }
  function texture(name){
   if(texes.has(name))return texes.get(name);
   const t=new T.Texture();t.colorSpace=T.SRGBColorSpace;t.flipY=false;t.premultiplyAlpha=false;t.anisotropy=8;
-  const im=new Image();im.onload=()=>{t.image=im;t.needsUpdate=true;};im.src=D[name].tex;
+  const im=new Image();im.src=D[name].tex;im.decode().catch(()=>{}).then(()=>{t.image=im;t.needsUpdate=true;});
   texes.set(name,t);return t;
  }
  function make(P,N,U,I){
@@ -174,19 +174,22 @@ var Autos=(()=>{
    const p=PAINT[name]||[null],col=tint!==undefined?tint:p[(variant|0)%p.length];
    const q={name,x,z,y:(f+r)/2-.03,yaw,pitch:Math.atan2(r-f,2*b),roll:Math.atan2(l-e,2*d.hw),tint:col,snow};
    if(pose)Object.assign(q,pose);
-   this.cars.push(q);if(!(Math.abs(q.roll)>1))this.onAdd?.(q);return q;
+   this.cars.push(q);if(!(Math.abs(q.roll)>1)&&q.top!==false)this.onAdd?.(q);return q;
   }
   type(name){
    if(this.types.has(name))return this.types.get(name);
-   const t={},d=D[name],n=this.max;
-   const mat=new T.MeshStandardMaterial({map:texture(name),roughness:.55,metalness:.08});
+   const t={},d=D[name],wreck=!!d.scale,vast=d.hl>12,n=wreck?12:this.max;
+   const mat=new T.MeshStandardMaterial({map:texture(name),roughness:wreck?.8:.55,metalness:.08,side:wreck?T.DoubleSide:T.FrontSide});
+   if(vast)mat.shadowSide=T.BackSide; // no shadow stripes on the wings
    mat.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',REPAINT('vColor',d.lum.toFixed(3))).replace('#include <color_fragment>','');};
    mat.customProgramCacheKey=()=>'auto-'+d.lum;
    if(typeof Materials!=='undefined')Materials.snowify(mat,{amount:'.55+.45*fwSnowCover',modelled:false});
    t.body=new T.InstancedMesh(whole(name),mat,n);t.body.instanceColor=new T.InstancedBufferAttribute(new Float32Array(n*3),3);
-   t.caps=CAP.map(k=>new T.InstancedMesh(cap(name,k),Props.snowMat,n));
-   t.shell=new T.InstancedMesh(shell(name),HIDDEN,n);
-   for(const m of [t.body,...t.caps,t.shell]){m.count=0;m.castShadow=m===t.shell;m.receiveShadow=m!==t.shell;m.frustumCulled=false;this.scene.add(m);this.meshes.push(m);}
+   // The airliner is too large for the height grid: it throws its own shadow
+   // and carries only the snow of the shader.
+   t.caps=vast?[]:CAP.map(k=>new T.InstancedMesh(cap(name,k),Props.snowMat,n));
+   t.shell=vast?t.body:new T.InstancedMesh(shell(name),HIDDEN,n);
+   for(const m of new Set([t.body,...t.caps,t.shell])){m.count=0;m.castShadow=m===t.shell;m.receiveShadow=vast||m!==t.shell;m.frustumCulled=false;this.scene.add(m);this.meshes.push(m);}
    this.types.set(name,t);return t;
   }
   // Build every mesh up front so scene.js can extend the materials once.
@@ -196,12 +199,12 @@ var Autos=(()=>{
    const o=new T.Object3D(),col=new T.Color();o.rotation.order='YXZ';
    for(const c of this.cars){
     const d=D[c.name];if(!inView(c.x,c.y+1,c.z,d.hl+3.5))continue;
-    const t=this.types.get(c.name);if(t.body.count>=this.max)continue;
+    const t=this.types.get(c.name);if(t.body.count>=t.body.instanceMatrix.count)continue;
     o.position.set(c.x,c.y,c.z);o.rotation.set(c.pitch,c.yaw,c.roll);o.updateMatrix();
-    const i=t.body.count++;t.shell.count++;t.body.setMatrixAt(i,o.matrix);t.shell.setMatrixAt(i,o.matrix);
+    const i=t.body.count++;if(t.shell!==t.body)t.shell.count++;t.body.setMatrixAt(i,o.matrix);t.shell.setMatrixAt(i,o.matrix);
     if(c.tint==null)t.body.instanceColor.setXYZ(i,-1,-1,-1);else{col.set(c.tint);t.body.instanceColor.setXYZ(i,col.r,col.g,col.b);}
     const lie=c.snow+(typeof freshSnow!=='undefined'?freshSnow*1.4:0);
-    if(lie>.12&&!(Math.abs(c.roll)>1)){const m=t.caps[lie>.75?1:0];m.setMatrixAt(m.count++,o.matrix);}
+    if(lie>.12&&t.caps.length&&!(Math.abs(c.roll)>1)){const m=t.caps[lie>.75?1:0];m.setMatrixAt(m.count++,o.matrix);}
    }
    for(const m of this.meshes){m.visible=m.count>0;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
   }

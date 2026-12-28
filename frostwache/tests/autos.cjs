@@ -1,6 +1,6 @@
 // Textured cars: packed data, class sizes, parts, snow caps, dents, parked instances.
 const fs=require('fs'),vm=require('vm'),assert=require('assert').strict,path=require('path');
-const W=path.join(__dirname,'../game/world/'),c={console,Math,performance,Uint8Array,Float32Array,atob,setTimeout,Image:class{}};c.window=c;c.self=c;c.globalThis=c;
+const W=path.join(__dirname,'../game/world/'),c={console,Math,performance,Uint8Array,Float32Array,atob,setTimeout,Image:class{decode(){return Promise.resolve();}}};c.window=c;c.self=c;c.globalThis=c;
 vm.createContext(c);
 for(const f of ['three.min','autos-data','autos'])vm.runInContext(fs.readFileSync(W+f+'.js','utf8'),c,{filename:f});
 c.assert=assert;

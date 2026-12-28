@@ -46,6 +46,13 @@ with sync_playwright() as p:
     page.click('#playStory')
     wait("typeof mode!=='undefined'&&typeof Swarm!=='undefined'&&mode==='ready'&&!Swarm.on")
     assert page.is_visible('#hud')
+    # Zombies on a hill (17 m up) are drawn the moment they enter the picture.
+    hill = page.evaluate('''()=>{
+        window.requestAnimationFrame=()=>0;enemies.length=0;Object.assign(player,{x:-476,z:-742});redraw(.02,true);
+        for(let i=0;i<8;i++)spawn(player.x+(i%4-1.5)*2,player.z+(i<4?3:-3),'shambler');
+        redraw(.02,true);return [ground(player.x,player.z),enemies.length,enemies.filter(e=>e.m.visible).length];
+    }''')
+    assert hill[0] > 10 and hill[1] >= 6 and hill[2] == hill[1], hill
     assert not errors, errors
     print('Start screen and horde mode passed.')
     browser.close()

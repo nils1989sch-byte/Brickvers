@@ -31,6 +31,14 @@ MODELS={
  'bus':    dict(file='City_Bus',hl=5.4,hw=1.28,tris=5000,wheels=2,r=.47,paint=None),
  'semi':   dict(file='Semi_Truck',hl=7.6,hw=1.27,tris=5600,wheels=0,paint='white'),
  'trailer':dict(file='Graffiti',hl=6.0,hw=1.27,tris=3200,wheels=0,paint=None),
+ 'ambulance':dict(file='Ambulance_Rescue',hl=3.2,hw=1.16,tris=4400,wheels=2,paint=None),
+ # Too big for the car file: pack.py writes these with the ambulance to wrecks-data.js.
+ 'loco':   dict(file='Diesel_Locomotive',hl=8.5,hw=1.46,tris=5200,wheels=0,paint=None,size=1536),
+ 'coach':  dict(file='Crimson_Rails',hl=7.85,hw=1.46,tris=5000,wheels=0,paint=None,size=1536),
+ 'tanker': dict(file='Petroleum_Tanker',hl=5.8,hw=1.46,tris=4000,wheels=0,paint=None),
+ 'railcar':dict(file='Rustbound',hl=10.4,hw=1.46,tris=5600,wheels=0,paint=None,size=1536),
+ # Airliner: fuselage 4.2 m across, so a person could sit in it. Keeps its proportions.
+ 'plane':  dict(file='Wreckage_Of_The_Sky',hl=21,hw=20,tris=11000,wheels=0,paint=None,size=2048,true=True),
 }
 def load(f):
     b=open(f,'rb').read();n=struct.unpack('<I',b[12:16])[0];j=json.loads(b[20:20+n]);o=20+n+8
@@ -125,7 +133,7 @@ def main(name,src,out):
     P,UV,F,tex=load(f);P=np.stack([P[:,2],P[:,1],-P[:,0]],1);L=P[:,2].max()-P[:,2].min();k=2*M['hl']/L;P*=k
     P[:,1]-=P[:,1].min();P[:,2]-=(P[:,2].max()+P[:,2].min())/2;P[:,0]-=(P[:,0].max()+P[:,0].min())/2
     # Body width without mirrors: 98 % of the points at belt height or below.
-    lowx=np.abs(P[P[:,1]<P[:,1].max()*.42][:,0]);bw=np.quantile(lowx,.985);P[:,0]*=M['hw']/bw
+    lowx=np.abs(P[P[:,1]<P[:,1].max()*.42][:,0]);bw=np.quantile(lowx,.985);P[:,0]*=1 if M.get('true') else M['hw']/bw
     h=float(P[:,1].max())
     # Colour source: dense points over the original surface.
     n,area=fn(P,F);N=2600000;t=rng.choice(len(F),N,p=area/area.sum());r=rng.random((N,2));z=r.sum(1)>1;r[z]=1-r[z]
@@ -144,10 +152,13 @@ def main(name,src,out):
         # The tyre stands behind the arch lip: above the hub only what is not the outer skin.
         wh=zone(rear,rr*1.03)&(c[:,0]>0);cutz=zone(rear,rr*1.03)|zone(front,rr*1.06)
         cutz&=~((c[:,1]>rr)&(np.abs(c[:,0])<M['hw']*.72));wheel=cut(P,F,wh);P,F=cut(P,F,~cutz)
-    P,F=simp(P,F,60000);P,F=cut(P,F,visible(P,F));P,F=simp(P,F,M['tris'])
+    P,F=simp(P,F,120000 if M.get('true') else 60000)
+    # Large flat faces of a light model may be half hidden: keep them all.
+    if len(F)>20000:P,F=cut(P,F,visible(P,F))
+    P,F=simp(P,F,M['tris'])
     if wheel is not None:
         wp,wf=simp(*wheel,30000);wp,wf=cut(wp,wf,visible(wp,wf)|(fn(wp,wf)[0][:,0]>.3));wp,wf=simp(wp,wf,420);F=np.vstack([F,wf+len(P)]);nb=len(P);P=np.vstack([P,wp])
-    PV,NV,U,I,img,fill,vm=bake(P,F,source,1024,M['paint'],name)
+    PV,NV,U,I,img,fill,vm=bake(P,F,source,M.get('size',1024),M['paint'],name)
     # Snow load: highest surface under a grid.
     R=RayMeshIntersector(trimesh.Trimesh(P,F,process=False));gx=np.linspace(-1,1,15)*M['hw'];gz=np.linspace(-1,1,41)*M['hl']*.99
     G=np.stack(np.meshgrid(gz,gx,indexing='ij'),-1).reshape(-1,2);o=np.stack([G[:,1],np.full(len(G),h+1),G[:,0]],1)

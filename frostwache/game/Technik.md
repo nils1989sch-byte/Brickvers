@@ -144,3 +144,13 @@ Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft
 - **Aufbereitung:** Je Figur sind die Gelenkpunkte in ihrer eigenen Haltung angegeben. Jeder Knochen wird auf das Gelenk des Spielskeletts gedreht und gestreckt. So steht auch der Polizist gerade, dessen Modell mitten im Schritt eingefroren war.
 - **Verteilung:** Brocken sind meist die Schwere, Läufer meist der Jugendliche oder das Unterhemd. In der Horde kommt jede Figur in jedem Block von 16 mit festem Anteil vor.
 - **Kosten (SwiftShader):** Horde mit 1.500 Infizierten je nach Zoom 281 bis 394 Zeichenaufrufe und 2,8 bis 4,6 Mio. Dreiecke, also kaum mehr als mit einer Figur. Nur der benutzte Teil der Instanzpuffer wird übertragen. zombie-data.js ist 2,9 MB groß.
+
+## Version 18: Züge, Verkehrsflugzeug, Krankenwagen und flüssigeres Bild
+
+- **Unsichtbare Zombies behoben:** Die Sichtprüfung nahm für neue Zombies die Höhe 0 an. Auf Hügeln blieben sie dadurch verborgen, obwohl sie angriffen. Ein Test im Browser prüft das jetzt auf 17 m Höhe.
+- **Weniger Last:** Zombies werden nur noch in Schattenkarten gezeichnet, deren Licht sie erreicht. Gemessen mit 32 Zombies: nachts 1,77 auf 1,43 Mio. Dreiecke, tags 1,34 auf 1,02 Mio. Die entfernte Horde wirft nur noch in der Sonne Schatten, das spart dort rund ein Drittel.
+- **Weniger Hänger:** Shader und Texturen aller Zombies werden hinter dem Ladebildschirm vorbereitet.
+- **Automatische Auflösung:** Unter 48 Bildern pro Sekunde sinkt sie stufenweise bis auf 63 %, nach längerer ruhiger Zeit steigt sie wieder.
+- **Flugzeug:** 42 m lang, 40 m Spannweite, 4,2 m Rumpfdurchmesser. Die Flügel sind begehbar, durch das aufgerissene Dach gelangt man in die Kabine mit Sitzen und einer Kiste.
+- **Züge:** Lokomotive, Reisezugwagen, Kesselwagen und ein ausgebrannter Triebwagen am Zugunglück, 11,6 bis 20,8 m lang.
+- **Krankenwagen:** steht an der Unfallstelle westlich von Pinebrook, kommt im Verkehr vor und lässt sich fahren.
