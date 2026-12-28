@@ -7,6 +7,16 @@ mit aktivierter Grafikbeschleunigung. Die HTML-Datei enthält das vollständige
 Spiel und funktioniert auch offline. Für die 3D-Grafik brauchst du WebGL.
 Auf geeigneten Geräten nutzt das Spiel zusätzlich WebGPU.
 
+Startbildschirm und Horde-Modus
+
+Nach dem Laden wählst du zwischen „Spiel“ und „Horde-Modus“. Der
+Horde-Modus ist ein eigenes Testgelände mit 500, 1.000 oder 1.500
+Infizierten. Du beginnst auf einem flachen Dach, und sie klettern
+übereinander zu dir hoch. Schüsse gehen durch mehrere Körper, rote
+Fässer explodieren. Unten stehen ein Pickup und ein Schneepflug.
+Dein Spielstand bleibt unberührt. Zurück kommst du über Pause und
+„Hauptmenü“.
+
 Die erste Haustür
 
 Vom Startpunkt aus liegt rechts oben auf der anderen Straßenseite ein

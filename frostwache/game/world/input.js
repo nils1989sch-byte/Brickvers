@@ -87,9 +87,9 @@ function pollController(dt,now){
   }
   return;
  }
- if(pad.hit(1)||pad.hit(9)||mode==='map'&&(pad.hit(17)||pad.hit(8))){resume();return;}
+ if(mode!=='menu'&&(pad.hit(1)||pad.hit(9))||mode==='map'&&(pad.hit(17)||pad.hit(8))){resume();return;}
  if(mode==='map'){controllerMap(dt);return;}
- const choices=[...$('overlay').querySelectorAll('button')].filter(b=>b.offsetWidth&&!b.disabled);
+ const choices=[...$(mode==='menu'?'menu':'overlay').querySelectorAll('button')].filter(b=>b.offsetWidth&&!b.disabled);
  if(!choices.length)return;
  const dir=pad.down(13)||pad.move.y>.53?1:pad.down(12)||pad.move.y<-.53?-1:0;
  if(dir&&(repeatDirection!==dir||now>=padNext)){

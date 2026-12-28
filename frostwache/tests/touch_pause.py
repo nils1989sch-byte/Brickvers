@@ -26,7 +26,7 @@ def test_controls(browser, offline=False):
             page.set_content(archive.read("Frostwache.html").decode())
     else:
         page.add_init_script(freeze)
-        page.goto('http://127.0.0.1:3000/')
+        page.goto('http://127.0.0.1:3000/?start=spiel')
     page.wait_for_selector('#loader', state='hidden', timeout=60000)
     session = page.context.new_cdp_session(page)
 

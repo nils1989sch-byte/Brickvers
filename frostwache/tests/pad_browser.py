@@ -22,7 +22,7 @@ with sync_playwright() as pw:
             device.buttons[i]={pressed:false,value:0};readStick();
         };
     }''')
-    page.goto('http://127.0.0.1:3000/')
+    page.goto('http://127.0.0.1:3000/?start=spiel')
     page.wait_for_function("mode==='ready'",timeout=60000,polling=100)
     # The game opens indoors; step out onto the street by the pickup for the gait check.
     assert page.evaluate("!!county.roomAt(player.x,player.z)&&v.zoom===ZOOM_FAR")

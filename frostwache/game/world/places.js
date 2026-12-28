@@ -193,43 +193,47 @@
   for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
  };
 
- P.town=function(at){
+ // A flat-roofed shop, i picks name, colour and height.
+ P.shop=function(l,i){
   const names=['DINER','SHERIFF','MARKET','MOTEL'],cols=[brick,0x8d8a7c,0x5d6b74,0x9a6a4a];
+  const {x,z,sign}=l,h=i%2?6.6:4.4,w=16,d=11,front=sign>0?0:PI;
+  const g=bake(y=>{
+   y.root.makeRotationY(front);
+   y.box(0,h/2,0,w,h,d,cols[i]);y.box(0,h+.3,0,w+.3,.6,d+.3,cols[i],{shade:.72});y.box(0,h+.62,0,w-.5,.06,d-.5,0x3a3c3f);
+   y.box(0,.2,0,w+.2,.4,d+.2,concrete);
+   // Shop front: lit windows, some boarded up, a recessed door.
+   for(const u of [-5.7,-2.9,2.9,5.7]){
+    y.box(u,1.55,d/2+.02,2.3,1.9,.05,(u+i)%2>0?warm:0x1a2836,{lit:(u+i)%2>0,shade:1.2});
+    if(rnd()<.5)for(let q=0;q<3;q++)y.box(u+rnd(-.1,.1),1+q*.55,d/2+.1,2.5,.24,.06,wood,{roll:rnd(-.12,.12)});
+   }
+   y.box(0,1.35,d/2+.04,1.4,2.3,.06,0x2e2622);
+   y.box(0,2.75,d/2+.7,w-1,.12,1.4,red,{pitch:.18});y.lump(0,2.8,d/2+.7,w*.46,.16,.7,i);
+   if(h>5)for(const s of [-1,1])for(const u of [-5.2,-1.8,1.8,5.2])y.box(u,4.9,s*(d/2+.02),1.2,1.4,.05,rnd()<.35?warm:0x1a2836,{lit:rnd()<.35,shade:1.1});
+   for(const s of [-1,1])for(const v of [-3,0,3])y.box(s*(w/2+.02),1.8,v,.05,1.2,1.1,rnd()<.3?warm:0x1a2836,{lit:true,shade:.9});
+   for(const s of [-1,1])y.lump(s*(w/2+.2),-.05,0,.8,.7,d*.5,i+1);
+  });
+  // Roof scene in world orientation, so the letters read from the camera.
+  const top=bake(y=>{
+   for(const [a,b] of [[-6.6,3.6],[5.6,-4.6]])y.lump(a,h+.6,b,1.2,.35,.8,i);
+   if(i%2===0){y.root.makeTranslation(5.4,h+.65,3.4);fire(y);y.root.identity();
+    for(const [a,b] of [[3.9,3.2],[5.1,4.6]]){y.box(a,h+.95,b,.45,.06,.45,0x2f6d8a);y.box(a-.2,h+1.2,b,.05,.5,.45,0x2f6d8a);}}
+   else{y.box(-5,h+1.2,3.2,2.2,1.1,2,0xc77a2a,{pitch:.0});y.box(-5,h+1.8,3.2,2.3,.1,2.1,snow);}
+   y.box(-1.2,h+1.05,4.2,1.8,.8,1,0x9aa0a4);y.lump(-1.2,h+1.42,4.2,.9,.2,.5,2);
+  });
+  for(const m of bake(y=>{y.box(0,h+.66,-.6,13.4,.05,5.4,0x34373a);letters(y,'HELP',0,h+.72,-.6,4.2);},'paint').children.slice())g.add(m);
+  const label=textPlane(names[i],5.4,1.15,{bg:'#20262b',fg:'#ffd9a0',glow:1.15});label.position.set(0,3.55,sign*(d/2+.1));label.rotation.y=front;
+  g.add(label);for(const m of top.children.slice())g.add(m);
+  this.put(g,x,z).userData.reach=34;
+  this.roofs.push({x,z,hw:w/2,hd:d/2});this.top({x,z,yaw:0,hl:d/2+.12,hw:w/2+.12,h:h+.65});
+  this.solid(x,z,w/2,d/2);this.homes.push([x,z,w,d,false]);
+  this.lamps.push(new T.Vector3(x,.66,z+sign*(d/2+1.4)));
+  this.stash(x+7.2,z+sign*(d/2+1.6));
+ };
+ P.town=function(at){
   let n=0,k=0,roofs=0;
   for(const l of this.townPlan){
    if(l.shop){
-    const {x,z,sign}=l,i=n++,h=i%2?6.6:4.4,w=16,d=11,front=sign>0?0:PI;
-    const g=bake(y=>{
-     y.root.makeRotationY(front);
-     y.box(0,h/2,0,w,h,d,cols[i]);y.box(0,h+.3,0,w+.3,.6,d+.3,cols[i],{shade:.72});y.box(0,h+.62,0,w-.5,.06,d-.5,0x3a3c3f);
-     y.box(0,.2,0,w+.2,.4,d+.2,concrete);
-     // Shop front: lit windows, some boarded up, a recessed door.
-     for(const u of [-5.7,-2.9,2.9,5.7]){
-      y.box(u,1.55,d/2+.02,2.3,1.9,.05,(u+i)%2>0?warm:0x1a2836,{lit:(u+i)%2>0,shade:1.2});
-      if(rnd()<.5)for(let q=0;q<3;q++)y.box(u+rnd(-.1,.1),1+q*.55,d/2+.1,2.5,.24,.06,wood,{roll:rnd(-.12,.12)});
-     }
-     y.box(0,1.35,d/2+.04,1.4,2.3,.06,0x2e2622);
-     y.box(0,2.75,d/2+.7,w-1,.12,1.4,red,{pitch:.18});y.lump(0,2.8,d/2+.7,w*.46,.16,.7,i);
-     if(h>5)for(const s of [-1,1])for(const u of [-5.2,-1.8,1.8,5.2])y.box(u,4.9,s*(d/2+.02),1.2,1.4,.05,rnd()<.35?warm:0x1a2836,{lit:rnd()<.35,shade:1.1});
-     for(const s of [-1,1])for(const v of [-3,0,3])y.box(s*(w/2+.02),1.8,v,.05,1.2,1.1,rnd()<.3?warm:0x1a2836,{lit:true,shade:.9});
-     for(const s of [-1,1])y.lump(s*(w/2+.2),-.05,0,.8,.7,d*.5,i+1);
-    });
-    // Roof scene in world orientation, so the letters read from the camera.
-    const top=bake(y=>{
-     for(const [a,b] of [[-6.6,3.6],[5.6,-4.6]])y.lump(a,h+.6,b,1.2,.35,.8,i);
-     if(i%2===0){y.root.makeTranslation(5.4,h+.65,3.4);fire(y);y.root.identity();
-      for(const [a,b] of [[3.9,3.2],[5.1,4.6]]){y.box(a,h+.95,b,.45,.06,.45,0x2f6d8a);y.box(a-.2,h+1.2,b,.05,.5,.45,0x2f6d8a);}}
-     else{y.box(-5,h+1.2,3.2,2.2,1.1,2,0xc77a2a,{pitch:.0});y.box(-5,h+1.8,3.2,2.3,.1,2.1,snow);}
-     y.box(-1.2,h+1.05,4.2,1.8,.8,1,0x9aa0a4);y.lump(-1.2,h+1.42,4.2,.9,.2,.5,2);
-    });
-    for(const m of bake(y=>{y.box(0,h+.66,-.6,13.4,.05,5.4,0x34373a);letters(y,'HELP',0,h+.72,-.6,4.2);},'paint').children.slice())g.add(m);
-    const label=textPlane(names[i],5.4,1.15,{bg:'#20262b',fg:'#ffd9a0',glow:1.15});label.position.set(0,3.55,sign*(d/2+.1));label.rotation.y=front;
-    g.add(label);for(const m of top.children.slice())g.add(m);
-    this.put(g,x,z).userData.reach=34;
-    this.roofs.push({x,z,hw:w/2,hd:d/2});this.top({x,z,yaw:0,hl:d/2+.12,hw:w/2+.12,h:h+.65});
-    this.solid(x,z,w/2,d/2);this.homes.push([x,z,w,d,false]);
-    this.lamps.push(new T.Vector3(x,.66,z+sign*(d/2+1.4)));
-    this.stash(x+7.2,z+sign*(d/2+1.6));
+    this.shop(l,n++);
     continue;
    }
    // Homes with the same walk-in floor plans as Pinebrook.
@@ -884,6 +888,7 @@
     this.ladder(yard,x,z,tx,tz,y);return;
    }
   };
+  this.attachLadder=attach;
   for(const r of this.roofs){
    attach(r);
    for(const [u,w] of [[4.4,-2.6],[-3.4,-3.8]]){const x=r.x+u,z=r.z+w,y=high(x,z);if(y>0)this.cache(x,z,y);}
@@ -1026,5 +1031,30 @@
   const yard=new Props.Yard(36);
   this.mooseLake(yard);this.derail(yard);this.rooftops(yard);this.mallRoof(yard);
   for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
+ };
+ // ---------- Horde mode ----------
+ // Test ground on an empty meadow, built only when the mode is chosen: a shop
+ // with a flat roof, two homes, cars, a bus and red barrels.
+ P.arena=function(X,Z){
+  this.clearWoods(X,Z,78);
+  const yard=new Props.Yard(36),at=(x,z,yaw=0)=>yard.at(x,ground(x,z),z,yaw);
+  this.shop({x:X,z:Z,sign:1},0);const r=this.arenaRoof=this.roofs[this.roofs.length-1];
+  this.home(X-27,Z-9,0,3,this.look(X-27,Z-9,1));this.home(X+27,Z-15,0,1,this.look(X+27,Z-15,1));
+  const car=(name,dx,dz,yaw,hl,hw,snow=.8)=>{const x=X+dx,z=Z+dz;if(this.lot)this.lot.add(name,x,z,yaw,{variant:floor(rnd()*60),snow});else this.top({x,z,yaw,hl,hw,h:1.45});block(this,x,z,yaw,2*hl-.25,hw);};
+  car('bus',-15,16,1.9,5.3,1.25,1);car('classic',20,14,.4,2.4,.95);car('suv',23,8,2.2,2.4,.98);car('wagon',-9,24,.9,2.4,.95);car('pickup',10,-22,1.2,2.6,1);car('merc',-24,-24,2.7,2.4,.95);
+  for(const [a,b,w] of [[-19,2,4],[14,20,5],[-4,-19,5]])for(let i=0;i<w;i++){const x=X+a+i*1.15,z=Z+b,y=at(x,z);y.box(0,.35,0,1.1,.7,.6,0x9a8f78);y.lump(0,.68,0,.5,.12,.28,i%3);this.solid(x,z,.55,.3).low=.8;this.top({x,z,yaw:0,hl:.3,hw:.55,h:.74});}
+  for(const [a,b] of [[11,9],[-12,8.6]]){fire(at(X+a,Z+b),1.2);this.solid(X+a,Z+b,.4,.4);this.lamps.push(new T.Vector3(X+a,.66,Z+b));}
+  // Supplies on the roof.
+  for(const [a,b] of [[4.4,-2.6],[-3.4,-3.8]])this.cache(X+a,Z+b,this.topAt(X+a,Z+b).y);
+  this.attachLadder(r);
+  for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
+  this.lot?.ready();
+  const barrels=[],mat=new T.MeshStandardMaterial({color:0xc4261c,roughness:.5}),band=new T.MeshStandardMaterial({color:0xe9e2d2,roughness:.6}),g=new T.CylinderGeometry(.33,.33,.95,14),b2=new T.CylinderGeometry(.34,.34,.16,14),cap=new T.CylinderGeometry(.3,.33,.05,14);
+  for(const [a,b] of [[3,9.4],[-6,10.5],[11.6,-2],[-11.5,-3],[1,-9.5],[-8,-10],[9,-10.5],[17,3],[-20,10],[4,19],[24,-3],[-3,27],[-30,4]]){
+   const x=X+a,z=Z+b;if(!this.valid(x,z,.6))continue;
+   const m=new T.Group(),y=ground(x,z);for(const [q,o,n] of [[g,.475,mat],[b2,.52,band],[cap,.97,band]]){const e=new T.Mesh(q,n);e.position.y=o;e.castShadow=e.receiveShadow=true;m.add(e);}
+   m.position.set(x,y,z);this.scene.add(m);barrels.push({x,z,y,mesh:m,live:true,t:0});
+  }
+  this.last.x=9999;return barrels;
  };
 })();

@@ -6,8 +6,8 @@
 <title>Frostwache – Pinebrook, Maine</title>
 <meta name="theme-color" content="#111a24">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23f75442' d='M10 0h12v10h10v12H22v10H10V22H0V10h10z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=12">
-<link rel="stylesheet" href="world/ui.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="world/ui.css?v=13">
 </head>
 <body>
 <svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
@@ -67,27 +67,40 @@
   </div>
   <button class="primary" id="resume">Weiterspielen</button>
   <button id="again">Neu starten</button>
+  <button id="toMenu">Hauptmenü</button>
+ </section>
+</div>
+<div id="menu" hidden>
+ <section aria-label="Startbildschirm">
+  <div class="eyebrow">PINEBROOK &nbsp; / &nbsp; MAINE</div>
+  <h1>FROSTWACHE</h1>
+  <div class="fw-modes">
+   <button id="playStory"><b>Spiel</b><span>Das ganze County erkunden, fahren, überleben. Dein Spielstand läuft weiter.</span></button>
+   <button id="playHorde"><b>Horde-Modus</b><span>Testgelände: ein Dach, zwei Häuser, Autos, Schnee – und die Masse klettert zu dir hoch.</span></button>
+  </div>
+  <div class="fw-count"><span>Infizierte im Horde-Modus</span><button data-n="500" aria-pressed="false">500</button><button data-n="1000" aria-pressed="false">1000</button><button data-n="1500" aria-pressed="true">1500</button></div>
  </section>
 </div>
 <div id="loader"><div>FROSTWACHE</div><small>PINEBROOK · MAINE</small><progress></progress></div>
-<script src="world/three.min.js?v=12"></script>
-<script src="audio.js?v=12"></script>
-<script src="world/engine.js?v=12"></script>
-<script src="world/houses.js?v=12"></script>
-<script src="world/autos-data.js?v=12"></script>
-<script src="world/autos.js?v=12"></script>
-<script src="world/actors.js?v=12"></script>
-<script src="world/materials.js?v=12"></script>
-<script src="world/flora.js?v=12"></script>
-<script src="world/props.js?v=12"></script>
-<script src="world/roads.js?v=12"></script>
-<script src="world/terrain.js?v=12"></script>
-<script src="world/interiors.js?v=12"></script>
-<script src="world/county.js?v=12"></script>
-<script src="world/places.js?v=12"></script>
-<script src="world/map.js?v=12"></script>
-<script src="world/climate.js?v=12"></script><script src="world/beams.js?v=12"></script><script src="world/ocean.js?v=12"></script>
-<script src="world/lighting.js?v=12"></script><script src="world/atmosphere.js?v=12"></script>
-<script src="world/scene.js?v=12"></script>
-<script src="world/weather.js?v=12"></script><script src="world/gpu.js?v=12"></script><script src="world/gamepad.js?v=12"></script><script src="world/input.js?v=12"></script><script src="world/deform.js?v=12"></script><script src="world/physics.js?v=12"></script><script src="world/horde.js?v=12"></script><script src="world/gore.js?v=12"></script><script src="world/lake.js?v=12"></script><script src="world/climb.js?v=12"></script><script src="world/play.js?v=12"></script>
+<script src="world/three.min.js?v=13"></script>
+<script src="audio.js?v=13"></script>
+<script src="world/engine.js?v=13"></script>
+<script src="world/houses.js?v=13"></script>
+<script src="world/autos-data.js?v=13"></script>
+<script src="world/autos.js?v=13"></script>
+<script src="world/actors.js?v=13"></script>
+<script src="world/materials.js?v=13"></script>
+<script src="world/flora.js?v=13"></script>
+<script src="world/props.js?v=13"></script>
+<script src="world/roads.js?v=13"></script>
+<script src="world/terrain.js?v=13"></script>
+<script src="world/interiors.js?v=13"></script>
+<script src="world/county.js?v=13"></script>
+<script src="world/places.js?v=13"></script>
+<script src="world/map.js?v=13"></script>
+<script src="world/climate.js?v=13"></script><script src="world/beams.js?v=13"></script><script src="world/ocean.js?v=13"></script>
+<script src="world/lighting.js?v=13"></script><script src="world/atmosphere.js?v=13"></script>
+<script src="world/scene.js?v=13"></script>
+<script src="world/weather.js?v=13"></script><script src="world/gpu.js?v=13"></script><script src="world/gamepad.js?v=13"></script><script src="world/input.js?v=13"></script><script src="world/deform.js?v=13"></script><script src="world/physics.js?v=13"></script><script src="world/horde.js?v=13"></script><script src="world/gore.js?v=13"></script><script src="world/lake.js?v=13"></script><script src="world/climb.js?v=13"></script><script src="world/swarm.js?v=13"></script>
+<script src="world/play.js?v=13"></script>
 </body></html>

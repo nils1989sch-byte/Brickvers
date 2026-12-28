@@ -1,6 +1,6 @@
 # Frostwache · Pinebrook, Maine
 
-Dies ist das bearbeitbare Projekt zu Version 14. Der entpackte Ordner `Frostwache` ist der Projektordner. In ihm liegen diese Datei, `CLAUDE.md`, `game/`, `tests/` und `bundle.py`.
+Dies ist das bearbeitbare Projekt zu Version 15. Der entpackte Ordner `Frostwache` ist der Projektordner. In ihm liegen diese Datei, `CLAUDE.md`, `game/`, `tests/` und `bundle.py`.
 
 ## Mit Claude Code weiterarbeiten
 
@@ -80,6 +80,7 @@ Jetzt die drei Tests ausführen. Für den Touch-Test nach Quelländerungen zuers
 ```sh
 python3 tests/pinebrook.py
 python3 tests/pad_browser.py
+python3 tests/menu_browser.py
 python3 tests/touch_pause.py
 ```
 

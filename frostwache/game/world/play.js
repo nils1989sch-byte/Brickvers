@@ -46,6 +46,7 @@ function clockText(){
  return String(floor(h)).padStart(2,'0')+':'+String(m).padStart(2,'0');
 }
 function save(){
+ if(typeof Swarm!=='undefined'&&Swarm.on)return; // the horde mode is never saved
  if(!player||player.hp<=0)return;
  player.high=!driving&&county.up!=null&&!county.upRoom?county.up:undefined;
  // car is the vehicle driven last; fleet holds the others (older saves: car only, the pickup).
@@ -118,6 +119,7 @@ function reset(load=false){
    if(!county.roomAt(x,z)&&!county.porchAt(x,z))v.snow.stamp(x,z,a,false);
   }
  }
+ if(typeof Swarm!=='undefined'&&Swarm.on)Swarm.place();
  changeDash();redraw(.01,true);save();
 }
 // New game: indoors, in the house nearest the pickup, facing its front door.
@@ -1103,6 +1105,7 @@ function fire(){
  player.shots++;player.mag--;player.cool=.112;action=played;pad.rumble(.28,65);sound.play('shoot');
  const u=sin(player.yaw),w=cos(player.yaw);
  const up=county.up!=null&&Climb.above()>.5,eye=county.standY(player.x,player.z)+1.4;
+ if(typeof Swarm!=='undefined'&&Swarm.on)return tracer(new T.Vector3(player.x+u*.6,eye,player.z+w*.6),Swarm.shot(player.x,eye,player.z,u,w,62));
  let range=player.tower?74:up?62:52,victim=null;
  for(const e of enemies){
   const x=e.x-player.x,z=e.z-player.z,d=x*u+z*w;
@@ -1118,14 +1121,16 @@ function fire(){
   if(dead){kill(victim);ragdoll(victim,{x:u*3.4,y:1.3,z:w*3.4});pad.rumble(.4,70);}
   Gore.shot({x:victim.x,y:county.walkY(victim.x,victim.z)+1.25,z:victim.z,dx:u,dz:w,kill:dead,indoor:!!county.roomAt(victim.x,victim.z)});
  }
+ const muzzle=clamp(range-.19,.06,1);
+ const to=new T.Vector3(player.x+u*range,0,player.z+w*range);to.y=county.walkY(to.x,to.z)+1;
+ tracer(new T.Vector3(player.x+u*muzzle,county.standY(player.x,player.z)+1.4,player.z+w*muzzle),to);
+}
+function tracer(from,to){
  if(!activeShot){
   activeShot=new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({color:0xffe59d,transparent:true,opacity:.68}));
   activeShot.frustumCulled=false;v.scene.add(activeShot);
  }
- const muzzle=clamp(range-.19,.06,1);
- const from=new T.Vector3(player.x+u*muzzle,county.standY(player.x,player.z)+1.4,player.z+w*muzzle);
  v.torch.position.copy(from);flash=.067;
- const to=new T.Vector3(player.x+u*range,0,player.z+w*range);to.y=county.walkY(to.x,to.z)+1;
  const attr=activeShot.geometry.attributes.position;
  if(!attr)activeShot.geometry.setFromPoints([from,to]);
  else{attr.setXYZ(0,from.x,from.y,from.z);attr.setXYZ(1,to.x,to.y,to.z);attr.needsUpdate=true;}
@@ -1189,6 +1194,7 @@ function stride(e,dt,p,d){
 // Per tick: spawning, senses and movement staggered by distance (near every
 // tick, mid at 30 Hz, far at 12 Hz), contact with the vehicle and bites every tick.
 function hostiles(dt){
+ if(typeof Swarm!=='undefined'&&Swarm.on)return Swarm.step(dt);
  const p=focus();
  spawnTimer-=dt;
  if(spawnTimer<=0){
@@ -1321,15 +1327,27 @@ function dialog(type){
  document.querySelector('#overlay section').classList.toggle('mapPanel',mode==='map');
  $('resume').hidden=mode==='dead';$('again').hidden=!['pause','dead'].includes(mode);$('again').textContent='NEU STARTEN';
  $('objective').textContent=mode==='dead'?'Nach '+minutes(played)+' überrannt.':
-  'Fahr, erkunde, halte Horden stand. Goldene Kisten heilen.';
- $('stats').textContent=player.kills+' ERLEDIGT · '+(player.hordes|0)+' HORDEN · '+player.found+'/'+county.items.length+' KISTEN';
+  typeof Swarm!=='undefined'&&Swarm.on?'Halte das Dach, solange du kannst. Rote Fässer explodieren.':'Fahr, erkunde, halte Horden stand. Goldene Kisten heilen.';
+ $('stats').textContent=typeof Swarm!=='undefined'&&Swarm.on?player.kills+' ERLEDIGT · '+Swarm.count+' AUF EINMAL':player.kills+' ERLEDIGT · '+(player.hordes|0)+' HORDEN · '+player.found+'/'+county.items.length+' KISTEN';
  controlHints();
  if(mode==='map')atlas();
  const name=v.gpu?'WebGPU + Three.js':'Three.js · WebGL';
  const eyebrow=document.querySelector('.eyebrow');if(eyebrow)eyebrow.textContent='FROSTWACHE   /   '+name;
 }
+// Start screen: the game itself or the horde mode (?start=spiel|horde skips it).
+let hordeSize=1500;
+function showMenu(){
+ mode='menu';padRow=0;$('hud').hidden=true;$('menu').hidden=false;$('playStory').focus?.({preventScroll:true});
+}
+function choose(what){
+ $('menu').hidden=true;$('hud').hidden=false;mode='ready';sound.unlock();
+ if(what!=='horde'){last=performance.now();redraw(.01,true);return;}
+ // Let the browser paint the notice before the arena is built.
+ $('loader').querySelector('small').textContent='HORDE WIRD GEWECKT';$('loader').hidden=false;mode='loading';
+ setTimeout(()=>{Swarm.start(hordeSize);$('loader').hidden=true;last=performance.now();},60);
+}
 function resume(){
- if(mode==='dead'||mode==='loading'||mode==='play'||mode==='ready')return;
+ if(mode==='menu'||mode==='dead'||mode==='loading'||mode==='play'||mode==='ready')return;
  mode=before;clear();sound.pause(false);$('overlay').hidden=true;$('hud').hidden=false;
  last=performance.now();save();redraw(.01,true);
 }
@@ -1377,7 +1395,7 @@ function bind(){
  });
  for(const type of ['pointerup','pointercancel','lostpointercapture'])field.addEventListener(type,()=>{cursor.held=false;});
  field.addEventListener('contextmenu',e=>e.preventDefault());
- field.addEventListener('wheel',e=>{e.preventDefault();v.zoom=clamp(v.zoom+e.deltaY*.001,.74,1.58);},{passive:false});
+ field.addEventListener('wheel',e=>{e.preventDefault();v.zoom=clamp(v.zoom+e.deltaY*.001,.74,typeof Swarm!=='undefined'&&Swarm.on?2.2:1.58);},{passive:false});
  for(const id of ['move','fire']){
   let pad=$(id),knob=pad.querySelector('i');
   const drag=e=>{
@@ -1415,6 +1433,10 @@ function bind(){
  $('pause').onclick=()=>dialog('pause');$('resume').onclick=resume;
  $('again').onclick=()=>{if(mode==='dead'||$('again').dataset.confirm==='yes'){delete $('again').dataset.confirm;reset();}
  else{$('again').dataset.confirm='yes';$('again').textContent='SPIELSTAND ZURÜCKSETZEN?';}};
+ if($('toMenu'))$('toMenu').onclick=()=>{save();const u=location.href.replace(/([?&])start=[^&#]*/,'$1');if(u===location.href)location.reload();else location.href=u;};
+ if($('playStory'))$('playStory').onclick=()=>choose('spiel');
+ if($('playHorde'))$('playHorde').onclick=()=>choose('horde');
+ for(const b of document.querySelectorAll?.('#menu [data-n]')||[])b.onclick=()=>{hordeSize=+b.dataset.n;for(const o of document.querySelectorAll('#menu [data-n]'))o.setAttribute('aria-pressed',String(o===b));};
  $('radar').onclick=$('openMap').onclick=()=>dialog('map');
  $('county').onclick=e=>{
   let rect=$('county').getBoundingClientRect();
@@ -1438,7 +1460,7 @@ function hud(force=false){
  if($('hpBar'))$('hpBar').style.width=hp+'%';document.documentElement?.style?.setProperty('--hp',(hp/100).toFixed(3));
  $('kills')?.classList.toggle('pop',killPop>0);
  const banner=$('horde');
- if(banner){const label=Horde.banner();txt('horde',label);banner.classList.toggle('on',!!label);}
+ if(banner){const label=typeof Swarm!=='undefined'&&Swarm.on?Swarm.banner():Horde.banner();txt('horde',label);banner.classList.toggle('on',!!label);}
  // Nothing going on for a while: the HUD may fade back.
  $('hud').classList.toggle('calm',played-action>8&&!Horde.busy()&&player.hp>=100);
  if($('toast'))$('toast').style.opacity=notice>0?'1':'0';
@@ -1463,7 +1485,7 @@ function hud(force=false){
   mag.classList.toggle('low',!loading&&player.mag>0&&player.mag<=8);
   mag.classList.toggle('empty',!loading&&player.mag<=0);
  }
- if(clock>radarTimer||force){map.draw($('radar'),p,car,enemies,v.yaw,false,target,fleet.filter(s=>s!==car),Horde.marker());radarTimer=clock+.085;}
+ if(clock>radarTimer||force){map.draw($('radar'),p,car,typeof Swarm!=='undefined'&&Swarm.on?Swarm.blips:enemies,v.yaw,false,target,fleet.filter(s=>s!==car),Horde.marker());radarTimer=clock+.085;}
 }
 // Zombie level of detail: off-screen ones are hidden and not posed, distant
 // ones are posed every second or fourth frame, and only those within 25 m (18 m in a crowd of over 50)
@@ -1514,7 +1536,7 @@ function redraw(dt,snap=false){
   m.visible=near;
   if(near&&!s.placed){v.settle(m,s.x,s.z,s.yaw,true);m.userData.animate(s.trip||0,0,false,0,0,s.rearTrip??s.trip??0);s.placed=true;}
  }
- crowdLOD(f);
+ crowdLOD(f);if(typeof Swarm!=='undefined')Swarm.draw(dt);
  Ragdoll.sync();Shards.sync();county.topple(dt);
  showSupplies();Gore.update(dt,focus());
  v.torch.intensity=max(0,flash)*85;if(activeShot)activeShot.visible=flash>.019;
@@ -1525,7 +1547,7 @@ function redraw(dt,snap=false){
 function frame(now){
  const dt=clamp((now-last)/1000,0,.135);last=now;
  pollController(dt,now);
- if(!document.hidden&&(mode==='play'||mode==='ready')){
+ if(!document.hidden&&(mode==='play'||mode==='ready'||mode==='menu')){
   clock+=dt;
   if(mode==='play'){
    // Brief hit-stop on hard impacts: simulated time crawls, real time runs on.
@@ -1544,7 +1566,11 @@ async function boot(){
   v.gpu=window.CinemaGPU?await CinemaGPU.create(display):null;
   if(!v.gpu)display.remove();else document.body.classList.add("with-gpu");
   county=v.county;map=new CountyMap(county);Gore.init(v);bind();reset(true);
-  $('loader').hidden=true;last=performance.now();requestAnimationFrame(frame);
+  $('loader').hidden=true;last=performance.now();
+  const start=/[?&]start=(\w+)/.exec(location.search)?.[1];
+  if(start==='horde'){hordeSize=clamp(+(/[?&]n=(\d+)/.exec(location.search)?.[1])||1500,50,1600);choose('horde');}
+  else if(start!=='spiel'&&$('menu'))showMenu();
+  requestAnimationFrame(frame);
  }catch(e){
   console.error(e);$('loader').innerHTML='<div>3D-START FEHLGESCHLAGEN</div><small>Grafikbeschleunigung im Browser prüfen</small><a href="kreuzung.html">Zur klassischen Version</a>';
  }

@@ -13,7 +13,7 @@ def run(page, gpu):
         const raf=window.requestAnimationFrame.bind(window);
         window.requestAnimationFrame=f=>f.name==='frame'?0:raf(f);
     }''')
-    page.goto('http://127.0.0.1:3000/')
+    page.goto('http://127.0.0.1:3000/?start=spiel')
     page.wait_for_function("mode==='ready'",timeout=50000,polling=100)
 
     def verify():

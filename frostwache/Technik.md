@@ -121,3 +121,12 @@ Pinebrook liegt in einem frei erkundbaren, fiktiven Landstrich in Maine. Er enth
 - **Moose Lake:** ebene Eisfläche mit Plattenrissen (Voronoi im Bodenshader), Insel, Angelhütten, Steg. Fahrzeuge belasten das Eis je nach Masse, im Stand etwa siebenmal so schnell wie in Fahrt. Nach drei Warnungen brechen sie ein und stehen danach wieder an ihrem ersten Standort. Das Loch friert über Nacht zu.
 - **Zugunglück:** Bahnlinie mit geglättetem Gleisbett im Westen, entgleister Güterzug mit Lok und brennendem Kesselwagen.
 - **Schnee:** bis zu 0,6 m zusätzlich, nach drei Tagen etwa die Hälfte. Fahrbahnen wehen zu, Autos und Wracks tragen dickere Hauben.
+
+## Horde-Modus (Version 15)
+
+Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft auf einem eigenen Testgelände mit einem Laden mit Flachdach, zwei Häusern, Fahrzeugen, Schneepflug und roten Fässern. Er zeigt 500, 1.000 oder 1.500 Infizierte und verändert den Spielstand nicht.
+
+- **Darstellung:** Zwei Instanz-Meshes statt acht Meshes je Figur, 728 Dreiecke nah und 248 fern. Laufen, Greifen und Klettern rechnet der Vertex-Shader aus Phase, Schrittweite und Armhaltung.
+- **Bewegung:** Eine einzige Suche vom Spieler aus (Zellen von 0,6 m, Klettern kostet extra) gilt für alle. Im Freien laufen sie direkt auf den Spieler zu, damit sie von allen Seiten kommen.
+- **Haufen:** Wer vor einer zu hohen Wand steht, bleibt stehen und wird zur Stufe. Jede Lage hebt die Zelle um 0,56 m, bis der Haufen die Dachkante erreicht. Schüsse und Explosionen reißen Lücken, und steile Nachbarn rutschen nach. Verlässt der Spieler das Dach, löst sich der Haufen auf.
+- **Leistung:** Etwa 1,7 ms Rechenzeit je Bild für 1.500 Infizierte (gemessen in Node). Fällt die Bildrate länger unter etwa 27 Bilder je Sekunde, verkleinert das Spiel die Menge und meldet das.
