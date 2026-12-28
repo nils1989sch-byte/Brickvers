@@ -22,7 +22,7 @@ const ZOOM_FAR=1.58,ZOOM_NEAR=.74;
 // Logic tests may set this false to begin on the street by the pickup as
 // before; a new game starts inside the house nearest the pickup.
 let homeStart=true;
-let v,county,map,player,car,driving,mode='loading',before='ready',items=[],enemies=[],target=null;
+let v,county,player,car,driving,mode='loading',before='ready',items=[],enemies=[],target=null;
 let clock=0,played=0,flash=0,notice=0,hit=0,wheel=0,spawnTimer=0,stashTimer=0,radarTimer=0;
 let touchInput=false,activeShot=null,last=0,slowmo=0,rumbleTimer=0,smokeTimer=0;
 // Crowd bookkeeping: grid rebuild timer, last hit-stop, last moment of action (calm HUD), frame counter for LOD.
@@ -57,7 +57,7 @@ function save(){
  if(!player||player.hp<=0)return;
  player.high=!driving&&county.up!=null&&!county.upRoom?county.up:undefined;
  // car is the vehicle driven last; fleet holds the others (older saves: car only, the pickup).
- const data={player,car,driving,target,played,collected:county.items.filter(d=>d.collected).map(d=>d.id),
+ const data={player,car,driving,target,played,moved:typeof Parked!=='undefined'?Parked.save():undefined,collected:county.items.filter(d=>d.collected).map(d=>d.id),
   active:car.id,fleet:fleet.filter(s=>s!==car).map(slim),day:daycycle()?{time:Daycycle.time,days:Daycycle.days}:undefined};
  try{localStorage.setItem('frostwache.maine.1',JSON.stringify(data));}catch{}
 }
@@ -65,6 +65,7 @@ function reset(load=false){
  player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,kills:0,found:0,hordes:0,shots:0,phase:0,run:0,cool:0,inv:0,dash:0,rest:0,calm:0,weapon:'rifle',mag:WEAPONS.rifle.mag,spare:WEAPONS.shotgun.mag,reload:0,gifts:[],seen:[]};
  county.perch=null;fresh.clear();dawn=0;if(!load&&daycycle())Daycycle.days=0;
  let loaded=false;
+ if(typeof Parked!=='undefined')Parked.reset();
  freshFleet();
  county.restorePosts();
  driving=false;target=null;clock=played=wheel=notice=flash=hit=stashTimer=radarTimer=gridTimer=action=0;spawnTimer=3;lastStop=-9;
@@ -98,6 +99,7 @@ function reset(load=false){
    revive(active,data.car);mount(active);driving=data.driving;
    target=data.target;played=data.played;
    if(daycycle()&&data.day&&Number.isFinite(data.day.time)&&!/[?&]zeit=/.test(location.search)){Daycycle.set(data.day.time);Daycycle.days=data.day.days|0;dawn=Daycycle.days;}
+   if(typeof Parked!=='undefined')Parked.load(data.moved);
    for(let id of data.collected)if(county.items[id])county.items[id].collected=true;
   }
  }catch{}
@@ -105,7 +107,7 @@ function reset(load=false){
  // Saves from before the jam grew: the vehicle may now stand inside a wreck.
  if(loaded&&!county.valid(car.x,car.z,.6))for(let k=1;k<900;k++){
   const x=car.x+sin(k*2.4)*Math.sqrt(k)*.7,z=car.z+cos(k*2.4)*Math.sqrt(k)*.7;
-  if(land(x,z)&&fits(x,z,car.yaw)&&!nearCar(x,z,car)){Object.assign(car,{x,z});break;}
+  if(land(x,z)&&fits(x,z,car.yaw)&&county.valid(x,z,1)&&!nearCar(x,z,car)){Object.assign(car,{x,z});break;}
  }
  Climb.restore();
  v.yaw=Math.PI/4;v.zoom=ZOOM_FAR;
@@ -115,7 +117,7 @@ function reset(load=false){
  for(let e of enemies){v.scene.remove(e.m);Materials.release(e.m);}
  enemies=[];Ragdoll.clear();
  for(const d of debris)v.scene.remove(d.m);
- debris.length=0;for(const s of fleet)rebuildWreck(s);Shards.clear();Fx.clear();
+ debris.length=0;for(const s of fleet)rebuildWreck(s);Shards.clear();Fx.clear();if(typeof Toss!=='undefined')Toss.reset();
  county.reveal(focus().x,focus().z,driving);
  // A few zombies already about, all beyond the edge of the (widest) view.
  for(let n=0,k=0;n<8&&k<40;k++)if(spawnHidden(focus()))n++;
@@ -271,14 +273,14 @@ const CLASSES={
 // share of tyre grip the engine may use, the rest is kept for cornering.
 const ASSIST={from:.14,rate:9,tc:.65};
 const RIG=CLASSES.pickup; // legacy name for the pickup's handling
-const spec=s=>Actors.VEHICLES[s.kind]||Actors.VEHICLES.pickup;
-const handling=s=>CLASSES[s.kind]||RIG;
+const spec=s=>s.spec||Actors.VEHICLES[s.kind]||Actors.VEHICLES.pickup;
+const handling=s=>s.rules||CLASSES[s.kind]||RIG;
 // Collision probes along the body: three circles of radius r at -f, 0, f
 // (pickup: 1.03 at ±1.76).
 function probes(s){
  const S=spec(s),r=S.hw+.01,f=S.hl-.86*S.hw/1.02;
  // Long bodies get more circles so nothing slips in between.
- const n=s.kind==='van'||s.kind==='bus'||s.kind==='army'?Math.ceil(2*f/(1.7*r))+1:3;
+ const n=s.kind==='van'||s.kind==='bus'||s.kind==='army'||S.hl>3?Math.ceil(2*f/(1.7*r))+1:3;
  return {r,f:n===3?[-f,0,f]:Array.from({length:n},(_,i)=>-f+2*f*i/(n-1))};
 }
 // Vehicles have no fuel: every one drives as long as it holds together.
@@ -468,7 +470,8 @@ function grip(x,z,s=null){
 const tyre=a=>Math.sin(1.45*Math.atan(11*a)),rearTyre=a=>1.1*Math.sin(1.1*Math.atan(9*a));
 function fits(x,z,yaw,s=car){
  const ax=sin(yaw),az=cos(yaw),{r,f}=probes(s);
- for(const t of f)if(!county.valid(x+ax*t,z+az*t,r))return false;
+ // Parked wrecks give way (parked.js): bump() handles them as bodies.
+ for(const t of f)if(!county.valid(x+ax*t,z+az*t,r,true))return false;
  return true;
 }
 function drive(dt){
@@ -585,11 +588,11 @@ function crash(x,z,yaw){
  let nx=0,nz=0,at=0,hits=0,wet=false;
  for(const t of f){
   const px=x+ax*t,pz=z+az*t;
-  if(county.valid(px,pz,r))continue;
+  if(county.valid(px,pz,r,true))continue;
   hits++;at+=t;wet||=!land(px,pz);
   for(let k=0;k<8;k++){
    const a=k*Math.PI/4,sx=sin(a),sz=cos(a);
-   if(county.valid(px+sx*.45,pz+sz*.45,r)){nx+=sx;nz+=sz;}
+   if(county.valid(px+sx*.45,pz+sz*.45,r,true)){nx+=sx;nz+=sz;}
   }
  }
  at/=max(1,hits);
@@ -639,10 +642,11 @@ function overlap(a,b){
 // impulse with some restitution, dent both.
 function bump(){
  const ma=handling(car).mass;
- for(const o of fleet){
+ for(const o of parkedNear(car)){
   if(o===car||abs(o.x-car.x)>9||abs(o.z-car.z)>9)continue;
   const hit=overlap(car,o);
   if(!hit)continue;
+  if(o.wreck)Parked.wake(o);
   const back=overlap(o,car);
   const mb=handling(o).mass,{nx,nz,depth}=hit,share=mb/(ma+mb);
   const ox=o.x,oz=o.z;
@@ -665,6 +669,8 @@ function bump(){
   if(back)impact(speed*clamp(2*(1-share),.25,1.6),back.nx,back.nz,back.at,o,h,car);
  }
 }
+// The fleet and the parked wrecks around a vehicle.
+const parkedNear=s=>typeof Parked==='undefined'||!Parked.list.length?fleet:[...fleet,...Parked.near(s.x,s.z,12)];
 // Vehicles knocked loose roll out against parking-brake friction.
 function coast(dt){
  for(const o of fleet){
@@ -732,6 +738,15 @@ function onCrash(x,z,speed,normal){
 // vehicle hit (default: the one driven); feedback only for the driven one.
 function impact(speed,nx,nz,at,s=car,height,other=null){
  if(speed<1.4)return;
+ if(s.wreck){
+  // Nobody's car: glass, snow off the roof, a bang.
+  const S=s.spec,y=ground(s.x,s.z);
+  if(speed>3&&s.q.snow>.1){s.q.snow=0;Shards.burst(s.x,y+S.h*1.3,s.z,s.vx,s.vz,min(20,floor(4+speed)),true);}
+  Shards.burst(s.x-nx*S.hw,y+.7,s.z-nz*S.hw,s.vx+nx*2,s.vz+nz*2,min(12,floor(2+speed*.8)),speed>6?'glass':false);
+  if(speed>2.5)Fx.sparks(s.x-nx*S.hw,y+.5,s.z-nz*S.hw,nx,nz,speed*.6);
+  if(dist(s,focus())<40)sound.play('hurt',0,min(.5,.1+speed*.03));
+  return;
+ }
  const S=spec(s),ax=sin(s.yaw),az=cos(s.yaw),own=s===car;
  const hx=s.x+ax*at-nx*S.hw*1.03,hz=s.z+az*at-nz*S.hw*1.03;
  // Locate the contact on the body before crash handlers move the obstacle (snapped posts).
@@ -1154,6 +1169,7 @@ function fire(){
   if(dead){kill(victim);ragdoll(victim,{x:u*3.4,y:1.3,z:w*3.4});pad.rumble(.4,70);}
   Gore.shot({x:victim.x,y:county.walkY(victim.x,victim.z)+1.25,z:victim.z,dx:u,dz:w,kill:dead,indoor:!!county.roomAt(victim.x,victim.z)});
  }
+ else strike(player.x+u*(range-.12),player.z+w*(range-.12),u,w,range<(W.reach||52));
  const muzzle=clamp(range-.19,.06,1);
  const to=new T.Vector3(player.x+u*range,0,player.z+w*range);to.y=county.walkY(to.x,to.z)+1;
  tracer(new T.Vector3(player.x+u*muzzle,county.standY(player.x,player.z)+1.4,player.z+w*muzzle),to);
@@ -1191,19 +1207,42 @@ function scatter(W,u,w,eye){
  for(const k of [-.13,-.045,.045,.13]){
   const a=u+w*k,b=w-u*k,d=open(a,b,W.reach*.8,eye-.7);
   ends.push(new T.Vector3(player.x+a*d,mix(eye,county.walkY(player.x+a*d,player.z+b*d)+.7,d/W.reach),player.z+b*d));
+  strike(player.x+a*(d-.1),player.z+b*(d-.1),a,b,d<W.reach*.79);
  }
  shake(-u,-w,.16);tracer(from,...ends);
 }
+// What a missed shot throws up: sparks off metal, splinters off trees, snow.
+function strike(x,z,u,w,solid){
+ const g=county.walkY(x,z),y=g+(solid?1:.06);
+ let what='snow';
+ if(solid){
+  if(nearCar(x,z)||nearCar(x+u*.4,z+w*.4))what='metal';
+  else for(const o of county.bucket(x+u*.3,z+w*.3,false)?.solid||[])if(abs(x+u*.3-o.x)<o.w+.15&&abs(z+w*.3-o.z)<o.d+.15){what=o.ride||o.hulk?'metal':'wood';break;}
+ }
+ Fx.hit(x,y,z,u,w,what);
+}
 function tracer(from,...ends){
  if(!activeShot){
-  activeShot=new T.LineSegments(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(new Float32Array(72),3)),new T.LineBasicMaterial({color:0xffe59d,transparent:true,opacity:.68}));
-  activeShot.frustumCulled=false;v.scene.add(activeShot);
+  // Ribbons with a hot head that races ahead of a thinning tail.
+  const g=new T.BufferGeometry(),uv=new Float32Array(12*12);
+  for(let i=0;i<12;i++)uv.set([0,-1,1,-1,1,1,0,-1,1,1,0,1],i*12);
+  g.setAttribute('position',new T.BufferAttribute(new Float32Array(12*18),3));g.setAttribute('uv',new T.BufferAttribute(uv,2));
+  activeShot=new T.Mesh(g,new T.ShaderMaterial({uniforms:{age:{value:0}},transparent:true,depthWrite:false,toneMapped:false,side:T.DoubleSide,blending:T.AdditiveBlending,
+   vertexShader:'varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+   fragmentShader:'uniform float age;varying vec2 q;void main(){float e=1.-abs(q.y),head=min(1.,.35+age*2.6),d=head-q.x;float a=step(0.,d)*exp(-d*(3.+age*5.))*smoothstep(0.,.06,q.x)*(1.-age);gl_FragColor=vec4((mix(vec3(1.,.42,.1),vec3(1.,.9,.66),pow(e,3.))*pow(e,1.4)*5.)*a,1.);}'}));
+  activeShot.frustumCulled=false;activeShot.renderOrder=4;v.scene.add(activeShot);
  }
  v.torch.position.copy(from);flash=.067;
- const attr=activeShot.geometry.attributes.position;
+ const attr=activeShot.geometry.attributes.position,big=ends.length>1;
  const n=min(12,ends.length);
- for(let i=0;i<n;i++){attr.setXYZ(2*i,from.x,from.y,from.z);attr.setXYZ(2*i+1,ends[i].x,ends[i].y,ends[i].z);}
- activeShot.geometry.setDrawRange(0,2*n);attr.needsUpdate=true;
+ for(let i=0;i<n;i++){
+  // Width across the line as the camera (1,1,1) sees it.
+  const e=ends[i],dx=e.x-from.x,dy=e.y-from.y,dz=e.z-from.z;
+  let a=dy-dz,b=dz-dx,c=dx-dy;const l=(big?.022:.034)/(Math.hypot(a,b,c)||1);a*=l;b*=l;c*=l;
+  [[from,-1],[e,-1],[e,1],[from,-1],[e,1],[from,1]].forEach(([p,s],k)=>attr.setXYZ(6*i+k,p.x+a*s,p.y+b*s,p.z+c*s));
+ }
+ activeShot.geometry.setDrawRange(0,6*n);attr.needsUpdate=true;
+ Fx.muzzle(from.x+sin(player.yaw)*.4,from.y,from.z+cos(player.yaw)*.4,sin(player.yaw),cos(player.yaw),big);
 }
 // A zombie that notices the player alerts its close neighbours too (one hop, from the grid).
 function wake(e){
@@ -1375,23 +1414,23 @@ function tick(dt){
  }
  hostiles(dt);
  Ragdoll.car(car.x,car.z,car.yaw,car.vx||0,car.vz||0,spec(car));Ragdoll.step(dt);Shards.step(dt);
- coast(dt);tumble(dt);if(typeof Lake!=='undefined')Lake.step(dt);
+ coast(dt);if(typeof Parked!=='undefined')Parked.step(dt);if(typeof Toss!=='undefined')Toss.step(dt);tumble(dt);if(typeof Lake!=='undefined')Lake.step(dt);
  if(target&&dist(focus(),target)<5){target=null;say('Ziel erreicht');}
  if(stashTimer>4){stashTimer=0;save();}
 }
 function atlas(){
- map.draw($('county'),focus(),car,enemies,v.yaw,true,target,fleet.filter(s=>s!==car),Horde.marker(),player.seen);
+ Atlas.draw();
  $('removeTarget').hidden=!target;
- $('mapHint').textContent=target?'Wegpunkt · '+Math.round(dist(focus(),target))+' m':'Auf die Karte tippen, um ein Ziel zu markieren.';
+ $('mapHint').textContent=target?'Klick auf das Ziel löscht es':(pad.active?'':'Klick setzt ein Ziel · Ziehen verschiebt · Mausrad zoomt');
 }
 const minutes=s=>{const m=floor(s/60);return m<1?'weniger als einer Minute':m===1?'einer Minute':m+' Minuten';};
-function dialog(type){
+function dialog(type,flat=false){
  // Pause, map and the end screen; the backpack is gone (older bindings still ask for 'bag').
  if(!['play','ready'].includes(mode)||!['pause','map','dead'].includes(type))return;
  delete $('again').dataset.confirm;if(typeof Wheel!=='undefined')Wheel.close();
  before=mode;mode=type;clear();padRow=repeatDirection=0;mapCursor=null;delete $('county').dataset.cursor;sound.pause(mode!=='dead');save();
  $('hud').hidden=true;$('loader').hidden=true;
- if(type==='map'&&typeof Holo!=='undefined'&&Holo.on){Holo.show();return;}
+ if(type==='map'&&!flat&&typeof Holo!=='undefined'&&Holo.on){Holo.show();return;}
  $('overlay').hidden=false;
  $('outcome').textContent={pause:'PAUSE',map:'KARTE',dead:'ÜBERRANNT'}[mode];$('outcome').classList?.toggle('long',mode==='dead');
  $('pauseInfo').hidden=mode==='map';$('atlas').hidden=mode!=='map';
@@ -1402,7 +1441,7 @@ function dialog(type){
   typeof Swarm!=='undefined'&&Swarm.on?'Halte das Dach, solange du kannst. Rote Fässer explodieren.':'Fahr, erkunde, halte Horden stand. Goldene Kisten heilen.';
  $('stats').textContent=typeof Swarm!=='undefined'&&Swarm.on?player.kills+' ERLEDIGT · '+Swarm.count+' AUF EINMAL':player.kills+' ERLEDIGT · '+(player.hordes|0)+' HORDEN · '+player.found+'/'+county.items.length+' KISTEN';
  controlHints();
- if(mode==='map')atlas();
+ if(mode==='map'){Atlas.open();atlas();}
  if($('guide')){$('guide').hidden=true;$('overlay').querySelector?.('section')?.classList.remove('guiding');if($('pauseGuide'))$('pauseGuide').textContent='Steuerung';}if($('pauseMap'))$('pauseMap').hidden=mode==='dead';
  if(!pad.active)$(mode==='dead'?'again':'resume').focus?.({preventScroll:true});
 }
@@ -1453,7 +1492,11 @@ function bind(){
   if(code==='KeyR'&&(mode==='play'||mode==='ready')){if(begin())reload();return;}
   if(typeof Wheel!=='undefined'){
    if(code==='KeyX'&&(mode==='play'||mode==='ready')){Wheel.press();return;}
-   if(Wheel.open&&['Digit1','Digit2'].includes(code))Wheel.close();
+   if(Wheel.open&&['Digit1','Digit2','Digit3','Digit4'].includes(code))Wheel.close();
+  }
+   if(typeof Toss!=='undefined'){
+   if(code==='KeyG'){if(mode==='play'||mode==='ready')Toss.press();return;}
+   if(code==='Digit3'||code==='Digit4'){if((mode==='play'||mode==='ready')&&begin())Toss.pick(code==='Digit3'?'frag':'molotov');return;}
   }
   const slot={Digit1:'rifle',Digit2:'shotgun',KeyX:undefined};
   if(code in slot&&(mode==='play'||mode==='ready')){if(begin())swap(slot[code]);return;}
@@ -1467,7 +1510,7 @@ function bind(){
   if(code==='Space'&&!e.repeat){if(!driving)Climb.press();}
   if(code==='KeyQ')dodge();
  });
- window.addEventListener('keyup',e=>{pressed.delete(e.code);if(e.code==='KeyX'&&typeof Wheel!=='undefined')Wheel.lift();});
+ window.addEventListener('keyup',e=>{pressed.delete(e.code);if(e.code==='KeyX'&&typeof Wheel!=='undefined')Wheel.lift();if(e.code==='KeyG'&&typeof Toss!=='undefined')Toss.lift();});
  const field=$('field');
 
  window.addEventListener('pointerdown',e=>{pad.deactivate();touchInput=e.pointerType==='touch';},true);
@@ -1516,6 +1559,7 @@ function bind(){
  if($('jump')){$('jump').onpointerdown=()=>{if(begin()){sticks.jump=true;Climb.press();}};$('jump').onpointerup=$('jump').onpointercancel=()=>{sticks.jump=false;};}
  if($('reload'))$('reload').onpointerdown=e=>{e.preventDefault?.();if(begin())reload();};
  if($('mag'))$('mag').onpointerdown=e=>{e.preventDefault?.();if(typeof Wheel!=='undefined')Wheel.toggle();else if(begin())swap();};
+ if($('toss')&&typeof Toss!=='undefined'){const b=$('toss');b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture?.(e.pointerId);cursor.active=false;Toss.press();};b.onpointerup=()=>Toss.lift();b.onpointercancel=()=>Toss.cancel();b.oncontextmenu=e=>e.preventDefault();}
  $('sound').onclick=()=>{
   sound.setMuted(!sound.muted);$('sound').querySelector('use').setAttribute('href',sound.muted?'#soundOff':'#soundOn');
   $('sound').title=sound.muted?'Ton einschalten':'Ton ausschalten';$('sound').setAttribute('aria-label',$('sound').title);
@@ -1524,17 +1568,13 @@ function bind(){
  $('again').onclick=()=>{if(mode==='dead'||$('again').dataset.confirm==='yes'){delete $('again').dataset.confirm;reset();}
  else{$('again').dataset.confirm='yes';$('again').textContent='WIRKLICH NEU?';}};
  if($('toMenu'))$('toMenu').onclick=()=>{save();const u=location.href.replace(/([?&])start=[^&#]*/,'$1');if(u===location.href)location.reload();else location.href=u;};
- if($('pauseMap'))$('pauseMap').onclick=()=>{resume();dialog('map');};
+ if($('pauseMap'))$('pauseMap').onclick=()=>{resume();dialog('map',true);};
  if($('pauseGuide'))$('pauseGuide').onclick=()=>showGuide($('guide').hidden);
  if($('playNew'))$('playNew').onclick=()=>{const b=$('playNew');if(b.dataset.confirm){delete b.dataset.confirm;reset();choose('spiel');}else{b.dataset.confirm='yes';b.textContent='Wirklich neu?';}};
  if($('playStory'))$('playStory').onclick=()=>choose('spiel');
  if($('playHorde'))$('playHorde').onclick=()=>choose('horde');
  for(const b of document.querySelectorAll?.('#menu [data-n]')||[])b.onclick=()=>{hordeSize=+b.dataset.n;for(const o of document.querySelectorAll('#menu [data-n]'))o.setAttribute('aria-pressed',String(o===b));};
  $('radar').onclick=$('openMap').onclick=()=>dialog('map');
- $('county').onclick=e=>{
-  let rect=$('county').getBoundingClientRect();
-  target=map.toWorld((e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height);atlas();
- };
  $('removeTarget').onclick=()=>{target=null;atlas();};
  window.addEventListener('resize',()=>{v.resize();redraw(.01,true);});
  window.addEventListener('blur',()=>{if(!touchInput&&!isPhone()&&mode==='play')dialog('pause');});
@@ -1578,7 +1618,9 @@ function hud(force=false){
   mag.classList.toggle('low',!loading&&player.mag>0&&player.mag<=gun().low);
   mag.classList.toggle('empty',!loading&&player.mag<=0);
  }
- if(clock>radarTimer||force){map.draw($('radar'),p,car,typeof Swarm!=='undefined'&&Swarm.on?Swarm.blips:enemies,v.yaw,false,target,fleet.filter(s=>s!==car),Horde.marker());radarTimer=clock+.085;}
+ if($('toss')?.dataset&&typeof Toss!=='undefined')for(const k in Toss.KINDS){txt(k+'Count',player[k]);if(player.toss===k&&$('toss').dataset.kind!==k)$('toss').dataset.kind=k;}
+ if(typeof Compass!=='undefined')Compass.draw();
+ if(clock>radarTimer||force){if(typeof Radar!=='undefined')Radar.draw($('radar'),v.yaw);radarTimer=clock+.066;}
 }
 // Zombie level of detail: off-screen ones are hidden and not posed, distant
 // ones are posed every second or fourth frame, and only those within 25 m (18 m in a crowd of over 50)
@@ -1633,7 +1675,8 @@ function redraw(dt,snap=false){
  crowdLOD(f);if(typeof Swarm!=='undefined')Swarm.draw(dt);
  Ragdoll.sync();Shards.sync();county.topple(dt);
  showSupplies();Gore.update(dt,focus());if(typeof Aim!=='undefined')Aim.update();
- v.torch.intensity=max(0,flash)*85;if(activeShot)activeShot.visible=flash>.019;
+ if(typeof Parked!=='undefined')Parked.draw();if(typeof Toss!=='undefined'){Toss.draw();Blaze.glow();}
+ v.torch.intensity=max(0,flash)*85;if(activeShot){activeShot.visible=flash>.019;if(activeShot.material.uniforms)activeShot.material.uniforms.age.value=1-clamp(flash/.067);}
  sound.setIndoors?.(!driving&&!!indoors());
  engine.update(car.speed,driving,clamp(1-waterDist(focus().x,focus().z)/26));
  v.paint(focus(),car,dt,clock,driving,snap,()=>{if(typeof Holo!=='undefined')Holo.update(dt);});if(typeof Wheel!=='undefined')Wheel.update();hud(snap);
@@ -1689,7 +1732,7 @@ async function boot(){
   v.gpu=window.CinemaGPU?await CinemaGPU.create(display):null;
   if(!v.gpu)display.remove();else document.body.classList.add("with-gpu");
   await step(76,'Karte wird gezeichnet');
-  county=v.county;map=new CountyMap(county);Gore.init(v);Aim.init(v);Holo.init(v);Wheel.init(v);bind();reset(true);if(typeof Settings!=='undefined')Settings.init();
+  county=v.county;Atlas.init(county);if(typeof Parked!=='undefined')Parked.init(county);if(typeof Toss!=='undefined')Toss.init(county);Gore.init(v);Aim.init(v);Holo.init(v);Wheel.init(v);bind();reset(true);if(typeof Settings!=='undefined')Settings.init();
   await step(92,'Die Infizierten wachen auf');await rehearse();await step(100,'Bereit');
   $('loader').hidden=true;last=performance.now();
   const start=/[?&]start=(\w+)/.exec(location.search)?.[1];

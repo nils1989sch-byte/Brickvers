@@ -4,6 +4,8 @@
    the cemetery and the crash site. Adds methods to County; called from its
    constructor. Everything is an original low-poly build on Props.Yard.
    Halls are walk-in rooms of any size: {x,z,hw,hd,floor,inside,outside,lamps}. */
+// Burning barrels and camp fires: {x,y,z,s}.
+const hearths=[];
 (()=>{
  const PI=Math.PI,P=County.prototype;
  const snow=0xf2f8ff,steel=0x3b4249,concrete=0x8b8e90,dark=0x24282c,brick=0x7a4436,cream=0xd9d2c0,red=0xc4231c,warm=0xffc27a,wood=0x6a4a36;
@@ -121,10 +123,12 @@
   y.box(0,.95,3.12,1.3,1.8,.04,0x1a1c18);
   y.box(0,1.25,3.15,.5,.5,.03,0xc7d0c2);y.box(0,1.25,3.17,.36,.12,.02,red);y.box(0,1.25,3.17,.12,.36,.02,red);
  }
- function fire(y,s=1){
+ // Drawn is only the barrel with its embers; fx.js lights every entry of
+ // `hearths` near the camera. o: origin of the group when y is local to one.
+ function fire(y,s=1,o=null){
+  const e=y.root.elements;hearths.push({x:e[12]+(o?.x||0),y:e[13]+.7*s+(o?.y||0),z:e[14]+(o?.z||0),s});
   y.cyl(0,0,0,.32*s,.36*s,.72*s,0x4a3a30,10);
-  y.cyl(0,.66*s,0,.27*s,.06,.62*s,0xff8a2a,6,{lit:true,shade:1.7});
-  y.cyl(.05,.66*s,.04,.16*s,.03,.4*s,0xffd36a,5,{lit:true,shade:2});
+  y.cyl(0,.69*s,0,.29*s,.24*s,.05*s,0xff6a1a,10,{lit:true,shade:1.5});y.cyl(.05,.72*s,.04,.14*s,.08*s,.05*s,0xffb04a,6,{lit:true,shade:2});
  }
  function pine(y,h,lit){
   y.cyl(0,0,0,.14,.1,h*.2,wood,7);
@@ -215,7 +219,7 @@
   // Roof scene in world orientation, so the letters read from the camera.
   const top=bake(y=>{
    for(const [a,b] of [[-6.6,3.6],[5.6,-4.6]])y.lump(a,h+.6,b,1.2,.35,.8,i);
-   if(i%2===0){y.root.makeTranslation(5.4,h+.65,3.4);fire(y);y.root.identity();
+   if(i%2===0){y.root.makeTranslation(5.4,h+.65,3.4);fire(y,1,{x,y:ground(x,z),z});y.root.identity();
     for(const [a,b] of [[3.9,3.2],[5.1,4.6]]){y.box(a,h+.95,b,.45,.06,.45,0x2f6d8a);y.box(a-.2,h+1.2,b,.05,.5,.45,0x2f6d8a);}}
    else{y.box(-5,h+1.2,3.2,2.2,1.1,2,0xc77a2a,{pitch:.0});y.box(-5,h+1.8,3.2,2.3,.1,2.1,snow);}
    y.box(-1.2,h+1.05,4.2,1.8,.8,1,0x9aa0a4);y.lump(-1.2,h+1.42,4.2,.9,.2,.5,2);
@@ -360,7 +364,7 @@
    for(const v of [12.6,16.6])S(13,v,4.3,.35);
    for(let i=0;i<4;i++){const u=22.6+i*2.4;y.box(u,.18,18.6,1.1,.3,2.1,0x8c8f86);y.box(u,.38,18.2,1.05,.12,1.4,choose([0x3d5a78,0x7a3b32,0x4c6b4e]));y.box(u,.4,19.4,.8,.16,.4,0xe8e6dc);}
    y.box(30.2,.6,12,1.6,1.2,2.4,0x4d5a42);S(30.2,12,.8,1.2);
-   y.root.makeTranslation(24.6,.05,13.8);fire(y,.8);y.root.identity();S(24.6,13.8,.35,.35);
+   y.root.makeTranslation(24.6,.05,13.8);fire(y,.8,{x:X,y:ground(X,Z),z:Z});y.root.identity();S(24.6,13.8,.35,.35);
    letters(y,'HELP',26.4,.09,10.9,1.5);
    // Concourse: dry fountain with the tree nobody took down, benches, kiosks.
    y.cyl(0,0,1,3.4,3.4,.55,0xa79c8c,22);y.cyl(0,.5,1,3,3,.08,0x54707e,22);y.cyl(0,.5,1,1.3,1.1,.5,0xa79c8c,14);
@@ -649,8 +653,8 @@
   // One vehicle at the head of a queue. Returns its half length.
   const wreck=(x,z,dir,name,snowy,extra={})=>{
    const hl=Autos.D[name].hl,hw=Autos.D[name].hw;
-   this.lot.add(name,x,z,dir,{variant:floor(rnd()*60),snow:snowy,...extra});
-   block(this,x,z,dir,2*hl-.25,hw);this.jamCars++;
+   const q=this.lot.add(name,x,z,dir,{variant:floor(rnd()*60),snow:snowy,...extra});
+   block(this,x,z,dir,2*hl-.25,hw);this.jamCars++;return q;
   };
   const names=['sedan','sedan','sedan','sedan','suv','wagon','wagon','pickup','pickup'];
   for(const s of [-1,1])for(const lane of [0,1]){
@@ -663,12 +667,12 @@
     const [x,z,yaw]=spot(t+hl,off),dir=yaw+(s>0?PI:0)+skew;
     // A slot across the lanes at each exit keeps the crossing in the median usable.
     if(gate(t+hl,hl+3)||track(x,z)||rnd()<.008||!fits(x,z,dir,hl,hw)){t+=.6;continue;}
-    if(name)wreck(x,z,dir,name,snowy);
+    let last=null;if(name)last=wreck(x,z,dir,name,snowy);
     else{
      if(hl>4)lorry(at(x,z,dir));else Props.car(at(x,z,dir),['sedan','suv','pickup','police','wagon'].indexOf(kind)|0,choose(Props.carColors),snowy,false);
      block(this,x,z,dir,2*hl-.2,hw);this.top({x,z,yaw:dir,hl,hw,h:hl>4?3.4:1.45});this.jamCars++;
     }
-    if(rnd()<.07&&hl<3){const q=at(x,z,dir);for(const a of [-1,1])for(const b of [-1,1])q.box(a*.72,.72,b*(hl+.02),.24,.12,.05,0xffa024,{lit:true,shade:2.2});}
+    if(rnd()<.07&&hl<3){if(last)last.hazard=true;else{const q=at(x,z,dir);for(const a of [-1,1])for(const b of [-1,1])q.box(a*.72,.72,b*(hl+.02),.24,.12,.05,0xffa024,{lit:true,shade:2.2});}}
     // Luggage people dropped between the lanes.
     if(lane===0&&rnd()<.08){const [a,b]=spot(t+hl+rnd(-2,2),s*6.6),q=at(a,b,rnd(0,6));q.box(0,.22,0,.6,.44,.32,choose([0x7a3b32,0x35566e,0x4a4038]));q.box(.5,.16,.3,.42,.3,.28,choose([0x8a6a3a,0x3d5d46]));}
     t+=2*hl+rnd(.3,1.05);

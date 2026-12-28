@@ -319,6 +319,18 @@ class Snowpack{
   this.data[t]=a[k];this.data[t+1]=a[k+1];this.data[t+2]=a[k+2];this.data[t+3]=a[k+3];
   return true;
  }
+ // Fire and explosions: a bowl melted into the snow, wet and packed.
+ scorch(x,z,r){
+  if(bridge(x,z)||seaDist(x,z)<13||bank(x,z)<.06)return;
+  const ix=Math.round(x*16),iz=Math.round(z*16),n=Math.ceil(r*16);let dirty=false;
+  for(let j=-n;j<=n;j++)for(let i=-n;i<=n;i++){
+   const d=hypot(i,j)/n;if(d>1)continue;
+   const bx=ix+i,bz=iz+j,a=this.cell(bx,bz),k=((bz&127)*128+(bx&127))*4,f=1-smooth(.45,1,d+.09*sin(bx*.9)*cos(bz*.7));
+   a[k]=max(a[k],238*f);a[k+1]*=1-f;a[k+2]=max(a[k+2],225*f);a[k+3]=max(a[k+3],235*f);
+   if(this.mirror(bx,bz,a,k))dirty=true;
+  }
+  if(dirty)this.tex.needsUpdate=true;
+ }
  stamp(x,z,yaw,tire=false){
   if(bridge(x,z)||seaDist(x,z)<13||bank(x,z)<.06)return;
   // In deep powder a boot ploughs a trench: wider and stretched along the

@@ -44,6 +44,24 @@ Schuss, die Reserve ist unbegrenzt. Rote Punkte zeigen Infizierte an,
 ein roter Bogen am Radar eine heranziehende Horde. Mit dem Schneepflug
 fährst du Schilder, Hydranten und Laternen einfach um.
 
+Granaten und Molotows
+
+In den grünen Munitionskisten neben vielen Vorratskisten liegen Granaten
+und Molotowcocktails. Halte G gedrückt: ein Bogen und ein Kreis zeigen,
+wohin du wirfst. Loslassen wirft. Mit 3 und 4 oder im Waffenrad wählst
+du die Sorte. Am Controller ist es L2, auf dem Telefon der Wurfknopf.
+Feuer breitet sich aus und greift auf Bäume, Autos und Infizierte über.
+Bleib selbst nicht darin stehen.
+
+Autos wegschieben, Kompass und Karten
+
+Geparkte Autos, in die du nicht einsteigen kannst, lassen sich mit jedem
+Fahrzeug wegschieben. Schwere Wagen räumen schneller. Oben zeigt ein
+Kompass die Richtung, mit einer Raute für dein Ziel. Unten links steht
+ein kleines Modell der Umgebung. M öffnet die Hologramm-Karte. Die
+Karte im Pausenmenü zeigt den Weg zum Ziel, die Dauer, die Ankunftszeit
+und andere Strecken.
+
 Weiter nach Westen
 
 Das County ist jetzt fast dreimal so groß. Die Straßen schwingen sich

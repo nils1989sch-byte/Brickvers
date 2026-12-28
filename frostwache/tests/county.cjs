@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert'),THREE=require('../game/world/three.min.js');
-const sources=['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','horde','gore','lake','climb','play']
+const sources=['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','fx','blaze','toss','parked','horde','gore','lake','climb','map','play']
  .map(k=>fs.readFileSync(require.resolve('../game/world/'+k+'.js'),'utf8')).join('\n').replace(/boot\(\);\s*$/,'');
 const events={},nodes={},listeners={};
 function addEventListener(name,fn){
@@ -22,7 +22,7 @@ const tests=`
 const scene=new T.Scene();
 county=new County(scene,false);
 v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene,spray(){},paint(){},torch:new T.PointLight(),snow:{tiles:new Map(),data:[],tex:{},stamp(){}}};
-map={draw(){}};bind();homeStart=false; // street start, as before the house start
+bind();homeStart=false; // street start, as before the house start
 const dt=1/120;
 const press=code=>events.keydown({code,preventDefault(){}}),lift=code=>events.keyup({code});
 const step=t=>{for(let i=0;i<Math.round(t/dt);i++)if(mode==='play')tick(dt)};

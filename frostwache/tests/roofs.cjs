@@ -7,12 +7,12 @@ const nodes={},g={document:{querySelector:mock,getElementById:id=>nodes[id]??=mo
  Daycycle:{time:12,days:0,set(h){this.time=h}}};
 g.location={search:''};g.window=g;const context=vm.createContext(g);
 const t0=Date.now();
-for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','horde','gore','lake','climb','play'])
+for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','fx','blaze','toss','parked','horde','gore','lake','climb','map','play'])
  vm.runInContext(fs.readFileSync(require.resolve('../game/world/'+n+'.js'),'utf8').replace(/boot\(\);\s*$/,''),context,{filename:n+'.js'});
 vm.runInContext(`
 const dt=1/60;
 v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene:new T.Scene(),spray(){},paint(){},torch:new T.PointLight(),snow:{tiles:new Map(),data:[],tex:{},stamp(){}}};
-county=new County(v.scene,false);map={draw(){}};reset();
+county=new County(v.scene,false);reset();
 for(const e of enemies)v.scene.remove(e.m);enemies=[];spawnTimer=1e9;mode='play';
 const place=(x,z,yaw=0)=>{Climb.off();Object.assign(player,{x,z,yaw,heading:yaw,vx:0,vz:0,tower:false,hp:100,inv:0,dash:0,rest:0});driving=false;};
 const keys=k=>{pressed.clear();for(const q of k)pressed.add(q);};

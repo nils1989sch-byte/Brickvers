@@ -1,6 +1,6 @@
 # Frostwache · Pinebrook, Maine
 
-Dies ist das bearbeitbare Projekt zu Version 21. Der entpackte Ordner `Frostwache` ist der Projektordner. In ihm liegen diese Datei, `CLAUDE.md`, `game/`, `tests/` und `bundle.py`.
+Dies ist das bearbeitbare Projekt zu Version 23. Der entpackte Ordner `Frostwache` ist der Projektordner. In ihm liegen diese Datei, `CLAUDE.md`, `game/`, `tests/` und `bundle.py`.
 
 ## Mit Claude Code weiterarbeiten
 
@@ -52,6 +52,7 @@ node tests/county.cjs
 node tests/world.cjs
 node tests/snow.cjs
 node tests/gait.cjs
+node tests/fire.cjs
 ```
 
 Die optionalen Browsertests benötigen den lokalen Server auf Port 3000 und Python mit Playwright. In einem zweiten Terminal in einer Python-Umgebung ausführen.

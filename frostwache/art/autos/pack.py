@@ -11,7 +11,7 @@ LAMPS={'pickup':(.74,.86,.82,.80),'classic':(.76,.68,.74,.70),'merc':(.76,.60,.7
  'wagon':(.76,.66,.72,.88),'police':(.72,.76,.76,.78),'suv':(.72,1.12,.80,.92),'van':(.72,.93,.84,.58),'bus':(.72,.66,.74,.84),
  'semi':(.7,1.0,.8,1.0),'trailer':(.8,1,.8,1)}
 WRECKS={'ambulance':(.74,.95,.8,.9),'loco':(.7,1,.7,1),'coach':(.7,1,.7,1),'tanker':(.7,1,.7,1),'railcar':(.7,1,.7,1),'plane':(.1,1,.1,1)}
-GEAR={'army':(.68,1.33,.8,1.0),'humvee':(.55,1.08,.8,1.0),'plough':(.55,.98,.7,.95),**{n:(1,1,1,1) for n in('dumpster','bag','bin','dome','tent','camp','rifle','shotgun')}}
+GEAR={'army':(.68,1.33,.8,1.0),'humvee':(.55,1.08,.8,1.0),'plough':(.55,.98,.7,.95),**{n:(1,1,1,1) for n in('dumpster','bag','bin','dome','tent','camp','rifle','shotgun','frag','molotov')}}
 MANY=('dumpster','bag','bin','dome','tent','camp')
 extra=sys.argv[2] if len(sys.argv)>2 else ''
 if extra:LAMPS={'wrecks':WRECKS,'gear':GEAR}[extra];out=out.with_name(extra+'-data.js')

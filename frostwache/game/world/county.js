@@ -720,11 +720,12 @@ class County{
   if(isTree(type)){const r=type===2?.3*s:.16*s;this.solid(x,z,r,r);}
   if(type===6&&s>1.3)this.solid(x,z,.37*s,.34*s);
  }
- valid(x,z,r=.32){
+ // free: ignore the colliders of parked vehicles, which can be pushed.
+ valid(x,z,r=.32,free=false){
   if(!land(x,z)||r>.78&&this.houses.some(h=>abs(h.x-x)<5+r&&(abs(h.z-z)<4.25+r||this.porches&&abs(h.x-x)<2.2+r&&(z-h.z)*h.sign>0&&(z-h.z)*h.sign<6.1+r)))return false;
   for(let i=floor((x-r)/20);i<=floor((x+r)/20);i++)for(let j=floor((z-r)/20);j<=floor((z+r)/20);j++){
    let b=this.bucket(i*20,j*20,false);if(!b)continue;
-   for(let o of b.solid)if(abs(x-o.x)<o.w+r&&abs(z-o.z)<o.d+r)return false;
+   for(let o of b.solid)if(abs(x-o.x)<o.w+r&&abs(z-o.z)<o.d+r&&!(free&&o.ride))return false;
   }
   return true;
  }
@@ -757,7 +758,7 @@ class County{
    const dx=a-x,dz=c-z;
    return abs(dx-dz)*.7071<w+margin&&abs((dx+dz-2*(b-y))*.40825)<h+margin;
   };
-  this.lot?.stream(inView);
+  this.lotView=inView;this.lot?.stream(inView);
   let entries=[],dummy=new T.Object3D();
   const span=Math.ceil((radius+15)/20);
   for(let i=-span;i<=span;i++)for(let j=-span;j<=span;j++){

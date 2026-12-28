@@ -29,7 +29,7 @@ with sync_playwright() as pw:
     page.evaluate("Object.assign(player,{x:-2.7,z:2.55});county.reveal(player.x,player.z,false)")
     page.evaluate('readStick();deviceSim.axes[0]=.57;deviceSim.axes[3]=-1;readStick();for(let i=0;i<60;i++)tick(1/120);redraw(.01,true)')
     assert page.evaluate("pad.active&&!$('controller').hidden&&mode==='play'&&player.pace>2&&player.pace<2.1")
-    assert page.evaluate("""$('keys').innerText.includes('L1')&&$('enter').querySelector('kbd').textContent==='✕'
+    assert page.evaluate("""$('keys').innerText.includes('L2')&&$('enter').querySelector('kbd').textContent==='✕'
         &&$('keys').getBoundingClientRect().right < (document.querySelector('.weapon')?.getBoundingClientRect().left??innerWidth)""")
     # Square reloads (the key hints say so), the HUD line refills in ember.
     page.evaluate("deviceSim.axes.fill(0);readStick();player.mag=12")

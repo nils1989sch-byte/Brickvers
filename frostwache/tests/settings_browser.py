@@ -16,7 +16,7 @@ with sync_playwright() as p:
     page.evaluate('window.requestAnimationFrame=()=>0')  # frames only on demand: software rendering is slow
     page.click('#menuSettings')
     assert page.is_visible('#settings')
-    state = '({mute:sound.level,sharp:v.sharp,fixed:v.fixed,shade:v.sun.castShadow,size:v.sun.shadow.mapSize.x,crowd:v.crowd,blood:Gore.level,laser:Aim.laser,ring:Aim.ring,cross:!document.body.classList.contains("no-cross"),still:v.still,quiet:pad.quiet,hud:document.documentElement.style.getPropertyValue("--hud"),fps:!$("fps").hidden})'
+    state = '({mute:sound.level,sharp:v.sharp,fixed:v.fixed,shade:v.sun.castShadow,size:v.sun.shadow.mapSize.x,crowd:v.crowd,blood:Gore.level,laser:Aim.laser,ring:Aim.ring,cross:+document.body.dataset.cross,still:v.still,quiet:pad.quiet,hud:document.documentElement.style.getPropertyValue("--hud"),fps:!$("fps").hidden})'
     first = page.evaluate(state)
     assert first['mute'] == 1 and first['shade'] and first['crowd'] == 1 and first['blood'] == 2 and first['laser'] and first['ring'] and not first['cross'] and not first['fps'], first
     small = page.evaluate("[...document.querySelectorAll('#settings button')].filter(b=>b.offsetHeight<44||b.offsetWidth<90).length")
@@ -24,7 +24,7 @@ with sync_playwright() as p:
     page.evaluate("document.querySelectorAll('#rows button').forEach(b=>b.click())")
     second = page.evaluate(state)
     assert second['mute'] == 0 and second['fixed'] and not second['shade'] and second['crowd'] == 1.4, second
-    assert second['blood'] == 3.5 and second['laser'] and second['cross'] and not second['ring'] and second['still'] and second['quiet'] and second['hud'] == '1.25' and second['fps'], second
+    assert second['blood'] == 3.5 and not second['laser'] and second['cross'] == 1 and not second['ring'] and second['still'] and second['quiet'] and second['hud'] == '1.25' and second['fps'], second
     page.keyboard.press('Escape')
     assert not page.is_visible('#settings') and page.is_visible('#menu')
     # Kept over a reload, applied before the game starts.

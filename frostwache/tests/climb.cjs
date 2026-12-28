@@ -7,7 +7,7 @@ const nodes={},g={document:{querySelector:mock,getElementById:id=>nodes[id]??=mo
  Daycycle:{time:12,days:0,set(h){this.time=h}}};
 g.window=g;const context=vm.createContext(g);
 const t0=Date.now();
-for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','horde','gore','lake','climb','play'])
+for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','fx','blaze','toss','parked','horde','gore','lake','climb','map','play'])
  vm.runInContext(fs.readFileSync(require.resolve('../game/world/'+n+'.js'),'utf8').replace(/boot\(\);\s*$/,''),context,{filename:n+'.js'});
 vm.runInContext(`
 const dt=1/60,I=Roads.byName('Interstate 95');
@@ -24,7 +24,7 @@ for(const e of Roads.interchanges){
 }
 assert(Roads.rise(...Object.values(Roads.pointAt(I,900)).slice(0,2))>1.9,'embankment');
 v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene:new T.Scene(),spray(){},paint(){},torch:new T.PointLight(),snow:{tiles:new Map(),data:[],tex:{},stamp(){}}};
-county=new County(v.scene,false);map={draw(){}};reset();
+county=new County(v.scene,false);reset();
 // 2. The jam: each lane is filled for most of its length.
 assert(county.jamCars>900,'jam '+county.jamCars);
 for(const off of [-8.45,-4.75,4.75,8.45]){

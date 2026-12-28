@@ -177,3 +177,19 @@ Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft
 - **Titelfilm:** aus einem Standbild mit Muse Video 2.0 (Higgsfield) erzeugt, 10 Sekunden, dann mit 1,5 Sekunden Überblendung zu einer Schleife von 8,5 Sekunden geschnitten (H.264, 1280 x 720, 0,6 MB). Kann ein Browser den Film nicht abspielen, bleibt das Standbild.
 - **Schriftzug (title.js):** 23 einzelne Striche, die nacheinander aufscheinen.
 - **Menüs:** Start, Pause und Ende sind schlichte, leicht in den Raum gedrehte Listen für Pfeiltasten, Maus, Controller und Touch. Im Startmenü ruht die 3D-Szene.
+
+## Version 22: Schärferer Titelfilm, Ladebildschirm und Visiere
+
+- Der Titelfilm ist neu geschärft und kodiert. Vor dem Startmenü läuft ein Ladebildschirm mit Balken und Tipps. Einstellungen, Steuerung und Pause sehen aus wie das Startmenü, Klicken und Darüberfahren haben eigene Töne.
+- Der Richtungskreis liegt immer über dem Schnee, sein Pfeil ist weiß, die Stärke ist einstellbar. Als Visier gibt es Kreuz, Kreis mit Punkt oder nur einen Punkt.
+- Die toten Bäume sind durch die Baummodelle des Nutzers ersetzt.
+
+## Version 23: Feuer, Granaten, Molotows, schiebbare Autos, Kompass und neue Karten
+
+- **Partikel (fx.js):** Jede Flamme ist eine zur Kamera gedrehte Karte, deren Shader laufendes Rauschen wegätzt: unten breit, oben zerrissen, Farbe nach Hitze. Rauch, Staub, Feuerball, Glut, Funken und Patronenhülsen teilen sich drei Zeichenaufrufe mit festen Puffern. Treffer werfen je nach Ziel Schnee, Späne oder Funken auf. Leuchtspuren sind Bänder mit hellem Kopf.
+- **Brennende Flächen (blaze.js):** Ein Molotow legt 7 brennende Felder an, die sich in rund zwei Sekunden auf bis zu 33 ausbreiten, 8 bis 10 Sekunden brennen und den Schnee schmelzen. Bäume fangen Feuer, geben es an Nachbarn weiter und bleiben verkohlt stehen. Fahrzeuge im Feuer explodieren. Infizierte brennen und stecken andere an.
+- **Werfen (toss.js):** Halten zeigt Flugbogen und Wirkkreis, Loslassen wirft. Granaten prallen ab und haben einen Zünder. Munitionskisten füllen sich nach vier Minuten wieder.
+- **Geparkte Autos (parked.js):** Rund 2.200 Wracks sind Körper mit Masse. Sie schlafen, bis ein Fahrzeug oder eine Explosion sie anstößt, dann laufen sie durch dieselbe Stoßrechnung wie die fahrbaren Wagen. Verschobene Wracks stehen im Spielstand.
+- **Kompass und Minikarte (radar.js):** Beide sind Canvas 2D. Die Minikarte zeichnet Häuser, Bäume, Autos und Infizierte als kleine Körper auf einer gekippten Scheibe, von hinten nach vorn sortiert, rund 15-mal je Sekunde.
+- **Flache Karte (map.js):** `Route` sucht mit Dijkstra auf den Straßenpunkten, Ausweichrouten entstehen durch Aufschlag auf die Hauptroute. `Atlas` zeichnet Höhenlinien, Grundstücke und Straßen als fertige Pfade in Metern. ZEIT ist echte Spielzeit, ANKUNFT die Uhrzeit im Spiel.
+- **Hologramm:** Ein Tropfen fällt, danach läuft die Welle nach außen und das Land federt aus dem Boden. Alles rechnet der Vertex-Shader aus der Zeit seit dem Öffnen.

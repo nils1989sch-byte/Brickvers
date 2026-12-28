@@ -19,7 +19,7 @@ const Swarm=(()=>{
  const MAX=1600,LAYER=.56,STEP=.95,HZ=1/30;
  const WALK=0,PILE=1,DEAD=2,GONE=3;
  const F=()=>new Float32Array(MAX);
- const px=F(),py=F(),pz=F(),ox=F(),oy=F(),oz=F(),vx=F(),vy=F(),vz=F(),yaw=F(),pitch=F(),phase=F(),speed=F(),timer=F(),wait=F(),tum=F(),walkA=F(),reach=F(),size=F(),seed=F(),dirX=F(),dirZ=F();
+ const px=F(),py=F(),pz=F(),ox=F(),oy=F(),oz=F(),vx=F(),vy=F(),vz=F(),yaw=F(),pitch=F(),phase=F(),speed=F(),timer=F(),wait=F(),tum=F(),walkA=F(),reach=F(),size=F(),seed=F(),lit=F(),dirX=F(),dirZ=F();
  const state=new Uint8Array(MAX),hp=new Int8Array(MAX),coat=new Uint8Array(MAX),below=new Int16Array(MAX),slot=new Int32Array(MAX);
  // Grid: height of the standable surface, walls, bodies per cell.
  const fixed=new Float32Array(CELLS),base=new Float32Array(CELLS),wallAt=new Uint8Array(CELLS),shut=new Uint8Array(CELLS);
@@ -116,7 +116,7 @@ const Swarm=(()=>{
   const kind=random(),big=MODEL?Zombie.giant(CREW[role(i)]):kind>.975,run=!big&&kind<.26;
   state[i]=WALK;hp[i]=big?10:run?1:2;size[i]=big?1.42:range(.93,1.07);
   speed[i]=big?1.7:run?range(2.9,4):range(1.2,2);
-  vx[i]=vy[i]=vz[i]=pitch[i]=wait[i]=tum[i]=walkA[i]=reach[i]=0;phase[i]=random()*TAU;seed[i]=random();
+  vx[i]=vy[i]=vz[i]=pitch[i]=wait[i]=tum[i]=walkA[i]=reach[i]=lit[i]=0;phase[i]=random()*TAU;seed[i]=random();
   coat[i]=random()*COATS.length|0;yaw[i]=Math.atan2(p.x-px[i],p.z-pz[i]);slot[i]=-1;timer[i]=0;dirX[i]=sin(yaw[i]);dirZ[i]=cos(yaw[i]);
  }
  function unstack(i){
@@ -145,6 +145,8 @@ const Swarm=(()=>{
   if(state[i]===PILE)unstack(i);
   state[i]=DEAD;hp[i]=0;vx[i]=ix;vy[i]=iy;vz[i]=iz;timer[i]=0;walkA[i]=0;
   player.kills++;killPop=.35;action=played;
+  // Nothing to search for out here: the crowd itself refills your belt.
+  if(player.kills%40===0&&typeof Toss!=='undefined')Toss.give(player.kills%80?'frag':'molotov',1);
  }
  function release(){ // the player went elsewhere: the heap comes apart from the top
   const p=focus(),y=driving?ground(p.x,p.z):county.standY(p.x,p.z);
@@ -366,12 +368,26 @@ const Swarm=(()=>{
    if(d<5)kill(i,ax/o*11*f,3+9*f*random(),az/o*11*f);else loose(i,ax/o*7*f,2+4*f,az/o*7*f);
   }
   if(typeof Fx!=='undefined'){
-   for(let k=0;k<70;k++){const a=random()*TAU,r=random();Fx.emit('flame',x+sin(a)*r,y+random(),z+cos(a)*r,sin(a)*7*r,2+random()*6,cos(a)*7*r,range01(.8,1.9));}
-   for(let k=0;k<24;k++)Fx.emit('soot',x+range01(-1.5,1.5),y+random()*2,z+range01(-1.5,1.5),range01(-1,1.4),range01(1.5,3.6),range01(-1,1),range01(.9,1.7));
-   Fx.sparks(x,y+.4,z,1,0,16);
+   Fx.explode(x,y,z,1.25);
   }
   if(!driving){const d=hypot(player.x-x,player.z-z);if(d<4.5&&abs(county.standY(player.x,player.z)-y)<3){player.hp=max(1,player.hp-45*(1-d/4.5));player.calm=0;hitFlash();}}
   v.shake?.(.7);pad.rumble?.(1,350);sound.play('blast',0,1);slowmo=max(slowmo,.05);
+ }
+
+ // Fire (blaze.js): whoever stands in it burns for a moment, then falls.
+ // Returns how many are alight; a few of them throw flames.
+ function scorch(hot,h){
+  let n=0,shown=0;
+  for(let i=0;i<N;i++){
+   if(state[i]>=DEAD)continue;
+   if(!(lit[i]>0)){if(hot(px[i],pz[i],py[i]))lit[i]=1;else continue;}
+   n++;
+   if(shown++<26)Fx.fire(px[i],py[i]+.5+random()*.8,pz[i],h*.8,.55,.4);
+   if(random()<h*(size[i]>1.3?.25:.75)){lit[i]=0;kill(i,range(-1,1),1,range(-1,1));}
+   else if(random()<h*.25&&i+1<N&&hypot(px[i+1]-px[i],pz[i+1]-pz[i])<1.2)lit[i+1]=1;
+  }
+  for(const b of S.barrels)if(b.live&&hot(b.x,b.z))burst(b);
+  return n;
  }
 
  // ── Drawing ──
@@ -532,7 +548,7 @@ const Swarm=(()=>{
   const r=county.arenaRoof;
   for(const e of enemies){v.scene.remove(e.m);Materials.release?.(e.m);}
   enemies=[];Climb.off();driving=false;county.perch=null;target=null;
-  Object.assign(player,{x:r.x+1,z:r.z+2,yaw:.8,heading:.8,tower:false,hp:100,inv:2,gifts:county.gifts.map(g=>g.id),kills:0});
+  Object.assign(player,{x:r.x+1,z:r.z+2,yaw:.8,heading:.8,tower:false,hp:100,inv:2,gifts:county.gifts.map(g=>g.id),kills:0,frag:6,molotov:6});
   player.mag=magSize();player.spare=magSize(otherGun());county.up=Climb.surface(player.x,player.z);county.upRoom=null;
   const plow=fleet.find(s=>s.kind==='plow'),pick=fleet[0];
   Object.assign(pick,{x:AT.x+15,z:AT.z+6,yaw:2.6,snow:0,placed:false});
@@ -549,7 +565,7 @@ const Swarm=(()=>{
  const banner=()=>'HORDE '+alive.toLocaleString('de-DE');
  // Tallest heap, for tests and curiosity.
  const tallest=()=>stack.reduce((a,b)=>max(a,b),0);
- Object.assign(S,{start,step,draw,shot,scatter,sight,blast,place,banner,tallest,AT,kill,resize});
+ Object.assign(S,{start,scorch,survey,step,draw,shot,scatter,sight,blast,place,banner,tallest,AT,kill,resize});
  return Object.defineProperties(S,Object.getOwnPropertyDescriptors({
   get tris(){return [near,far].map(m=>m?.[0].geometry.index.count/3);},get count(){return N;},get alive(){return alive;},get piled(){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE)n++;return n;},
   near(x,z,r){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE&&hypot(px[i]-x,pz[i]-z)<r)n++;return n;},

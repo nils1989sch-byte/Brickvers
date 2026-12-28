@@ -78,6 +78,17 @@ class GameAudio {
     }
   }
 
+  // 0..1 closeness of the nearest fire: a crackling loop, made when first needed.
+  fire(level) {
+    if (!this.ctx) return;
+    if (!this.blaze) {
+      if (!(level > 0)) return;
+      this.blaze = this._source('burn', 0, 0, 1, true);
+      if (!this.blaze) return;
+    }
+    this.blaze.gain.gain.setTargetAtTime(Math.max(0, level) ** 1.4 * 1.1, this.ctx.currentTime, 0.25);
+  }
+
   _outdoorMix() {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -109,6 +120,13 @@ class GameAudio {
       o.start(t + at);
       o.stop(t + at + length + 0.02);
     };
+    if (kind === 'drop') {
+      // The map opens: a drop into still water and its rings.
+      tone('sine', 420, 1500, 0.16, 0.09, 0.27);
+      tone('sine', 900, 240, 0.12, 0.35, 0.34);
+      for (let i = 0; i < 4; i++) tone('sine', 640 + i * 130, 610 + i * 130, 0.035 / (i + 1), 0.7, 0.36 + i * 0.17);
+      return;
+    }
     if (kind === 'hover') { tone('triangle', 1500, 900, 0.045, 0.035); return; }
     tone('sine', kind === 'back' ? 150 : 210, kind === 'back' ? 60 : 85, 0.32, 0.16);
     tone('triangle', kind === 'back' ? 1100 : 1900, 700, 0.07, 0.045);
@@ -160,7 +178,7 @@ class GameAudio {
       wind1: 6.7, wind2: 8.3, distant: 19.8,
       shoot: 0.87, shotgun: 1.25, empty: 0.13, reload: 1.4, step: 0.3, floor: 0.36, door: 0.94, growl: 1.24,
       hit: 0.32, hurt: 0.6, dodge: 0.56, pickup: 0.39,
-      ice: 1.9, blast: 2.3, wave: 1.16, win: 1.65, loss: 2.4
+      glass: 0.7, ignite: 0.9, toss: 0.3, pin: 0.22, burn: 3.1, ice: 1.9, blast: 2.3, wave: 1.16, win: 1.65, loss: 2.4
     }[name];
     if (!seconds) return null;
     const buffer = this.ctx.createBuffer(1, Math.ceil(hz * seconds), hz);
@@ -353,6 +371,42 @@ class GameAudio {
         band(0, 0.21, 587, 0.75, 0.79);
         voice(0.39, 0.012, 144, 0.34);
         break;
+      case 'glass':
+        band(0, 0.05, 5200, 0.8, 0.9, 0.0004);
+        for (let i = 0; i < 26; i++) {
+          const t = Math.random() ** 1.7 * 0.5;
+          thump(t, 0.03 + Math.random() * 0.09, 3200 + Math.random() * 5200, 3000 + Math.random() * 4000, 0.16 * (1 - t));
+        }
+        band(0.01, 0.3, 3900, 1.4, 0.3);
+        break;
+      case 'ignite':
+        // Fuel catching: a soft push of air that swells and rolls away.
+        thump(0, 0.5, 96, 38, 0.5);
+        band(0, 0.85, 210, 0.7, 1.5, 0.09, 3.2);
+        band(0.04, 0.6, 900, 0.7, 0.45, 0.07, 3.6);
+        break;
+      case 'toss':
+        band(0, 0.28, 900, 0.8, 0.5, 0.07, 3);
+        break;
+      case 'pin':
+        thump(0, 0.05, 3400, 3300, 0.2);
+        bolt(0.03, 0.2);
+        thump(0.09, 0.12, 5100, 5000, 0.08);
+        break;
+      case 'burn': {
+        // Loop: a low roar under irregular crackling, joined end to start.
+        band(0, seconds, 150, 0.6, 0.34, 0.001, 0);
+        band(0, seconds, 520, 0.7, 0.09, 0.001, 0);
+        for (let i = 0; i < 74; i++) {
+          const t = Math.random() * (seconds - 0.1), p = Math.random() ** 3;
+          band(t, 0.006 + 0.03 * p, 1400 + Math.random() * 3600, 1.3, 0.12 + 0.8 * p, 0.0005);
+        }
+        for (let i = 0; i < 2400; i++) {
+          const k = i / 2400, e = out.length - 2400 + i;
+          out[e] = out[e] * (1 - k) + out[i] * k;
+        }
+        break;
+      }
       case 'dodge':
         band(0, 0.55, 348, 0.78, 1.15, 0.11, 3.8);
         band(0.06, 0.39, 1650, 0.85, 0.29, 0.065);

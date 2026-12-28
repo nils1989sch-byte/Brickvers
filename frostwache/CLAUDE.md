@@ -34,7 +34,7 @@ Sprich mit dem Nutzer auf Deutsch. Aktueller Stand ist Pinebrook v12. Lies für 
 - **Waffen:** `WEAPONS`, `gun()`, `swap()` in play.js; `player.mag` ist das Magazin in der Hand, `player.spare` das der anderen. Schrot: `scatter` in play.js und `Swarm.scatter`. Test: tests/weapons.cjs.
 - **Einstellungen:** settings.js (`Settings`), jede Zeile in `ROWS` ist ein Knopf mit Stufen und einer Wirkung. Speicher `frostwache.settings`. Test: tests/settings_browser.py.
 - **Zielen:** aim.js zeichnet Laser und Richtungskreis. `sight()` in play.js (und `Swarm.sight`) ist die einzige Trefferprüfung des Gewehrs, `fire()` und Laser nutzen dieselbe. `Gore.level` ist die Blutmenge (0 bis 3.5).
-- **Waffenrad:** wheel.js, Felder in `SLOTS` (neue Waffe: Eintrag dort und in `WEAPONS`). **Hologramm-Karte:** holo.js, `mode` bleibt `'map'`; alle Linien sind ein Instanz-Mesh in Kartenmetern, Beschriftung ist DOM. Die flache Karte (`atlas`) bleibt über die Einstellung „Karte“ erreichbar. Test: tests/wheel_browser.py.
+- **Waffenrad:** wheel.js, Felder in `SLOTS` (neue Waffe: Eintrag dort und in `WEAPONS`). **Hologramm-Karte:** holo.js, `mode` bleibt `'map'`; alle Linien sind ein Instanz-Mesh in Kartenmetern, Beschriftung ist DOM. Das Pausenmenü öffnet immer die flache Karte. Test: tests/wheel_browser.py.
 - **Name und Titel:** Das Spiel heißt STILL HERE; Ordner, Dateinamen und Speicherschlüssel bleiben `frostwache`. title.js zeichnet den Schriftzug (Striche je Buchstabe) und steuert die Listen `.fw-list` von Start- und Pausemenü. Film: assets/title.mp4 (8,5 s, Schleife per Überblendung), Standbild title.jpg; bundle.py bettet den Film als Text ein, title.js macht einen Blob daraus. Im Startmenü wird die 3D-Szene nicht gezeichnet.
 - **Zombies und Höhe:** Sichtprüfungen nie mit `e.m.position.y`, denn die Position verborgener Figuren ist veraltet. Immer `county.walkY(x,z)` nehmen, die Karte steigt bis 22 m an.
 - **Flüssigkeit:** `rehearse()` in play.js zeigt alle Zombiemodelle einmal hinter dem Ladebildschirm, `steady()` senkt bei unter 48 Bildern pro Sekunde die Auflösung in Stufen (nicht bei Software-Rendering).
@@ -46,6 +46,9 @@ Sprich mit dem Nutzer auf Deutsch. Aktueller Stand ist Pinebrook v12. Lies für 
 - gore.js zeichnet Blutspritzer, Nebel, dauerhafte Bodenflecken und das Mündungsfeuer. scene.js bietet `v.shake(0..1)` für Kamerawackeln.
 - props.js baut Requisiten (eingeschneite Autos, Schneewälle, Strommasten, Tankstellen, Imbissbuden, Haltestellen, Farm- und Küstendetails) zellweise zusammengefasst. county.js platziert sie über `County.dress()` mit eigenem Zufall, damit Fundort-IDs stabil bleiben.
 - game/audio.js synthetisiert Geräusche mit Web Audio. game/world/engine.js steuert Motor und Brandung. HUD-Stile in game/world/ui.css ergänzen game/style.css.
+- **Feuer und Werfen (Version 23):** fx.js (`Fx`, nur Darstellung), blaze.js (`Blaze`, Ausbreitung und Schaden), toss.js (`Toss`, Granate und Molotow, `player.frag/.molotov/.toss`). Feuerstellen der Orte stehen in `hearths` (places.js). Horde-Modus: `Swarm.scorch`. Test: tests/fire.cjs.
+- **Geparkte Wracks:** parked.js (`Parked`) macht aus Einträgen von `Autos.Lot` schiebbare Körper (`s.wreck`, `s.spec`, `s.rules`). Vor jeder Verschiebung `Parked.wake(s)`. `county.valid(...,true)` übergeht ihre Kollisionskörper (`o.ride`), Fahrzeuge treffen sie über `overlap`/`bump`.
+- **Karten:** radar.js (`Radar` Minikarte, `Compass`), map.js (`Route` Wegsuche, `Atlas` flache Karte aus dem Pausenmenü: `dialog('map',true)`), holo.js (Taste M). Peilung = π − yaw.
 
 ## Prüfpunkte für die Weiterentwicklung
 

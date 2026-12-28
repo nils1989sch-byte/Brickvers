@@ -18,7 +18,7 @@ const Settings=(()=>{
   ['cross','Visier',[['Aus',0],['Kreuz',1],['Kreis mit Punkt',2],['Punkt',3]],0,k=>{document.body.dataset.cross=k;}],
   ['laser','Laser',ON,1,k=>{Aim.laser=!!k;}],
   ['hue','Laserfarbe',[['Rot',0xff1408],['Grün',0x18ff30],['Blau',0x2a7bff]],0xff1408,k=>Aim.tint(k)],
-  ['map','Karte',[['Flach',0],['Hologramm',1]],1,k=>{Holo.on=!!k;}],
+  ['map','Karte mit M',[['Flach',0],['Hologramm',1]],1,k=>{Holo.on=!!k;}],
   ['ring','Richtungskreis',[['Aus',0],['25 %',.25],['50 %',.5],['75 %',.75],['100 %',1]],1,k=>{Aim.ring=k>0;Aim.power=k;}],
   ['shake','Kamerawackeln',ON,1,k=>{v.still=!k;}],
   ['rumble','Vibration',ON,1,k=>{pad.quiet=!k;}],

@@ -7,7 +7,7 @@ const nodes={},g={document:{querySelector:mock,getElementById:id=>nodes[id]??=mo
  Daycycle:{time:12,days:0,set(h){this.time=h}}};
 g.window=g;const context=vm.createContext(g);
 const t0=Date.now();
-for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','horde','gore','lake','climb','play'])
+for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','fx','blaze','toss','parked','horde','gore','lake','climb','map','play'])
  vm.runInContext(fs.readFileSync(require.resolve('../game/world/'+n+'.js'),'utf8').replace(/boot\(\);\s*$/,''),context,{filename:n+'.js'});
 vm.runInContext(`
 // 1. Roads: gentle enough to drive, never in the water, all one network.
@@ -56,7 +56,7 @@ assert(county.items.every((d,i)=>d.id===i&&(d.roof||county.valid(d.x,d.z,.33))),
 const far=county.items.filter(d=>d.x<-600||abs(d.z)>600).length;assert(far>60,'supplies in the new land '+far);
 // 4. Pressure rises by the day and is capped.
 v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene,spray(){},paint(){},torch:new T.PointLight(),snow:{tiles:new Map(),data:[],tex:{},stamp(){}}};
-map={draw(){}};reset();Daycycle.days=0;
+reset();Daycycle.days=0;
 const p={x:-200,z:60},c=[0,1,2,3,10].map(d=>{Daycycle.days=d;return crowd(p);});
 console.log('Zombies around the player by day 1, 2, 3, 4, 11:',c.join(', '));
 assert(c[0]<c[1]&&c[1]<c[2]&&c[2]<c[3]&&c[4]<=88);

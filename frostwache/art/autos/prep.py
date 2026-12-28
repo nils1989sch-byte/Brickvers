@@ -51,6 +51,8 @@ MODELS={
  'dome':   dict(file='basic_tent',hl=1.95,hw=1.95,tris=1600,wheels=0,paint=None,true=True,turn=False,size=768),
  'tent':   dict(file='2_Man_Tent',hl=1.4,hw=1.26,tris=1500,wheels=0,paint=None,true=True,turn=False,size=768),
  'camp':   dict(file='Camping_Tent',hl=1.26,hw=1.5,tris=4200,wheels=0,paint=None,true=True,turn=False,size=768),
+ 'frag':   dict(file='Mk2',hl=.055,hw=.05,tris=900,wheels=0,paint=None,true=True,turn=False,size=256),
+ 'molotov':dict(file='molotov',hl=.045,hw=.06,tris=900,wheels=0,paint=None,true=True,turn=False,size=256),
  'rifle':  dict(file='tactical_rifle',hl=.46,hw=.04,tris=2600,wheels=0,paint=None,true=True,size=512),
  'shotgun':dict(file='tactical_shotgun',hl=.5,hw=.03,tris=1800,wheels=0,paint=None,true=True,size=512),
 }
