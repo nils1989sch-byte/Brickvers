@@ -173,8 +173,6 @@ var Autos=(()=>{
  class Lot{
   constructor(scene,low=false){
    this.scene=scene;this.cars=[];this.meshes=[];this.types=new Map();this.max=low?90:140;
-   // Hazard lamps some drivers left on.
-   this.time={value:0};
   }
   // snow 0..1.6; returns the entry. Pitch and roll follow the ground.
   add(name,x,z,yaw,{variant=0,snow=.6,tint,pose}={}){
@@ -203,18 +201,6 @@ var Autos=(()=>{
   }
   // Build every mesh up front so scene.js can extend the materials once.
   ready(){for(const c of this.cars)this.type(c.name);return this;}
-  // Hazard lights somebody left on; they blink and move with the car.
-  hazards(inView){
-   const on=this.cars.filter(c=>c.hazard);if(!on.length)return;
-   if(!this.blink){this.blink=new T.InstancedMesh(new T.BoxGeometry(.24,.12,.05),new T.MeshBasicMaterial({color:new T.Color(2.6,.95,.12),toneMapped:false}),160);this.blink.frustumCulled=false;this.scene.add(this.blink);this.blink.onBeforeRender=()=>{};}
-   const o=new T.Object3D(),q=new T.Matrix4();o.rotation.order='YXZ';let n=0;
-   for(const c of on){
-    const d=D[c.name];if(!inView(c.x,c.y+1,c.z,d.hl+1)||n>156||c.tint===0x14110f)continue;
-    o.position.set(c.x,c.y,c.z);o.rotation.set(c.pitch,c.yaw,c.roll);o.updateMatrix();
-    for(const a of [-1,1])for(const [y,z] of [[d.lamp[1],d.lamp[2]+.02],[d.tail[1],d.tail[2]-.02]])this.blink.setMatrixAt(n++,q.makeTranslation(a*d.hw*.78,y,z).premultiply(o.matrix));
-   }
-   this.blink.count=n;this.blink.instanceMatrix.needsUpdate=true;
-  }
   stream(inView){
    for(const m of this.meshes)m.count=0;
    const o=new T.Object3D(),col=new T.Color();o.rotation.order='YXZ';
@@ -227,7 +213,6 @@ var Autos=(()=>{
     const lie=c.snow+(typeof freshSnow!=='undefined'?freshSnow*1.4:0);
     if(lie>.12&&t.caps.length&&!(Math.abs(c.roll)>1)){const m=t.caps[lie>.75?1:0];m.setMatrixAt(m.count++,o.matrix);}
    }
-   this.hazards(inView);
    for(const m of this.meshes){m.visible=m.count>0;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
   }
  }

@@ -5,20 +5,22 @@ const pad=new DualPad();
 let gunHold=0,tossPull=false,padUI=false,padRow=0,padNext=0,repeatDirection=0,mapCursor=null;
 function controlHints(){
  if(typeof Title!=='undefined')Title.hints();
- const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['R1','Waffenrad'],['L2','Werfen'],['□','Nachladen'],['△','Springen'],['○','Ausweichen'],['↑','Karte']]:
-  [['WASD','Laufen'],['Maus','Feuern'],['G','Werfen'],['X','Waffenrad'],['R','Nachladen'],['Leertaste','Springen'],['M','Karte']];
+ const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['△','Springen'],['L3','Ducken'],['○','Ausweichen']]:
+  [['WASD','Laufen'],['Linksklick','Feuern'],['G','Werfen'],['X','Waffenrad'],['R','Nachladen'],['Leertaste','Springen'],['C','Ducken'],['M','Karte']];
  const ride=pad.active?[['R2','Gas'],['L2','Bremse'],['L','Lenken'],['✕','Aussteigen'],['↑','Karte']]:
   [['W/S','Gas & Bremse'],['A/D','Lenken'],['Leertaste','Handbremse'],['E','Aussteigen'],['M','Karte']];
- const row=([code,text])=>'<span><kbd>'+code+'</kbd>'+text+'</span>';
+ const row=typeof Glyph!=='undefined'?Glyph.row:([code,text])=>'<span><kbd>'+code+'</kbd>'+text+'</span>';
+ if(typeof Glyph!=='undefined')Glyph.badges();
  $('keys').innerHTML=(driving?ride:foot).map(row).join('');
- $('enter').querySelector('kbd').textContent=pad.active?'✕':'E';
+ const act=$('enter').querySelector('kbd');act.textContent=pad.active?'✕':'E';
+ if(typeof Glyph!=='undefined'){act.className=pad.active?'glyph':'';if(pad.active)act.innerHTML=Glyph.draw('✕');}
  $('controller').hidden=!pad.active;
  const phone=!pad.active&&isPhone();
  $('guide').classList.toggle('prose',phone);
  $('guide').innerHTML=phone?
-  'Links bewegen oder lenken, rechts zielen und feuern. Neben dem Feuerstick: springen und klettern, ausweichen, nachladen, werfen. Tippe auf die Waffe, um zu wechseln. Vor Türen, Fahrzeugen und Kletterstellen erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
-  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['L2','Granate / Molotow'],['R1','Waffe wechseln · halten: Rad'],['□','Nachladen'],['△','Springen · Klettern'],['○','Ausweichen'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['L2','Blick halten'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2 · L2','Gas · Bremse']]:
-   [['WASD','Laufen'],['Umschalt','Sprinten'],['Maus','Zielen und feuern'],['G','Werfen · halten: zielen'],['3 / 4','Granate · Molotow'],['X · 1/2','Waffenrad · Direktwahl'],['R','Nachladen'],['F','Zielhilfe'],['Leertaste','Springen · Klettern'],['Q','Ausweichen'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['V','Zoom'],['N','Uhrzeit'],['B','Wetter']]).map(row).join('');
+  'Links bewegen oder lenken, rechts zielen und feuern. Neben dem Feuerstick: springen, ducken, ausweichen, nachladen, werfen. Tippe auf die Waffe, um zu wechseln. Vor Türen, Fahrzeugen, Zäunen und Leitern erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
+  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['L2','Granate / Molotow'],['R1','Waffe wechseln · halten: Rad'],['□','Nachladen'],['△','Springen'],['L3','Ducken und schleichen'],['○','Ausweichen'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2','Gas im Wagen'],['L2','Bremse']]:
+   [['WASD','Laufen'],['Umschalt','Sprinten'],['Linksklick','Feuern · Zuschlagen'],['G','Werfen · halten: zielen'],['3 / 4','Granate · Molotow'],['X','Waffenrad'],['1 / 2 / 5','Gewehr · Flinte · Axt'],['R','Nachladen'],['F','Zielhilfe'],['Leertaste','Springen'],['C','Ducken und schleichen'],['Q','Ausweichen'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['Mausrad','Zoom'],['N','Uhrzeit'],['B','Wetter']]).map(row).join('');
 }
 function toggleLight(){
  if(driving||!['play','ready'].includes(mode))return;
@@ -57,7 +59,7 @@ function controllerMap(dt){
  if(pad.hit(2)){target=null;save();}
  if(!dx&&!dz&&!pad.hit(0)&&!pad.hit(2)&&$('county').dataset.cursor==='on')return;
  atlas();
- $('mapHint').textContent='L Bewegen · R Zoomen · ✕ Ziel setzen · □ Löschen · ○ Zurück';
+ {const say='L Bewegen · R Zoomen · ✕ Ziel setzen · □ Löschen · ○ Zurück';if(typeof Glyph!=='undefined')$('mapHint').innerHTML=Glyph.line(say);else $('mapHint').textContent=say;}
  // The sheet follows the cursor near its edges.
  const p={x:(mapCursor.x-Atlas.x)*Atlas.k,y:(mapCursor.z-Atlas.z)*Atlas.k},w=innerWidth*.36,h=innerHeight*.34;
  Atlas.pan((p.x-clamp(p.x,-w,w))/Atlas.k,(p.y-clamp(p.y,-h,h))/Atlas.k);
@@ -83,6 +85,7 @@ function pollController(dt,now){
   if(mode==='ready'&&(moving||pad.r2||pad.l2||pad.hit(2)||pad.hit(1)||pad.hit(5)))begin();
   if(!driving&&mode==='play'){
    if(pad.hit(1))dodge();
+   if(pad.hit(10))crouch();
    if(pad.hit(3))Climb.press();
    if(pad.hit(2))reload();
    // L2: hold to aim a throw, let go to throw.

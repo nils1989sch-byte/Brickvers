@@ -11,14 +11,15 @@ const Wheel=(()=>{
  const SLOTS=[ // clockwise from the top
   {id:'light',name:'Taschenlampe',wide:48,icon:()=>icon('<path d="M8 3h8l-1.6 5v12.5h-4.8V8zM8 3h8M12 11v2.5"/>'),info:()=>player.light?'An':'Aus',run:()=>toggleLight()},
   {id:'shotgun',name:'Schrotflinte',key:'2',wide:88,icon:()=>gunIcon('shotgun'),info:()=>rounds('shotgun'),run:()=>swap('shotgun')},
-  {id:'frag',name:'Granate',key:'3',wide:44,icon:()=>tossIcon('frag'),info:()=>player.frag|0,run:()=>Toss.pick('frag')},
-  {id:'reload',name:'Nachladen',wide:48,icon:()=>icon('<path d="M19 12a7 7 0 1 1-2.05-4.95M19.5 3.5v4.2h-4.2"/>'),info:()=>'R',run:()=>reload()},
-  {id:'molotov',name:'Molotow',key:'4',wide:44,icon:()=>tossIcon('molotov'),info:()=>player.molotov|0,run:()=>Toss.pick('molotov')},
-  {id:'rifle',name:'Sturmgewehr',key:'1',wide:88,icon:()=>gunIcon('rifle'),info:()=>rounds('rifle'),run:()=>swap('rifle')}
+  {id:'frag',name:'Granate',key:'3',wide:36,icon:()=>tossIcon('frag'),info:()=>player.frag|0,run:()=>Toss.pick('frag')},
+  {id:'reload',name:'Nachladen',wide:36,icon:()=>icon('<path d="M19 12a7 7 0 1 1-2.05-4.95M19.5 3.5v4.2h-4.2"/>'),info:()=>'R',run:()=>reload()},
+  {id:'molotov',name:'Molotow',key:'4',wide:36,icon:()=>tossIcon('molotov'),info:()=>player.molotov|0,run:()=>Toss.pick('molotov')},
+  {id:'rifle',name:'Sturmgewehr',key:'1',wide:68,icon:()=>gunIcon('rifle'),info:()=>rounds('rifle'),run:()=>swap('rifle')},
+  {id:'axe',name:'Feuerwehraxt',key:'5',wide:48,icon:()=>gunIcon('axe'),info:()=>'',run:()=>swap('axe')}
  ];
  const W={open:false,init,toggle,show,close,update,press,lift,point,pick:null,SLOTS};
  let v=null,box=null,mid=null,since=0;
- const rounds=n=>(player.weapon||'rifle')===n?player.mag:player.spare;
+ const rounds=n=>firearm()===n?player.mag:player.spare;
  const spot=(a,r)=>[(Math.sin(a)*r).toFixed(1),(-Math.cos(a)*r).toFixed(1)];
  const IN=62,OUT=148;
  function init(vista){

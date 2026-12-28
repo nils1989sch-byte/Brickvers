@@ -202,3 +202,13 @@ Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft
 - **Leuchtspuren (play.js):** Ring aus 48 Bändern mit weißem Kern und orangem Hof. Sie beleuchten den Schnee unterwegs und am Einschlag.
 - **Rauch und Hülsen (fx.js):** Der Lauf raucht nach einer Salve weiter (`Fx.vent`). Hülsen fliegen glühend aus der Waffe, ziehen einen Rauchfaden und bleiben 7 bis 10 Sekunden liegen.
 - **Hologramm-Karte:** ohne Tropfen, nur die Welle.
+
+## Version 25: Ducken, Feuerwehraxt, Controller-Anzeige und neuer Startbildschirm
+
+- **Ducken:** Geduckt hören die Infizierten den Spieler ab 2,2 statt 4,7 bis 15 m, die Taschenlampe fällt ab 5 statt 11 m auf. Wer ihn verfolgt, verliert ihn nach rund drei Sekunden ohne Sicht. Im Horde-Modus kennt die Masse den Spieler immer.
+- **Feuerwehraxt:** 1.800 Dreiecke, der Stiel läuft durch beide Hände. Ein Schlag dauert 0,54 Sekunden, trifft nach 0,24 Sekunden bis zu vier Ziele auf 2,3 m (in der Horde sechs) und wechselt die Seite. Er ist lautlos für die Infizierten.
+- **Springen statt Hochziehen:** Was ein Sprung nicht erreicht (über 1,75 m), bleibt unerreichbar. Leitern und Zäune bleiben.
+- **Tastenbilder (glyphs.js):** Controller- und Maustasten sind gezeichnete SVG-Symbole, für Xbox-Controller mit deren Buchstaben. Sie stehen in den Hinweisen, in den Menüs und direkt neben den Anzeigen. „Tastenhilfe“ in den Einstellungen schaltet die Leiste unten.
+- **Nachladen:** Der Richtungskreis füllt sich orange im Uhrzeigersinn.
+- **Startbildschirm und Laden:** der Schriftzug auf Schwarz mit leichtem Schnee, beim Laden nur ein drehender Ring. Der Titelfilm entfällt, die Einzeldatei wird dadurch kleiner.
+- **Autobahn:** Im Stau brennt kein Licht mehr.

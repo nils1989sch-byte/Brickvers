@@ -1,12 +1,12 @@
 'use strict';
-// Climbing and jumping. Space (or E when nothing else is in reach) takes the player over a
-// fence, up onto a car, up the side of a bus, across from roof to roof and
-// down again. Surfaces come from county.top()/topAt(), low obstacles are the
+// Jumping and ladders. Space takes the player over a fence, up onto a car, across
+// from roof to roof and down again; E climbs a ladder. Nothing is pulled up:
+// what a jump does not reach stays out of reach. Surfaces come from county.top()/topAt(), low obstacles are the
 // solids tagged with `low` (their height in metres).
 // While up, county.up holds the height of the player's feet; player.hop is the
 // jump in progress.
 const Climb=(()=>{
- const REACH=3.35,STEP=.6;
+ const REACH=1.75,STEP=.6;
  const feet=()=>county.standY(player.x,player.z);
  // Drivable vehicles move, so their roofs are looked up in the fleet.
  function roof(s,x,z){
@@ -46,7 +46,7 @@ const Climb=(()=>{
    for(let k=.1;k<.95;k+=.1){const q=surface(x+u*(s+k),z+w*(s+k));if(q<0)break;if(q-y0<=REACH&&q>best+.12){best=q;at=s+k;}}
    if(best<0)continue;
    if(surface(x+u*(at+.15),z+w*(at+.15))>best-.15)at+=.15;
-   return {x:x+u*at,z:z+w*at,y:surface(x+u*at,z+w*at),h:max(0,best-y0),label:best-y0>1.9?'Hochziehen':up?'Springen':'Hochklettern'};
+   return {x:x+u*at,z:z+w*at,y:surface(x+u*at,z+w*at),h:max(0,best-y0),label:'Springen'};
   }
   if(up){ // down to the ground ahead
    for(let s=.4;s<2.6;s+=.15){
@@ -72,9 +72,9 @@ const Climb=(()=>{
   return true;
  }
  function start(o){
-  const y0=feet(),rise=o.y-y0,d=hypot(o.x-player.x,o.z-player.z),pull=!o.over&&rise>1.9;
-  const T=o.ladder?.35+.24*abs(rise):pull?.75+.16*rise:o.over?.5:rise>.3?.34+.16*rise:.26+.1*d+.05*max(0,-rise);
-  player.hop={x0:player.x,z0:player.z,y0,...o,t:0,T,pull,arc:o.over?o.over+.12:rise>.3?.25:.16+.13*d};
+  const y0=feet(),rise=o.y-y0,d=hypot(o.x-player.x,o.z-player.z),up=!o.over&&!o.ladder&&rise>.3;
+  const T=o.ladder?.35+.24*abs(rise):o.over?.5:up?.4+.1*rise:.26+.1*d+.05*max(0,-rise);
+  player.hop={x0:player.x,z0:player.z,y0,...o,t:0,T,arc:o.over?o.over+.12:up?.55:.16+.13*d};
   player.yaw=player.heading=o.ladder?o.ladder.yaw:Math.atan2(o.x-player.x,o.z-player.z);
   player.inv=max(player.inv,T+.1);player.vx=player.vz=0;county.up=y0;action=played;
   sound.play('dodge',0,.7);pad.rumble?.(.12,50);
@@ -91,11 +91,12 @@ const Climb=(()=>{
   }
   return null;
  }
+ const fence=()=>{if(county.up!=null)return null;const o=find(wish());return o?.over?o:null;};
  const wish=()=>{const m=controls();return hypot(m.x,m.z)<.2?player.yaw:Math.atan2(m.x,m.z);};
- // E: ladder first, then whatever can be climbed ahead. True when a move started.
+ // E: a ladder, or the fence ahead. True when a move started.
  function go(){
   if(player.hop||player.air)return true;
-  const o=ladder()||find(wish());
+  const o=ladder()||fence();
   if(o)start(o);
   return !!o;
  }
@@ -142,9 +143,9 @@ const Climb=(()=>{
   let y=old+a.vy*dt;
   if(passes(player.x+dx,player.z+dz,y)){player.x+=dx;player.z+=dz;}
   else{
-   // Catch the edge of a roof or hood that is just out of jumping height.
+   // Feet a hand's breadth below a hood or roof line still make it.
    const o=a.vy<2.6&&hypot(dx,dz)>.004&&!a.room&&find(Math.atan2(dx,dz),true);
-   if(o&&!o.over&&!o.ground&&o.y-y<=2.05&&o.y>y&&hypot(o.x-player.x,o.z-player.z)<1.5){player.air=null;county.upRoom=null;county.up=y;start(o);return;}
+   if(o&&!o.over&&!o.ground&&o.y-y<=.45&&o.y>y&&hypot(o.x-player.x,o.z-player.z)<1.5){player.air=null;county.upRoom=null;county.up=y;start(o);return;}
    if(passes(player.x+dx,player.z,y))player.x+=dx;else player.vx=0;
    if(passes(player.x,player.z+dz,y))player.z+=dz;else player.vz=0;
   }
@@ -176,10 +177,7 @@ const Climb=(()=>{
    const f=h.ground?smooth(0,.5*b,k):smooth(0,.1,k),X=mix(l.x,l.tx,e),Z=mix(l.z,l.tz,e);
    player.x=mix(h.x0,X,f);player.z=mix(h.z0,Z,f);
    const rung=floor(y/.32);if(rung!==h.rung){h.rung=rung;sound.play('floor',rung%2?-.1:.1,.22);}
-  }else if(h.pull){ // hang at the edge, heave up, roll over it
-   go=k<.6?.3*smooth(0,.3,k):mix(.3,1,smooth(.6,1,k));
-   y=h.y0+(rise+.1)*smooth(.06,.7,k)-.1*smooth(.75,1,k);
-  }else y=mix(h.y0,h.y,rise>0?smooth(0,.75,k):k*k)+4*h.arc*k*(1-k)*(h.over?1:.8);
+  }else y=mix(h.y0,h.y,rise>0?1-(1-min(1,k/.7))**2:k*k)+4*h.arc*k*(1-k)*(h.over?1:.8);
   if(!h.ladder){player.x=mix(h.x0,h.x,go);player.z=mix(h.z0,h.z,go);}
   county.up=y;player.pace=player.run=0;
   if(k<1)return;
@@ -225,7 +223,7 @@ const Climb=(()=>{
   if(played<next&&next-played<.2)return label;
   next=played+.1;
   if(player.air)return label='';
-  const o=ladder()||find(wish());
+  const o=ladder()||fence();
   label=o?o.label:'';return label;
  }
  // Height above the ground zombies would have to reach.

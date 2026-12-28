@@ -667,12 +667,12 @@ const hearths=[];
     const [x,z,yaw]=spot(t+hl,off),dir=yaw+(s>0?PI:0)+skew;
     // A slot across the lanes at each exit keeps the crossing in the median usable.
     if(gate(t+hl,hl+3)||track(x,z)||rnd()<.008||!fits(x,z,dir,hl,hw)){t+=.6;continue;}
-    let last=null;if(name)last=wreck(x,z,dir,name,snowy);
+    if(name)wreck(x,z,dir,name,snowy);
     else{
      if(hl>4)lorry(at(x,z,dir));else Props.car(at(x,z,dir),['sedan','suv','pickup','police','wagon'].indexOf(kind)|0,choose(Props.carColors),snowy,false);
      block(this,x,z,dir,2*hl-.2,hw);this.top({x,z,yaw:dir,hl,hw,h:hl>4?3.4:1.45});this.jamCars++;
     }
-    if(rnd()<.07&&hl<3){if(last)last.hazard=true;else{const q=at(x,z,dir);for(const a of [-1,1])for(const b of [-1,1])q.box(a*.72,.72,b*(hl+.02),.24,.12,.05,0xffa024,{lit:true,shade:2.2});}}
+    rnd(); // once chose cars with hazard lights; kept so the jam stays the same
     // Luggage people dropped between the lanes.
     if(lane===0&&rnd()<.08){const [a,b]=spot(t+hl+rnd(-2,2),s*6.6),q=at(a,b,rnd(0,6));q.box(0,.22,0,.6,.44,.32,choose([0x7a3b32,0x35566e,0x4a4038]));q.box(.5,.16,.3,.42,.3,.28,choose([0x8a6a3a,0x3d5d46]));}
     t+=2*hl+rnd(.3,1.05);

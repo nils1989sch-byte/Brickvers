@@ -28,7 +28,7 @@ with sync_playwright() as p:
     assert page.evaluate('document.activeElement.id') == 'playHorde'
     page.keyboard.press('ArrowUp'); page.keyboard.press('ArrowUp')
     assert page.evaluate('document.activeElement.id') == 'menuSettings'
-    assert page.locator('#logo path').count() == 23 and page.get_attribute('#logo', 'aria-label') == 'Still Here'
+    assert page.evaluate("getComputedStyle($('logo')).backgroundImage.includes('logo.webp')&&$('flakes').width>=innerWidth&&$('logo').getBoundingClientRect().right<$('playStory').getBoundingClientRect().left") and page.get_attribute('#logo', 'aria-label') == 'Still Here'
     saved = page.evaluate("localStorage.getItem('frostwache.maine.1')")
     page.click('#menu [data-n="1000"]')
     page.click('#playHorde')

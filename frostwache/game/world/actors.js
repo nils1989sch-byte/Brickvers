@@ -169,10 +169,11 @@
       if(climb)for(const leg of legs){
         leg.y+=effort*(climb.pull?.2:.3+.12*leg.s);leg.z+=effort*(.1+.2*leg.s);leg.pitch+=effort*.35;
       }
-      hip.position.set(c*sway,height,-s*sway);
+      const low=clamp(motion.low||0,0,1);height-=.3*low;
+      hip.position.set(c*sway,height,-s*sway-.08*low);
       for(const leg of legs)plant(leg,leg.x,height-leg.y,leg.z,leg.pitch,leg.toe);
 
-      const lean=.093+.125*jog*forward+.074*sprint*forward-.076*shoot+.057*load;
+      const lean=.093+.125*jog*forward+.074*sprint*forward-.076*shoot+.057*load+.5*low;
       const counter=.053*drive*facing;
       const roll=-.037*weight-.087*side*jog;
       torso.rotation.set(lean,counter-yaw,roll,'YXZ');
@@ -182,6 +183,14 @@
       upper.position.set(0,.485+.004*breath-.14*(height-.875),-.059*shoot);
       upper.rotation.set(.052-lean+.027*weight+.007*breath-.13*shoot+.64*load,
         -.82*counter,-.77*roll-.42*load,'YXZ');
+      if(motion.axe){
+        // Carried across the body; a blow winds up over one shoulder and comes
+        // down across to the other hip, with the trunk behind it.
+        const blow=motion.swing,k=blow?blow.k:0,wind=smooth(0,.32,k)*(1-smooth(.34,.5,k)),land=smooth(.36,.5,k)*(1-smooth(.62,1,k)),turn=blow?blow.side:0;
+        upper.rotation.x+=-.42*(1-wind-land)-1.75*wind+.62*land;upper.rotation.y+=.2*(1-wind-land)+turn*(.75*wind-.8*land);upper.rotation.z+=turn*(.25*wind+.35*land);
+        upper.position.y+=.07*wind-.03*land;upper.position.z+=.05*land;
+        torso.rotation.y+=turn*(.32*wind-.42*land);torso.rotation.x+=-.14*wind+.3*land;head.rotation.y-=turn*(.32*wind-.42*land);head.rotation.x-=.25*land;
+      }
       if(climb){torso.rotation.x+=.42*effort;upper.rotation.x-=1.75*grab+.35*effort;upper.position.y+=.05*grab;}
       scarf.rotation.set(.053+.52*speed+.12*speed*Math.sin(2*phase-.47),
         .091+.215*weight-.37*side*speed,.071*drive);
@@ -241,6 +250,11 @@
     }
     const lens=part(upper,'flashlight',({rod})=>rod(0xfff9da,[0,0,0],[0,0,.005],.015,.015,12),lamps);
     lens.position.set(-.145,-.02,.74);root.userData.flashlight=lens;
+    if(guns.rifle&&Autos.D.axe){ // the shaft runs through both hands, blade down
+      const g=guns.axe=group(upper),m=Autos.solo('axe'),rear=new T.Vector3(-.005,-.085,.33),front=new T.Vector3(-.2,-.045,.6);
+      m.position.set(0,-.153,0);const turn=group(g);turn.rotation.set(0,PI,0);turn.add(m);
+      const along=front.clone().sub(rear).normalize();g.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),along);g.position.copy(rear).addScaledVector(along,.27);g.visible=false;
+    }
     root.userData.weapon=name=>{for(const k in guns)guns[k].visible=k===name;};
     root.userData.animate=heroMotion(hip,torso,head,upper,group(),limbs);root.userData.animate(0,0);
     root.userData.rig={hip,torso,head,upper,legs:limbs,arms};

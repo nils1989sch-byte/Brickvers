@@ -5,7 +5,7 @@
 // Aim.laser, Aim.ring   switches; Aim.tint(hex)   colour (settings.js)
 const Aim=(()=>{
  const A={init,update,tint,laser:true,ring:true,power:1,end:null};
- let v=null,beam=null,dot=null,ring=null;
+ let v=null,beam=null,dot=null,ring=null,full=0;
  const shared={hue:{value:new T.Color(1,.05,.03)}};
  const flat=(geo,opts,vertex,fragment)=>{
   const m=new T.Mesh(geo,new T.ShaderMaterial({transparent:true,depthWrite:false,toneMapped:false,fog:false,side:T.DoubleSide,uniforms:{...shared,...opts},
@@ -31,17 +31,21 @@ const Aim=(()=>{
     gl_FragColor=vec4(mix(hue*1.6,vec3(2.2),core*.45),max(core,pow(max(0.,1.-r),2.)*.7));}`);
   const g=new T.PlaneGeometry(2.4,2.4,12,12);g.rotateX(-Math.PI/2); // uv y points to -z
   g.attributes.position.setUsage(T.DynamicDrawUsage);
-  ring=flat(g,{wide:{value:1},power:{value:1}},`
+  ring=flat(g,{wide:{value:1},power:{value:1},load:{value:0},glow:{value:0},size:{value:.62}},`
    void main(){vUv=uv*2.-1.;vec4 p=modelViewMatrix*vec4(position,1.);p.z+=.6;gl_Position=projectionMatrix*p;}`,`
-   uniform float power;
+   uniform float power,load,glow,size; // load: share of the reload, glow: 1 while it shows
    float tri(vec2 p){ // arrow head, tip at 1.0
     return max(abs(p.x)*.78+(p.y-.98)*.62,.74-p.y);}
    void main(){vec2 p=vec2(vUv.x,-vUv.y)*1.2;float r=length(p),w=max(fwidth(r),.004);
-    float c=abs(r-.62),line=1.-smoothstep(.014,.014+w,c),rim=(1.-smoothstep(.03,.04+w,c))*.45;
+    float c=abs(r-size),line=1.-smoothstep(.014,.014+w,c),rim=(1.-smoothstep(.03,.04+w,c))*.45;
     float t=tri(p),head=1.-smoothstep(0.,w,t),edge=(1.-smoothstep(.02,.03+w,t))*.6;
     float ahead=.45+.55*smoothstep(-.4,1.,p.y/max(r,.01));
     vec3 col=mix(mix(vec3(.02,.04,.07),vec3(.95,.98,1.),line),vec3(1.5),head);
-    gl_FragColor=vec4(col,max(max(line*.85,rim)*ahead,max(head,edge))*power);if(gl_FragColor.a<.01)discard;}`);
+    float a=max(max(line*.85,rim)*ahead,max(head,edge))*power;
+    // Reloading: an ember band runs clockwise from the arrow round the ring.
+    float turn=fract(atan(-p.x,p.y)/6.28318+1.),band=(1.-smoothstep(.034,.034+w,c))*step(turn,load)*glow,halo=exp(-c*c*260.)*step(turn,load)*glow*.45;
+    col=mix(col,vec3(1.75,.62,.08),max(band,halo*(1.-a)));a=max(a,max(band,halo));
+    gl_FragColor=vec4(col,a);if(gl_FragColor.a<.01)discard;}`);
   ring.renderOrder=1;beam.renderOrder=3;dot.renderOrder=3;
  }
  function tint(hex){shared.hue.value.setHex(hex);}
@@ -56,13 +60,17 @@ const Aim=(()=>{
  }
  function update(){
   if(!v)return;
-  const foot=!driving&&['play','ready'].includes(mode)&&player.hp>0,on=foot&&A.laser&&!player.hop;
+  const foot=!driving&&['play','ready'].includes(mode)&&player.hp>0,on=foot&&A.laser&&!player.hop&&!gun().melee;
   ring.visible=foot&&A.ring&&A.power>0;beam.visible=dot.visible=on;
-  if(ring.visible){ring.position.copy(v.hero.position);ring.rotation.y=player.yaw;ring.material.uniforms.power.value=A.power;drape();}
+  if(ring.visible){
+   const U=ring.material.uniforms,k=player.reload>0?clamp(1-player.reload/reloadTime()):0;
+   if(k>0){U.load.value=k;U.glow.value=1;full=clock;}else if(U.glow.value>0){U.load.value=1;U.glow.value=player.weapon==='axe'?0:max(0,1-(clock-full)/.4);}
+   U.size.value=.62-.12*(player.low||0);
+ring.position.copy(v.hero.position);ring.rotation.y=player.yaw;ring.material.uniforms.power.value=A.power;drape();}
   if(!on){A.end=null;return;}
   const u=sin(player.yaw),w=cos(player.yaw),e=sight(u,w),far=e.range,near=min(.85,max(.1,far-.1)),a=beam.material.uniforms;
   // The muzzle sits a hand's breadth right of the line the shot takes.
-  a.from.value.set(player.x+u*near-w*.1,v.hero.position.y+1.33,player.z+w*near+u*.1);
+  a.from.value.set(player.x+u*near-w*.1,v.hero.position.y+gunY()-.07,player.z+w*near+u*.1);
   a.to.value.set(player.x+u*far,e.y,player.z+w*far);
   a.wide.value=.11*(v.zoom||1);
   dot.material.uniforms.at.value.copy(a.to.value);dot.material.uniforms.wide.value=.42*Math.sqrt(v.zoom||1);

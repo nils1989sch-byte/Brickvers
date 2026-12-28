@@ -96,11 +96,12 @@ F gedrückt halten       Automatisch auf nahe Infizierte feuern
 X                       Waffenrad um die Figur, die Zeit läuft fast nicht weiter:
                         klicken, oder X halten, zeigen und loslassen
                         (am Handy: auf die Waffe tippen)
-1 / 2                   Sturmgewehr oder Schrotflinte direkt
+1 / 2 / 5               Sturmgewehr, Schrotflinte oder Feuerwehraxt direkt
 R                       Nachladen (leer: automatisch)
-Leertaste               Springen, vor Hindernissen klettern
+Leertaste               Springen, über Zäune und auf Autos
+C                       Ducken und schleichen (Umschalt steht wieder auf)
 Q                       Ausweichen
-E                       Haustür, Fahrzeug oder Kletterstelle benutzen
+E                       Haustür, Fahrzeug, Leiter oder Zaun benutzen
 T                       Taschenlampe ein- und ausschalten
 W und S im Pickup       Beschleunigen oder bremsen und rückwärtsfahren
 A und D im Pickup       Lenken
@@ -136,7 +137,8 @@ R1                      Waffe wechseln, halten: Waffenrad (rechter Stick wählt)
 L1                      Taschenlampe
 Kreuz                   Haustür oder Pickup benutzen, im Menü bestätigen
 Kreis                   Ausweichen, im Menü zurück
-Dreieck                 Springen und klettern
+Dreieck                 Springen
+L3 (Stick drücken)      Ducken und schleichen
 Quadrat                 Nachladen
 Steuerkreuz hoch        Karte öffnen
 Steuerkreuz runter      Zoom ändern
@@ -154,14 +156,24 @@ des rechten Steuerknüppels gedrückt, um automatisch auf nahe Infizierte
 zu feuern. Tippe auf das Radar, um die Karte zu öffnen. Im Pickup lenkst
 du links und bedienst rechts Gas und Bremse.
 
-Springen und Klettern
+Schleichen und Axt
 
-Leertaste springt, länger gedrückt etwas höher. Stell dich vor einen Zaun, eine Leitplanke, ein Auto oder einen Bus und
-drücke die Leertaste (Controller: Dreieck, Touch: Pfeil nach oben). Du
-steigst über Zäune, kletterst auf Autos und ziehst dich an Bussen und
-Lastwagen hoch. Von Autodach zu Autodach springst du mit der Leertaste
+Geduckt bist du langsamer, aber leise. Die Infizierten bemerken dich erst
+aus nächster Nähe, die Taschenlampe verrät dich weniger weit. Haben sie
+dich schon entdeckt, verlieren sie dich, wenn du geduckt außer Sicht
+bleibst. Sprinten, Ausweichen und Schüsse verraten dich wieder.
+
+Die Feuerwehraxt trifft alles dicht vor dir und macht keinen Lärm, der
+andere anlockt. Feuertaste halten schlägt weiter, abwechselnd von rechts
+und links.
+
+Springen
+
+Leertaste springt, länger gedrückt etwas höher. Vor einem Zaun oder einer Leitplanke
+steigst du hinüber, vor einem Auto springst du hinauf (Controller:
+Dreieck, Touch: Pfeil nach oben). Busse und Lastwagen sind zu hoch. Von Autodach zu Autodach springst du mit der Leertaste
 oder läufst einfach über die Kante. Auf Autos erreichen dich die Infizierten
-noch, auf Bussen und Lastwagen nicht.
+noch, auf flachen Dächern nicht.
 
 An den Läden in Millbrook und am Einkaufszentrum lehnen Leitern. Mit E
 steigst du auf das flache Dach. Dort liegen Vorräte. Herunter kommst du

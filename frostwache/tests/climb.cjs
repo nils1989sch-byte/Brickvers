@@ -61,8 +61,12 @@ assert(low&&big);
  pressed.add('KeyW');for(let i=0;i<200;i++)walk(dt);pressed.clear();settleHop();
  if(county.up==null)assert(county.valid(player.x,player.z,.3)&&!nearCar(player.x,player.z),'down on free ground');
 }
-{ // pull up onto a bus-high edge; nothing bites up there, on a car it does
- approach(big);played+=1;assert.equal(Climb.prompt(),'Hochziehen');Climb.press();assert(player.hop.pull);settleHop();
+{ // a bus is out of reach: no prompt, no pulling up, a jump ends on the ground
+ approach(big);played+=1;assert.equal(Climb.prompt(),'');Climb.press();pressed.add('KeyW');for(let i=0;i<120&&(player.air||player.hop);i++)walk(dt);pressed.clear();
+ assert(county.up==null||Climb.above()<2,'not up on the bus');
+ approach(low);played+=1;assert.equal(Climb.prompt(),'','a car needs no key: jump');assert(!Climb.go());
+ // Nothing bites up there, on a car it does.
+ place(big.x,big.z);county.up=Climb.surface(big.x,big.z);
  assert(Climb.above()>2.3,'up at '+Climb.above());
  const bite=()=>{const e=spawn(player.x+2,player.z,'shambler')||spawn(player.x,player.z+3,'shambler');assert(e);Object.assign(e,{x:player.x+1.2,z:player.z,alert:true,cool:-1,stagger:0});player.inv=0;player.hp=100;hostiles(1/600);const hp=player.hp;for(const q of enemies)v.scene.remove(q.m);enemies=[];return hp;};
  assert.equal(bite(),100);

@@ -1,6 +1,7 @@
-"""python3 pack.py <folder with prep.py output> [wrecks|gear]
+"""python3 pack.py <folder with prep.py output> [wrecks|gear|melee]
 writes game/world/autos-data.js, or with `wrecks` trains, plane and ambulance to wrecks-data.js,
-with `gear` army vehicles, plough, camp, rubbish and guns to gear-data.js."""
+with `gear` army vehicles, plough, camp, rubbish and guns to gear-data.js,
+with `melee` the axe to melee-data.js."""
 import sys,io,json,base64
 from pathlib import Path
 import numpy as np
@@ -12,9 +13,10 @@ LAMPS={'pickup':(.74,.86,.82,.80),'classic':(.76,.68,.74,.70),'merc':(.76,.60,.7
  'semi':(.7,1.0,.8,1.0),'trailer':(.8,1,.8,1)}
 WRECKS={'ambulance':(.74,.95,.8,.9),'loco':(.7,1,.7,1),'coach':(.7,1,.7,1),'tanker':(.7,1,.7,1),'railcar':(.7,1,.7,1),'plane':(.1,1,.1,1)}
 GEAR={'army':(.68,1.33,.8,1.0),'humvee':(.55,1.08,.8,1.0),'plough':(.55,.98,.7,.95),**{n:(1,1,1,1) for n in('dumpster','bag','bin','dome','tent','camp','rifle','shotgun','frag','molotov')}}
+MELEE={'axe':(1,1,1,1)}
 MANY=('dumpster','bag','bin','dome','tent','camp')
 extra=sys.argv[2] if len(sys.argv)>2 else ''
-if extra:LAMPS={'wrecks':WRECKS,'gear':GEAR}[extra];out=out.with_name(extra+'-data.js')
+if extra:LAMPS={'wrecks':WRECKS,'gear':GEAR,'melee':MELEE}[extra];out=out.with_name(extra+'-data.js')
 b64=lambda a:base64.b64encode(a.tobytes()).decode()
 data={}
 for n,(hx,hy,tx,ty) in LAMPS.items():
@@ -23,7 +25,7 @@ for n,(hx,hy,tx,ty) in LAMPS.items():
     part=np.zeros(len(I),int) # 0 body 1 hood 2 front bumper 3 rear bumper 4 wheel
     mid=top[:,5:10].mean(1);z=np.linspace(-1,1,41)*hl*.99;hood=None
     scale=1500 if n=='plane' else 3000;tall=4 if h<4 else 12 # position steps per metre, range of the height map
-    if n not in('van','bus','semi','trailer',*WRECKS,*GEAR):
+    if n not in('van','bus','semi','trailer',*WRECKS,*GEAR,*MELEE):
         front=mid[-7:-3].max();i=40
         while i>20 and mid[i]<front*1.13+.03:i-=1
         base=z[i+1]+.05;hood=[round(float(base),3),round(float(front),3)]

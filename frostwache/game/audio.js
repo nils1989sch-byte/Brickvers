@@ -176,7 +176,7 @@ class GameAudio {
     const seconds = {
       wind1: 6.7, wind2: 8.3, distant: 19.8,
       shoot: 0.87, shotgun: 1.25, empty: 0.13, reload: 1.4, step: 0.3, floor: 0.36, door: 0.94, growl: 1.24,
-      hit: 0.32, hurt: 0.6, dodge: 0.56, pickup: 0.39,
+      hit: 0.32, swing: 0.4, chop: 0.5, hurt: 0.6, dodge: 0.56, pickup: 0.39,
       glass: 0.7, ignite: 0.9, toss: 0.3, pin: 0.22, burn: 3.1, ice: 1.9, blast: 2.3, wave: 1.16, win: 1.65, loss: 2.4
     }[name];
     if (!seconds) return null;
@@ -364,6 +364,17 @@ class GameAudio {
         band(0.013, 0.23, 250, 0.82, 0.77);
         thump(0.003, 0.114, 281, 77, 0.29);
         band(0.023, 0.16, 2750, 1.1, 0.26);
+        break;
+      case 'swing': // the blade through the air
+        band(0.02, 0.34, 520, 0.9, 0.85, 0.15, 5.5);
+        band(0.08, 0.24, 1500, 1.1, 0.5, 0.1, 6);
+        break;
+      case 'chop': // edge, bone, then something wet
+        band(0, 0.05, 3400, 0.8, 0.8, 0.0004);
+        thump(0, 0.2, 170, 52, 0.7);
+        band(0.006, 0.14, 640, 0.7, 1.1);
+        band(0.05, 0.34, 330, 1.1, 0.7, 0.03);
+        band(0.09, 0.22, 1250, 1.4, 0.25, 0.04);
         break;
       case 'hurt':
         thump(0, 0.4, 136, 43, 0.47);

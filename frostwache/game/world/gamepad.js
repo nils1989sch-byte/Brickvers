@@ -114,7 +114,7 @@ class DualPad {
   }
   // Pressing a button to reveal the pad must not enter a car or open a menu.
   if(!this.connected){
-   if(this._physical&&this._blocked===0)this.active=true;
+   if(this._blocked===0)this.active=true; // its buttons show as soon as it is plugged in
    this._blocked|=this._physical&((1<<18)-1);
   }
   this.connected=true;

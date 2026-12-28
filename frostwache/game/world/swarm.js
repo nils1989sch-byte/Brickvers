@@ -357,6 +357,20 @@ const Swarm=(()=>{
   for(const k of [-.13,-.045,.045,.13])ends.push(new T.Vector3(x+(ux+uz*k)*W.reach*.8,y-.9,z+(uz-ux*k)*W.reach*.8));
   return ends;
  }
+ // The axe: the nearest few bodies in front. Returns how many were hit.
+ function chop(x,y,z,ux,uz,W){
+  const line=[];
+  for(let i=0;i<N;i++){
+   const ax=px[i]-x,az=pz[i]-z,d=hypot(ax,az);
+   if(state[i]<DEAD&&d<W.reach&&abs(py[i]+1.2-y)<1.6&&(d<.5||(ax*ux+az*uz)/d>.3))line.push([d,i,ax/(d||1),az/(d||1)]);
+  }
+  line.sort((a,b)=>a[0]-b[0]);
+  for(const [,i,a,c] of line.slice(0,W.most+2)){
+   if((hp[i]-=W.hurt)<=0)kill(i,a*range01(3,6),range01(2,4),c*range01(3,6));else loose(i,a*4,1.5,c*4);
+   Gore.shot({x:px[i],y:py[i]+1.2,z:pz[i],dx:a,dz:c,kill:hp[i]<=0,indoor:false});
+  }
+  return min(line.length,W.most+2);
+ }
  const range01=(a,b)=>a+(b-a)*random();
  function burst(b){b.live=false;b.t=45;b.mesh.visible=false;blast(b.x,b.y+.5,b.z);
   for(const o of S.barrels)if(o.live&&hypot(o.x-b.x,o.z-b.z)<5)burst(o);}
@@ -565,7 +579,7 @@ const Swarm=(()=>{
  const banner=()=>'HORDE '+alive.toLocaleString('de-DE');
  // Tallest heap, for tests and curiosity.
  const tallest=()=>stack.reduce((a,b)=>max(a,b),0);
- Object.assign(S,{start,scorch,survey,step,draw,shot,scatter,sight,blast,place,banner,tallest,AT,kill,resize});
+ Object.assign(S,{start,scorch,survey,step,draw,shot,scatter,chop,sight,blast,place,banner,tallest,AT,kill,resize});
  return Object.defineProperties(S,Object.getOwnPropertyDescriptors({
   get tris(){return [near,far].map(m=>m?.[0].geometry.index.count/3);},get count(){return N;},get alive(){return alive;},get piled(){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE)n++;return n;},
   near(x,z,r){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE&&hypot(px[i]-x,pz[i]-z)<r)n++;return n;},

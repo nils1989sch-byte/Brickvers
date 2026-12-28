@@ -296,7 +296,7 @@ const Holo=(()=>{
   }
   home();H.open=true;t=age=0;near=v.zoom;v.zoom=min(v.zoom,.74);U.dark.value=mix(.86,.955,typeof Daycycle!=='undefined'?Daycycle.daylight:0);H.view=want*.7;keys.clear();fingers.clear();
   markers();names();box.hidden=false;group.visible=true;sound.ui?.('wave');
-  hint.textContent=pad.active?'L Bewegen · R Zoomen · ✕ Ziel setzen · □ Löschen · ○ Zurück':isPhone()?'Ziehen zum Bewegen · mit zwei Fingern zoomen · tippen für ein Ziel':'Ziehen oder WASD · Mausrad zoomt · Klick setzt ein Ziel · M schließt';
+  if(pad.active)hint.innerHTML=Glyph.line('L Bewegen · R Zoomen · ✕ Ziel setzen · □ Löschen · ○ Zurück');else hint.textContent=isPhone()?'Ziehen zum Bewegen · mit zwei Fingern zoomen · tippen für ein Ziel':'Ziehen oder WASD · Mausrad zoomt · Klick setzt ein Ziel · M schließt';
  }
  function close(){if(!H.open)return;H.open=false;v.zoom=near;box.hidden=true;fingers.clear();keys.clear();t=min(t,.8);}
  function padMove(dt){
