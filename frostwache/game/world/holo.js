@@ -51,13 +51,9 @@ const Holo=(()=>{
   // Map point to world, rising from the ground outwards from the player.
   vec3 place(vec4 p,vec3 o,float far){
    vec3 q=far<0.?vec3(0.):vec3((p.x-centre.x)*scale,(p.z-centre.y)*scale*${RELIEF.toFixed(1)}+p.w*scale*${TALL.toFixed(1)}+.05,(p.y-centre.z)*scale);
-   if(far<-1.5){ // the falling drop (-2) and what it splashes up (-3)
-    float f=age/.3,s=max(0.,age-.3);
-    if(far>-2.5)return hero+vec3(0.,6.5*max(0.,1.-f*f)+o.y,0.);
-    return hero+vec3(o.x*s*2.6,max(-.2,o.y*s*4.2-5.6*s*s),o.z*s*2.6);}
-   // A drop has fallen into still water: the front runs outwards, behind it the
+   // Like a ring on still water: the front runs outwards, behind it the
    // land springs up out of the ground, overshoots and swings a few times.
-   float r=length(q.xz)/R,s=age-.3-min(r,1.5)*.82,k=0.;
+   float r=length(q.xz)/R,s=age-.04-min(r,1.5)*.82,k=0.;
    if(s>0.){k=1.-exp(-5.2*s)*cos(10.5*s);
     q.y+=R*.045*exp(-1.9*s)*exp(-r*.7)*sin(r*17.-age*13.)*smoothstep(0.,.1,s);}
    q.y=mix(-1.5-.8*(1.-min(r,1.)),q.y,k);q.y=mix(-1.2,q.y,rise);
@@ -68,7 +64,7 @@ const Holo=(()=>{
  const SHOW=`
   uniform float rise,age,time;uniform vec2 body;varying float vR,vFront;varying vec2 vBody;
   float shown(){
-   float s=age-.3-min(vR,1.5)*.82,k=smoothstep(0.,.16,s)*smoothstep(0.,.5,rise)*(1.-smoothstep(1.02,1.5,vR));
+   float s=age-.04-min(vR,1.5)*.82,k=smoothstep(0.,.16,s)*smoothstep(0.,.5,rise)*(1.-smoothstep(1.02,1.5,vR));
    vec2 q=vBody-vec2(0.,clamp(vBody.y,.2,body.y*.8165-body.x*.5));
    float inside=1.-smoothstep(body.x*.7,body.x*1.15,length(q));
    k*=1.-inside*mix(.8,1.,smoothstep(.12,-.1,vFront));k*=mix(.42,1.,smoothstep(.3,1.15,length(vBody*vec2(1.,1.732))/body.x*.36));
@@ -80,7 +76,6 @@ const Holo=(()=>{
    vFree=kind.y<-1.5?1.:0.;vec3 p=place(a,oa,kind.y),q=place(b,ob,kind.y),w=mix(p,q,position.x);
    vec4 m=viewMatrix*vec4(p,1.),n=viewMatrix*vec4(q,1.);vec2 d=n.xy-m.xy;d/=max(length(d),1e-5);
    body(w);vTone=tone;vSide=position.y;vWide=kind.x+1.2;
-   if(kind.y<-1.5){float s=age-.3;vTone.a*=kind.y>-2.5?step(age,.3):step(0.,s)*(1.-smoothstep(.35,.75,s));vR=0.;}
    if(kind.y>0.)vTone.a*=1.-smoothstep(kind.y*.75,kind.y,metres);
    vec4 e=mix(m,n,position.x);e.xy+=(vec2(-d.y,d.x)*position.y+d*(position.x-.5)*.6)*vWide*px*.5;
    gl_Position=projectionMatrix*e;
@@ -172,10 +167,8 @@ const Holo=(()=>{
   for(let i=0;i<144;i++)pen.line(O,O,C.home,1.3,.75,-1,at_(i*TAU/144,14),at_((i+1)*TAU/144,14));
   for(let i=0;i<72;i++){const big=i%18===0,mid=i%3===0;pen.line(O,O,C.home,big?2.6:1.3,mid?.95:.45,-1,at_(i*TAU/72,14),at_(i*TAU/72,big?14.7:mid?14.4:14.2));}
   for(let i=0;i<40;i++)pen.line(O,O,C.you,2.2,1,-1,at_(i*TAU/40,1),at_((i+1)*TAU/40,1));
-  // Ripples on the ground, the drop itself and the crown it throws up.
+  // Ripples on the ground around the player.
   for(const r of [2.6,5,7.6,10.4])for(let i=0;i<72;i++)pen.line(O,O,C.road,1,.16,-1,at_(i*TAU/72,r,.02),at_((i+1)*TAU/72,r,.02));
-  pen.line(O,O,C.home,3.4,1,-2,[0,0,0],[0,1.1,0]);pen.line(O,O,C.water,7,.6,-2,[0,0,0],[0,.35,0]);
-  for(let i=0;i<26;i++){const q=i*2.4,l=.5+.5*((i*.618)%1),d=[Math.cos(q)*l,.55+.45*((i*.37)%1),Math.sin(q)*l];pen.line(O,O,C.home,2.6,.95,-3,d,d.map(e=>e*.9));}
   fixed=pen.mesh(62);
   const g=new T.BufferGeometry();g.setAttribute('a',new T.Float32BufferAttribute(pos,4));g.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(pos.length/4*3),3));
   walls=new T.Mesh(g,material(PLACE+'attribute vec4 a;varying float vUp;void main(){vec3 w=place(a,vec3(0.),0.);body(w);vUp=a.w;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);if(vR>1.5)gl_Position=vec4(2.,2.,2.,1.);}',
@@ -238,7 +231,7 @@ const Holo=(()=>{
     const g=l.g??=ground(l.x,l.z);
     P.set((l.x-H.centre.x)*s,(g-base)*s*RELIEF+l.up*s*TALL+(l.lift||0)*ui+(l.stem?.5*ui:0),(l.z-H.centre.z)*s);r=hypot(P.x,P.z)/R;
    }
-   const seen=t*clamp((age-.55-min(r,1.4)*.82-(l.rim?.5:0))*3)*clamp((1.32-r)*5)*(l.clear?clamp((r-.12)*20):1);
+   const seen=t*clamp((age-.29-min(r,1.4)*.82-(l.rim?.5:0))*3)*clamp((1.32-r)*5)*(l.clear?clamp((r-.12)*20):1);
    if(seen<=.01){if(l.seen!==0){l.el.style.opacity=0;l.seen=0;}continue;}
    P.add(U.hero.value).project(c);
    const x=((P.x+1)*innerWidth/2).toFixed(1),y=((1-P.y)*innerHeight/2).toFixed(1);l.seen=seen;
@@ -302,7 +295,7 @@ const Holo=(()=>{
    dim.frustumCulled=false;dim.renderOrder=60;group.add(dim,walls,fixed);v.scene.add(group);
   }
   home();H.open=true;t=age=0;near=v.zoom;v.zoom=min(v.zoom,.74);U.dark.value=mix(.86,.955,typeof Daycycle!=='undefined'?Daycycle.daylight:0);H.view=want*.7;keys.clear();fingers.clear();
-  markers();names();box.hidden=false;group.visible=true;sound.ui?.('drop');
+  markers();names();box.hidden=false;group.visible=true;sound.ui?.('wave');
   hint.textContent=pad.active?'L Bewegen · R Zoomen · ✕ Ziel setzen · □ Löschen · ○ Zurück':isPhone()?'Ziehen zum Bewegen · mit zwei Fingern zoomen · tippen für ein Ziel':'Ziehen oder WASD · Mausrad zoomt · Klick setzt ein Ziel · M schließt';
  }
  function close(){if(!H.open)return;H.open=false;v.zoom=near;box.hidden=true;fingers.clear();keys.clear();t=min(t,.8);}

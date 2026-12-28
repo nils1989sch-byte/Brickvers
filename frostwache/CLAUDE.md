@@ -49,6 +49,7 @@ Sprich mit dem Nutzer auf Deutsch. Aktueller Stand ist Pinebrook v12. Lies für 
 - **Feuer und Werfen (Version 23):** fx.js (`Fx`, nur Darstellung), blaze.js (`Blaze`, Ausbreitung und Schaden), toss.js (`Toss`, Granate und Molotow, `player.frag/.molotov/.toss`). Feuerstellen der Orte stehen in `hearths` (places.js). Horde-Modus: `Swarm.scorch`. Test: tests/fire.cjs.
 - **Geparkte Wracks:** parked.js (`Parked`) macht aus Einträgen von `Autos.Lot` schiebbare Körper (`s.wreck`, `s.spec`, `s.rules`). Vor jeder Verschiebung `Parked.wake(s)`. `county.valid(...,true)` übergeht ihre Kollisionskörper (`o.ride`), Fahrzeuge treffen sie über `overlap`/`bump`.
 - **Karten:** radar.js (`Radar` Minikarte, `Compass`), map.js (`Route` Wegsuche, `Atlas` flache Karte aus dem Pausenmenü: `dialog('map',true)`), holo.js (Taste M). Peilung = π − yaw.
+- **Flammenbilder:** `game/assets/textures/fire.webp` entsteht aus art/fire/sim.c und pack.py (Befehle stehen am Dateianfang), nicht von Hand ändern. Aufteilung und Bildzahl stehen auch im Shader von fx.js (`page`, `film`).
 
 ## Prüfpunkte für die Weiterentwicklung
 

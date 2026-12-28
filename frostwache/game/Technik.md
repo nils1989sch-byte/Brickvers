@@ -192,4 +192,13 @@ Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft
 - **Geparkte Autos (parked.js):** Rund 2.200 Wracks sind Körper mit Masse. Sie schlafen, bis ein Fahrzeug oder eine Explosion sie anstößt, dann laufen sie durch dieselbe Stoßrechnung wie die fahrbaren Wagen. Verschobene Wracks stehen im Spielstand.
 - **Kompass und Minikarte (radar.js):** Beide sind Canvas 2D. Die Minikarte zeichnet Häuser, Bäume, Autos und Infizierte als kleine Körper auf einer gekippten Scheibe, von hinten nach vorn sortiert, rund 15-mal je Sekunde.
 - **Flache Karte (map.js):** `Route` sucht mit Dijkstra auf den Straßenpunkten, Ausweichrouten entstehen durch Aufschlag auf die Hauptroute. `Atlas` zeichnet Höhenlinien, Grundstücke und Straßen als fertige Pfade in Metern. ZEIT ist echte Spielzeit, ANKUNFT die Uhrzeit im Spiel.
-- **Hologramm:** Ein Tropfen fällt, danach läuft die Welle nach außen und das Land federt aus dem Boden. Alles rechnet der Vertex-Shader aus der Zeit seit dem Öffnen.
+- **Hologramm:** Eine Welle läuft nach außen und das Land federt aus dem Boden. Alles rechnet der Vertex-Shader aus der Zeit seit dem Öffnen.
+
+## Version 24: Simulierte Flammen, neues Mündungsfeuer, Leuchtspuren
+
+- **Vorbild:** [Three.js Fire Pro](https://github.com/dgreenheck/threejs-fire-pro) (MIT) rechnet Feuer live als Strömung. Es braucht ein neueres Three.js und eine starke Grafikkarte. Hier läuft dasselbe Prinzip vorab, übernommen wurde kein Code.
+- **Flammen und Explosion:** `art/fire/sim.c` rechnet Verbrennung in einem 3D-Gitter (Auftrieb, Wirbel, Druck, Abkühlung) und fotografiert sie im Blickwinkel der Spielkamera. `art/fire/pack.py` legt 64 endlose Bilder einer Flamme, 64 einer brennenden Lache und 32 einer Explosion samt Ruß in `fire.webp` ab (rund 230 KB). fx.js blendet zwischen den Bildern über und färbt die Hitze.
+- **Mündungsfeuer (gore.js):** weißer Kern, gezackte Zunge entlang des Laufs, seitliche Stöße, weiter Schein. Jeder Schuss sieht anders aus, die Schrotflinte größer.
+- **Leuchtspuren (play.js):** Ring aus 48 Bändern mit weißem Kern und orangem Hof. Sie beleuchten den Schnee unterwegs und am Einschlag.
+- **Rauch und Hülsen (fx.js):** Der Lauf raucht nach einer Salve weiter (`Fx.vent`). Hülsen fliegen glühend aus der Waffe, ziehen einen Rauchfaden und bleiben 7 bis 10 Sekunden liegen.
+- **Hologramm-Karte:** ohne Tropfen, nur die Welle.

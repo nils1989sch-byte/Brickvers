@@ -298,48 +298,47 @@ var Gore=(()=>{
  }
 
  // ---------- muzzle flash ----------
+ // Muzzle flash, after the usual game recipe: a white core with a jagged tongue
+ // along the barrel, short side jets, and a wide glow; every shot differs.
+ // Two cards facing the camera: part 0 lies along the barrel, 1 is the bloom.
  function makeFlash(){
-  // Two crossed flame cards along +Z and one star card facing up.
-  const pos=[],uv=[],part=[];
-  const quad=(a,b,c,d,kind)=>{
-   pos.push(...a,...b,...c,...a,...c,...d);
-   uv.push(0,0,1,0,1,1,0,0,1,1,0,1);
-   for(let k=0;k<6;k++)part.push(kind);
-  };
-  const L=.9,W=.24;
-  quad([-W,0,0],[W,0,0],[W,0,L],[-W,0,L],0);
-  quad([0,-W,0],[0,W,0],[0,W,L],[0,-W,L],0);
-  const S=.34;
-  quad([-S,0,-S],[S,0,-S],[S,0,S],[-S,0,S],1);
-  const geo=new T.BufferGeometry();
-  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  const geo=new T.BufferGeometry(),uv=[],part=[];
+  for(const k of [1,0])for(const q of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){uv.push(...q);part.push(k);}
+  geo.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(36),3));
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   geo.setAttribute('part',new T.Float32BufferAttribute(part,1));
   const mat=new T.ShaderMaterial({
-   transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,toneMapped:false,
-   uniforms:{heat:{value:0},spin:{value:0}},
-   vertexShader:`attribute float part;varying vec2 vUv;varying float vPart;
-    void main(){vUv=uv;vPart=part;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-   fragmentShader:`uniform float heat,spin;varying vec2 vUv;varying float vPart;
+   transparent:true,depthWrite:false,toneMapped:false,premultipliedAlpha:true,side:T.DoubleSide,
+   blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
+   uniforms:{heat:{value:0},spin:{value:0},big:{value:0}},
+   vertexShader:`attribute float part;uniform float big;varying vec2 q;varying float vPart;
+    void main(){vPart=part;vec4 o=modelViewMatrix*vec4(0.,0.,0.,1.),e=modelViewMatrix*vec4(0.,0.,1.,1.);
+     vec2 a=normalize(e.xy-o.xy),b=vec2(-a.y,a.x);vec4 m=o;float k=1.+.45*big;
+     if(part<.5){q=vec2(uv.y*1.3-.3,uv.x*2.-1.);m.xy+=a*q.x*1.75*k+b*q.y*.72*k;m.z+=.6;}
+     else{q=uv*2.-1.;m.xy+=a*.35+q*2.1*k;m.z+=.5;}
+     gl_Position=projectionMatrix*m;}`,
+   fragmentShader:`uniform float heat,spin,big;varying vec2 q;varying float vPart;
+    float h1(float n){return fract(sin(n*12.9898+spin*7.31)*43758.5453);}
+    float jet(vec2 p,float a,float len,float w){ // a pointed tongue leaving at angle a
+     float c=cos(a),s=sin(a);vec2 u=vec2(p.x*c+p.y*s,-p.x*s+p.y*c);float x=u.x/len;
+     float edge=w*pow(max(0.,1.-x),1.15)*(.35+1.5*smoothstep(0.,.3,x))*(1.+.22*sin(x*23.+spin*9.));
+     return step(0.,x)*step(x,1.)*(1.-smoothstep(edge*.25,edge+.012,abs(u.y)));}
     void main(){
-     float a;
-     if(vPart<.5){
-      float along=vUv.y,across=abs(vUv.x*2.-1.);
-      float width=.18+.82*sin(3.14159*min(1.,along*1.25))*(1.-along*.55);
-      float tongue=.6+.4*sin(along*17.+spin*6.);
-      a=(1.-smoothstep(width*.35*tongue,width,across))*pow(1.-along,1.2);
-     }else{
-      vec2 q=vUv*2.-1.;
-      float ang=atan(q.y,q.x)+spin;
-      float star=pow(abs(cos(ang*2.5)),9.);
-      float r=length(q);
-      a=exp(-r*r*9.)+star*exp(-r*3.2)*.55;
-     }
-     vec3 c=mix(vec3(1.,.42,.1),vec3(1.,.92,.7),a);
-     gl_FragColor=vec4(c*a*heat*3.4,1.);
+     if(vPart>.5){float r=length(q),a=max(0.,1.-r);gl_FragColor=vec4(vec3(1.,.42,.1)*(a*a*a*.85+a*a*a*a*a*a*1.6)*heat,0.);return;}
+     vec2 p=vec2(q.x*1.75,q.y*.72);float open=.55+.45*heat,a=0.;
+     a=max(a,jet(p,0.,(1.15+.55*h1(1.))*open,.15));
+     a=max(a,jet(p,.16+.12*h1(2.),(.75+.3*h1(3.))*open,.1));
+     a=max(a,jet(p,-.16-.12*h1(4.),(.75+.3*h1(5.))*open,.1));
+     for(int i=0;i<3;i++){float f=float(i);
+      a=max(a,.8*jet(p,.75+.55*f+.3*h1(6.+f),(.24+.3*h1(9.+f))*open,.062));
+      a=max(a,.8*jet(p,-.75-.55*f-.3*h1(12.+f),(.24+.3*h1(15.+f))*open,.062));}
+     float core=exp(-dot(p-vec2(.16,0.),p-vec2(.16,0.))*vec2(16.,16.).x)+exp(-abs(p.y)*20.)*exp(-max(0.,p.x)*3.)*step(0.,p.x);
+     float e=a*(.35+.9*core)+core*.9;e*=smoothstep(0.,.45,heat);
+     vec3 c=vec3(1.5,.52,.06)*e+vec3(1.9,1.25,.35)*e*e+vec3(1.3,1.5,1.3)*e*e*e;
+     gl_FragColor=vec4(c*1.7,min(.9,e*1.3));
     }`
   });
-  const m=new T.Mesh(geo,mat);m.visible=false;m.frustumCulled=false;m.renderOrder=4;
+  const m=new T.Mesh(geo,mat);m.visible=false;m.frustumCulled=false;m.renderOrder=5;
   return m;
  }
 
@@ -421,9 +420,9 @@ var Gore=(()=>{
    flash.position.copy(torch.position);
    flash.rotation.set(0,yaw,0,'YXZ');
    flash.material.uniforms.spin.value=rnd()*6.283;
-   const k=between(.85,1.15);flash.scale.set(k,k,between(.8,1.25));
+   flash.material.uniforms.big.value=typeof player!=='undefined'&&player.weapon==='shotgun'?1:0;
   }else flashAge+=dt;
-  const heat=Math.max(0,1-flashAge/.05);
+  const heat=Math.max(0,1-flashAge/.075);
   flash.visible=heat>0;flash.material.uniforms.heat.value=heat;
  }
 

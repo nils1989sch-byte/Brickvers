@@ -120,11 +120,10 @@ class GameAudio {
       o.start(t + at);
       o.stop(t + at + length + 0.02);
     };
-    if (kind === 'drop') {
-      // The map opens: a drop into still water and its rings.
-      tone('sine', 420, 1500, 0.16, 0.09, 0.27);
-      tone('sine', 900, 240, 0.12, 0.35, 0.34);
-      for (let i = 0; i < 4; i++) tone('sine', 640 + i * 130, 610 + i * 130, 0.035 / (i + 1), 0.7, 0.36 + i * 0.17);
+    if (kind === 'wave') {
+      // The map opens: a soft swell that runs outwards in rings.
+      tone('sine', 170, 330, 0.1, 0.55);
+      for (let i = 0; i < 4; i++) tone('sine', 560 + i * 120, 530 + i * 120, 0.032 / (i + 1), 0.7, 0.1 + i * 0.17);
       return;
     }
     if (kind === 'hover') { tone('triangle', 1500, 900, 0.045, 0.035); return; }

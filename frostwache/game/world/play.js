@@ -1223,25 +1223,37 @@ function strike(x,z,u,w,solid){
 }
 function tracer(from,...ends){
  if(!activeShot){
-  // Ribbons with a hot head that races ahead of a thinning tail.
-  const g=new T.BufferGeometry(),uv=new Float32Array(12*12);
-  for(let i=0;i<12;i++)uv.set([0,-1,1,-1,1,1,0,-1,1,1,0,1],i*12);
-  g.setAttribute('position',new T.BufferAttribute(new Float32Array(12*18),3));g.setAttribute('uv',new T.BufferAttribute(uv,2));
-  activeShot=new T.Mesh(g,new T.ShaderMaterial({uniforms:{age:{value:0}},transparent:true,depthWrite:false,toneMapped:false,side:T.DoubleSide,blending:T.AdditiveBlending,
-   vertexShader:'varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-   fragmentShader:'uniform float age;varying vec2 q;void main(){float e=1.-abs(q.y),head=min(1.,.35+age*2.6),d=head-q.x;float a=step(0.,d)*exp(-d*(3.+age*5.))*smoothstep(0.,.06,q.x)*(1.-age);gl_FragColor=vec4((mix(vec3(1.,.42,.1),vec3(1.,.9,.66),pow(e,3.))*pow(e,1.4)*5.)*a,1.);}'}));
-  activeShot.frustumCulled=false;activeShot.renderOrder=4;v.scene.add(activeShot);
+  // Glowing streaks: a white-hot bolt that races ahead of a fading orange
+  // trail. A ring of 48, so the last few shots of a burst overlap.
+  const g=new T.BufferGeometry(),n=48*6,uv=new Float32Array(n*2);
+  for(let i=0;i<48;i++)uv.set([0,-1,1,-1,1,1,0,-1,1,1,0,1],i*12);
+  g.setAttribute('position',new T.BufferAttribute(new Float32Array(n*3),3));g.setAttribute('uv',new T.BufferAttribute(uv,2));
+  g.setAttribute('shot',new T.BufferAttribute(new Float32Array(n*2).fill(-99),2));
+  activeShot=new T.Mesh(g,new T.ShaderMaterial({uniforms:{now:{value:0}},transparent:true,depthWrite:false,toneMapped:false,side:T.DoubleSide,blending:T.AdditiveBlending,
+   vertexShader:'attribute vec2 shot;varying vec2 q,s;void main(){q=uv;s=shot;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+   fragmentShader:`uniform float now;varying vec2 q,s;void main(){
+    float age=now-s.x,len=s.y,x=q.x*len,e=abs(q.y),head=min(len,2.+age*260.),d=head-x;if(age<0.||age>.17||d<0.)discard;
+    float core=exp(-e*e*130.),halo=exp(-e*e*9.)*(1.-e),left=1.-age/.17;
+    float bolt=exp(-d*.42)*step(head,len-.01)+exp(-d*.3)*exp(-age*34.),trail=left*left*(.3+.7*exp(-d*.12));
+    vec3 c=vec3(1.,.86,.55)*core*(bolt*13.+trail*2.6)+vec3(1.,.38,.07)*halo*(bolt*2.1+trail*.55);
+    gl_FragColor=vec4(c*smoothstep(0.,.5,x),1.);}`}));
+  activeShot.frustumCulled=false;activeShot.renderOrder=4;activeShot.userData.next=0;v.scene.add(activeShot);
  }
  v.torch.position.copy(from);flash=.067;
- const attr=activeShot.geometry.attributes.position,big=ends.length>1;
+ const attr=activeShot.geometry.attributes.position,shot=activeShot.geometry.attributes.shot,big=ends.length>1;
  const n=min(12,ends.length);
  for(let i=0;i<n;i++){
   // Width across the line as the camera (1,1,1) sees it.
-  const e=ends[i],dx=e.x-from.x,dy=e.y-from.y,dz=e.z-from.z;
-  let a=dy-dz,b=dz-dx,c=dx-dy;const l=(big?.022:.034)/(Math.hypot(a,b,c)||1);a*=l;b*=l;c*=l;
-  [[from,-1],[e,-1],[e,1],[from,-1],[e,1],[from,1]].forEach(([p,s],k)=>attr.setXYZ(6*i+k,p.x+a*s,p.y+b*s,p.z+c*s));
+  const j=activeShot.userData.next,e=ends[i],dx=e.x-from.x,dy=e.y-from.y,dz=e.z-from.z;
+  activeShot.userData.next=(j+1)%48;
+  let a=dy-dz,b=dz-dx,c=dx-dy;const l=(big?.16:.26)/(Math.hypot(a,b,c)||1),len=Math.hypot(dx,dy,dz);a*=l;b*=l;c*=l;
+  [[from,-1],[e,-1],[e,1],[from,-1],[e,1],[from,1]].forEach(([p,s],k)=>{attr.setXYZ(6*j+k,p.x+a*s,p.y+b*s,p.z+c*s);shot.setXY(6*j+k,clock,len);});
  }
- activeShot.geometry.setDrawRange(0,6*n);attr.needsUpdate=true;
+ attr.needsUpdate=shot.needsUpdate=true;activeShot.visible=true;activeShot.userData.at=clock;
+ // The streak lights the snow it passes and flares up where it strikes.
+ const to=ends[n>>1],far=Math.hypot(to.x-from.x,to.z-from.z);
+ if(far>4)Fx.flare(mix(from.x,to.x,min(.5,5/far)),from.y,mix(from.z,to.z,min(.5,5/far)),0xffa24a,big?16:11,.09,9);
+ Fx.flare(to.x,to.y+.2,to.z,0xffb25c,big?12:8,.12,6);
  Fx.muzzle(from.x+sin(player.yaw)*.4,from.y,from.z+cos(player.yaw)*.4,sin(player.yaw),cos(player.yaw),big);
 }
 // A zombie that notices the player alerts its close neighbours too (one hop, from the grid).
@@ -1676,7 +1688,8 @@ function redraw(dt,snap=false){
  Ragdoll.sync();Shards.sync();county.topple(dt);
  showSupplies();Gore.update(dt,focus());if(typeof Aim!=='undefined')Aim.update();
  if(typeof Parked!=='undefined')Parked.draw();if(typeof Toss!=='undefined'){Toss.draw();Blaze.glow();}
- v.torch.intensity=max(0,flash)*85;if(activeShot){activeShot.visible=flash>.019;if(activeShot.material.uniforms)activeShot.material.uniforms.age.value=1-clamp(flash/.067);}
+ v.torch.intensity=max(0,flash)*230;if(activeShot){activeShot.visible=clock-activeShot.userData.at<.17;activeShot.material.uniforms.now.value=clock;}
+ if(!driving)Fx.vent?.(player.x+sin(player.yaw)*1.05,county.standY(player.x,player.z)+1.4,player.z+cos(player.yaw)*1.05);
  sound.setIndoors?.(!driving&&!!indoors());
  engine.update(car.speed,driving,clamp(1-waterDist(focus().x,focus().z)/26));
  v.paint(focus(),car,dt,clock,driving,snap,()=>{if(typeof Holo!=='undefined')Holo.update(dt);});if(typeof Wheel!=='undefined')Wheel.update();hud(snap);
