@@ -150,7 +150,7 @@ function moveIn(){
  return false;
 }
 function changeDash(){
- $('hud').classList.toggle('driving',driving);$('dash').hidden=!driving;v.hero.visible=!driving;
+ $('hud').classList.toggle('driving',driving);document.body?.classList?.toggle('at-wheel',driving);$('dash').hidden=!driving;v.hero.visible=!driving;
  $('light').hidden=driving;
  $('light').setAttribute('aria-pressed',String(player.light));
  controlHints();
@@ -968,6 +968,7 @@ function swap(name=player.weapon==='shotgun'?'rifle':'shotgun'){
 }
 const ray=new T.Raycaster(),aimPlane=new T.Plane(new T.Vector3(0,1,0),0),aimPoint=new T.Vector3();
 function aim(){
+ if(typeof Wheel!=='undefined'&&Wheel.open)return null;
  const auto=pressed.has('KeyF')||sticks.fire.id!=null&&hypot(sticks.fire.x,sticks.fire.y)<.2;
  if(pad.active&&(pad.aim.x||pad.aim.y)){
   // Compensate for the isometric foreshortening of the ground plane.
@@ -1122,23 +1123,30 @@ function shake(dx,dz,amount){
  if(!v.target||v.still)return;
  v.target.x+=dx*amount;v.target.z+=dz*amount;v.target.y-=amount*.35;
 }
+// What a shot along (u,w) meets first: a zombie (victim), an obstacle or nothing
+// within range. y is the height there. Used by fire() and the laser (aim.js).
+function sight(u,w,range=0){
+ const W=gun(),up=county.up!=null&&Climb.above()>.5,eye=county.standY(player.x,player.z)+1.4;
+ if(typeof Swarm!=='undefined'&&Swarm.on)return Swarm.sight(player.x,eye,player.z,u,w,W.reach||62);
+ let victim=null;range=W.reach||(player.tower?74:up?62:52);
+ for(const e of enemies){
+  const x=e.x-player.x,z=e.z-player.z,d=x*u+z*w;
+  if(e.hp>0&&d>0&&d<range&&abs(x*w-z*u)<.52+d*.018){range=d;victim=e;}
+ }
+ // From the lookout the shot clears its own railing and the undergrowth.
+ for(let d=player.tower?range:.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)&&!(up&&(d<9&&abs(Climb.surface(player.x+u*d,player.z+w*d)-county.up)<1.3||Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,county.walkY(victim.x,victim.z)+1.1,d/range):eye-.1*d)))){range=d;victim=null;break;}
+ return {range,victim,y:county.walkY(player.x+u*range,player.z+w*range)+1};
+}
 // Endless ammunition: the fire rate is the only limit.
 function fire(){
  if(driving||player.cool>0||player.reload>0)return;
  if(player.mag<=0){player.cool=.3;sound.play('empty',0,.6);reload();return;}
  const W=gun();player.shots++;player.mag--;player.cool=W.rate;action=played;pad.rumble(W.reach?.7:.28,W.reach?130:65);sound.play(W.sound);
  const u=sin(player.yaw),w=cos(player.yaw);
- const up=county.up!=null&&Climb.above()>.5,eye=county.standY(player.x,player.z)+1.4;
+ const eye=county.standY(player.x,player.z)+1.4;
  if(typeof Swarm!=='undefined'&&Swarm.on)return tracer(new T.Vector3(player.x+u*.6,eye,player.z+w*.6),...[].concat(W.reach?Swarm.scatter(player.x,eye,player.z,u,w,W):Swarm.shot(player.x,eye,player.z,u,w,62)));
  if(W.reach)return scatter(W,u,w,eye);
- let range=player.tower?74:up?62:52,victim=null;
- for(const e of enemies){
-  const x=e.x-player.x,z=e.z-player.z,d=x*u+z*w;
-  if(e.hp>0&&d>0&&d<range&&abs(x*w-z*u)<.52+d*.018){range=d;victim=e;}
- }
-
- // From the lookout the shot clears its own railing and the undergrowth.
- for(let d=player.tower?range:.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)&&!(up&&(d<9&&abs(Climb.surface(player.x+u*d,player.z+w*d)-county.up)<1.3||Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,county.walkY(victim.x,victim.z)+1.1,d/range):eye-.1*d)))){range=d;victim=null;break;}
+ const {range,victim}=sight(u,w);
  if(victim){
   const heavy=Horde.TYPES[victim.kind]?.heavy||0;
   sound.play('hit');victim.stagger=heavy?.07:.17;wake(victim);Materials.hit(victim.m);
@@ -1380,9 +1388,11 @@ const minutes=s=>{const m=floor(s/60);return m<1?'weniger als einer Minute':m===
 function dialog(type){
  // Pause, map and the end screen; the backpack is gone (older bindings still ask for 'bag').
  if(!['play','ready'].includes(mode)||!['pause','map','dead'].includes(type))return;
- delete $('again').dataset.confirm;
+ delete $('again').dataset.confirm;if(typeof Wheel!=='undefined')Wheel.close();
  before=mode;mode=type;clear();padRow=repeatDirection=0;mapCursor=null;delete $('county').dataset.cursor;sound.pause(mode!=='dead');save();
- $('overlay').hidden=false;$('hud').hidden=true;$('loader').hidden=true;
+ $('hud').hidden=true;$('loader').hidden=true;
+ if(type==='map'&&typeof Holo!=='undefined'&&Holo.on){Holo.show();return;}
+ $('overlay').hidden=false;
  $('outcome').textContent={pause:'PAUSE',map:'KARTE',dead:'ÜBERRANNT'}[mode];
  $('pauseInfo').hidden=mode==='map';$('atlas').hidden=mode!=='map';
  if($('inventory'))$('inventory').hidden=true;
@@ -1410,7 +1420,7 @@ function choose(what){
 }
 function resume(){
  if(mode==='menu'||mode==='dead'||mode==='loading'||mode==='play'||mode==='ready')return;
- mode=before;clear();sound.pause(false);$('overlay').hidden=true;$('hud').hidden=false;
+ mode=before;clear();sound.pause(false);if(typeof Holo!=='undefined')Holo.close();$('overlay').hidden=true;$('hud').hidden=false;
  last=performance.now();save();redraw(.01,true);
 }
 function changeZoom(){
@@ -1424,6 +1434,7 @@ function bind(){
   const code=e.code;
   if(typeof Settings!=='undefined'&&Settings.key(e))return;
   if(code==='KeyT'){toggleLight();return;}
+  if(code==='Escape'&&typeof Wheel!=='undefined'&&Wheel.open){Wheel.close();return;}
   if(['Escape','KeyP','KeyM'].includes(code)){
    if(mode==='ready'||mode==='play')dialog(code==='KeyM'?'map':'pause');
    else resume();
@@ -1431,6 +1442,10 @@ function bind(){
   }
   if(code==='KeyV'&&(mode==='play'||mode==='ready')){changeZoom();return;}
   if(code==='KeyR'&&(mode==='play'||mode==='ready')){if(begin())reload();return;}
+  if(typeof Wheel!=='undefined'){
+   if(code==='KeyX'&&(mode==='play'||mode==='ready')){Wheel.press();return;}
+   if(Wheel.open&&['Digit1','Digit2'].includes(code))Wheel.close();
+  }
   const slot={Digit1:'rifle',Digit2:'shotgun',KeyX:undefined};
   if(code in slot&&(mode==='play'||mode==='ready')){if(begin())swap(slot[code]);return;}
  // N skips an hour ahead, Shift+N one back.
@@ -1443,7 +1458,7 @@ function bind(){
   if(code==='Space'&&!e.repeat){if(!driving)Climb.press();}
   if(code==='KeyQ')dodge();
  });
- window.addEventListener('keyup',e=>pressed.delete(e.code));
+ window.addEventListener('keyup',e=>{pressed.delete(e.code);if(e.code==='KeyX'&&typeof Wheel!=='undefined')Wheel.lift();});
  const field=$('field');
 
  window.addEventListener('pointerdown',e=>{pad.deactivate();touchInput=e.pointerType==='touch';},true);
@@ -1491,7 +1506,7 @@ function bind(){
  if($('evade'))$('evade').onpointerdown=()=>{if(begin())dodge();};
  if($('jump')){$('jump').onpointerdown=()=>{if(begin()){sticks.jump=true;Climb.press();}};$('jump').onpointerup=$('jump').onpointercancel=()=>{sticks.jump=false;};}
  if($('reload'))$('reload').onpointerdown=e=>{e.preventDefault?.();if(begin())reload();};
- if($('mag'))$('mag').onpointerdown=e=>{e.preventDefault?.();if(begin())swap();};
+ if($('mag'))$('mag').onpointerdown=e=>{e.preventDefault?.();if(typeof Wheel!=='undefined')Wheel.toggle();else if(begin())swap();};
  $('sound').onclick=()=>{
   sound.setMuted(!sound.muted);$('sound').querySelector('use').setAttribute('href',sound.muted?'#soundOff':'#soundOn');
   $('sound').title=sound.muted?'Ton einschalten':'Ton ausschalten';$('sound').setAttribute('aria-label',$('sound').title);
@@ -1605,20 +1620,20 @@ function redraw(dt,snap=false){
  }
  crowdLOD(f);if(typeof Swarm!=='undefined')Swarm.draw(dt);
  Ragdoll.sync();Shards.sync();county.topple(dt);
- showSupplies();Gore.update(dt,focus());
+ showSupplies();Gore.update(dt,focus());if(typeof Aim!=='undefined')Aim.update();
  v.torch.intensity=max(0,flash)*85;if(activeShot)activeShot.visible=flash>.019;
  sound.setIndoors?.(!driving&&!!indoors());
  engine.update(car.speed,driving,clamp(1-waterDist(focus().x,focus().z)/26));
- v.paint(focus(),car,dt,clock,driving,snap);hud(snap);
+ v.paint(focus(),car,dt,clock,driving,snap,()=>{if(typeof Holo!=='undefined')Holo.update(dt);});if(typeof Wheel!=='undefined')Wheel.update();hud(snap);
 }
 function frame(now){
  const before=last,dt=clamp((now-last)/1000,0,.135);last=now;
  pollController(dt,now);
- if(!document.hidden&&(mode==='play'||mode==='ready'||mode==='menu')){
+ if(!document.hidden&&(mode==='play'||mode==='ready'||mode==='menu'||mode==='map'&&typeof Holo!=='undefined'&&Holo.open)){
   clock+=dt;
   if(mode==='play'){
    // Brief hit-stop on hard impacts: simulated time crawls, real time runs on.
-   const scale=slowmo>0?.2:1;slowmo-=dt;
+   const scale=typeof Wheel!=='undefined'&&Wheel.open?.12:slowmo>0?.2:1;slowmo-=dt;
    const n=Math.ceil(dt*120);for(let i=0;i<n&&mode==='play';i++)tick(dt/n*scale);
   }else notice-=dt;
   redraw(dt);steady((now-before)/1000);if(typeof Settings!=='undefined')Settings.count(now);
@@ -1658,7 +1673,7 @@ async function boot(){
   display.hidden=true;display.id='cinematic';$('field').after(display);
   v.gpu=window.CinemaGPU?await CinemaGPU.create(display):null;
   if(!v.gpu)display.remove();else document.body.classList.add("with-gpu");
-  county=v.county;map=new CountyMap(county);Gore.init(v);bind();reset(true);if(typeof Settings!=='undefined')Settings.init();await rehearse();
+  county=v.county;map=new CountyMap(county);Gore.init(v);Aim.init(v);Holo.init(v);Wheel.init(v);bind();reset(true);if(typeof Settings!=='undefined')Settings.init();await rehearse();
   $('loader').hidden=true;last=performance.now();
   const start=/[?&]start=(\w+)/.exec(location.search)?.[1];
   if(start==='horde'){hordeSize=clamp(+(/[?&]n=(\d+)/.exec(location.search)?.[1])||1500,50,1600);choose('horde');}

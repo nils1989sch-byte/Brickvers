@@ -66,7 +66,7 @@ function scenarios(){
  assert.ok(material(brute.m).color.getHex()!==0xffffff);
  const mix={shambler:0,runner:0,brute:0};
  for(let i=0;i<600;i++)mix[Horde.pick(false)]++;
- assert.ok(mix.shambler>mix.runner&&mix.runner>mix.brute&&mix.brute>20,'kind mix '+JSON.stringify(mix));
+ assert.ok(mix.shambler>mix.runner&&mix.runner>60&&mix.brute===0,'kind mix '+JSON.stringify(mix));
  console.log('Kinds',JSON.stringify(kinds),'day mix',JSON.stringify(mix));
 
  // 2. More zombies: the ambient crowd fills up to 26 by day (32 in Pinebrook).

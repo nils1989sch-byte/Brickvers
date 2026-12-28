@@ -10,6 +10,7 @@
  --safe-l:max(var(--edge),env(safe-area-inset-left));--safe-r:max(var(--edge),env(safe-area-inset-right));
 }
 #field{cursor:crosshair}
+body.no-cross #field,body.at-wheel #field{cursor:none}
 
 /* Glas: Tilt-Shift-Rahmen und Gesundheitsvignette.
    --hp (0..1) darf von play.js auf :root gesetzt werden; ohne den Wert bleibt die Vignette aus. */
@@ -313,3 +314,39 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
 #menu #menuSettings{margin-top:18px;min-height:48px;padding:0 28px;font-size:15px;letter-spacing:.18em;text-transform:uppercase}
 #fps{position:fixed;left:50%;bottom:6px;transform:translateX(-50%);font:12px/1 ui-monospace,Menlo,monospace;color:var(--snow);opacity:.75;z-index:4;pointer-events:none}
 @media(max-height:520px){#settings section{width:min(760px,94vw)}#rows{display:grid;grid-template-columns:1fr 1fr;column-gap:18px}#settings h1{margin-bottom:8px}#settings button{min-height:44px}}
+
+/* Hologramm-Karte (holo.js) */
+#holo{position:fixed;inset:0;z-index:6;color:var(--snow);user-select:none;-webkit-user-select:none}
+#holo[hidden],#wheel[hidden]{display:none}
+.holo-labels{position:absolute;inset:0;overflow:hidden;cursor:crosshair;touch-action:none}
+.holo-labels>div{position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;text-shadow:0 0 6px rgba(4,12,20,.95),0 0 14px rgba(120,200,255,.35);will-change:transform}
+.holo-area{font-size:21px;letter-spacing:.16em;color:rgba(222,238,248,.78)}
+.holo-north{font-size:46px;font-weight:200;color:#e8f4fb}.holo-north.is-north{color:#ffb45c}
+.holo-degree{font-size:11px;color:rgba(214,232,244,.6)}
+.holo-place{display:grid;justify-items:center;line-height:1.1;padding-bottom:9px}
+.holo-place b{font-weight:500;font-size:16px;letter-spacing:.06em;padding:3px 9px;background:rgba(255,106,38,.92);color:#fff;text-shadow:none}
+.holo-place small{font-size:12px;margin-top:3px;color:#e6f1f8}
+.holo-place::after{content:'';position:absolute;bottom:0;width:6px;height:6px;background:#ff6a26;transform:rotate(45deg)}
+.holo-place.unknown b{background:rgba(12,26,38,.8);color:#bcd9ea;box-shadow:inset 0 0 0 1px rgba(188,217,234,.55)}.holo-place.unknown::after{background:#bcd9ea}
+.holo-tag{font-size:14px;font-weight:500;letter-spacing:.05em;padding:2px 8px;background:rgba(6,16,26,.78);border-bottom:2px solid currentColor}
+.holo-tag.car{color:#7ac8ff}.holo-tag.foe{color:#ff6a5c}.holo-tag.goal{color:#ffdc6e}
+#holo header{position:absolute;left:var(--safe-l);top:max(20px,env(safe-area-inset-top));pointer-events:none;display:grid;gap:6px;max-width:min(60vw,560px);text-shadow:0 0 8px #04101a}
+#holo header b{font-size:26px;font-weight:400;letter-spacing:.2em;text-transform:uppercase}#holo header small{font-size:14px;line-height:1.35;color:var(--snow-2)}
+#holo nav{position:absolute;right:var(--safe-r);bottom:var(--safe-b);display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;max-width:94vw}
+#holo nav button{min-width:48px;min-height:48px;padding:0 16px;font-size:16px;letter-spacing:.06em;color:var(--snow);background:rgba(6,16,26,.72);border:1px solid rgba(200,228,244,.3);border-radius:4px}
+#holo nav button:hover,#holo nav button:focus-visible{background:rgba(200,228,244,.18);outline:0;border-color:#cfe6f4}#holo nav button[hidden]{display:none}
+/* Waffenrad (wheel.js) */
+#wheel{position:fixed;inset:0;z-index:5;cursor:default;touch-action:none;background:radial-gradient(circle,rgba(4,10,18,.1),rgba(4,10,18,.5));user-select:none;-webkit-user-select:none}
+.wheel-ring{position:absolute;width:min(430px,88vw,86vh);aspect-ratio:1;transform:translate(-50%,-50%);animation:wheel .13s ease-out}
+@keyframes wheel{from{opacity:0;transform:translate(-50%,-50%) scale(.86)}}
+.wheel-ring>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.wheel-ring path[data-id]{fill:rgba(8,18,28,.62);stroke:rgba(226,240,250,.6);stroke-width:1.1;transition:fill .08s}
+.wheel-ring path.on{fill:rgba(226,240,250,.3);stroke:#fff;stroke-width:2}
+.wheel-ring circle{fill:none;stroke:rgba(226,240,250,.35);stroke-width:1}
+.wheel-ring span{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:4px;color:rgba(214,230,240,.72);pointer-events:none}
+.wheel-ring span svg{width:84px;height:27px}.wheel-ring span svg.small{width:26px;height:26px}
+.wheel-ring span b{font-size:20px;font-weight:300;font-variant-numeric:tabular-nums}.wheel-ring span[data-id=light] b,.wheel-ring span[data-id=reload] b{font-size:13px;font-weight:400}
+.wheel-ring span.now{color:var(--ember)}.wheel-ring span.on{color:#fff}
+.wheel-ring strong{position:absolute;left:50%;top:101%;transform:translateX(-50%);font-size:20px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;text-shadow:0 0 6px #04101a,0 0 3px #04101a;pointer-events:none;white-space:nowrap}
+@media(max-width:520px){.wheel-ring span svg{width:64px;height:21px}#holo header b{font-size:20px}#holo header{max-width:92vw}.holo-area{font-size:15px}.holo-north{font-size:34px}.holo-degree{display:none}}
+@media(prefers-reduced-motion:reduce){.wheel-ring{animation:none}}

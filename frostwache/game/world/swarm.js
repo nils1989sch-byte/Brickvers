@@ -322,6 +322,16 @@ const Swarm=(()=>{
   if(first==null){let q=.6;for(;q<range;q+=.4){const c=cellOf(x+ux*q,z+uz*q);if(c>=0&&(wallAt[c]||fixed[c]>y))break;}end={x:x+ux*q,y,z:z+uz*q};}
   return end;
  }
+ // Distance to the first body, barrel or wall along (ux,uz): the laser.
+ function sight(x,y,z,ux,uz,range){
+  let best=range,ty=y-1;
+  const near=(ax,ay,az,wide)=>{const d=ax*ux+az*uz;if(d>.1&&d<best&&abs(ax*uz-az*ux)<wide+d*.012&&open(d,ay)){best=d;ty=ay;}};
+  const open=(d,h)=>{for(let q=.6;q<d-.5;q+=.45){const c=cellOf(x+ux*q,z+uz*q);if(c>=0&&(wallAt[c]||fixed[c]>mix(y,h,q/d)+.05))return false;}return true;};
+  for(let i=0;i<N;i++)if(state[i]<DEAD)near(px[i]-x,py[i]+1.1,pz[i]-z,.42);
+  for(const b of S.barrels)if(b.live)near(b.x-x,b.y+.6,b.z-z,.5);
+  if(best===range){let q=.6;for(;q<range;q+=.3){const c=cellOf(x+ux*q,z+uz*q);if(c>=0&&(wallAt[c]||fixed[c]>y))break;}best=min(q,range);ty=mix(y,ground(x+ux*best,z+uz*best)+1,best/range);}
+  return {range:best,victim:null,y:ty};
+ }
  // Buckshot: every body in a cone, nearest first. Returns the end points.
  function scatter(x,y,z,ux,uz,W){
   const line=[],ends=[],clear=(a,b,d,ty)=>{for(let q=.6;q<d-.5;q+=.45){const c=cellOf(x+a*q,z+b*q);if(c<0)continue;if(wallAt[c]||fixed[c]>mix(y,ty,q/d)+.05)return false;}return true;};
@@ -539,7 +549,7 @@ const Swarm=(()=>{
  const banner=()=>'HORDE '+alive.toLocaleString('de-DE');
  // Tallest heap, for tests and curiosity.
  const tallest=()=>stack.reduce((a,b)=>max(a,b),0);
- Object.assign(S,{start,step,draw,shot,scatter,blast,place,banner,tallest,AT,kill,resize});
+ Object.assign(S,{start,step,draw,shot,scatter,sight,blast,place,banner,tallest,AT,kill,resize});
  return Object.defineProperties(S,Object.getOwnPropertyDescriptors({
   get tris(){return [near,far].map(m=>m?.[0].geometry.index.count/3);},get count(){return N;},get alive(){return alive;},get piled(){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE)n++;return n;},
   near(x,z,r){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE&&hypot(px[i]-x,pz[i]-z)<r)n++;return n;},

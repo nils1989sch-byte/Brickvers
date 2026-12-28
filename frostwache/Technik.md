@@ -160,6 +160,14 @@ Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft
 - **Waffen:** Sturmgewehr (30 Schuss) und Schrotflinte (8 Schuss), beide mit unbegrenzter Reserve. Schrot trifft bis zu sieben Ziele im Kegel bis 17 m, aus der Nähe mit fünffachem, am Ende mit einfachem Schaden, und wirft sie zurück. Deckung hält Schrot auf. Im Horde-Modus trifft eine Ladung bis zu 16 Körper.
 - **Einstellungen:** im Startbildschirm und im Pausemenü, bedienbar mit Maus, Finger, Tastatur und Controller. „Grafik: Automatisch“ regelt die Auflösung wie bisher selbst, die festen Stufen schalten das ab.
 - **Spielfigur:** 7.000 Dreiecke, 1.024er-Textur, 13 Knochen. Die Laufanimation mit inverser Kinematik ist dieselbe geblieben.
-- **Zombies:** zwei Soldaten im normalen Gedränge, zwei Riesen als Brocken (2,4 bis 2,6 m, 12 Treffer mit dem Gewehr).
+- **Zombies:** zwei Soldaten im normalen Gedränge. Die übergroßen Zombies sind auf Wunsch wieder entfernt.
 - **Fahrzeuge:** Der Schneepflug ist jetzt der Pickup mit Räumschild. Militärlaster (dreiachsig) und Humvee stehen an Straßensperre, Bunker, Evakuierungspunkt und Zeltplatz, einige davon fahrbereit.
 - **Kleinteile:** Zelte (neuer Zeltplatz, Malldach, Evakuierungspunkt, Insel), Müllcontainer hinter den Läden, Mülltonnen und Säcke an den Häusern.
+
+## Version 20: Hologramm-Karte, Waffenrad, Laser und mehr Blut
+
+- **Hologramm-Karte (holo.js):** Straßen, Ufer, Höhenlinien, Häuser, Brücken und Wald sind rund 28.000 Liniensegmente in einem einzigen Zeichenaufruf. Der Vertex-Shader verkleinert das County um den Spieler, hebt es aus dem Boden und hält die Linien in Pixeln gleich breit. Beim Verschieben und Zoomen wird nichts neu gebaut. Beschriftungen sind echter Text, der per Matrix auf den Boden gelegt wird. Die Umgebung wird abgedunkelt, die Uhr steht.
+- **Waffenrad (wheel.js):** Die Zeit läuft mit 12 Prozent. Tippen lässt das Rad offen, Halten wählt beim Loslassen.
+- **Laser und Richtungskreis (aim.js):** Der Laser endet genau dort, wo der nächste Gewehrschuss träfe, auch in der Horde.
+- **Blut:** fünf Stufen, voreingestellt „Viel“ mit doppelt so vielen Tropfen, zusätzlichen Spritzern und größeren Lachen.
+- **Zombies:** Die übergroßen Zombies sind entfernt.

@@ -2,6 +2,7 @@
 // Gore.init(vista)            once after the scene exists
 // Gore.shot(hit)              hit={x,y,z,dx,dz,kill,indoor}  bullet hit on a zombie
 // Gore.splat(x,z,dx,dz,power) blood from a vehicle impact or ragdoll landing
+// Gore.level                 amount, 0 none … 1 plain … 3.5 (settings.js)
 // Gore.update(dt,focus)       every rendered frame
 // Everything is pooled: one instanced mesh for droplets, one for mist, one for
 // ground decals and a small muzzle flash. Nothing is allocated per frame.
@@ -9,7 +10,7 @@
 // per-instance values, so stains cost no CPU after they are placed.
 var Gore=(()=>{
  'use strict';
- const DROPS=420,MISTS=48,STAINS=224;
+ const DROPS=1100,MISTS=120,STAINS=640;
  let ready=false,vista=null,county=null,clock=0;
  let drops=null,mist=null,stains=null,flash=null,flashLight=null;
  // Droplet state, compacted with swap-remove.
@@ -248,7 +249,7 @@ var Gore=(()=>{
      }
      float dry=smoothstep(25.,260.,age);
      float core=smoothstep(.25,1.,thick);
-     vec3 tint=mix(vec3(.62,.035,.045),vec3(.2,.008,.012),core);
+     vec3 tint=mix(vec3(.5,.016,.022),vec3(.13,.003,.006),core);
      tint=mix(tint,vec3(.17,.045,.035),dry*.75);
      if(surf>1.5)tint*=vec3(.8,.62,.62);
      else if(surf>.5)tint*=vec3(.85,.7,.7);
@@ -357,23 +358,30 @@ var Gore=(()=>{
   if(!ready||!h)return;
   const n=Math.hypot(h.dx,h.dz)||1,dx=h.dx/n,dz=h.dz/n;
   const x=h.x+dx*.16,z=h.z+dz*.16,y=h.y;
-  dripBudget=Math.min(14,dripBudget+(h.kill?6:3));
+  const k=G.level,more=Math.floor(k+rnd()*.999);
+  dripBudget=Math.min(14*Math.max(1,k),dripBudget+(h.kill?6:3)*k);
   // Exit spray along the shot, a short back spatter toward the shooter.
-  spray(x,y,z,dx,dz,h.kill?54:30,h.kill?5.2:4.2,.55,1.1,h.indoor);
-  spray(h.x-dx*.12,y,h.z-dz*.12,-dx,-dz,6,1.4,.9,.6,h.indoor);
-  puff(x,y,z,dx,dz,h.kill?.55:.4,h.kill?5:3);
+  spray(x,y,z,dx,dz,Math.round((h.kill?54:30)*k),h.kill?5.2:4.2,.55+.08*k,1.1+.3*k,h.indoor);
+  spray(h.x-dx*.12,y,h.z-dz*.12,-dx,-dz,Math.round(6*k),1.4,.9,.6,h.indoor);
+  puff(x,y,z,dx,dz,(h.kill?.55:.4)*(.85+.15*k),Math.round((h.kill?5:3)*Math.min(k,2.2)));
   // Spatter on the ground behind the victim, longer for harder hits.
   const d=between(.9,1.7);
   const len=between(.9,1.4)*(h.kill?1.25:1),wid=len*between(.45,.6);
   const a=between(-.22,.22),c=Math.cos(a),s=Math.sin(a);
   const ux=dx*c-dz*s,uz=dz*c+dx*s;
   stain(h.x+ux*(d-len*.25),h.z+uz*(d-len*.25),ux,uz,len,wid,1,.08);
-  if(rnd()<.6)stain(h.x+between(-.2,.2),h.z+between(-.2,.2),dx,dz,between(.18,.3),between(.16,.26),2,.3);
+  // Heavier settings: further fans behind the first, wider and longer.
+  for(let j=1;j<more;j++){
+   const b=between(-.55,.55),e=Math.cos(b),f=Math.sin(b),vx=dx*e-dz*f,vz=dz*e+dx*f,l=len*between(.8,1.35),q=between(.6,1.3+.5*j);
+   stain(h.x+vx*q,h.z+vz*q,vx,vz,l,l*between(.4,.65),1,.08);
+  }
+  if(rnd()<.6*k)stain(h.x+between(-.2,.2),h.z+between(-.2,.2),dx,dz,between(.18,.3),between(.16,.26),2,.3);
   if(h.kill){
    // A few drips where the body sags, then a pool spreading beneath it.
-   for(let k=0;k<3;k++)stain(h.x+dx*between(-.1,.5)+between(-.25,.25),h.z+dz*between(-.1,.5)+between(-.25,.25),dx,dz,between(.1,.18),between(.1,.16),2,.5);
+   for(let j=0;j<3*k;j++)stain(h.x+dx*between(-.1,.5)+between(-.25,.25),h.z+dz*between(-.1,.5)+between(-.25,.25),dx,dz,between(.1,.18),between(.1,.16),2,.5);
    if(vista.shake)vista.shake(.32);
-   if(pending.length<16)pending.push({t:.65,x:h.x+dx*.35,z:h.z+dz*.35,dx,dz,size:between(1.25,1.7)});
+   if(pending.length<40)pending.push({t:.65,x:h.x+dx*.35,z:h.z+dz*.35,dx,dz,size:between(1.25,1.7)*Math.min(1.75,.72+.28*k)});
+   if(k>1.5&&pending.length<40)pending.push({t:1.5,x:h.x+dx*between(.5,1.1)+between(-.4,.4),z:h.z+dz*between(.5,1.1)+between(-.4,.4),dx,dz,size:between(.7,1.2)});
   }
  }
 
@@ -383,12 +391,12 @@ var Gore=(()=>{
   let n=Math.hypot(dx,dz);if(!(n>1e-4)){dx=1;dz=0;n=1;}
   dx/=n;dz/=n;
   const y=surface(x,z);
-  dripBudget=Math.min(20,dripBudget+Math.round(6*p));
+  const m=G.level;dripBudget=Math.min(20*Math.max(1,m),dripBudget+Math.round(6*p*m));
   if(vista.shake)vista.shake(.22+.3*Math.min(1,p));
-  spray(x,y+.55,z,dx,dz,Math.round(26+44*p),3+4.5*p,.9,2.2,!!county.roomAt(x,z));
-  puff(x,y+.5,z,dx,dz,.5+.4*p,Math.round(2+4*p));
-  stain(x,z,dx,dz,(1.2+1.1*p),(1.1+.9*p),0,3.5);
-  const streaks=1+Math.round(2.5*p);
+  spray(x,y+.55,z,dx,dz,Math.round((26+44*p)*m),3+4.5*p,.9,2.2,!!county.roomAt(x,z));
+  puff(x,y+.5,z,dx,dz,.5+.4*p,Math.round((2+4*p)*Math.min(m,2)));
+  const wide=Math.min(1.7,.75+.25*m);stain(x,z,dx,dz,(1.2+1.1*p)*wide,(1.1+.9*p)*wide,0,3.5);
+  const streaks=Math.max(1,Math.round((1+2.5*p)*Math.sqrt(m)));
   for(let k=0;k<streaks;k++){
    const a=between(-.35,.35),c=Math.cos(a),s=Math.sin(a),ux=dx*c-dz*s,uz=dz*c+dx*s;
    const d=between(.6,1.4)+k*between(.7,1.2)*p,len=between(1,1.8)*(.7+.5*p);
@@ -419,6 +427,6 @@ var Gore=(()=>{
   flash.visible=heat>0;flash.material.uniforms.heat.value=heat;
  }
 
- const G={off:false}; // off: no blood (settings.js); the muzzle flash stays
- return Object.assign(G,{init,update,shot:(...a)=>{if(!G.off)shot(...a);},splat:(...a)=>{if(!G.off)splat(...a);},stain:(...a)=>{if(!G.off)stain(...a);}});
+ const G={level:1}; // 0: no blood (settings.js); the muzzle flash stays
+ return Object.assign(G,{init,surface,update,shot:(...a)=>{if(G.level>0)shot(...a);},splat:(...a)=>{if(G.level>0)splat(...a);},stain:(...a)=>{if(G.level>0)stain(...a);}});
 })();

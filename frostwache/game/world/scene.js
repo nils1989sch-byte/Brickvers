@@ -362,7 +362,7 @@ class Vista{
  spray(x,z,dx,dz,count){
   for(let i=0;i<count&&this.motes.length<300;i++)this.motes.push({x,y:ground(x,z)+.045,z,dx:dx+range(-1.6,1.6),dz:dz+range(-1.6,1.6),dy:range(.35,2.66),t:range(.22,.6)});
  }
- paint(p,car,dt,time,driving=false,snap=false){
+ paint(p,car,dt,time,driving=false,snap=false,ready=null){
   const x=p.x,z=p.z,y=this.county.standY(x,z);
   this.land.update(x,z,time);this.county.stream(x,z,this.land.uniforms);
   this.county.reveal(x,z,driving);
@@ -378,7 +378,7 @@ class Vista{
   }
   this.motes.length=live;
   this.puffs.geometry.setDrawRange(0,this.motes.length);this.puffs.geometry.attributes.position.needsUpdate=true;
-  Climate.update(Daycycle.days*24+Daycycle.time,dt);Daycycle.advance(dt);this.applyDaylight(dt);
+  Climate.update(Daycycle.days*24+Daycycle.time,dt);if(!(typeof Holo!=='undefined'&&Holo.open))Daycycle.advance(dt);this.applyDaylight(dt);
   // Snap the key light's projection (moon at night, sun by day) to its own
   // texel grid so small shadows stay stable while the camera crosses a metre
   // boundary. The direction only changes with the game clock.
@@ -433,6 +433,7 @@ class Vista{
   setFreshSnow(snowfallBy(Daycycle.days*24+Daycycle.time));
   this.beams.update(x,z,time,this.localLights,this.land.uniforms.randMap.value);
   this.flakes.update(this,time,!!this.gpu);
+  ready?.(); // camera is final: overlays that follow it (holo.js)
   this.atmosphere.draw(this,time);
   if(this.gpu){
    const ok=this.gpu.present(this.renderer.domElement,time,c,this);

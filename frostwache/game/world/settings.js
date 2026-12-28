@@ -14,7 +14,11 @@ const Settings=(()=>{
   ['quality','Grafik',[['Automatisch',0],['Hoch',1],['Mittel',.8],['Niedrig',.62]],0,k=>fixSharpness(k)],
   ['shadows','Schatten',[['Aus',0],['Einfach',1],['Hoch',2]],2,shadows],
   ['crowd','Zombies',[['Wenige',.6],['Normal',1],['Viele',1.4]],1,k=>{v.crowd=k;}],
-  ['blood','Blut',ON,1,k=>{Gore.off=!k;}],
+  ['gore','Blut',[['Aus',0],['Wenig',.5],['Normal',1],['Viel',2],['Extrem',3.5]],2,k=>{Gore.level=k;}],
+  ['aim','Zielen',[['Fadenkreuz',0],['Laser',1],['Beides',2]],1,k=>{Aim.laser=k>0;document.body.classList.toggle('no-cross',k===1);}],
+  ['hue','Laserfarbe',[['Rot',0xff1408],['Grün',0x18ff30],['Blau',0x2a7bff]],0xff1408,k=>Aim.tint(k)],
+  ['map','Karte',[['Flach',0],['Hologramm',1]],1,k=>{Holo.on=!!k;}],
+  ['ring','Richtungskreis',ON,1,k=>{Aim.ring=!!k;}],
   ['shake','Kamerawackeln',ON,1,k=>{v.still=!k;}],
   ['rumble','Vibration',ON,1,k=>{pad.quiet=!k;}],
   ['size','Anzeigen',[['Klein',.85],['Normal',1],['Groß',1.25]],1,k=>document.documentElement.style.setProperty('--hud',k)],
@@ -45,6 +49,7 @@ const Settings=(()=>{
  }
  function init(){
   let saved={};try{saved=JSON.parse(localStorage.getItem(STORE))||{};}catch{}
+  if(saved.blood===0)saved.gore??=0; // the older on/off switch
   const box=$('rows');box.innerHTML='';
   for(const r of ROWS){
    const b=document.createElement('button');b.type='button';b.dataset.set=r[0];

@@ -20,7 +20,7 @@ var Horde=(()=>{
   shambler:{hp:3,speed:[.75,1.45],march:[1.35,1.9],scale:[.94,1.06],bite:13,hear:1,heavy:0,tint:null},
   // Quick and fragile, hears further. Pale, a little smaller.
   runner:{hp:2,speed:[2.7,3.5],march:[2.7,3.4],scale:[.9,.97],bite:9,hear:1.35,heavy:0,tint:0xc4d2de},
-  // Big and slow, takes many hits, bites hard, shoves vehicles.
+  // Big and slow (switched off, see BIG), takes many hits, bites hard, shoves vehicles.
   brute:{hp:12,speed:[.85,1.15],march:[1.3,1.6],scale:[1.3,1.42],bite:22,hear:.85,heavy:1,tint:0x9a8676}
  };
  const NAMES=['NORDEN','NORDOSTEN','OSTEN','SÜDOSTEN','SÜDEN','SÜDWESTEN','WESTEN','NORDWESTEN'];
@@ -29,9 +29,11 @@ var Horde=(()=>{
  const FIRST=[110,70],GAP=[[120,190],[70,115]],SIZE=[35,60],LIFE=180,REACH=60;
  const roll=(a,b)=>a+(b-a)*random();
  // Later days bring more runners and brutes.
+ // BIG: share of brutes. 0 on the user's wish: no oversized zombies.
+ const BIG=0;
  function pick(night){
   const r=random()/(1+.12*Math.min(6,typeof dayCount==='function'?dayCount():0));
-  return night?(r<.3?'runner':r<.43?'brute':'shambler'):(r<.18?'runner':r<.27?'brute':'shambler');
+  return night?(r<.3?'runner':r<.3+.13*BIG?'brute':'shambler'):(r<.18?'runner':r<.18+.09*BIG?'brute':'shambler');
  }
  // Tinted copies of the shared person materials, one per kind and material.
  const tinted=new Map();
@@ -133,7 +135,7 @@ var Horde=(()=>{
    const ca=Math.cos(best.a),sa=Math.sin(best.a);
    const x=best.x+ox*ca-oz*sa,z=best.z+ox*sa+oz*ca;
    if(typeof inSight==='function'&&inSight(x,z))continue;
-   const kind=random()<.16?'runner':random()<.1?'brute':'shambler';
+   const kind=random()<.16?'runner':random()<.1*BIG?'brute':'shambler';
    const e=spawn(x,z,kind,true);
    if(!e)continue;
    e.horde=true;e.slot={x:x-best.x,z:z-best.z};members.push(e);n++;

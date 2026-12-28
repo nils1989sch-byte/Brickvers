@@ -42,7 +42,7 @@ with sync_playwright() as pw:
     page.evaluate('tapButton(9)')
     assert page.evaluate("mode==='pause'&&document.activeElement===$('resume')&&$('guide').innerText.includes('Zielen')")
     page.evaluate('tapButton(0);tapButton(12)')
-    assert page.evaluate("mode==='map'&&$('county').dataset.cursor==='on'")
+    assert page.evaluate("mode==='map'&&Holo.open&&$('overlay').hidden")
     page.evaluate('tapButton(0)')
     assert page.evaluate('target!==null')
     page.evaluate('tapButton(1);tapButton(0)')

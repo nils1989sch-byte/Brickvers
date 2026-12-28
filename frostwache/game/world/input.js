@@ -2,10 +2,10 @@
 // Left and right sticks are independent. Menus consume edges once per frame,
 // while motion and analogue triggers remain readable during fixed physics ticks.
 const pad=new DualPad();
-let padUI=false,padRow=0,padNext=0,repeatDirection=0,mapCursor=null;
+let gunHold=0,padUI=false,padRow=0,padNext=0,repeatDirection=0,mapCursor=null;
 function controlHints(){
- const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['R1','Waffe'],['□','Nachladen'],['△','Springen'],['○','Ausweichen'],['L1','Licht'],['↑','Karte']]:
-  [['WASD','Laufen'],['Maus','Feuern'],['1/2','Waffe'],['R','Nachladen'],['Leertaste','Springen'],['Q','Ausweichen'],['T','Licht'],['M','Karte']];
+ const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['R1','Waffenrad'],['□','Nachladen'],['△','Springen'],['○','Ausweichen'],['L1','Licht'],['↑','Karte']]:
+  [['WASD','Laufen'],['Maus','Feuern'],['X','Waffenrad'],['R','Nachladen'],['Leertaste','Springen'],['Q','Ausweichen'],['T','Licht'],['M','Karte']];
  const ride=pad.active?[['R2','Gas'],['L2','Bremse'],['L','Lenken'],['✕','Aussteigen'],['↑','Karte']]:
   [['W/S','Gas & Bremse'],['A/D','Lenken'],['Leertaste','Handbremse'],['E','Aussteigen'],['M','Karte']];
  const row=([code,text])=>'<span><kbd>'+code+'</kbd>'+text+'</span>';
@@ -16,8 +16,8 @@ function controlHints(){
  $('guide').classList.toggle('prose',phone);
  $('guide').innerHTML=phone?
   'Links bewegen oder lenken, rechts zielen und feuern. Neben dem Feuerstick: springen und klettern, ausweichen, nachladen. Tippe auf die Waffe, um zu wechseln. Vor Türen, Fahrzeugen und Kletterstellen erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
-  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['R1','Waffe wechseln'],['□','Nachladen'],['△','Springen · Klettern'],['○','Ausweichen'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['L2','Blick halten'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2 · L2','Gas · Bremse']]:
-   [['WASD','Laufen'],['Umschalt','Sprinten'],['Maus','Zielen und feuern'],['1/2 · X','Waffe wechseln'],['R','Nachladen'],['F','Zielhilfe'],['Leertaste','Springen · Klettern'],['Q','Ausweichen'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['V','Zoom'],['N','Uhrzeit'],['B','Wetter']]).map(row).join('');
+  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['R1','Waffe wechseln · halten: Rad'],['□','Nachladen'],['△','Springen · Klettern'],['○','Ausweichen'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['L2','Blick halten'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2 · L2','Gas · Bremse']]:
+   [['WASD','Laufen'],['Umschalt','Sprinten'],['Maus','Zielen und feuern'],['X · 1/2','Waffenrad · Direktwahl'],['R','Nachladen'],['F','Zielhilfe'],['Leertaste','Springen · Klettern'],['Q','Ausweichen'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['V','Zoom'],['N','Uhrzeit'],['B','Wetter']]).map(row).join('');
 }
 function toggleLight(){
  if(driving||!['play','ready'].includes(mode))return;
@@ -45,6 +45,7 @@ function transitionDoor(door){
  say('Eingang versperrt');
 }
 function controllerMap(dt){
+ if(typeof Holo!=='undefined'&&Holo.open){Holo.pad(dt);return;}
  if(!mapCursor)mapCursor={x:focus().x,z:focus().z};
  const dx=pad.move.x+Number(pad.down(15))-Number(pad.down(14));
  const dz=pad.move.y+Number(pad.down(13))-Number(pad.down(12));
@@ -68,7 +69,7 @@ function pollController(dt,now){
  if(padUI!==was){
   controlHints();
   if(padUI){cursor.active=cursor.held=false;pressed.clear();}
-  else if(mode==='map')atlas();
+  else if(mode==='map'&&!(typeof Holo!=='undefined'&&Holo.open))atlas();
  }
  if(pad.justDisconnected&&was&&mode==='play'){dialog('pause');return;}
  if(!padUI||document.hidden)return;
@@ -84,7 +85,10 @@ function pollController(dt,now){
    if(pad.hit(1))dodge();
    if(pad.hit(3))Climb.press();
    if(pad.hit(2))reload();
-   if(pad.hit(5))swap();
+   // R1: a tap changes guns, held it opens the wheel for the right stick.
+   if(typeof Wheel==='undefined'){if(pad.hit(5))swap();}
+   else if(pad.down(5)){gunHold+=dt;if(gunHold>.2&&!Wheel.open&&gunHold<9){Wheel.show();gunHold=9;}if(Wheel.open)Wheel.point(pad.aim.x,pad.aim.y);}
+   else if(gunHold){if(Wheel.open)Wheel.close(true);else if(gunHold<9)swap();gunHold=0;}
   }
   return;
  }

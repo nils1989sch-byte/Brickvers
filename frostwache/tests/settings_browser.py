@@ -16,15 +16,15 @@ with sync_playwright() as p:
     page.evaluate('window.requestAnimationFrame=()=>0')  # frames only on demand: software rendering is slow
     page.click('#menuSettings')
     assert page.is_visible('#settings')
-    state = '({mute:sound.level,sharp:v.sharp,fixed:v.fixed,shade:v.sun.castShadow,size:v.sun.shadow.mapSize.x,crowd:v.crowd,blood:!Gore.off,still:v.still,quiet:pad.quiet,hud:document.documentElement.style.getPropertyValue("--hud"),fps:!$("fps").hidden})'
+    state = '({mute:sound.level,sharp:v.sharp,fixed:v.fixed,shade:v.sun.castShadow,size:v.sun.shadow.mapSize.x,crowd:v.crowd,blood:Gore.level,laser:Aim.laser,ring:Aim.ring,cross:!document.body.classList.contains("no-cross"),still:v.still,quiet:pad.quiet,hud:document.documentElement.style.getPropertyValue("--hud"),fps:!$("fps").hidden})'
     first = page.evaluate(state)
-    assert first['mute'] == 1 and first['shade'] and first['crowd'] == 1 and first['blood'] and not first['fps'], first
+    assert first['mute'] == 1 and first['shade'] and first['crowd'] == 1 and first['blood'] == 2 and first['laser'] and first['ring'] and not first['cross'] and not first['fps'], first
     small = page.evaluate("[...document.querySelectorAll('#settings button')].filter(b=>b.offsetHeight<44||b.offsetWidth<90).length")
     assert small == 0, 'finger-sized rows'
     page.evaluate("document.querySelectorAll('#rows button').forEach(b=>b.click())")
     second = page.evaluate(state)
     assert second['mute'] == 0 and second['fixed'] and not second['shade'] and second['crowd'] == 1.4, second
-    assert not second['blood'] and second['still'] and second['quiet'] and second['hud'] == '1.25' and second['fps'], second
+    assert second['blood'] == 3.5 and second['laser'] and second['cross'] and not second['ring'] and second['still'] and second['quiet'] and second['hud'] == '1.25' and second['fps'], second
     page.keyboard.press('Escape')
     assert not page.is_visible('#settings') and page.is_visible('#menu')
     # Kept over a reload, applied before the game starts.
@@ -40,13 +40,20 @@ with sync_playwright() as p:
     # Guns: keys, and a tap on the gun.
     page.keyboard.press('2')
     assert page.evaluate('player.weapon') == 'shotgun'
-    page.keyboard.press('x')
+    page.keyboard.press('1')
     assert page.evaluate('player.weapon') == 'rifle'
     page.tap('#mag')
+    assert page.evaluate('Wheel.open')
+    page.keyboard.press('2')
     assert page.evaluate('[player.weapon,player.shots]') == ['shotgun', 0]
     page.evaluate('redraw(.02,true)')
     assert page.evaluate("$('gun').textContent") == 'Schrotflinte'
     assert page.evaluate("Object.values(v.hero.userData.rig.upper.children).filter(o=>o.isMesh&&o.visible).length") >= 1
+    # The laser ends at the zombie in front of the gun; at the wheel it is off.
+    seen = page.evaluate('''()=>{mode='play';enemies.length=0;county.up=null;Object.assign(player,{x:-918,z:-275,yaw:0,hop:null,air:null});swap('rifle');
+     redraw(.02,true);const free=Aim.end.z-player.z;spawn(-918,-268,'shambler',false);const e=enemies[0];e.x=-918;e.z=-268;redraw(.02,true);const hit=Aim.end.z-player.z;
+     driving=true;redraw(.02,true);const off=Aim.end===null;driving=false;return [free,hit,off];}''')
+    assert seen[0] > 12 and abs(seen[1] - 7) < .1 and seen[2], seen
     page.keyboard.press('Escape')
     page.click('#pauseSettings')
     page.keyboard.press('ArrowDown')
