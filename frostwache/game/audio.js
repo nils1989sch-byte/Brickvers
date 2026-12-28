@@ -90,6 +90,31 @@ class GameAudio {
     this.master.gain.setTargetAtTime(this.muted || this.paused ? 0 : 0.8 * (this.level ?? 1), this.ctx.currentTime, 0.016);
   }
 
+  // Menu sounds bypass the master, which is silent while the game is paused:
+  // 'hover' a dry tick, 'click' a low knock with a tick, 'back' the same falling.
+  ui(kind) {
+    const now = performance.now();
+    if (!this.ctx || this.ctx.state !== 'running' || this.muted || now - (this._ui ?? -999) < (kind === 'hover' ? 90 : 40)) return;
+    this._ui = now;
+    const ctx = this.ctx, t = ctx.currentTime, level = this.level ?? 1;
+    const tone = (type, from, to, gain, length, at = 0) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(from, t + at);
+      o.frequency.exponentialRampToValueAtTime(to, t + at + length);
+      g.gain.setValueAtTime(0.0001, t + at);
+      g.gain.exponentialRampToValueAtTime(gain * level + 0.0001, t + at + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + at + length);
+      o.connect(g).connect(ctx.destination);
+      o.start(t + at);
+      o.stop(t + at + length + 0.02);
+    };
+    if (kind === 'hover') { tone('triangle', 1500, 900, 0.045, 0.035); return; }
+    tone('sine', kind === 'back' ? 150 : 210, kind === 'back' ? 60 : 85, 0.32, 0.16);
+    tone('triangle', kind === 'back' ? 1100 : 1900, 700, 0.07, 0.045);
+    if (kind !== 'back') tone('sine', 520, 500, 0.035, 0.22, 0.02);
+  }
+
   play(name, pan = 0, volume = 1) {
     if (this.muted || this.paused || !this.ctx || volume <= 0) return;
     const now = this.ctx.currentTime;

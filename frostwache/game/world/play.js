@@ -1403,23 +1403,31 @@ function dialog(type){
  $('stats').textContent=typeof Swarm!=='undefined'&&Swarm.on?player.kills+' ERLEDIGT · '+Swarm.count+' AUF EINMAL':player.kills+' ERLEDIGT · '+(player.hordes|0)+' HORDEN · '+player.found+'/'+county.items.length+' KISTEN';
  controlHints();
  if(mode==='map')atlas();
- if($('guide'))$('guide').hidden=true;if($('pauseMap'))$('pauseMap').hidden=mode==='dead';
+ if($('guide')){$('guide').hidden=true;$('overlay').querySelector?.('section')?.classList.remove('guiding');if($('pauseGuide'))$('pauseGuide').textContent='Steuerung';}if($('pauseMap'))$('pauseMap').hidden=mode==='dead';
  if(!pad.active)$(mode==='dead'?'again':'resume').focus?.({preventScroll:true});
 }
 // Start screen: the game itself or the horde mode (?start=spiel|horde skips it).
 let hordeSize=1500;
 function showMenu(){
- mode='menu';padRow=0;$('hud').hidden=true;Title.show(played>5);
+ mode='menu';padRow=0;$('hud').hidden=true;sound.pause(true);Title.show(played>5);
 }
 function choose(what){
- Title.hide();$('hud').hidden=false;mode='ready';sound.unlock();
+ Title.hide();$('hud').hidden=false;mode='ready';sound.pause(false);sound.unlock();
  if(what!=='horde'){last=performance.now();redraw(.01,true);return;}
  // Let the browser paint the notice before the arena is built.
- $('loader').querySelector('small').textContent='HORDE WIRD GEWECKT';$('loader').hidden=false;mode='loading';
- setTimeout(()=>{Swarm.start(hordeSize);$('loader').hidden=true;last=performance.now();},60);
+ mode='loading';
+ const step=typeof Title!=='undefined'?Title.load:async()=>{};
+ step(35,'Die Horde wird geweckt',true).then(()=>step(90,hordeSize+' Infizierte stellen sich auf')).then(()=>{Swarm.start(hordeSize);$('loader').hidden=true;last=performance.now();});
+}
+// The controls are a page of their own inside the pause and end screens.
+function showGuide(on){
+ $('guide').hidden=!on;document.querySelector('#overlay section').classList.toggle('guiding',on);
+ $('outcome').textContent=on?'STEUERUNG':mode==='dead'?'ÜBERRANNT':'PAUSE';$('outcome').classList?.toggle('long',on||mode==='dead');
+ $('pauseGuide').textContent=on?'Zurück':'Steuerung';$('pauseGuide').setAttribute('aria-expanded',String(on));padRow=0;$('pauseGuide').focus?.({preventScroll:true});
 }
 function resume(){
  if(mode==='menu'||mode==='dead'||mode==='loading'||mode==='play'||mode==='ready')return;
+ if($('guide')&&!$('guide').hidden&&mode==='pause'){showGuide(false);return;}
  mode=before;clear();sound.pause(false);if(typeof Holo!=='undefined')Holo.close();$('overlay').hidden=true;$('hud').hidden=false;
  last=performance.now();save();redraw(.01,true);
 }
@@ -1517,7 +1525,7 @@ function bind(){
  else{$('again').dataset.confirm='yes';$('again').textContent='WIRKLICH NEU?';}};
  if($('toMenu'))$('toMenu').onclick=()=>{save();const u=location.href.replace(/([?&])start=[^&#]*/,'$1');if(u===location.href)location.reload();else location.href=u;};
  if($('pauseMap'))$('pauseMap').onclick=()=>{resume();dialog('map');};
- if($('pauseGuide'))$('pauseGuide').onclick=()=>{const g=$('guide');g.hidden=!g.hidden;$('pauseGuide').setAttribute('aria-expanded',String(!g.hidden));if(!g.hidden)g.scrollIntoView?.({block:'nearest'});};
+ if($('pauseGuide'))$('pauseGuide').onclick=()=>showGuide($('guide').hidden);
  if($('playNew'))$('playNew').onclick=()=>{const b=$('playNew');if(b.dataset.confirm){delete b.dataset.confirm;reset();choose('spiel');}else{b.dataset.confirm='yes';b.textContent='Wirklich neu?';}};
  if($('playStory'))$('playStory').onclick=()=>choose('spiel');
  if($('playHorde'))$('playHorde').onclick=()=>choose('horde');
@@ -1671,13 +1679,18 @@ function steady(dt){
  v.sharp=SHARP[sharp];v.resize();
 }
 async function boot(){
+ const step=typeof Title!=='undefined'?Title.load:async()=>{};
  try{
+  await step(12,'Oak County wird verschneit',true);await step(55,'Häuser, Straßen und Wälder entstehen');
   v=new Vista($('field'));
+  await step(68,'Licht und Schatten');
   const display=document.createElement('canvas');
   display.hidden=true;display.id='cinematic';$('field').after(display);
   v.gpu=window.CinemaGPU?await CinemaGPU.create(display):null;
   if(!v.gpu)display.remove();else document.body.classList.add("with-gpu");
-  county=v.county;map=new CountyMap(county);Gore.init(v);Aim.init(v);Holo.init(v);Wheel.init(v);bind();reset(true);if(typeof Settings!=='undefined')Settings.init();await rehearse();
+  await step(76,'Karte wird gezeichnet');
+  county=v.county;map=new CountyMap(county);Gore.init(v);Aim.init(v);Holo.init(v);Wheel.init(v);bind();reset(true);if(typeof Settings!=='undefined')Settings.init();
+  await step(92,'Die Infizierten wachen auf');await rehearse();await step(100,'Bereit');
   $('loader').hidden=true;last=performance.now();
   const start=/[?&]start=(\w+)/.exec(location.search)?.[1];
   if(start==='horde'){hordeSize=clamp(+(/[?&]n=(\d+)/.exec(location.search)?.[1])||1500,50,1600);choose('horde');}

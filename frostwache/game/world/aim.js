@@ -4,7 +4,7 @@
 // Aim.init(vista)   Aim.update()  once per drawn frame
 // Aim.laser, Aim.ring   switches; Aim.tint(hex)   colour (settings.js)
 const Aim=(()=>{
- const A={init,update,tint,laser:true,ring:true,end:null};
+ const A={init,update,tint,laser:true,ring:true,power:1,end:null};
  let v=null,beam=null,dot=null,ring=null;
  const shared={hue:{value:new T.Color(1,.05,.03)}};
  const flat=(geo,opts,vertex,fragment)=>{
@@ -29,25 +29,36 @@ const Aim=(()=>{
    void main(){vUv=uv;vec4 p=viewMatrix*vec4(at,1.);p.xy+=(uv-.5)*wide;p.z+=.45;gl_Position=projectionMatrix*p;}`,`
    void main(){float r=length(vUv*2.-1.),core=1.-smoothstep(.2,.34,r);
     gl_FragColor=vec4(mix(hue*1.6,vec3(2.2),core*.45),max(core,pow(max(0.,1.-r),2.)*.7));}`);
-  const g=new T.PlaneGeometry(2.4,2.4);g.rotateX(-Math.PI/2); // uv y points to -z
-  ring=flat(g,{wide:{value:1}},`
-   void main(){vUv=uv*2.-1.;vec4 p=modelViewMatrix*vec4(position,1.);p.z+=.3;gl_Position=projectionMatrix*p;}`,`
+  const g=new T.PlaneGeometry(2.4,2.4,12,12);g.rotateX(-Math.PI/2); // uv y points to -z
+  g.attributes.position.setUsage(T.DynamicDrawUsage);
+  ring=flat(g,{wide:{value:1},power:{value:1}},`
+   void main(){vUv=uv*2.-1.;vec4 p=modelViewMatrix*vec4(position,1.);p.z+=.6;gl_Position=projectionMatrix*p;}`,`
+   uniform float power;
    float tri(vec2 p){ // arrow head, tip at 1.0
     return max(abs(p.x)*.78+(p.y-.98)*.62,.74-p.y);}
    void main(){vec2 p=vec2(vUv.x,-vUv.y)*1.2;float r=length(p),w=max(fwidth(r),.004);
     float c=abs(r-.62),line=1.-smoothstep(.014,.014+w,c),rim=(1.-smoothstep(.03,.04+w,c))*.45;
     float t=tri(p),head=1.-smoothstep(0.,w,t),edge=(1.-smoothstep(.02,.03+w,t))*.6;
     float ahead=.45+.55*smoothstep(-.4,1.,p.y/max(r,.01));
-    vec3 col=mix(mix(vec3(.02,.04,.07),vec3(.95,.98,1.),line),hue*1.25,head);
-    gl_FragColor=vec4(col,max(max(line*.85,rim)*ahead,max(head,edge)));if(gl_FragColor.a<.01)discard;}`);
+    vec3 col=mix(mix(vec3(.02,.04,.07),vec3(.95,.98,1.),line),vec3(1.5),head);
+    gl_FragColor=vec4(col,max(max(line*.85,rim)*ahead,max(head,edge))*power);if(gl_FragColor.a<.01)discard;}`);
   ring.renderOrder=1;beam.renderOrder=3;dot.renderOrder=3;
  }
  function tint(hex){shared.hue.value.setHex(hex);}
+ // The ring follows the snow: every corner lies on the surface it covers.
+ function drape(){
+  const p=ring.geometry.attributes.position,y0=ring.position.y,c=cos(player.yaw),s=sin(player.yaw),flatly=county.up!=null;
+  for(let i=0;i<p.count;i++){
+   const a=p.getX(i),b=p.getZ(i),y=flatly?0:Gore.surface(player.x+a*c+b*s,player.z-a*s+b*c)-y0;
+   p.setY(i,min(max(y,0),1)+.07);
+  }
+  p.needsUpdate=true;
+ }
  function update(){
   if(!v)return;
   const foot=!driving&&['play','ready'].includes(mode)&&player.hp>0,on=foot&&A.laser&&!player.hop;
-  ring.visible=foot&&A.ring;beam.visible=dot.visible=on;
-  if(ring.visible){ring.position.copy(v.hero.position);ring.position.y=county.up!=null?ring.position.y+.06:max(ring.position.y,Gore.surface(player.x,player.z))+.06;ring.rotation.y=player.yaw;}
+  ring.visible=foot&&A.ring&&A.power>0;beam.visible=dot.visible=on;
+  if(ring.visible){ring.position.copy(v.hero.position);ring.rotation.y=player.yaw;ring.material.uniforms.power.value=A.power;drape();}
   if(!on){A.end=null;return;}
   const u=sin(player.yaw),w=cos(player.yaw),e=sight(u,w),far=e.range,near=min(.85,max(.1,far-.1)),a=beam.material.uniforms;
   // The muzzle sits a hand's breadth right of the line the shot takes.

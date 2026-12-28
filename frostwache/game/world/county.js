@@ -10,7 +10,7 @@ function piece(root,x,y,z,w,h,d,color,lit=false){
  const m=new T.Mesh(boxGeo,mats.get(key));m.scale.set(w,h,d);m.position.set(x,y,z);
  m.castShadow=!lit;m.receiveShadow=true;root.add(m);return m;
 }
-const isTree=type=>type<4||type===7||type===9;
+const isTree=type=>type<4||type===7;
 function makeBridge(hw=4.9){
  const b=new T.Group(),k=hw-.16;
  piece(b,0,-.31,0,45,.58,hw*2+.2,0x596275);piece(b,0,-.025,0,45,.05,hw*2+.15,0xb7c4d2);
@@ -86,11 +86,11 @@ class County{
   if(this.lot)this.lot.onAdd=q=>this.top({x:q.x,z:q.z,yaw:q.yaw,hl:Autos.D[q.name].hl,hw:Autos.D[q.name].hw,name:q.name,y:q.y,pitch:q.pitch});
   this.loose=[];this.looseCells=new Map();this.looseParts=new Map();
   this.houses=[];this.halls=[];this.perches=[];this.openHouse=null;this.last={x:9999,z:9999};this.worldSeed=473;seed=this.worldSeed;
-  // Batch types: 0-3 trees, 4 grass, 5 bush, 6 rock, 7 spruce, 8 snowy shrub, 9 bare street maple.
-  const proto=[Flora.tree(0),Flora.tree(1),Flora.tree(2),Flora.tree(3),Flora.grass(),Flora.bush(),Flora.rock(),Flora.tree(7),Flora.shrub(),Flora.street()];
+  // Batch types: 0-3 trees, 4 grass, 5 bush, 6 rock, 7 spruce, 8 snowy shrub, 9 fallen trunk, 10 branch.
+  const proto=[Flora.tree(0),Flora.tree(1),Flora.tree(2),Flora.tree(3),Flora.grass(),Flora.bush(),Flora.rock(),Flora.tree(7),Flora.shrub(),Flora.log(),Flora.branch()];
   for(let i=0;i<proto.length;i++){
-   const p=proto[i],cap=i===4?(low?2400:3800):i===8?320:i===9?160:230,g=new T.InstancedMesh(p.geometry,p.material,cap);
-   g.count=0;g.castShadow=isTree(i)||i===6||i===8;
+   const p=proto[i],cap=i===4?(low?2400:3800):i===8?320:i===9?90:i===10?140:230,g=new T.InstancedMesh(p.geometry,p.material,cap);
+   g.count=0;g.castShadow=isTree(i)||i===6||i===8||i===9;
    // Swaying trees cast swaying shadows.
    if(p.material.userData.fwWind&&g.castShadow&&typeof Materials!=='undefined')g.customDepthMaterial=(this.windDepth??=Materials.windDepth());g.receiveShadow=true;g.frustumCulled=false;g.instanceMatrix.setUsage(T.DynamicDrawUsage);
    // Per-instance tint keeps repeated species from reading as copies.
@@ -332,7 +332,7 @@ class County{
   // shadows under the lamps.
   for(let j=-5;j<=4;j++)for(const [z,off] of [[-8.7,0],[11.2,0],[-41,0],[45,2]]){
    const x=j*17+8.5+off+rnd(-1.2,1.2),zz=z+rnd(-.4,.4);
-   if(free(x,zz,.4,6.5,1.6))this.plant(9,x,zz,rnd(.78,1.08),rnd(0,TAU));
+   if(free(x,zz,.4,6.5,1.6))this.plant(2,x,zz,rnd(.62,.86),rnd(0,TAU));
   }
   // Roadside businesses and shelters with warm windows at the junctions.
   const scratch=new Props.Yard(24);
@@ -705,9 +705,19 @@ class County{
  plant(type,x,z,s,ang=range(0,TAU)){
   // Some tall pines become spruce, hashed so the shared seed is untouched.
   if(type===0&&Props.hash(x*.71,z*.43)<.34)type=7;
-  if(type===2&&Props.hash(x*.53,z*.97)<.3)type=9;
+  // Out in the woods some dead trees have fallen; a trunk lies along x or z.
+  const bare=type===2||type===3,far=bare?roadDist(x,z):0;
+  if(bare&&far>13&&Props.hash(x*.53,z*.97)<.2){
+   const q=floor(Props.hash(z*.37,x*.59)*4),k=min(s,1.15);
+   this.bucket(x,z,true).flora.push({x,z,y:ground(x,z)-.05,type:9,s:k,ang:q*Math.PI/2,tint:.5});
+   this.solid(x,z,q%2?.36*k:2.45*k,q%2?2.45*k:.36*k).low=.75*k;return;
+  }
+  if(bare&&far>8&&Props.hash(x*.91,z*.23)<.45){
+   const a=Props.hash(z*.61,x*.17)*TAU,bx=x+cos(a)*1.9,bz=z+sin(a)*1.9;
+   this.bucket(bx,bz,true).flora.push({x:bx,z:bz,y:ground(bx,bz)+.06,type:10,s:.8+.5*Props.hash(bx,bz),ang:a*3,tint:.5});
+  }
   this.bucket(x,z,true).flora.push({x,z,y:ground(x,z)-.08,type,s,ang,tint:Props.hash(z*.93,x*.61)});
-  if(isTree(type))this.solid(x,z,.15*s,.15*s);
+  if(isTree(type)){const r=type===2?.3*s:.16*s;this.solid(x,z,r,r);}
   if(type===6&&s>1.3)this.solid(x,z,.37*s,.34*s);
  }
  valid(x,z,r=.32){

@@ -33,10 +33,25 @@ const Title=(()=>{
   e.preventDefault();all[(i+dir+all.length)%all.length]?.focus({preventScroll:true});return true;
  }
  // The pointer moves the same highlight as keys and controller.
- document.addEventListener?.('pointerover',e=>{if(e.pointerType==='mouse')e.target.closest?.('.fw-list>button')?.focus({preventScroll:true});});
+ const MENUS='#menu button,#overlay button,#settings button,#holo button',at=e=>e.target.closest?.(MENUS);
+ document.addEventListener?.('pointerover',e=>{if(e.pointerType==='mouse')at(e)?.focus({preventScroll:true});});
+ // Browsers allow sound only after the first press; from then on every move
+ // of the highlight ticks, by mouse, keys or controller.
+ let quiet=0;
+ for(const type of ['pointerdown','keydown'])document.addEventListener?.(type,()=>{if(['menu','pause','map','dead'].includes(mode))sound.unlock();},true);
+ document.addEventListener?.('focusin',e=>{if(at(e)&&performance.now()>quiet)sound.ui?.('hover');});
+ document.addEventListener?.('click',e=>{if(at(e)){quiet=performance.now()+150;sound.ui?.(['settingsBack','resume'].includes(at(e).id)?'back':'click');}},true);
+ // Loading screen. The bar glides by CSS, so it keeps moving while a step blocks.
+ const TIPS=['Schwere Wagen räumen die Straße: Der Schneepflug schiebt Schnee und Infizierte beiseite.','Flache Dächer sind sicher. Mit der Leertaste kletterst du über Zäune und an Kanten hoch.','Goldene Kisten heilen dich sofort.','Mit gedrückter Umschalttaste rennst du den meisten Infizierten davon.','Rote Fässer explodieren. Am besten, wenn viele danebenstehen.','Halte X für das Waffenrad. Die Zeit läuft dabei langsamer.','M wirft die Karte als Hologramm in den Schnee.','Auf dem Eis rutscht jeder Wagen. Früh bremsen.'];
+ function load(percent,text,first){
+  const box=$('loader'),bar=box?.querySelector?.('.fw-bar i');if(!bar)return Promise.resolve();
+  if(first){bar.style.transition='none';bar.style.transform='scaleX(0)';void bar.offsetWidth;bar.style.transition='';$('loadTip').textContent=TIPS[Math.floor(Math.random()*TIPS.length)];}
+  bar.style.transform='scaleX('+percent/100+')';$('loadPercent').textContent=Math.round(percent);$('loadStep').textContent=text;box.hidden=false;
+  return new Promise(done=>setTimeout(done,40)); // let the browser paint it
+ }
  function hints(){
   const row=pad.active?[['↕','Auswählen'],['✕','Bestätigen'],['○','Zurück']]:[['↑ ↓','Auswählen'],['Enter','Bestätigen'],['Esc','Zurück']];
   for(const p of document.querySelectorAll?.('.fw-hints')||[])p.innerHTML=row.slice(0,p.closest('#menu')?2:3).map(([k,t])=>'<span><kbd>'+k+'</kbd>'+t+'</span>').join('');
  }
- return {show,hide,key,hints};
+ return {show,hide,key,hints,load};
 })();

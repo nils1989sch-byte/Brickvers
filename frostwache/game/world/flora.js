@@ -122,52 +122,6 @@
    for(let j=0;j<4;j++)bough(height-.42,j*tau/4+.4,.42,.5,.12,spruce,j%2?.7:0,1.1);
    tube(V(0,height-.4),V(0,height+.12),.03,0,rgb(0x3f5a3a),4,1.4);
  }
- function hardwood(birch){
-   const height=birch?6:7, trunk=birch?.105:.19;
-   const bark=rgb(birch?0xc0bfb4:0x503b32), twigs=rgb(birch?0x584d45:0x493b37);
-   function fork(root,angle,len,r,rise,depth){
-     const tilt=radial(angle,Math.cos(rise));
-     tilt.y=Math.sin(rise);
-     const mid=add(root,tilt,len*.52);
-     const tip=add(mid,radial(angle+rnd(-.39,.39),len*.45*Math.cos(rise),len*.48*Math.sin(rise+.26)));
-     const c=depth===2?bark:twigs;
-     tube(root,mid,r,r*.65,c,depth===2?5:3,depth===2?1.5:.34);
-     tube(mid,tip,r*.65,r*.24,c,depth===2?4:3,depth===2?1.1:0);
-     if(depth===1){
-       for(let i=0;i<4;i++){
-         const p=mix(mid,tip,rnd(.01,1)),a=angle+(i%2?1:-1)*rnd(.33,1.34);
-         const end=add(p,radial(a,len*rnd(.18,.39),len*rnd(.16,.54)));
-         tube(p,end,r*.38,0,twigs,3);
-       }
-       return;
-     }
-     for(let i=0;i<4;i++){
-       const p=i===0?tip:i===1?mid:mix(mid,tip,rnd(.12,.82));
-       fork(p,angle+(i%2?1:-1)*rnd(.35,1.3),len*rnd(.37,.58),r*rnd(.27,.44),rnd(.38,1.43),depth-1);
-     }
-   }
-   let p=V(0,-.45),radius=trunk*1.55;
-   const count=birch?14:18;
-   for(let i=0;i<count;i++){
-     const f=i/count,y=height*(.26+.73*f),a=i*2.4+rnd(-.23,.23);
-     const q=add(p,radial(a+rnd(-.97,.97),rnd(.035,.21)));
-     q.y=y;
-     const endRadius=trunk*Math.pow(1-f,.93);
-     tube(p,q,radius,endRadius,bark,7);
-     if(birch){
-       for(let j=0;j<(i===0?18:4);j++){
-         const along=rnd(),c=mix(p,q,along),r=radius*(1-along)+endRadius*along;
-         const angle=rnd(0,tau);
-         tri(add(c,radial(angle-.46,r*1.04)),add(c,radial(angle+.43,r*1.04,.015)),add(c,radial(angle,r*1.04,.032)),twigs);
-       }
-     }
-     const size=(birch?1.52:2.33)*rnd(.69,1.11)*Math.pow(1-f,.5);
-     fork(q,a,size,Math.max(.016,endRadius*.56),rnd(.21,.82)+f*.51,2);
-     p=q;radius=endRadius;
-   }
-   tube(p,add(p,V(.11,.38,.08)),radius,0,twigs,4);
-   for(let i=0;i<5;i++)tube(V(0,.32),radial(i*2.4,trunk*3,-.08),trunk*.64,.03,bark,4);
- }
  function bush(){
    const bark=rgb(0x614936),twig=rgb(0x795b43);
    for(let i=0;i<11;i++){
@@ -180,33 +134,6 @@
        tube(mid,add(mid,radial(a+(j%2?1:-1)*rnd(.5,1.5),rnd(.086,.17),rnd(.09,.24))),.009,0,twig,3);
      }
      if(i%2===0)drift(mix(q,r,.75),rnd(.14,.28),.125,rnd(.13,.25),rgb(0x455141),rgb(0xe4eff7),5);
-   }
- }
- // Bare street maple: a vase of limbs dividing into many fine twigs, so
- // lamp light throws long, lacy shadows across the snow.
- function streetTree(){
-   const bark=rgb(0x4a3a33),twig=rgb(0x3e332f);
-   function limb(p,dir,len,r,depth){
-     const bend=dir.clone().add(V(rnd(-.18,.18),rnd(-.05,.12),rnd(-.18,.18))).normalize();
-     const mid=add(p,dir,len*.5),tip=add(mid,bend,len*.5);
-     const sides=depth>2?6:depth>1?4:3;
-     tube(p,mid,r,r*.82,depth>1?bark:twig,sides,depth>1?1.4:.5);
-     tube(mid,tip,r*.82,depth?r*.62:0,depth>1?bark:twig,sides,depth>1?1.2:0);
-     if(!depth)return;
-     const kids=depth===1?4:3;
-     for(let i=0;i<kids;i++){
-       const from=i===0?tip:mix(mid,tip,rnd(.1,.9));
-       const side=V(rnd(-1,1),0,rnd(-1,1)).normalize();
-       const d=bend.clone().addScaledVector(side,rnd(.45,1.05)).add(V(0,rnd(.05,.45),0)).normalize();
-       limb(from,d,len*rnd(.52,.7),r*rnd(.5,.62),depth-1);
-     }
-   }
-   tube(V(0,-.45),V(0,2.5),.27,.21,bark,8);
-   for(let i=0;i<5;i++)tube(V(0,.25),radial(i*1.26+rnd(-.2,.2),.62,-.12),.16,.04,bark,4);
-   for(let i=0;i<5;i++){
-     const a=i*tau/5+rnd(-.3,.3);
-     const d=radial(a,rnd(.42,.62),1).normalize();
-     limb(V(0,2.3+rnd(-.2,.4)),d,rnd(2.6,3.4),.15,3);
    }
  }
  // Snow-laden evergreen shrub (yew or juniper) for foundation plantings.
@@ -259,9 +186,29 @@
    m.castShadow=key!==4;m.receiveShadow=true;
    return m;
  }
+ // Dead wood from the user's Meshy models (wood-data.js, art/deadwood.py): two
+ // bare trees, a charred fallen trunk along x and a broken branch. Without the
+ // data (logic tests) a plain trunk stands in.
+ const DATA=typeof WOOD_DATA!=='undefined'?WOOD_DATA:null,woods=new Map();
+ function wood(name,k=1,sway=true){
+   if(!DATA)return create(20,()=>tube(V(0,-.45),V(0,6),.2,.03,rgb(0x503b32),6));
+   if(!woods.has(name)){
+     const d=DATA[name],bin=(s,A)=>new A(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer),g=new T.BufferGeometry();
+     g.setAttribute('position',new T.Float32BufferAttribute(Float32Array.from(bin(d.p,Int16Array),v=>v/3000*k),3));
+     g.setAttribute('normal',new T.Float32BufferAttribute(Float32Array.from(bin(d.n,Int8Array),v=>v/127),3));
+     g.setAttribute('uv',new T.Float32BufferAttribute(Float32Array.from(bin(d.u,Uint16Array),v=>v/65535),2));
+     g.setIndex(new T.BufferAttribute(bin(d.i,Uint16Array),1));g.computeBoundingSphere();g.computeBoundingBox();
+     const map=new T.Texture();map.colorSpace=T.SRGBColorSpace;map.flipY=false;map.anisotropy=4;
+     const im=new Image();im.onload=()=>{map.image=im;map.needsUpdate=true;};im.src=d.tex;
+     const m=new T.MeshLambertMaterial({map,side:T.DoubleSide,color:rgb(0xffffff,name==='log'?1.7:1.35)});
+     if(typeof Materials!=='undefined')Materials.snowify(m,{wind:sway});
+     woods.set(name,[g,m]);
+   }
+   const m=new T.Mesh(...woods.get(name));m.castShadow=name!=='branch';m.receiveShadow=true;return m;
+ }
  window.Flora={
-   tree:(type=0)=>type===7?create(7,()=>pine(2)):create(type,()=>type<2?pine(type===1):hardwood(type===3)),
-   shrub:()=>create(8,shrub),street:()=>create(9,streetTree),
+   tree:(type=0)=>type===7?create(7,()=>pine(2)):type===2?wood('lone',.9):type===3?wood('sentinel',.88):create(type,()=>pine(type===1)),
+   shrub:()=>create(8,shrub),log:()=>wood('log',1,false),branch:()=>wood('branch',1,false),
    grass:()=>create(4,grass),bush:()=>create(5,bush),
    rock:()=>create(6,()=>drift(V(0,.11),.72,.56,.58,rgb(0x706d6d),rgb(0xeaf0f9),10,.194))
  };

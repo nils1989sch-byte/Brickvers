@@ -15,10 +15,11 @@ const Settings=(()=>{
   ['shadows','Schatten',[['Aus',0],['Einfach',1],['Hoch',2]],2,shadows],
   ['crowd','Zombies',[['Wenige',.6],['Normal',1],['Viele',1.4]],1,k=>{v.crowd=k;}],
   ['gore','Blut',[['Aus',0],['Wenig',.5],['Normal',1],['Viel',2],['Extrem',3.5]],2,k=>{Gore.level=k;}],
-  ['aim','Zielen',[['Fadenkreuz',0],['Laser',1],['Beides',2]],1,k=>{Aim.laser=k>0;document.body.classList.toggle('no-cross',k===1);}],
+  ['cross','Visier',[['Aus',0],['Kreuz',1],['Kreis mit Punkt',2],['Punkt',3]],0,k=>{document.body.dataset.cross=k;}],
+  ['laser','Laser',ON,1,k=>{Aim.laser=!!k;}],
   ['hue','Laserfarbe',[['Rot',0xff1408],['Grün',0x18ff30],['Blau',0x2a7bff]],0xff1408,k=>Aim.tint(k)],
   ['map','Karte',[['Flach',0],['Hologramm',1]],1,k=>{Holo.on=!!k;}],
-  ['ring','Richtungskreis',ON,1,k=>{Aim.ring=!!k;}],
+  ['ring','Richtungskreis',[['Aus',0],['25 %',.25],['50 %',.5],['75 %',.75],['100 %',1]],1,k=>{Aim.ring=k>0;Aim.power=k;}],
   ['shake','Kamerawackeln',ON,1,k=>{v.still=!k;}],
   ['rumble','Vibration',ON,1,k=>{pad.quiet=!k;}],
   ['size','Anzeigen',[['Klein',.85],['Normal',1],['Groß',1.25]],1,k=>document.documentElement.style.setProperty('--hud',k)],
@@ -45,11 +46,12 @@ const Settings=(()=>{
  function store(){try{localStorage.setItem(STORE,JSON.stringify(values));}catch{}}
  function step(b,dir=1){
   const r=row(b?.dataset?.set);if(!r)return;
-  const n=r[2].length;set(r[0],r[2][(index(r)+dir+n)%n][1]);label(b);store();
+  const n=r[2].length;set(r[0],r[2][(index(r)+dir+n)%n][1]);label(b);store();sound.ui?.('click');
  }
  function init(){
   let saved={};try{saved=JSON.parse(localStorage.getItem(STORE))||{};}catch{}
   if(saved.blood===0)saved.gore??=0; // the older on/off switch
+  if(saved.aim!=null&&saved.cross==null){saved.cross=saved.aim===1?0:1;saved.laser=saved.aim?1:0;} // one row until version 21
   const box=$('rows');box.innerHTML='';
   for(const r of ROWS){
    const b=document.createElement('button');b.type='button';b.dataset.set=r[0];
@@ -63,9 +65,9 @@ const Settings=(()=>{
  const buttons=()=>[...$('settings').querySelectorAll('button')];
  function show(){
   if(open)return;
-  open=true;last=document.activeElement;padRow=0;$('settings').hidden=false;$('settings').querySelector('section').scrollTop=0;buttons()[0].focus({preventScroll:true});
+  open=true;last=document.activeElement;padRow=0;$('settings').hidden=false;document.body.classList.add('in-settings');$('rows').scrollTop=0;buttons()[0].focus({preventScroll:true});
  }
- function close(){if(!open)return;open=false;padRow=0;$('settings').hidden=true;last?.focus?.({preventScroll:true});}
+ function close(){if(!open)return;open=false;padRow=0;$('settings').hidden=true;document.body.classList.remove('in-settings');sound.ui?.('back');last?.focus?.({preventScroll:true});}
  function key(e){
   if(!open)return false;
   const all=buttons(),i=all.indexOf(document.activeElement),go={ArrowDown:1,ArrowUp:-1}[e.code],turn={ArrowRight:1,ArrowLeft:-1}[e.code];
