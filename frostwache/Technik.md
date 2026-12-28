@@ -113,3 +113,11 @@ Pinebrook liegt in einem frei erkundbaren, fiktiven Landstrich in Maine. Er enth
 - **Szenen:** Krankenwagen auf der Seite, Linienbus durch das Brückengeländer, umgekippter Auflieger, Polizeisperre, Massenunfall, Wagenburg, Evakuierungspunkt, Auto am Baum.
 - **Klettern:** `Climb.find` tastet die Blickrichtung ab und liefert Aufstieg, Klimmzug (ab 1,9 m, bis 3,35 m), Sprung, Abstieg oder Überklettern. Die Bewegung ist eine feste Bahn, die Höhe auf Autos kommt aus dem Oberkantenraster der Modelle. Schüsse von oben gehen über niedrigere Hindernisse hinweg.
 - **Kosten (SwiftShader, weitester Zoom):** Stau 151 Zeichenaufrufe und 1,07 Mio. Dreiecke. Geparkte Autos werfen Schatten über einfache Hüllen, vorher waren es 1,79 Mio.
+
+## Version 14: Springen, flache Dächer, See, Zugunglück, mehr Schnee
+
+- **Springen:** freie Flugbahn mit Schwung, 0,7 m beim Antippen, 1,0 m beim Halten. Knapp verfehlte Kanten werden gegriffen. Von hohen Dächern fällt man nicht aus Versehen, nur mit einem Sprung.
+- **Flache Dächer:** die vier Läden in Millbrook und die Mall, erreichbar über Leitern, mit Vorräten und einem Lager auf der Mall. Giebeldächer sind nicht begehbar.
+- **Moose Lake:** ebene Eisfläche mit Plattenrissen (Voronoi im Bodenshader), Insel, Angelhütten, Steg. Fahrzeuge belasten das Eis je nach Masse, im Stand etwa siebenmal so schnell wie in Fahrt. Nach drei Warnungen brechen sie ein und stehen danach wieder an ihrem ersten Standort. Das Loch friert über Nacht zu.
+- **Zugunglück:** Bahnlinie mit geglättetem Gleisbett im Westen, entgleister Güterzug mit Lok und brennendem Kesselwagen.
+- **Schnee:** bis zu 0,6 m zusätzlich, nach drei Tagen etwa die Hälfte. Fahrbahnen wehen zu, Autos und Wracks tragen dickere Hauben.

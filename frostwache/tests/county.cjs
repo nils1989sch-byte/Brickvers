@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert'),THREE=require('../game/world/three.min.js');
-const sources=['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','horde','gore','climb','play']
+const sources=['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','horde','gore','lake','climb','play']
  .map(k=>fs.readFileSync(require.resolve('../game/world/'+k+'.js'),'utf8')).join('\n').replace(/boot\(\);\s*$/,'');
 const events={},nodes={},listeners={};
 function addEventListener(name,fn){
@@ -48,10 +48,11 @@ const legacyCount=171,counts=[0,0,0,0];
 const oldHouses=36+farms.length,oldItems=legacyCount+oldHouses*3;
 assert(county.houses.length>=oldHouses+14,'Millbrook has homes: '+(county.houses.length-oldHouses));
 assert(county.items.slice(0,legacyCount).every(d=>!d.home)&&county.items.slice(legacyCount,oldItems).every(d=>d.home),'old supply IDs keep their meaning');
-const outdoors=county.items.filter(d=>!d.home).length;assert(outdoors>legacyCount+20);
+const outdoors=county.items.filter(d=>!d.home&&!d.roof).length;assert(outdoors>legacyCount+20);
 let healed=false;
 for(const [id,d] of county.items.entries()){
  assert.equal(d.id,id);
+ if(d.roof)continue; // roofs: tests/roofs.cjs
  assert(county.valid(d.x,d.z,.33),'Blocked supply '+id);
  counts[d.kind]++;
  if(!d.home){
@@ -69,7 +70,7 @@ for(const field of ['heading','light','pace','vx','vz'])delete legacy.player[fie
 localStorage.setItem(saveKey,JSON.stringify(legacy));
 reset(true);
 assert(player.light&&Number.isFinite(player.heading));
-assert(county.items.every(d=>d.collected===!d.home));
+assert(county.items.every(d=>d.collected===(!d.home&&!d.roof)));
 
 // Flood the actual collision map from the entrance at 10 cm resolution.
 // Each reached point links back to the doorway for replay via County.move.
@@ -134,7 +135,7 @@ for(const h of county.houses){
  Object.assign(player,{x:h.x,z:approach,vx:0,vz:0});
  county.reveal(player.x,player.z,false);
  showSupplies();
- assert(!items.some(box=>box.visible),'Hidden supplies visible from outside');
+ assert(!items.some(box=>box.visible&&!county.items.some(d=>d.roof&&d.x===box.position.x&&d.z===box.position.z)),'Hidden supplies visible from outside');
  throughDoor(h,true);
  throughDoor(h,false);
 
@@ -183,14 +184,14 @@ for(const h of county.halls){
  }
 }
 assert.equal(player.gifts.length,2);assert.equal(magSize(),60);assert.equal(reloadTime(),RELOAD/2);
-assert.equal(player.found,county.items.length);
+assert.equal(player.found,county.items.filter(d=>!d.roof).length);
 // No ammunition to collect, no fuel or food: every crate is a heal kit and a
 // count. The magazine reloads from an endless reserve.
 assert(!('reserve' in player)&&!('bag' in player)&&!('sp' in player)&&player.mag===magSize());
 save();reset(true);
 assert.equal(player.gifts.length,2,'finds are saved');
-assert.equal(player.found,county.items.length);
-assert(county.items.every(d=>d.collected));
+assert.equal(player.found,county.items.filter(d=>!d.roof).length);
+assert(county.items.every(d=>d.collected||d.roof));
 // Fire lookout: climb, shoot from it, nothing bites, climb down.
 {
  const p=county.perches[0];Object.assign(player,{x:p.x,z:p.z+4});

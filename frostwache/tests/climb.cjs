@@ -7,7 +7,7 @@ const nodes={},g={document:{querySelector:mock,getElementById:id=>nodes[id]??=mo
  Daycycle:{time:12,days:0,set(h){this.time=h}}};
 g.window=g;const context=vm.createContext(g);
 const t0=Date.now();
-for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','horde','gore','climb','play'])
+for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','horde','gore','lake','climb','play'])
  vm.runInContext(fs.readFileSync(require.resolve('../game/world/'+n+'.js'),'utf8').replace(/boot\(\);\s*$/,''),context,{filename:n+'.js'});
 vm.runInContext(`
 const dt=1/60,I=Roads.byName('Interstate 95');
@@ -42,7 +42,7 @@ for(const e of enemies)v.scene.remove(e.m);enemies=[];spawnTimer=1e9;
  const f=county.loose.find(o=>o.kind==='fence'&&o.z>0&&county.valid(o.x,o.z+.8,.34)&&county.valid(o.x,o.z-.8,.34)&&!nearCar(o.x,o.z-.8));assert(f);
  place(f.x,f.z-.75,0);county.move(player,0,.6);assert(player.z<f.z,'the fence still blocks walking');
  played+=1;assert.equal(Climb.prompt(),'Drüberklettern');
- dodge();assert(player.hop?.over);settleHop();
+ Climb.press();assert(player.hop?.over);settleHop();
  assert(player.z>f.z+.3&&county.up==null&&county.valid(player.x,player.z,.33),'on the other side');
 }
 const approach=(o,yaw)=>{ // stand beside a surface and look at it
@@ -53,32 +53,32 @@ const approach=(o,yaw)=>{ // stand beside a surface and look at it
  return false;
 };
 const all=[...new Set([...county.tops.values()].flat())];
-const low=all.find(o=>o.h<1.6&&approach(o)),big=all.find(o=>o.h>2.6&&o.h<3.2&&!o.pitch&&approach(o));
+const low=all.find(o=>o.h<1.6&&o.h>1.1&&abs(o.y-ground(o.x,o.z))<.3&&approach(o)),big=all.find(o=>o.h>2.6&&o.h<3.2&&!o.pitch&&abs(o.y-ground(o.x,o.z))<.3&&approach(o));
 assert(low&&big);
 { // up onto a car, walk about, down again
- approach(low);dodge();settleHop();
+ approach(low);Climb.press();settleHop();
  assert(county.up>ground(player.x,player.z)+1,'on the roof');assert(!county.valid(player.x,player.z,.3));
  pressed.add('KeyW');for(let i=0;i<200;i++)walk(dt);pressed.clear();settleHop();
  if(county.up==null)assert(county.valid(player.x,player.z,.3)&&!nearCar(player.x,player.z),'down on free ground');
 }
 { // pull up onto a bus-high edge; nothing bites up there, on a car it does
- approach(big);played+=1;assert.equal(Climb.prompt(),'Hochziehen');dodge();assert(player.hop.pull);settleHop();
+ approach(big);played+=1;assert.equal(Climb.prompt(),'Hochziehen');Climb.press();assert(player.hop.pull);settleHop();
  assert(Climb.above()>2.3,'up at '+Climb.above());
  const bite=()=>{const e=spawn(player.x+2,player.z,'shambler')||spawn(player.x,player.z+3,'shambler');assert(e);Object.assign(e,{x:player.x+1.2,z:player.z,alert:true,cool:-1,stagger:0});player.inv=0;player.hp=100;hostiles(1/600);const hp=player.hp;for(const q of enemies)v.scene.remove(q.m);enemies=[];return hp;};
  assert.equal(bite(),100);
  // Saved and loaded on the roof.
  save();const at=[player.x,player.z];reset(true);
  assert(hypot(player.x-at[0],player.z-at[1])<.01&&county.up!=null,'still up after loading');
- mode='play';approach(low);dodge();settleHop();assert(bite()<100,'hands reach a car roof');
+ mode='play';approach(low);Climb.press();settleHop();assert(bite()<100,'hands reach a car roof');
 }
 { // random scrambling along the jam never leaves the player stuck inside something
  let ups=0,seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
  const p=Roads.pointAt(I,1300);let s=0;for(;s<40&&!county.valid(p.x+s*.4,p.z,.34);s++);place(p.x+s*.4,p.z);
  for(let k=0;k<400;k++){
   pressed.clear();pressed.add(['KeyW','KeyA','KeyS','KeyD'][floor(rnd()*4)]);
-  for(let i=0;i<30;i++){player.dash-=dt;player.rest-=dt;if(i===4&&rnd()<.6)dodge();walk(dt);}
+  for(let i=0;i<30;i++){player.dash-=dt;player.rest-=dt;if(i===4&&rnd()<.6)Climb.press();walk(dt);}
   if(county.up!=null)ups++;
-  if(!player.hop){if(county.up==null)assert(county.valid(player.x,player.z,.3)&&!nearCar(player.x,player.z),'stuck at '+[player.x,player.z,k]);else assert(Climb.surface(player.x,player.z)>0&&abs(Climb.surface(player.x,player.z)-county.up)<1,'height '+[player.x,player.z,county.up]);}
+  if(!player.hop&&!player.air){if(county.up==null)assert(county.valid(player.x,player.z,.3)&&!nearCar(player.x,player.z),'stuck at '+[player.x,player.z,k]);else assert(Climb.surface(player.x,player.z)>0&&abs(Climb.surface(player.x,player.z)-county.up)<1,'height '+[player.x,player.z,county.up]);}
  }
  pressed.clear();assert(ups>40,'time spent up: '+ups);console.log('Scrambling: up for',ups,'of 400 half seconds');
 }

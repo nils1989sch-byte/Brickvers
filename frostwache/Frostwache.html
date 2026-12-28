@@ -275,9 +275,10 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
  #fire{right:max(5vw,env(safe-area-inset-right))}
  #fire i{border-color:rgba(255,182,92,.65);color:var(--ember)}
  #evade{position:absolute;right:calc(max(5vw,env(safe-area-inset-right)) + 9.3em);bottom:max(22px,env(safe-area-inset-bottom));width:3.6em;height:3.6em;margin:0}
+ #jump{position:absolute;right:calc(max(5vw,env(safe-area-inset-right)) + 9.3em);bottom:calc(max(22px,env(safe-area-inset-bottom)) + 8.4em);width:3.6em;height:3.6em;margin:0;border-color:rgba(255,182,92,.45)}
  #reload{position:absolute;right:calc(max(5vw,env(safe-area-inset-right)) + 9.5em);bottom:calc(max(22px,env(safe-area-inset-bottom)) + 4.4em);width:3.2em;height:3.2em;margin:0;color:var(--ember);border-color:rgba(255,182,92,.45)}
  #mag{right:max(5vw,env(safe-area-inset-right));bottom:calc(max(22px,env(safe-area-inset-bottom)) + max(8.6em,120px) + .9em)}
- .driving #fire,.driving #evade,.driving #reload{display:none}
+ .driving #fire,.driving #evade,.driving #jump,.driving #reload{display:none}
  .driving .fw-pedal{display:grid;place-content:center;gap:.15em;position:absolute;bottom:max(22px,env(safe-area-inset-bottom));width:5.6em;height:6.6em;min-width:76px;
   border-radius:8px;font-size:1.1em;letter-spacing:.18em;text-transform:uppercase;color:var(--snow);text-shadow:var(--halo);
   background:rgba(9,16,26,.32);border:1px solid rgba(243,247,250,.4);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
@@ -439,6 +440,7 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
   <div class="fw-stick" id="move"><span></span><i></i></div>
   <div class="fw-stick" id="fire"><span></span><i><svg viewBox="0 0 32 32" stroke="currentColor" fill="none" stroke-width="1.6"><circle cx="16" cy="16" r="9"/><path d="M16 2v8m0 12v8M2 16h8m12 0h8"/></svg></i></div>
   <button id="reload" class="fw-btn" aria-label="Nachladen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19.5 4v4h-4"/></svg></button>
+ <button id="jump" class="fw-btn" aria-label="Springen und klettern"><svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" d="m6 12 6-6 6 6M12 6v12"/></svg></button>
  <button id="evade" class="fw-btn" aria-label="Ausweichen"><svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" d="m5 6 6 6-6 6m7-12 6 6-6 6"/></svg></button>
  </div>
 </div>
@@ -604,7 +606,7 @@ class GameAudio {
       wind1: 6.7, wind2: 8.3, distant: 19.8,
       shoot: 0.87, empty: 0.13, reload: 1.4, step: 0.3, floor: 0.36, door: 0.94, growl: 1.24,
       hit: 0.32, hurt: 0.6, dodge: 0.56, pickup: 0.39,
-      wave: 1.16, win: 1.65, loss: 2.4
+      ice: 1.9, wave: 1.16, win: 1.65, loss: 2.4
     }[name];
     if (!seconds) return null;
     const buffer = this.ctx.createBuffer(1, Math.ceil(hz * seconds), hz);
@@ -791,6 +793,16 @@ class GameAudio {
         band(0, 0.55, 348, 0.78, 1.15, 0.11, 3.8);
         band(0.06, 0.39, 1650, 0.85, 0.29, 0.065);
         band(0.261, 0.29, 715, 0.93, 0.33, 0.028);
+        break;
+      case 'ice':
+        // Lake ice under load: a sharp report, then a falling whistle through the sheet.
+        band(0, 0.09, 3100, 0.7, 0.8);
+        band(0.004, 0.2, 940, 1.1, 0.75);
+        thump(0, 0.5, 210, 41, 0.5);
+        thump(0.05, 1.1, 1450, 190, 0.12, 3.4);
+        band(0.16, 0.12, 2300, 1.3, 0.42);
+        band(0.42, 0.1, 2700, 1.2, 0.26);
+        band(0.2, 1.6, 170, 1.1, 0.7, 0.05);
         break;
       case 'pickup':
         bolt(0, 0.27);
@@ -1672,7 +1684,8 @@ var Autos=(()=>{
     o.position.set(c.x,c.y,c.z);o.rotation.set(c.pitch,c.yaw,c.roll);o.updateMatrix();
     const i=t.body.count++;t.shell.count++;t.body.setMatrixAt(i,o.matrix);t.shell.setMatrixAt(i,o.matrix);
     if(c.tint==null)t.body.instanceColor.setXYZ(i,-1,-1,-1);else{col.set(c.tint);t.body.instanceColor.setXYZ(i,col.r,col.g,col.b);}
-    if(c.snow>.12){const m=t.caps[c.snow>.75?1:0];m.setMatrixAt(m.count++,o.matrix);}
+    const lie=c.snow+(typeof freshSnow!=='undefined'?freshSnow*1.4:0);
+    if(lie>.12&&!(Math.abs(c.roll)>1)){const m=t.caps[lie>.75?1:0];m.setMatrixAt(m.count++,o.matrix);}
    }
    for(const m of this.meshes){m.visible=m.count>0;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
   }
@@ -3041,7 +3054,7 @@ var Materials=(()=>{
   M.clock+=dt;U.fwClock.value=M.clock;
   // Cover grows while it snows harder than a light flurry and recedes slowly.
   if(!started){U.fwSnowCover.value=.4+.45*snowfall;started=true;}
-  U.fwSnowCover.value=Math.max(.25,Math.min(1,U.fwSnowCover.value+(snowfall-.32)*dt/420));
+  U.fwSnowCover.value=Math.max(.25+(typeof freshSnow!=='undefined'?freshSnow*1.1:0),Math.min(1,U.fwSnowCover.value+(snowfall-.32)*dt/420));
   // Wind strength from the same gust pattern as the flakes (weather.js).
   const t=M.clock,gust=.55+.35*snowfall+.25*Math.sin(.64*t)+.1*Math.sin(1.33*t+1.7)+(typeof Climate!=='undefined'?1.1*Climate.now.gale:0);
   U.fwWind.value.set(.985,Math.max(.15,gust),.17);
@@ -3924,29 +3937,32 @@ var Props=(() => {
    const size=32,rgba=new Uint8Array(size*size*4);
    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const d=Math.hypot(x-15.5,y-15.5)/16;
-    rgba.set([255,255,255,Math.round(255*Math.max(0,1-d)**2)],(y*size+x)*4);
+    rgba.set([255,255,255,Math.round(225*Math.pow(Math.min(1,Math.max(0,1-d)*1.35),1.5)*(.8+.2*Math.sin(x*.9+Math.sin(y*.7)*2)))],(y*size+x)*4);
    }
    const map=new T.DataTexture(rgba,size,size);map.magFilter=map.minFilter=T.LinearFilter;map.needsUpdate=true;
-   const mat=new T.MeshBasicMaterial({map,color:0x7d8796,transparent:true,opacity:.3,depthWrite:false,fog:false});
+   const mat=new T.MeshBasicMaterial({map,color:0x7d8796,transparent:true,opacity:.42,depthWrite:false,fog:false});
    this.puffs=low?6:9;this.near=low?6:10;
-   this.mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,this.puffs*this.near);
+   this.mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,this.puffs*(this.near+12));
    this.mesh.count=0;this.mesh.frustumCulled=false;this.mesh.renderOrder=2;
    this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
    scene.add(this.mesh);
+   this.pale=new T.Color(1,1,1);this.dark=new T.Color(.13,.12,.12);
+   this.mesh.setColorAt(0,this.pale); // compiled with instance colours from the start
    this.sources=sources;this.face=new T.Quaternion().setFromEuler(new T.Euler(-Math.atan(1/Math.SQRT2),PI/4,0,'YXZ'));
    this.m=new T.Matrix4();this.s=new T.Vector3();this.v=new T.Vector3();
   }
   update(x,z,time){
    const near=this.sources.filter(s=>Math.abs(s[0]-x)<40&&Math.abs(s[2]-z)<40).slice(0,this.near);
    let k=0;
-   for(const [sx,sy,sz,phase] of near)for(let i=0;i<this.puffs;i++){
-    const t=((time*.11+i/this.puffs+phase)%1);
-    const r=.35+t*1.7,fade=Math.sin(Math.PI*Math.min(1,t*1.15));
-    this.v.set(sx+t*t*4.2+.3*Math.sin(time*.7+i),sy+t*3.4,sz+t*t*2.6);
+   for(const [sx,sy,sz,phase,big=1] of near)for(let i=0,n=this.puffs*(big>1?7:1);i<n;i++){
+    const t=((time*(big>1?.075:.11)+i/n+phase)%1);
+    const r=(.35+t*1.7)*big,fade=Math.sin(Math.PI*Math.min(1,big>1?.12+t*.88:t*1.15));
+    // Drifts across the picture; towards the camera it would cancel its own rise.
+    this.v.set(sx+t*t*2.4*big+.3*Math.sin(time*.7+i),sy+t*(big>1?5.4:3.6)*big,sz-t*t*1.8*big);
     this.s.setScalar(r*fade);
-    this.m.compose(this.v,this.face,this.s);this.mesh.setMatrixAt(k++,this.m);
+    this.m.compose(this.v,this.face,this.s);this.mesh.setColorAt(k,big>1?this.dark:this.pale);this.mesh.setMatrixAt(k++,this.m);
    }
-   this.mesh.count=k;this.mesh.instanceMatrix.needsUpdate=true;
+   this.mesh.count=k;this.mesh.instanceMatrix.needsUpdate=true;if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true;
   }
  }
 
@@ -4138,6 +4154,8 @@ const Roads=(()=>{
  // Forest tracks: up to the fire lookout, and one that ends in the trees.
  add('Lookout Trail',2,[[-250,740],[-262,820,45],[-205,872,45],[-236,930]],{from:R9});
  add('Hunter Trail',2,[[-1045,-305],[-1140,-330,55],[-1185,-450,70],[-1110,-560,60],[-1158,-640]],{from:I95});
+ add('Lake Track',2,[[-1200,622],[-1252,628,20],[-1274,640]],{from:'Lake Road'});
+ add('Rail Track',2,[[-1240,-70],[-1268,-62,20],[-1304,-52]],{from:'West Loop'});
  interchange();cutSegments();
  area(-720,-379,55,34.5); // mall car park
  area(-720,-434,33,21);   // mall floor
@@ -4292,7 +4310,9 @@ const bridge=(x,z)=>{
  return false;
 };
 const waterDist=(x,z)=>min(seaDist(x,z),bank(x,z));
-const land=(x,z)=>z>WORLD.z0&&z<WORLD.z1&&x>WORLD.x0&&(waterDist(x,z)>.65||bridge(x,z));
+// Holes in the lake ice {x,z,r}, made by lake.js.
+const iceHoles=[];
+const land=(x,z)=>!(x<-1240&&iceHoles.some(h=>hypot(h.x-x,h.z-z)<h.r))&&z>WORLD.z0&&z<WORLD.z1&&x>WORLD.x0&&(waterDist(x,z)>.65||bridge(x,z));
 function naturalY(x,z){
  const coast=seaDist(x,z),side=bank(x,z);
  const rural=smooth(80,210,max(abs(x),abs(z)*1.6));
@@ -4322,8 +4342,47 @@ const sites=[
 ];
 for(const s of sites)s.y=naturalY(s.x,s.z)+(s.rise||0);
 const site=id=>sites.find(s=>s.id===id);
+// Moose Lake: a wobbly ellipse of thick ice with a small wooded island.
+// lakeDist is roughly the distance to the shore in metres, negative on the
+// ice. The same formula stands in the ground shader (lakeAt).
+const LAKE={x:-1340,z:622,rx:62,rz:92,ix:-1348,iz:648,ir:9};
+LAKE.y=Math.min(...[0,1,2,3,4,5,6,7].map(i=>naturalY(LAKE.x+cos(i*TAU/8)*LAKE.rx,LAKE.z+sin(i*TAU/8)*LAKE.rz)))+1.2;
+function lakeDist(x,z){
+ const u=(x-LAKE.x)/LAKE.rx,w=(z-LAKE.z)/LAKE.rz;
+ if(abs(u)>1.8||abs(w)>1.8)return 60;
+ const r=hypot(u,w),a=Math.atan2(w,u),d=(r-1-.07*sin(3*a+.6)-.045*sin(5*a+2))*LAKE.rx;
+ return max(d,LAKE.ir-hypot(x-LAKE.ix,z-LAKE.iz));
+}
+const onIce=(x,z)=>x<-1240&&lakeDist(x,z)<-.6;
+// The old logging railway: in from the northern edge, out to the west.
+// Points every 4 m with the height of the levelled track bed.
+const RAIL=(()=>{
+ const P=[[-1336,-1060],[-1336,-900],[-1338,-700],[-1328,-500],[-1318,-300],[-1318,-120],[-1320,40],[-1336,180],[-1376,290],[-1450,370]],out=[];
+ for(let i=0;i+1<P.length;i++){
+  const a=P[max(0,i-1)],b=P[i],c=P[i+1],d=P[min(P.length-1,i+2)],n=Math.round(hypot(c[0]-b[0],c[1]-b[1])/4);
+  for(let k=0;k<n;k++){const t=k/n,q=j=>.5*(2*b[j]+(c[j]-a[j])*t+(2*a[j]-5*b[j]+4*c[j]-d[j])*t*t+(3*b[j]-a[j]-3*c[j]+d[j])*t*t*t);out.push({x:q(0),z:q(1)});}
+ }
+ const raw=out.map(p=>naturalY(p.x,p.z));
+ out.forEach((p,i)=>{let s=0,c=0;for(let k=-14;k<=14;k++)if(raw[i+k]!==undefined){s+=raw[i+k];c++;}p.y=s/c+.45;const q=out[min(out.length-1,i+1)],o=out[max(0,i-1)];p.yaw=Math.atan2(q.x-o.x,q.z-o.z);});
+ return out;
+})();
+// Nearest point of the railway: {d, y, i} (d = 99 when far away).
+function railAt(x,z){
+ if(x>-1285)return {d:99};
+ let best={d:99};
+ for(let i=max(0,floor((z+1060)/4.6)-24);i<min(RAIL.length-1,floor((z+1060)/4)+30);i++){
+  const a=RAIL[i],b=RAIL[i+1],dx=b.x-a.x,dz=b.z-a.z,t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz)),d=hypot(x-a.x-dx*t,z-a.z-dz*t);
+  if(d<best.d)best={d,y:mix(a.y,b.y,t),i:i+t};
+ }
+ return best;
+}
 function baseY(x,z){
  let h=naturalY(x,z)+Roads.rise(x,z);
+ if(x<-1240){
+  const l=lakeDist(x,z);
+  if(l<26)h=hypot(x-LAKE.ix,z-LAKE.iz)<LAKE.ir+1?LAKE.y+1.5*smooth(0,5,l):mix(LAKE.y,h,smooth(0,26,l));
+  const r=railAt(x,z);if(r.d<13)h=mix(r.y,h,smooth(2.1,13,r.d));
+ }
  if(x<-180)for(const s of sites){
   const q=max(abs(x-s.x)-s.hw,abs(z-s.z)-s.hd);
   if(q<s.blend)h=mix(s.y,h,smooth(0,s.blend,q));
@@ -4385,14 +4444,23 @@ function snowBaseData(){
   let yard=1;
   for(const lot of lots){const q=max(abs(x-lot[0]),abs(z-lot[1]));if(q<18)yard=min(yard,mix(.3,1,smooth(8,18,q)));}
   if(x<-150)for(const s of sites){const q=max(abs(x-s.x)-s.hw,abs(z-s.z)-s.hd);if(q<20)yard=min(yard,mix(s.snow,1,smooth(0,20,q)));}
+  if(x<-1240){yard=min(yard,mix(.1,1,smooth(-5,7,lakeDist(x,z))),mix(.3,1,smooth(2,12,railAt(x,z).d)));}
   const hollow=m[k]-h[k],swell=valueNoise(x/83+3.3,z/83+1.9,2);
   const base=clamp(.15+.36*smooth(.05,1.1,hollow)-.12*smooth(.1,.9,-hollow),0,.6);
   const amp=shore*town*yard;
   out[k*4]=Math.round(base*amp/BASE_SCALE*255);
+  out[k*4+2]=Math.round(amp*255);
   out[k*4+1]=Math.round(.34*(.4+.9*swell)*amp/BASE_SCALE*255);
  }
  return snowBase=out;
 }
+// The winter goes on: every day lays more snow over the county. freshSnow is
+// the depth in metres that has fallen since the first morning, applied on open
+// ground through the B channel of the base map (yards, shores and ice keep less).
+let freshSnow=0;
+const freshUniform={value:0};
+const snowfallBy=hours=>.62*(1-Math.exp(-max(0,hours-12)/76));
+function setFreshSnow(m){freshSnow=freshUniform.value=m;}
 function driftDepth(x,z){
  const b=snowBaseData(),q=(x-BASE_X)/4,r=(z-BASE_Z)/4,i=floor(q),j=floor(r),n=BASE_N;
  if(i<0||j<0||i>=n-1||j>=n-1)return 0;
@@ -4400,13 +4468,13 @@ function driftDepth(x,z){
  let u=q-i,w=r-j;u=u*u*(3-2*u);w=w*w*(3-2*w);
  const k=(j*n+i)*4,s=n*4;
  const at=c=>mix(mix(b[k+c],b[k+4+c],u),mix(b[k+s+c],b[k+s+4+c],u),w)*(BASE_SCALE/255);
- const base=at(0),dunes=at(1);
- if(!(base+dunes))return 0;
+ const base=at(0),dunes=at(1),fresh=freshSnow?at(2)/BASE_SCALE*freshSnow:0;
+ if(!(base+dunes+fresh))return 0;
  // Crests run across the wind: short wavelength along it, long across it.
  const a=x*WIND_X+z*WIND_Z,c=z*WIND_X-x*WIND_Z;
  const wa=valueNoise(x/31+7.1,z/31-2.3,0)-.5,wc=valueNoise(x/31+7.1,z/31-2.3,1)-.5;
  const dune=valueNoise((a+wa*22)/13,(c+wc*30)/41,3);
- return min(.74,base+dunes*smooth(.32,.86,dune))*open;
+ return (min(.74,base+dunes*smooth(.32,.86,dune))+fresh)*open;
 }
 // ---------- Plough berms ----------
 // The snow the ploughs threw onto the curbs is part of the same deformable
@@ -4455,6 +4523,7 @@ function bermShape(h,g,b,lump,wander,d){
 // Named places [name, x, z, radius]; the map labels and the crowd use them too.
 const places=[
  ['Pine Ridge Mall',-720,-400,82],['Millbrook',-756,426,140],['Lookout Hill',-236,940,75],
+ ['Moose Lake',-1340,622,104],['Train Wreck',-1312,-40,78],
  ['Old Cemetery',-1096,745,75],['Hunter Woods',-1180,-560,170],['Crash Site',-480,-762,60]
 ];
 // Smaller scenes named on arrival only (places.js fills them in).
@@ -4611,7 +4680,7 @@ class Snowpack{
  cover(x,z){
   let d=driftDepth(x,z);
   const k=this.contacts?.sample(x,z);
-  if(k)d=min(.85,d*(1-k[1])+k[2]*.45*smooth(5.4,12,roadDist(x,z))*smooth(10,26,seaDist(x,z))*smooth(1.5,10,bank(x,z)));
+  if(k)d=min(.85+freshSnow,d*(1-k[1])+k[2]*.45*smooth(5.4,12,roadDist(x,z))*smooth(10,26,seaDist(x,z))*smooth(1.5,10,bank(x,z)));
   // Plough banks stand on top; snow cleared around posts and walls dents them.
   const b=bermDepth(x,z);
   return b?d+b*(1-.7*(k?k[1]:0)):d;
@@ -4765,7 +4834,7 @@ function makeTerrain(scene,snow,low){
   coverMap:{value:coverMap},latticeMap:{value:latticeMap},bermMap:{value:bermMap},
   packMap:{value:snow.tex},packOrigin:{value:snow.origin},elevation:{value:elevation},randMap:{value:noise},
   lightsPos:{value:Array.from({length:6},()=>new T.Vector3(-1200,0,-1200))},
-  autoPos:{value:new T.Vector4()},focusPos:{value:new T.Vector2()},elapsed:{value:0},dayExposure:{value:1}
+  autoPos:{value:new T.Vector4()},focusPos:{value:new T.Vector2()},elapsed:{value:0},dayExposure:{value:1},freshSnow:freshUniform
  };
  const shared=`
  uniform sampler2D elevation,randMap,packMap;
@@ -4775,6 +4844,7 @@ function makeTerrain(scene,snow,low){
  uniform float elapsed,dayExposure;
  vec4 landData(vec2 p){return texture2D(elevation,(p-vec2(${WORLD.fx-.5},${WORLD.fz-.5}))/${WORLD.size}.0);}
  float levelAt(vec4 e){return dot(e.rg,vec2(256.,1.))*255./2048.-3.;}
+ uniform float freshSnow;
  float grain(vec2 p){return texture2D(randMap,p/256.).r;}
 ${Roads.glsl}
  vec4 packState(vec2 p){
@@ -4806,17 +4876,31 @@ ${Roads.glsl}
   float H=m.r*${BERM_MAX.toFixed(2)}*(.68+.62*lump),c=4.+m.g*6.+(wander-.5)*.7,w=(.8+m.b*1.2)*1.55;
   return H*smoothstep(max(4.5,c-1.1-.3*H),c-.12,d)*(1.-smoothstep(c+.1,c+w,d));
  }
+ // Distance to the nearest border between irregular plates.
+ float plates(vec2 q){
+  vec2 i=floor(q),f=q-i,near=vec2(9.);float best=9.,edge=9.;vec2 at[9];
+  for(int k=0;k<9;k++){vec2 c=vec2(float(k%3)-1.,float(k/3)-1.),h=i+c;vec2 r=c+fract(sin(vec2(dot(h,vec2(127.1,311.7)),dot(h,vec2(269.5,183.3))))*43758.5453)-f;at[k]=r;float d=dot(r,r);if(d<best){best=d;near=r;}}
+  for(int k=0;k<9;k++){vec2 e=at[k]-near;if(dot(e,e)>.0001)edge=min(edge,dot((at[k]+near)*.5,normalize(e)));}
+  return edge;
+ }
+ // Mirror of lakeDist() in JS, negative on the ice of Moose Lake.
+ float lakeAt(vec2 p){
+  vec2 q=(p-vec2(${LAKE.x}.,${LAKE.z}.))/vec2(${LAKE.rx}.,${LAKE.rz}.);
+  if(max(abs(q.x),abs(q.y))>1.8)return 60.;
+  float a=atan(q.y,q.x);
+  return max((length(q)-1.-.07*sin(3.*a+.6)-.045*sin(5.*a+2.))*${LAKE.rx}.,${LAKE.ir}.-length(p-vec2(${LAKE.ix}.,${LAKE.iz}.)));
+ }
  // Mirror of driftDepth() and Snowpack.cover() in JS: loose snow above ground.
  float snowDepth(vec2 p,vec4 e,float d){
   vec2 q=(p-vec2(${BASE_X}.,${BASE_Z}.))/4.;vec2 i=floor(q),f=q-i;f=f*f*(3.-2.*f);
-  vec2 b=texture2D(coverMap,(i+f+.5)/${BASE_N}.).rg*${BASE_SCALE};
+  vec3 b=texture2D(coverMap,(i+f+.5)/${BASE_N}.).rgb*vec3(vec2(${BASE_SCALE}),freshSnow);
   float a=dot(p,vec2(${WIND_X},${WIND_Z})),c=dot(p,vec2(-${WIND_Z},${WIND_X}));
   vec2 w=lattice4(p/31.+vec2(7.1,-2.3)).rg-.5;
   float dune=lattice4(vec2((a+w.x*22.)/13.,(c+w.y*30.)/41.)).a;
-  float D=min(.74,b.r+b.g*smoothstep(.32,.86,dune))*smoothstep(5.4,15.,d);
+  float D=(min(.74,b.r+b.g*smoothstep(.32,.86,dune))+b.b)*smoothstep(5.4,15.,d);
   vec4 k=contactState(p);
   float sea=e.b*72.-18.,bank=e.a*72.-18.;
-  return min(.85,D*(1.-k.g)+k.b*.45*smoothstep(5.4,12.,d)*smoothstep(10.,26.,sea)*smoothstep(1.5,10.,bank))+bermDepth(p,d)*(1.-.7*k.g);
+  return min(.85+freshSnow,D*(1.-k.g)+k.b*.45*smoothstep(5.4,12.,d)*smoothstep(10.,26.,sea)*smoothstep(1.5,10.,bank))+bermDepth(p,d)*(1.-.7*k.g);
  }
  `;
  const mat=new T.MeshPhongMaterial({color:0xffffff,specular:0x0b111a,shininess:48});
@@ -4834,6 +4918,7 @@ ${Roads.glsl}
     float d=road(p);
     float ridge=(1.-smoothstep(0.,1.15,abs(d-5.04)))*.28;
     float mounds=(grain(p*.49)-.5)*.24+(grain(p*2.7)-.5)*.063;
+    mounds*=.12+.88*smoothstep(-2.,3.,lakeAt(p));
     vec4 state=packState(p);
     // Drifted powder on top. Ruts push it away down to the packed floor,
     // the displaced snow bulges up as a soft rim in deep snow.
@@ -4939,6 +5024,11 @@ ${Roads.glsl}
     float asphalt=(1.-smoothstep(4.01,4.41,d+snowNoise*.27))*smoothstep(1.2,3.2,bankD);
     // Snowed-in median between the carriageways.
     if(wide)asphalt*=smoothstep(1.75,2.15,raw+snowNoise*.3);
+    // Later days: nobody ploughs any more. Snow blows over the lanes from the
+    // sides and between the wheel tracks.
+    float laneRut=wide?abs(abs(mod(raw-2.9,3.7)-1.85)-.85):abs(mod(raw,1.96)-.98);
+    float blown=smoothstep(0.,.14,freshSnow)*smoothstep(-.12,.3,freshSnow*1.5+snowNoise*.9+smoothstep(1.5,4.4,d)*.18-1.06)*mix(.6,1.,smoothstep(.12,.5,laneRut));
+    asphalt*=1.-.93*blown;
     float rut=lot?.6:wide?abs(abs(mod(raw-2.9,3.7)-1.85)-.85):abs(mod(raw,1.96)-.98);
     float sand=1.-smoothstep(.39,.54,e.b+snowNoise*.046);
     float rough=(fleck.b-.5)*.19+(ice.r-.5)*.134;
@@ -5023,6 +5113,22 @@ ${Roads.glsl}
     // Contact shade where the bank meets the lane and the yards.
     float foot=smoothstep(.01,.2,bm)*(1.-smoothstep(.25,.75,bm));
     col*=1.-.2*foot*(1.-hole);
+    // Lake ice: dark and glassy where the wind swept it, with pale crack lines
+    // and frozen bubbles, under streaks of blown snow.
+    float lakeD=lakeAt(p),iceShow=0.;
+    if(lakeD<1.5){
+     vec2 wq=vec2(dot(p,vec2(${WIND_X},${WIND_Z}))/9.,dot(p,vec2(-${WIND_Z},${WIND_X}))/3.4);
+     float swept=lattice4(wq+3.).r*.62+lattice4(p/21.).g*.55+snowNoise*.12;
+     iceShow=(1.-smoothstep(-2.6,-.4,lakeD+snowNoise))*(1.-smoothstep(.62,.78,swept+freshSnow*.38))*(1.-.7*compression);
+     // Cracks: straight-edged plates (cell borders), a coarse and a fine net.
+     vec2 cw=(lattice4(p/7.).rg-.5)*1.6;float cv=lattice4(p/11.+2.).r;
+     float c1=plates((p+cw)/9.5),c2=plates((p-cw)/3.7+7.);
+     float crackle=(1.-smoothstep(.003,.014,c1))*.85+(1.-smoothstep(.002,.018,c2))*.5*smoothstep(.45,.72,cv)+(1.-smoothstep(.0,.09,c1))*.12;
+     vec3 iceCol=mix(vec3(.012,.05,.075),vec3(.06,.17,.21),lattice4(p/5.).g*.7+snowNoise*.3);
+     iceCol=mix(iceCol,vec3(.55,.72,.78),crackle*.75);
+     iceCol+=vec3(.12,.17,.18)*smoothstep(.86,.96,fleck.g)*smoothstep(.5,.75,cv);
+     col=mix(col,iceCol,iceShow);snowField*=1.-iceShow;
+    }
     // Packed snow turns grey, smooth and a little glossy; shallow prints keep
     // a dark trace, deep holes glow blue from light scattered in the pack.
     vec3 packed=mix(vec3(.43,.48,.56)*(.86+.3*snowNoise),roadCol*.5,asphalt);
@@ -5067,8 +5173,8 @@ ${Roads.glsl}
     vec3 extra=vec3(0.);
     vec3 N=surfaceN;vec3 R=reflectedSky;
     float wetSand=sand*bchWet*(1.-bchSnow)+bankWet*.6;
-    float wet=asphalt*(1.-.85*trail)*(.17+.85*used+grooves*.55+rough)+state.a*.98+wetSand*.84+puddle*1.4;
-    outgoingLight+=vec3(.032,.056,.095)*pow(max(0.,R.y),2.)*(wetSand+state.a*.64);
+    float wet=asphalt*(1.-.85*trail)*(.17+.85*used+grooves*.55+rough)+state.a*.98+wetSand*.84+puddle*1.4+iceShow*1.25;
+    outgoingLight+=vec3(.032,.056,.095)*pow(max(0.,R.y),2.)*(wetSand+state.a*.64+iceShow*1.5);
     outgoingLight+=state.g*vec3(.05,.074,.11)*max(0.,N.y);
     for(int i=0;i<6;i++){
      vec3 L=lightsPos[i];
@@ -5627,7 +5733,7 @@ const _postAxis=new T.Vector3(),_postUp=new T.Vector3(0,1,0),_postYaw=new T.Quat
 class County{
  constructor(scene,low){
   this.scene=scene;this.low=low;this.blocks=new Map();this.meshes=[];this.items=[];this.homes=[];this.lamps=[];this.posts=[];this.batch=[];
-  this.tops=new Map();this.up=null;
+  this.tops=new Map();this.roofs=[];this.ladders=[];this.up=null;
   this.lot=typeof Autos!=='undefined'&&Autos.on?new Autos.Lot(scene,low):null;
   if(this.lot)this.lot.onAdd=q=>this.top({x:q.x,z:q.z,yaw:q.yaw,hl:Autos.D[q.name].hl,hw:Autos.D[q.name].hw,name:q.name,y:q.y,pitch:q.pitch});
   this.loose=[];this.looseCells=new Map();this.looseParts=new Map();
@@ -5716,6 +5822,7 @@ class County{
   this.scenes();
   this.dress();
   this.jam();
+  this.outposts();
   // From here on vehicles also stop at porches: with the yard fences
   // knockable a nose could otherwise wedge into the gap between the steps.
   // (Not during dress(), so every placement stays where it was.)
@@ -5738,7 +5845,7 @@ class County{
   const choose=a=>a[floor(rnd()*a.length)];
   const loot=this.items.filter(d=>!d.home);
   const free=(x,z,r,road=6.9,item=2.1)=>{
-   if(!land(x,z)||roadDist(x,z)<road||seaDist(x,z)<7||bank(x,z)<3)return false;
+   if(!land(x,z)||roadDist(x,z)<road||seaDist(x,z)<7||bank(x,z)<3||x<-1240&&this.onSite(x,z))return false;
    // Keep the spawn clear so the pickup can turn freely at the start.
    if(hypot(x-1.1,z-.48)<20+r)return false;
    for(const h of this.houses){
@@ -5804,6 +5911,7 @@ class County{
 
   // Yards: driveways with snowed-in cars, bins, backyard clutter, shrubs.
   const smoke=this.wreckSmoke?[this.wreckSmoke]:[];
+  smoke.push([-1326,ground(-1326,-52)+1.2,-52,.6,2.4],[-1323,ground(-1323,-47)+1.6,-47,.1,2.4]); // burning tank car (outposts)
   for(const [index,h] of this.houses.entries()){
    const {x,z,sign}=h,W=(u,v)=>[x+sign*u,z+sign*v],face=sign>0?0:Math.PI;
    const farm=index>=36&&index<36+farms.length,side=rnd()<.5?-1:1;
@@ -5990,6 +6098,7 @@ class County{
   this.props=yard.tris;
  }
  onSite(x,z){
+  if(x<-1240){const l=lakeDist(x,z);if(l<4&&hypot(x-LAKE.ix,z-LAKE.iz)>LAKE.ir+1||railAt(x,z).d<5||abs(x+1317)<19&&z>-84&&z<6)return true;}
   return sites.some(s=>s.id!=='town'&&abs(x-s.x)<s.hw+1&&abs(z-s.z)<s.hd+1)||this.townLots?.some(([a,b,w,d])=>abs(x-a)<w&&abs(z-b)<d);
  }
  nearFarm(x,z,r){return farms.some(([a,b])=>abs(x-a)<r&&abs(b-z)<r)}
@@ -6139,9 +6248,10 @@ class County{
  reveal(x,z,driving){
   const old=this.openHouse;
   let next=null;
+  const aloft=this.up!=null&&!this.upRoom; // standing on the roof, not inside
   // Cars may roll into a hall (the mall), never into a home.
   if(driving)next=this.halls.find(h=>abs(h.x-x)<h.hw&&abs(h.z-z)<h.hd)||null;
-  else{
+  else if(!aloft){
    next=this.roomAt(x,z);
    const p=this.porchAt(x,z);
    if(p&&abs(p.x-x)<1.95&&abs(p.z-z)<(old===p?5.83:5.35))next=p;
@@ -6308,7 +6418,7 @@ class County{
   const grassRadius=min(radius,hypot(w+6,(h+6)*1.732)+3),cells=Math.ceil(grassRadius/3);
   for(let i=-cells;i<=cells;i++)for(let j=-cells;j<=cells;j++){
    const cx=(floor(x/3)+i)*3,cz=(floor(z/3)+j)*3;
-   if(hypot(cx+1.5-x,cz+1.5-z)>grassRadius||seaDist(cx,cz)<8||bank(cx,cz)<-.8)continue;
+   if(hypot(cx+1.5-x,cz+1.5-z)>grassRadius||seaDist(cx,cz)<8||bank(cx,cz)<-.8||onIce(cx,cz)||cx<-1285&&railAt(cx,cz).d<3.4)continue;
    const cy=ground(cx+1.5,cz+1.5);
    if(!inView(cx+1.5,cy,cz+1.5,8))continue;
    const dx=cx+1.5-x,dz=cz+1.5-z;
@@ -6570,6 +6680,7 @@ class County{
     const label=textPlane(names[i],5.4,1.15,{bg:'#20262b',fg:'#ffd9a0',glow:1.15});label.position.set(0,3.55,sign*(d/2+.1));label.rotation.y=front;
     g.add(label);for(const m of top.children.slice())g.add(m);
     this.put(g,x,z).userData.reach=34;
+    this.roofs.push({x,z,hw:w/2,hd:d/2});this.top({x,z,yaw:0,hl:d/2+.12,hw:w/2+.12,h:h+.65});
     this.solid(x,z,w/2,d/2);this.homes.push([x,z,w,d,false]);
     this.lamps.push(new T.Vector3(x,.66,z+sign*(d/2+1.4)));
     this.stash(x+7.2,z+sign*(d/2+1.6));
@@ -7204,6 +7315,172 @@ class County{
   }
   for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
  };
+ // ---------- Roofs ----------
+ // A ladder from the ground at (x,z) to the edge point (tx,tz) at height y.
+ P.ladder=function(yard,x,z,tx,tz,y){
+  const yaw=Math.atan2(tx-x,tz-z),g=ground(x,z),q=yard.at(x,g,z,yaw),h=y-g+.7,lean=.2;
+  for(const s of [-1,1])q.tube([s*.26,-.1,.12],[s*.26,h,.12+lean],.035,.035,0xb08a3c,5);
+  for(let i=1;i*.32<h;i++)q.box(0,i*.32,.12+lean*i*.32/h,.5,.045,.045,0xc9a251);
+  const l={x,z,tx,tz,y,yaw};this.ladders.push(l);return l;
+ };
+ // Supplies on a roof or the like: they stay where they are put.
+ P.cache=function(x,z,y){
+  const d={x,z,kind:this.items.length%4,id:this.items.length,y,roof:true,collected:false};this.items.push(d);return d;
+ };
+ // Only flat roofs can be reached: every shop in Millbrook gets a ladder, and
+ // those who painted HELP left their stores up there.
+ P.rooftops=function(yard){
+  const high=(x,z)=>this.topAt(x,z)?.y??-1;
+  const attach=r=>{
+   for(const u of [-.62,.62,-.3,.3,0,-.85,.85])for(const [nx,nz] of [[1,0],[0,1],[-1,0],[0,-1]]){
+    const x=r.x+(nx?nx*(r.hw+.62):u*r.hw),z=r.z+(nz?nz*(r.hd+.62):u*r.hd),tx=x-nx*1.35,tz=z-nz*1.35,y=high(tx,tz);
+    if(y<0||!this.valid(x,z,.36)||!this.valid(x+nx*.8,z+nz*.8,.36)||this.porchAt(x,z)||this.porchAt(x+nx,z+nz)||roadDist(x,z)<4.7||(this.parked||[]).some(p=>hypot(p.x-x,p.z-z)<3.4))continue;
+    this.ladder(yard,x,z,tx,tz,y);return;
+   }
+  };
+  for(const r of this.roofs){
+   attach(r);
+   for(const [u,w] of [[4.4,-2.6],[-3.4,-3.8]]){const x=r.x+u,z=r.z+w,y=high(x,z);if(y>0)this.cache(x,z,y);}
+  }
+ };
+ // The mall's flat roof: parapet, plant, skylight and the last camp.
+ P.mallRoof=function(yard){
+  const X=-720,Z=-434,W=33,D=21,y=ground(X,Z)+5.62,T1=(u,v,hw,hl,h)=>this.top({x:X+u,z:Z+v,yaw:0,hw,hl,h,y:y-.6});
+  T1(0,0,W,D,.6);for(const s of [-1,1]){T1(0,s*D,W+.35,.3,1.4);T1(s*W,0,.3,D,1.4);}
+  T1(0,1,25.6,2.7,1.32);for(const [a,b] of [[-26,-14],[-14,-15],[22,-13],[27,14],[-25,14]])T1(a,b,1.7,1.3,2.2);
+  this.ladder(yard,X+W+1.05,Z-12,X+W-.75,Z-12,y);
+  this.ladder(yard,X-W-1.05,Z-15,X-W+.75,Z-15,y);
+  const at=(u,v,a=0)=>yard.at(X+u,y,Z+v,a);
+  tent(at(13,10.5,.2),0x6b5b3a);T1(13,10.5,2.2,3,1.8);tent(at(-9,-10.5,1.4));T1(-9,-10.5,3,2.2,1.8);
+  fire(at(6.6,9.4),1.1);
+  for(const [u,v,a] of [[5,8.4,.6],[7.8,8,-.5],[5.4,11.2,2.4]]){const q=at(u,v,a);q.box(0,.4,0,.55,.07,.55,0x2f6d8a);q.box(0,.7,-.25,.55,.55,.06,0x2f6d8a);}
+  for(let i=0;i<9;i++){const q=at(17.4+(i%3)*.75,14.4+floor(i/3)*.8,.1*i);q.box(0,.3,0,.6,.6,.6,choose([0x8a6a3a,0x6b5b45,0x4d5a42]));}
+  const s=at(-20,8,.4);for(const k of [-1,1])s.tube([k*.9,0,0],[0,2.6,0],.05,.05,steel,5);s.tube([0,0,1.2],[0,2.6,0],.05,.05,steel,5);s.dome?.(0,2.6,0,.7,.35,.7,0xb8c2c8);s.ball(0,3.1,0,.1,.1,.1,0xff4030,{lit:true,shade:2.2});
+  for(const [u,v] of [[10,14.5],[-12.5,-6.5],[24,-4],[-28,3]])this.cache(X+u,Z+v,y);
+ };
+
+ // ---------- Moose Lake ----------
+ P.mooseLake=function(yard){
+  const L=LAKE,at=(x,z,yaw=0,dy=0)=>yard.at(x,ground(x,z)+dy,z,yaw);
+  // Fishing huts with their holes, one still lit.
+  const huts=[[-1318,590,.4,0x8f3a2e],[-1328,601,-.5,0x3f6076],[-1312,604,1.2,0x6a6f3f],[-1359,560,.2,0xb58a3a],[-1351,574,2.3,0x54606a]];
+  huts.forEach(([x,z,a,col],i)=>{
+   if(lakeDist(x,z)>-4)return;
+   const y=at(x,z,a);
+   for(const s of [-1,1])y.box(s*.8,.1,0,.14,.18,2.9,0x4a3a2c);
+   y.box(0,1.2,0,2.2,2,2.4,col);for(let k=0;k<6;k++)y.box(0,.4+k*.32,1.21,2.2,.03,.02,col,{shade:.7});
+   y.box(0,2.27,0,2.5,.12,2.75,0x39332d,{pitch:.05});y.lump(0,2.32,0,1.15,.16,1.25,i%3);
+   y.box(.35,1.05,1.22,.8,1.6,.04,0x4a3a2c);y.box(-.6,1.45,1.23,.5,.45,.03,i===1?0xffc46a:0x1a2836,{lit:true,shade:i===1?1.6:.8});
+   y.tube([-.7,2.2,-.7],[-.7,3.1,-.7],.08,.08,dark,6);
+   this.hulk(x,z,a,1.25,1.1,2.42,ground(x,z));
+   if(i===1)this.lamps.push(new T.Vector3(x+sin(a)*1.6,.66,z+cos(a)*1.6));
+   const hx=x+sin(a)*2.9+cos(a)*.9,hz=z+cos(a)*2.9-sin(a)*.9,q=at(hx,hz,a,.03);
+   q.cyl(0,0,0,.34,.34,.03,0x051820,14);for(let k=0;k<9;k++)q.lump(sin(k*.7)*.5,0,cos(k*.7)*.5,.17,.1,.17,k%3);
+   q.box(0,.34,1,.42,.68,.42,choose([0xd9d4c4,0x7a3b32,0x35566e]));q.tube([.2,.1,.65],[0,.75,.05],.02,.012,wood,4);
+  });
+  this.stash(-1322,597.5);this.stash(-1355,566);
+  // Hockey rink nobody finished playing on.
+  {const x=-1346,z=590,y=at(x,z,.12,.04);
+   for(const s of [-1,1]){y.box(0,.02,s*9,8.6,.02,.09,0xa82a24);
+    for(const k of [-1,1])y.tube([k*.9,0,s*9],[k*.9,1.15,s*9],.045,.045,0xc4342a,6);y.tube([-.9,1.15,s*9],[.9,1.15,s*9],.045,.045,0xc4342a,6);
+    for(const k of [-1,1])y.tube([k*.9,1.15,s*9],[k*.75,0,s*9.9],.03,.03,0xd8dcde,5);for(let k=-3;k<=3;k++)y.tube([k*.26,1.12,s*9.02],[k*.22,0,s*9.88],.01,.01,0xd8dcde,3);}
+   y.box(0,.02,0,8.6,.02,.09,0x2a4f8a);y.cyl(1.3,.02,2.2,.09,.09,.05,dark,8);
+   for(const [a,b,r] of [[1.9,2.6,.7],[-2.2,-4,2.1],[3.2,-6.4,1.2]]){y.box(a,.05,b,.05,.04,1.3,wood,{yaw:r});y.box(a+sin(r)*.7,.05,b+cos(r)*.7,.3,.05,.06,dark,{yaw:r});}
+  }
+  // Jetty and boats on the east shore, beside the track from Lake Road.
+  {let x=-1290;while(lakeDist(x,642)>-5&&x>-1320)x-=.5;const y0=L.y+.75,y=yard.at(x+4.5,y0,642);
+   y.box(0,0,0,11,.12,2,wood);for(let i=-9;i<=9;i++)y.box(i*.57,.08,0,.5,.05,2.05,i%3?0x7a5f43:0x6a4f36);
+   for(const a of [-5,-1.7,1.7,5])for(const s of [-1,1])y.tube([a,-1.2,s*.95],[a,.75,s*.95],.09,.09,0x4a3a2c,6);y.lump(1,.08,.2,3.4,.12,.7,1);
+   this.hulk(x+4.5,642,PI/2,5.5,1,.87,L.y);
+   const q=at(x+13.5,646.5,-1.2);q.box(0,1.5,0,1.9,1,.06,0xd8b23a);q.box(0,.6,0,.1,1.3,.08,wood);
+   const p=textPlane('DANGER · THIN ICE',1.8,.9,{bg:'#e0b63a',fg:'#1c1a16',size:.17,glow:.8}),g=new T.Group();p.position.set(0,1.5,.05);g.add(p);this.put(g,x+13.5,646.5,-1.2+.0);
+  }
+  for(const [x,z,a,c] of [[-1283,652,.5,0x2a5f86],[-1281,633,1.9,0xb8392b]])if(this.valid(x,z,1.4)){Props.rowboat(at(x,z,a),c);this.solid(x,z,1.2,1.2).low=.9;}
+  // The island: worth the walk across.
+  for(const [a,r,s] of [[.3,5,1.2],[1.7,5.6,1],[2.9,4.6,1.35],[4.2,5.4,.95],[5.3,5,1.1]])this.plant(0,L.ix+sin(a)*r,L.iz+cos(a)*r,s);
+  tent(at(L.ix-.6,L.iz-.8,.5),0x7a4a2a);this.solid(L.ix-.6,L.iz-.8,2.3,2.8);
+  fire(at(L.ix+2.6,L.iz+2.4),1);this.solid(L.ix+2.6,L.iz+2.4,.35,.35);this.lamps.push(new T.Vector3(L.ix+2.6,.66,L.iz+2.4));
+  for(const [a,b] of [[3.8,-1.6],[-1,3.6],[1.4,4.4]])this.stash(L.ix+a,L.iz+b);
+  // The snowmobile: light enough for the ice.
+  this.parked.push({kind:'sled',x:-1276,z:628,yaw:-1.7,paint:0,snow:0,street:true});
+ };
+
+ // ---------- Derailed freight train ----------
+ P.derail=function(yard){
+  const GAUGE=.75;
+  // Track: sleepers through the snow, rails, a torn gap at the wreck.
+  RAIL.forEach((p,i)=>{
+   const n=RAIL[i+1];if(!n||p.x<WORLD.x0-6||p.z<WORLD.z0-8)return;
+   const torn=p.z>-70&&p.z<-10,g=yard.at(p.x,p.y,p.z,p.yaw),l=hypot(n.x-p.x,n.z-p.z),pitch=-Math.atan2(n.y-p.y,l),dy=(n.y-p.y)/2;
+   for(let k=0;k<5;k++){if(torn&&rnd()<.35)continue;g.box(torn?rnd(-.4,.4):0,.04+dy*k/2.5,k*l/5,2.5,.16,.26,0x4a3b2f,{yaw:torn?rnd(-.5,.5):0});}
+   if(torn&&(p.z>-58&&p.z<-24))return;
+   for(const s of [-1,1]){g.box(s*GAUGE,.2+dy,l/2,.09,.16,l+.06,0x6b5a4e,{pitch});g.box(s*GAUGE,.285+dy,l/2,.07,.03,l+.06,0xaab2b6,{pitch});}
+   if(i%3===0)g.lump(rnd(-.3,.3),.02,l/2,.62,.12,1.7,i%3);
+  });
+  for(const [x,z,a] of [[-1320,-47,.7],[-1315,-40,-.4],[-1322.5,-33,.25]]){const g=yard.at(x,ground(x,z)+.4,z,a);g.tube([0,.1,-4],[.6,1.1,0],.06,.06,0x7a6a5e,5);g.tube([.6,1.1,0],[-.4,.3,4.4],.06,.06,0x7a6a5e,5);}
+  const under=(y,L)=>{
+   y.box(0,1,0,2.5,.3,L,0x2c2e30);y.box(0,.75,0,.5,.4,L*.5,0x26282a);
+   for(const e of [-1,1]){y.box(0,.62,e*(L/2-1.9),1.9,.32,2.5,0x232527);for(const q of [-.85,.85])for(const s of [-1,1])y.tube([s*.62,.5,e*(L/2-1.9)+q],[s*.8,.5,e*(L/2-1.9)+q],.46,.46,0x4a3f38,12);y.box(0,.95,e*(L/2+.25),.3,.28,.6,0x232527);}
+  };
+  const box=(col,open)=>y=>{
+   under(y,12);y.box(0,2.62,0,2.9,2.95,12,col);y.box(0,4.14,0,3,.12,12.1,col,{shade:.75});
+   for(const s of [-1,1]){for(let i=-7;i<=7;i++)if(abs(i)>1)y.box(s*1.47,2.6,i*.8,.05,2.9,.09,col,{shade:.78});
+    y.box(s*1.48,2.5,open===s?1.9:0,.07,2.5,2.1,col,{shade:1.18});if(open===s)y.box(s*1.46,2.5,0,.06,2.4,1.9,0x15110e);
+    for(let i=0;i<8;i++)y.box(s*1.1,1.2+i*.4,6.06,.45,.05,.06,steel);}
+   y.lump(0,4.18,0,1.35,.2,5.8,1);
+  };
+  const tank=col=>y=>{under(y,11.6);y.tube([0,2.45,-5.3],[0,2.45,5.3],1.35,1.35,col,18);for(const e of [-1,1])y.ball(0,2.45,e*5.3,1.33,1.33,.5,col);y.cyl(0,3.6,0,.55,.5,.6,col,12);y.box(0,3.82,0,.6,.06,9,steel);for(const e of [-3.4,3.4])y.tube([0,2.45,e-.1],[0,2.45,e+.1],1.38,1.38,0x2c2e30,18);y.box(1.32,2.5,0,.06,.7,3,0xc8281e);y.lump(0,3.72,2.6,.8,.16,2,1);y.lump(0,3.72,-2.6,.8,.16,2,0);};
+  const flat=y=>{under(y,13);y.box(0,1.22,0,2.8,.16,13,0x5d4a36);y.box(0,2.6,-2.9,2.45,2.6,6.1,0x2f6f86);for(const s of [-1,1])for(let i=0;i<9;i++)y.box(s*1.24,2.6,-5.6+i*.67,.04,2.4,.1,0x2f6f86,{shade:.8});y.lump(0,3.88,-2.9,1.15,.2,2.9,2);y.lump(0,1.28,3.4,1.2,.16,2.7,1);};
+  const hopper=y=>{under(y,11.4);for(const s of [-1,1])y.box(s*1.3,2.4,0,.14,2.2,11.2,0x54606a);for(const e of [-1,1])y.box(0,2.4,e*5.55,2.7,2.2,.14,0x54606a);y.box(0,2.5,0,2.5,1.6,11,0x1d1d20);for(let i=0;i<7;i++)y.lump(rnd(-.4,.4),3.1,-4.5+i*1.5,1,.45,1,i%3);};
+  const loco=y=>{
+   under(y,14.5);const c=0x1f4f3a,k=0xd8a62e;
+   y.box(0,1.28,0,3,.24,14.4,0x26282a);y.box(0,2.6,-1.4,2.3,2.5,9.6,c);y.box(0,2.75,4.6,2.95,2.9,2.7,c);y.box(0,2,6.4,2.5,1.4,1.4,c);y.box(0,4.25,4.6,3.05,.16,2.9,c,{shade:.8});
+   y.box(0,3.45,5.98,2.3,.75,.06,0x142030);for(const s of [-1,1]){y.box(s*1.49,3.45,4.6,.05,.75,1.6,0x142030);y.box(s*1.17,2.1,-1.4,.03,.4,9.6,k);y.box(s*1.27,1.9,6.4,.03,.4,1.4,k);for(let i=0;i<9;i++)y.box(s*1.17,3,-5.6+i*.95,.04,.9,.6,dark);y.tube([s*1.45,1.4,-6.6],[s*1.45,2.35,-6.6],.03,.03,k,4);y.tube([s*1.45,2.35,-6.6],[s*1.45,2.35,3.2],.03,.03,k,4);}
+   y.box(0,1.9,7.12,2.5,.4,.04,k);y.box(0,2.95,7.0,.7,.3,.2,0xffe2a0,{lit:true,shade:2});for(const q of [-4.4,-1.6])y.cyl(0,3.84,q,.62,.62,.2,0x26282a,14);
+   y.lump(0,3.86,-2.4,1.05,.2,4.4,1);y.lump(0,4.32,4.6,1.4,.2,1.3,2);
+  };
+  const climbs=[];
+  const track=z=>{const p=RAIL.reduce((a,b)=>abs(b.z-z)<abs(a.z-z)?b:a);return p;};
+  const set=(draw,hl,x,z,yaw,{pitch=0,roll=0,lift=0,h=4.2,hw=1.45,up=true,shift=0}={})=>{
+   const y0=ground(x,z)+lift,g=bake(draw);this.put(g,x+cos(yaw)*shift,z-sin(yaw)*shift,yaw,y0);g.rotation.set(pitch,yaw,roll,'YXZ');g.userData.reach=20;
+   this.hulk(x,z,yaw,hl,hw,h,y0);
+   if(!up)return;
+   climbs.push([x,z,yaw,hl,hw,y0+h]);
+  };
+  for(const [m,hl,z,h] of [[hopper,5.7,-126,3.4],[box(0x7a3a2a),6,-112.6,4.2],[box(0x35566e,1),6,-99,4.2]]){const p=track(z);set(m,hl,p.x,p.z,p.yaw,{h,lift:.28,up:z>-120});}
+  {const p=track(-84.6);set(flat,6.5,p.x+.4,p.z,p.yaw+.07,{h:1.32,lift:.2,up:false});
+   this.top({x:p.x+.4-sin(p.yaw+.07)*2.9,z:p.z-cos(p.yaw+.07)*2.9,yaw:p.yaw+.07,hl:3.05,hw:1.22,h:3.95,y:ground(p.x,p.z)+.2});}
+  set(box(0x6d5a34),6,-1313.4,-71.5,.8,{roll:-.05});
+  set(tank(0xb9bfc2),5.7,-1322.5,-59.5,-.55,{roll:PI/2,lift:1.45,h:1.35,hw:1.6,up:false,shift:-2.3});
+  set(box(0x7f8a52,-1),6,-1314.5,-45,1.2,{roll:.07,pitch:.02});
+  set(tank(0x2f3a42),5.7,-1324.5,-40,.3,{roll:-.12,h:3.75,up:false});
+  set(box(0x8a4a2e),6,-1316.5,-27.5,-.75,{roll:PI/2*.97,lift:1.5,h:1.45,hw:2,up:false,shift:-2.6});
+  set(loco,7.2,-1323,-12,.32,{roll:.16,pitch:.05,lift:-.2,h:3.85});
+  // Ploughed-up earth, spilled cargo, coal, barrels.
+  for(let i=0;i<26;i++){const x=-1318+rnd(-10,10),z=rnd(-76,-2);if(!this.valid(x,z,.7))continue;
+   const g=yard.at(x,ground(x,z),z,rnd(0,6)),k=i%4;
+   if(k===0){g.box(0,.4,0,.85,.8,.85,choose([0x9a7748,0x86663c]));g.box(0,.83,0,.83,.07,.83,snow);this.solid(x,z,.43,.43).low=.85;}
+   else if(k===1){g.tube([-.45,.32,0],[.45,.32,0],.31,.31,choose([0xb0392c,0x2f6d8a,0x6d6f3a]),10);}
+   else if(k===2)g.lump(0,-.1,0,rnd(.8,1.6),rnd(.4,.8),rnd(.8,1.4),0);
+   else g.box(0,.07,0,rnd(1,2.6),.1,.22,0x4a3b2f,{roll:rnd(-.1,.1)});}
+  for(const [x,z,s] of [[-1323,-47,1.5],[-1319.5,-50,1],[-1326,-52,.9]]){if(!this.valid(x,z,.3))continue;fire(yard.at(x,ground(x,z),z),s);this.solid(x,z,.45,.45);}
+  this.lamps.push(new T.Vector3(-1321,.66,-49));
+  for(const [x,z] of [[-1310.5,-56],[-1319,-34],[-1312,-15],[-1314.6,-98]])this.stash(x,z);
+  this.cache(-1313.4,-71.5,ground(-1313.4,-71.5)+4.2);
+  // Side ladders wherever there is room to stand once everything lies in place.
+  for(const [x,z,yaw,hl,hw,y] of climbs)search:for(const e of [1,-1,.6,-.6])for(const s of [1,-1]){
+   const a=e*(hl-.9),at=w=>[x+sin(yaw)*a+cos(yaw)*s*w,z+cos(yaw)*a-sin(yaw)*s*w],[bx,bz]=at(hw+.6),[qx,qz]=at(hw+1.4),[tx,tz]=at(hw-.6);
+   if(this.valid(bx,bz,.36)&&this.valid(qx,qz,.36)&&abs((this.topAt(tx,tz)?.y??-9)-y)<.3){this.ladder(yard,bx,bz,tx,tz,y);break search;}
+  }
+  // Signal that still says stop.
+  {const p=track(4),x=p.x+3,z=p.z,g=yard.at(x,ground(x,z),z,PI);g.tube([0,0,0],[0,5,0],.09,.07,steel,7);g.box(0,4.6,.12,.5,1.3,.18,dark);this.solid(x,z,.15,.15);
+   const m=new T.Mesh(new T.SphereGeometry(.15,8,6),new T.MeshBasicMaterial({color:new T.Color(0xff2414).multiplyScalar(2.2)})),q=new T.Group();q.add(m);this.put(q,x,z-.24,0,ground(x,z)+4.9);this.blinkers.push([m,0]);}
+ };
+ P.outposts=function(){
+  const yard=new Props.Yard(36);
+  this.mooseLake(yard);this.derail(yard);this.rooftops(yard);this.mallRoof(yard);
+  for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
+ };
 })();
 
 </script>
@@ -7297,6 +7574,14 @@ class County{
       pathLine(c,off,1.3,'#83deef3b');
     }
     for(const edge of [left,right,beach])pathLine(c,edge,1.3,'#8bd5de');
+    { // Moose Lake with its island, and the old railway.
+     const ring=(cx,cz,d)=>{const q=[];for(let k=0;k<=48;k++){const a=k*TAU/48;let r=4;while(r<140&&d(cx+Math.cos(a)*r,cz+Math.sin(a)*r))r+=1.5;q.push(cx+Math.cos(a)*r,cz+Math.sin(a)*r);}return q;};
+     const shore=ring(LAKE.x,LAKE.z-20,(x,z)=>lakeDist(x,z)<0||Math.hypot(x-LAKE.ix,z-LAKE.iz)<LAKE.ir+1);
+     c.beginPath();for(let k=0;k<shore.length;k+=2)c[k?'lineTo':'moveTo'](shore[k],shore[k+1]);c.fillStyle='#3d7286';c.fill();
+     pathLine(c,shore,1.6,'#8bd5de');disk(c,LAKE.ix,LAKE.iz,LAKE.ir,'#2c4a45','#8bd5de');
+     const rail=RAIL.filter(p=>p.x>WORLD.x0&&p.z>WORLD.z0).flatMap(p=>[p.x,p.z]);
+     pathLine(c,rail,3.4,'#0a1a2c');c.setLineDash([4,4]);pathLine(c,rail,2.6,'#93a3ad');c.setLineDash([]);
+    }
     // Road casings first so intersections remain open.
     const chain=r=>r.path.flat(),wide=r=>r.cls===1?2.3:r.cls===2?.55:r.cls===3?.62:1;
     for(const a of Roads.areas)if(a.hw>10){c.fillStyle='#526575';c.fillRect(a.x-a.hw,a.z-a.hd,2*a.hw,2*a.hd);}
@@ -9104,7 +9389,7 @@ class Vista{
   this.sun.position.copy(anchor).addScaledVector(dir,69.4);
   // Orthographic ISO: equal foreshortening on X, Y, Z. Only the scale can change.
   const c=this.camera,k=snap?1:1-Math.exp(-dt*11);
-  const desired=(innerWidth<innerHeight?25.5:19.5)*this.zoom*(driving?1.19:room&&!room.hall?.69:room?.86:1)*(this.county.perch?1.75:1);
+  const desired=(innerWidth<innerHeight?25.5:19.5)*this.zoom*(driving?1.19:room&&!room.hall?.69:room?.86:1)*(this.county.perch?1.75:this.county.up!=null&&!this.county.upRoom&&y-ground(x,z)>3?1.18:1);
   this.frameHeight=mix(this.frameHeight,desired,k);this.frameCamera();
   const focus=this.focusPoint.set(x,y+.83,z);
   if(room&&!room.hall)focus.lerp(this.roomPoint.set(room.x,room.floor+.82,room.z),.64);
@@ -9138,6 +9423,8 @@ class Vista{
   Materials.frame(dt,time,this,x,z);
   // Warning lights of the staged scenes: phase 0 and .5 alternate, 2 stays on.
   for(const [m,p] of this.county.blinkers||[])m.visible=p>1||(time*1.7+p)%1<.5;
+  // The winter deepens: fresh snow follows from the time played alone.
+  setFreshSnow(snowfallBy(Daycycle.days*24+Daycycle.time));
   this.beams.update(x,z,time,this.localLights,this.land.uniforms.randMap.value);
   this.flakes.update(this,time,!!this.gpu);
   this.atmosphere.draw(this,time);
@@ -9856,8 +10143,8 @@ class DualPad {
 const pad=new DualPad();
 let padUI=false,padRow=0,padNext=0,repeatDirection=0,mapCursor=null;
 function controlHints(){
- const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['○','Ausweichen · Klettern'],['L1','Licht'],['↑','Karte']]:
-  [['WASD','Laufen'],['Maus','Feuern'],['R','Nachladen'],['Leertaste','Ausweichen · Klettern'],['T','Licht'],['M','Karte']];
+ const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['△','Springen'],['○','Ausweichen'],['L1','Licht'],['↑','Karte']]:
+  [['WASD','Laufen'],['Maus','Feuern'],['R','Nachladen'],['Leertaste','Springen'],['Q','Ausweichen'],['T','Licht'],['M','Karte']];
  const ride=pad.active?[['R2','Gas'],['L2','Bremse'],['L','Lenken'],['✕','Aussteigen'],['↑','Karte']]:
   [['W/S','Gas & Bremse'],['A/D','Lenken'],['Leertaste','Handbremse'],['E','Aussteigen'],['M','Karte']];
  const row=([code,text])=>'<span><kbd>'+code+'</kbd>'+text+'</span>';
@@ -9867,9 +10154,9 @@ function controlHints(){
  const phone=!pad.active&&isPhone();
  $('guide').classList.toggle('prose',phone);
  $('guide').innerHTML=phone?
-  'Links bewegen oder lenken, rechts zielen und feuern. Der runde Pfeil neben dem Feuerstick lädt nach. Vor Türen, Fahrzeugen und Kletterstellen erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
-  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['○','Ausweichen · Klettern'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['L2','Blick halten'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2 · L2','Gas · Bremse']]:
-   [['WASD','Laufen'],['Umschalt','Sprinten'],['Maus','Zielen und feuern'],['R','Nachladen'],['F','Zielhilfe'],['Leertaste','Ausweichen · Klettern · Bremse'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['V','Zoom'],['N','Uhrzeit'],['B','Wetter']]).map(row).join('');
+  'Links bewegen oder lenken, rechts zielen und feuern. Neben dem Feuerstick: springen und klettern, ausweichen, nachladen. Vor Türen, Fahrzeugen und Kletterstellen erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
+  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['△','Springen · Klettern'],['○','Ausweichen'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['L2','Blick halten'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2 · L2','Gas · Bremse']]:
+   [['WASD','Laufen'],['Umschalt','Sprinten'],['Maus','Zielen und feuern'],['R','Nachladen'],['F','Zielhilfe'],['Leertaste','Springen · Klettern'],['Q','Ausweichen'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['V','Zoom'],['N','Uhrzeit'],['B','Wetter']]).map(row).join('');
 }
 function toggleLight(){
  if(driving||!['play','ready'].includes(mode))return;
@@ -9880,11 +10167,11 @@ function toggleLight(){
 function caseLabel(){
  if(driving)return 'Aussteigen';
  const door=county.doorAt(player.x,player.z);
- if(door)return county.roomAt(player.x,player.z)?'Haus verlassen':'Haus betreten';
+ if(door)return indoors()?'Haus verlassen':'Haus betreten';
  return dist(player,car)<=5.35?'Einsteigen':'';
 }
 function transitionDoor(door){
- const leave=!!county.roomAt(player.x,player.z);
+ const leave=!!indoors();
  const options=leave?[6.19,6.53,5.65]:[3.29,3.04,2.77];
  for(const d of options)for(const a of [0,.38,-.38]){
   const x=door.x+a,z=door.z+door.sign*d;
@@ -9934,6 +10221,7 @@ function pollController(dt,now){
   if(mode==='ready'&&(moving||pad.r2||pad.l2||pad.hit(2)||pad.hit(1)))begin();
   if(!driving&&mode==='play'){
    if(pad.hit(1))dodge();
+   if(pad.hit(3))Climb.press();
    if(pad.hit(2))reload();
   }
   return;
@@ -11361,7 +11649,102 @@ var Gore=(()=>{
 
 </script><script>
 'use strict';
-// Climbing. Space (or E when nothing else is in reach) takes the player over a
+// Moose Lake. The ice carries people, zombies and the snowmobile. Anything
+// heavier strains it: slowly while it keeps moving, fast once it stops. Three
+// warnings, then the vehicle goes through; the driver gets out on the edge and
+// the vehicle turns up again where it was first found.
+const Lake=(()=>{
+ let strain=0,stage=0,marks=[],sinking=null,night=0;
+ const white=new T.MeshBasicMaterial({color:0xcfe4ea,transparent:true,opacity:.62,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),
+  deep=new T.MeshPhongMaterial({color:0x04141b,specular:0x6f8d99,shininess:90,polygonOffset:true,polygonOffsetFactor:-3}),
+  floe=new T.MeshLambertMaterial({color:0xb9d5de});
+ const level=(x,z)=>LAKE.y+.05+(v.snow.cover?.(x,z)||0);
+ // Jagged cracks running out from a point.
+ function crack(x,z,size,arms=7){
+  const P=[],I=[],turn=random()*TAU;
+  const strip=(ax,az,bx,bz,w0,w1)=>{const l=hypot(bx-ax,bz-az)||1,nx=(bz-az)/l,nz=-(bx-ax)/l,o=P.length/3;P.push(ax+nx*w0,0,az+nz*w0,ax-nx*w0,0,az-nz*w0,bx+nx*w1,0,bz+nz*w1,bx-nx*w1,0,bz-nz*w1);I.push(o,o+1,o+2,o+1,o+3,o+2);};
+  for(let k=0;k<arms;k++){
+   let a=turn+k*TAU/arms+range(-.25,.25),px=0,pz=0;const n=6;
+   for(let i=0;i<n;i++){
+    a+=range(-.45,.45);const l=size/n*range(.7,1.3),qx=px+sin(a)*l,qz=pz+cos(a)*l,w=.05*(1-i/n)+.008;
+    strip(px,pz,qx,qz,w,w*.7);
+    if(random()<.45){const b=a+(random()<.5?-1:1)*range(.6,1.1),m=l*range(.6,1.2);strip(qx,qz,qx+sin(b)*m,qz+cos(b)*m,w*.6,.006);}
+    px=qx;pz=qz;
+   }
+  }
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setIndex(I);g.computeVertexNormals();
+  const m=new T.Mesh(g,white);white.side=T.DoubleSide;m.position.set(x,level(x,z),z);v.scene.add(m);marks.push(m);
+ }
+ function hole(x,z,r){
+  const n=22,P=[0,0,0],I=[],G=new T.Group();
+  for(let i=0;i<n;i++){const a=i*TAU/n,q=r*(1+.16*sin(i*2.7)+range(-.08,.08));P.push(sin(a)*q,0,cos(a)*q);I.push(0,i+1,(i+1)%n+1);}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setIndex(I);g.computeVertexNormals();
+  G.add(new T.Mesh(g,deep));
+  for(let i=0;i<15;i++){
+   const a=i*TAU/15+range(-.1,.1),q=i%3?r*range(.88,1.06):r*range(.2,.7),s=new T.Mesh(new T.CylinderGeometry(range(.4,.85),range(.4,.8),.2,5),floe);
+   s.position.set(sin(a)*q,range(-.02,.1),cos(a)*q);s.rotation.set(range(-.34,.34),a,range(-.34,.34));s.castShadow=s.receiveShadow=true;G.add(s);
+  }
+  G.position.set(x,level(x,z)+.01,z);v.scene.add(G);marks.push(G);iceHoles.push({x,z,r:r*.95});
+ }
+ function clear(){
+  for(const m of marks){v?.scene?.remove(m);m.traverse?.(o=>o.geometry?.dispose());}
+  marks=[];iceHoles.length=0;strain=stage=0;sinking=null;night=typeof dayCount==='function'?dayCount():0;
+ }
+ // The vehicle tips and slides under, nose first.
+ function sink(s){
+  const V=spec(s),auto=typeof Autos!=='undefined'&&Autos.on&&Autos.KINDS[s.kind]?Autos.pick(s.kind,s.variant):null;
+  if(!auto||!county.lot)return;
+  const t=county.lot.type(auto.name),m=new T.InstancedMesh(t.body.geometry,t.body.material,1);
+  m.setMatrixAt(0,new T.Matrix4());m.instanceColor=new T.InstancedBufferAttribute(new Float32Array(auto.tint==null?[-1,-1,-1]:new T.Color(auto.tint).toArray()),3);
+  m.castShadow=true;m.frustumCulled=false;m.rotation.order='YXZ';m.position.set(s.x,LAKE.y,s.z);m.rotation.y=s.yaw;
+  v.scene.add(m);marks.push(m);sinking={m,t:0,h:V.h,hl:V.hl};
+ }
+ function through(){
+  const s=car,{x,z}=s,r=spec(s).hl+.9;
+  sink(s);hole(x,z,r);crack(x,z,r*2.7,13);
+  if(typeof Fx!=='undefined')for(let i=0;i<26;i++)Fx.emit?.('mist',x+range(-2,2),LAKE.y+.4,z+range(-2,2),range(-2,2),range(2,5),range(-2,2));
+  v.spray(x,z,0,0,40);v.shake?.(.8);sound.play('ice',0,1);sound.play('distant',0,.6);pad.rumble?.(1,500);
+  // Out on the edge, away from the hole.
+  driving=false;
+  for(let k=0;k<200;k++){
+   const a=s.yaw+PI2+k*2.4,d=r+.6+k*.05,px=x+sin(a)*d,pz=z+cos(a)*d;
+   if(county.valid(px,pz,.4)&&!nearCar(px,pz,s)){Object.assign(player,{x:px,z:pz,yaw:a,vx:0,vz:0,pace:0,run:0,inv:2.5});break;}
+  }
+  player.hp=max(5,player.hp-30);player.calm=0;hit=.5;
+  for(const e of enemies)if(e.hp>0&&hypot(e.x-x,e.z-z)<r){e.hp=0;kill(e);e.dead=99;}
+  // The vehicle is found again, whole, at its first place.
+  const home=parking().find(q=>q.id===s.id)||freshCar();
+  Object.assign(s,{x:home.x,z:home.z,yaw:home.yaw,speed:0,vx:0,vz:0,spin:0,slip:0,damage:[0,0,0,0],lights:[true,true],dents:[],placed:false});
+  rebuildWreck(s);strain=stage=0;
+  say('Eingebrochen! Der Wagen liegt im See',3.4);clearInput();save();
+ }
+ const PI2=Math.PI/2,clearInput=()=>{pressed.clear();if(typeof changeDash==='function')changeDash();};
+ function step(dt){
+  if(sinking){
+   const k=min(1,(sinking.t+=dt)/3.6),m=sinking.m;
+   m.rotation.x=1.05*smooth(0,.55,k);m.rotation.z=.16*smooth(.1,.6,k);
+   m.position.y=LAKE.y-(sinking.hl*.55)*smooth(0,.6,k)-(sinking.hl*1.35)*smooth(.55,1,k);
+   if(k>=1){m.visible=false;sinking=null;}
+  }
+  if(iceHoles.length&&dayCount()>night)clear(); // frozen over by morning
+  night=dayCount();
+  if(!driving||!onIce(car.x,car.z)||lakeDist(car.x,car.z)>-3){strain=max(0,strain-dt*.07);if(strain<.1)stage=0;return;}
+  const load=max(0,handling(car).mass-.6)/1.6;
+  if(!load)return;
+  strain+=dt*load*mix(.3,.045,smooth(2,10,abs(car.speed)));
+  const next=[.2,.5,.78][stage];
+  if(strain>=1)through();
+  else if(next&&strain>=next){
+   stage++;crack(car.x,car.z,3+stage*2.4,5+stage*2);v.shake?.(.12+.1*stage);sound.play('ice',0,.45+.2*stage);pad.rumble?.(.2*stage,200);
+   say(['Das Eis knackt · Nicht anhalten','Risse im Eis · Runter vom See!','Das Eis gibt nach!'][stage-1],2);
+  }
+ }
+ return {step,clear,crack,through,get strain(){return strain;}};
+})();
+
+</script><script>
+'use strict';
+// Climbing and jumping. Space (or E when nothing else is in reach) takes the player over a
 // fence, up onto a car, up the side of a bus, across from roof to roof and
 // down again. Surfaces come from county.top()/topAt(), low obstacles are the
 // solids tagged with `low` (their height in metres).
@@ -11394,8 +11777,8 @@ const Climb=(()=>{
   return low;
  }
  // The move open to the player towards an angle: {x,z,y,ground,h,label} or null.
- function find(angle){
-  if(driving||player.tower||player.hop||county.roomAt(player.x,player.z))return null;
+ function find(angle,flying=false){
+  if(driving||player.tower||player.hop||player.air&&!flying||indoors())return null;
   const u=sin(angle),w=cos(angle),x=player.x,z=player.z,y0=feet(),up=county.up!=null;
   // Up onto something. The spot must carry the player a little further in too.
   for(let s=.3;s<(up?2.7:1.45);s+=.1){
@@ -11435,28 +11818,115 @@ const Climb=(()=>{
  }
  function start(o){
   const y0=feet(),rise=o.y-y0,d=hypot(o.x-player.x,o.z-player.z),pull=!o.over&&rise>1.9;
-  const T=pull?.75+.16*rise:o.over?.5:rise>.3?.34+.16*rise:.26+.1*d+.05*max(0,-rise);
+  const T=o.ladder?.35+.24*abs(rise):pull?.75+.16*rise:o.over?.5:rise>.3?.34+.16*rise:.26+.1*d+.05*max(0,-rise);
   player.hop={x0:player.x,z0:player.z,y0,...o,t:0,T,pull,arc:o.over?o.over+.12:rise>.3?.25:.16+.13*d};
-  player.yaw=player.heading=Math.atan2(o.x-player.x,o.z-player.z);
+  player.yaw=player.heading=o.ladder?o.ladder.yaw:Math.atan2(o.x-player.x,o.z-player.z);
   player.inv=max(player.inv,T+.1);player.vx=player.vz=0;county.up=y0;action=played;
   sound.play('dodge',0,.7);pad.rumble?.(.12,50);
  }
- // Space: climb if there is something ahead. True when a move started.
+ // A ladder at the player's feet (or at the roof edge beside it).
+ function ladder(){
+  if(driving||player.tower||player.hop||player.air)return null;
+  const up=county.up!=null;
+  for(const l of county.ladders||[]){
+   const [x,z]=up?[l.tx,l.tz]:[l.x,l.z];
+   if(hypot(x-player.x,z-player.z)>1.35||up&&abs(l.y-county.up)>1)continue;
+   if(!up&&(county.roomAt(player.x,player.z)||!free(l.x,l.z)))continue;
+   return up?{x:l.x,z:l.z,y:county.walkY(l.x,l.z),ground:true,ladder:l,h:0,label:'Leiter hinab'}:{x:l.tx,z:l.tz,y:l.y,ladder:l,h:l.y,label:'Leiter hinauf'};
+  }
+  return null;
+ }
+ const wish=()=>{const m=controls();return hypot(m.x,m.z)<.2?player.yaw:Math.atan2(m.x,m.z);};
+ // E: ladder first, then whatever can be climbed ahead. True when a move started.
  function go(){
-  if(player.hop)return true;
-  const m=controls(),o=find(hypot(m.x,m.z)<.2?player.yaw:Math.atan2(m.x,m.z));
+  if(player.hop||player.air)return true;
+  const o=ladder()||find(wish());
   if(o)start(o);
-  return !!o||county.up!=null;
+  return !!o;
+ }
+ // ── Jumping ──
+ // Space: up a wall, a car or over a fence when one is right ahead, otherwise
+ // a real jump. Holding the key jumps higher; a press just before landing
+ // still counts, as does one just after running off a low edge.
+ const RISE=5.7,FALL=15;
+ let early=-9;
+ function press(){
+  if(driving||player.tower||player.hop)return;
+  if(player.air){early=clock;return;}
+  const o=find(wish());
+  if(o&&(o.over||o.h>STEP)){start(o);return;}
+  jump();
+ }
+ function jump(){
+  const room=indoors()||null,y=feet();
+  player.air={vy:room?3.7:RISE,t:0,y0:y,room:!!room,top:y};county.up=y;county.upRoom=room;
+  player.dash=0;action=played;sound.play('dodge',0,.45);
+ }
+ const held=()=>pressed.has('Space')||pad.active&&pad.down(3)||sticks.jump;
+ // Highest surface within a hand's breadth: the body of a car or house whose
+ // collider reaches a little past its roof line.
+ function near(x,z){
+  let y=surface(x,z);
+  for(let i=0;i<8;i++)y=max(y,surface(x+sin(i*TAU/8)*.4,z+cos(i*TAU/8)*.4));
+  return y;
+ }
+ // May the airborne player be at (x,z) with the feet at height y?
+ function passes(x,z,y){
+  if(!land(x,z))return false;
+  if(player.air.room&&county.roomAt(x,z))return county.valid(x,z,.33);
+  const c=nearCar(x,z);
+  if(c&&y<ground(c.x,c.z)+spec(c).h-.45&&y<near(x,z)-.35)return false;
+  const w=wall(x,z,.25);
+  if(!w)return true;
+  if(w<Infinity)return y-ground(x,z)>w-.2;
+  const top=near(x,z);return top>=0&&y>=top-.35;
+ }
+ function glide(dx,dz,dt){
+  const a=player.air,old=county.up;
+  a.t+=dt;a.vy-=(a.vy>0&&!held()&&a.t>.09?27:FALL)*dt;
+  let y=old+a.vy*dt;
+  if(passes(player.x+dx,player.z+dz,y)){player.x+=dx;player.z+=dz;}
+  else{
+   // Catch the edge of a roof or hood that is just out of jumping height.
+   const o=a.vy<2.6&&hypot(dx,dz)>.004&&!a.room&&find(Math.atan2(dx,dz),true);
+   if(o&&!o.over&&!o.ground&&o.y-y<=2.05&&o.y>y&&hypot(o.x-player.x,o.z-player.z)<1.5){player.air=null;county.upRoom=null;county.up=y;start(o);return;}
+   if(passes(player.x+dx,player.z,y))player.x+=dx;else player.vx=0;
+   if(passes(player.x,player.z+dz,y))player.z+=dz;else player.vz=0;
+  }
+  county.up=y;a.top=max(a.top,y);
+  if(a.vy>0)return;
+  const s=a.room&&county.roomAt(player.x,player.z)?-1:surface(player.x,player.z),g=county.walkY(player.x,player.z);
+  if(s>=0&&y<=s&&old>=s-.4){touch(s,a);return;}
+  if(y<=g){
+   if(!free(player.x,player.z)&&!indoorsAt()){settle();}
+   touch(null,a);
+  }
+ }
+ const indoorsAt=()=>county.roomAt(player.x,player.z)&&county.valid(player.x,player.z,.3);
+ function touch(s,a){
+  const hard=s!=null||!!county.roomAt(player.x,player.z)||bridge(player.x,player.z)||roadDist(player.x,player.z)<4.4,drop=a.top-(s??ground(player.x,player.z));
+  player.air=null;county.up=s;county.upRoom=null;player.land=.16;
+  sound.play(hard?'floor':'step',0,min(1,.5+.12*drop));pad.rumble?.(min(.5,.1+.06*drop),70);
+  if(s==null&&!hard){v.snow.stamp(player.x,player.z,player.yaw);v.spray(player.x,player.z,0,0,Math.ceil(5+4*drop));}
+  if(drop>3.5)v.shake?.(.25);
+  if(clock-early<.15){early=-9;jump();}
  }
  // Advances the jump; the position is scripted, so nothing can be hit midway.
  function fly(dt){
   const h=player.hop,k=min(1,(h.t+=dt)/h.T),rise=h.y-h.y0;
   let go=k,y;
-  if(h.pull){ // hang at the edge, heave up, roll over it
+  if(h.ladder){ // hand over hand, then a step across the edge
+   const l=h.ladder,b=.35/h.T,q=h.ground?1-k:k,e=smooth(1-b,1,q);
+   y=mix(county.walkY(l.x,l.z),l.y,min(1,q/(1-b)));
+   const f=h.ground?smooth(0,.5*b,k):smooth(0,.1,k),X=mix(l.x,l.tx,e),Z=mix(l.z,l.tz,e);
+   player.x=mix(h.x0,X,f);player.z=mix(h.z0,Z,f);
+   const rung=floor(y/.32);if(rung!==h.rung){h.rung=rung;sound.play('floor',rung%2?-.1:.1,.22);}
+  }else if(h.pull){ // hang at the edge, heave up, roll over it
    go=k<.6?.3*smooth(0,.3,k):mix(.3,1,smooth(.6,1,k));
    y=h.y0+(rise+.1)*smooth(.06,.7,k)-.1*smooth(.75,1,k);
   }else y=mix(h.y0,h.y,rise>0?smooth(0,.75,k):k*k)+4*h.arc*k*(1-k)*(h.over?1:.8);
-  player.x=mix(h.x0,h.x,go);player.z=mix(h.z0,h.z,go);county.up=y;player.pace=player.run=0;
+  if(!h.ladder){player.x=mix(h.x0,h.x,go);player.z=mix(h.z0,h.z,go);}
+  county.up=y;player.pace=player.run=0;
   if(k<1)return;
   player.hop=null;
   const hard=!h.ground;county.up=hard?h.y:null;
@@ -11471,7 +11941,8 @@ const Climb=(()=>{
   if(to>=0&&to-y<=STEP&&to-y>-.9){player.x+=dx;player.z+=dz;county.up=mix(y,to,min(1,.25+abs(to-y)));return;}
   if(to>=0&&to>y)return;
   const o=hypot(dx,dz)>.012&&find(Math.atan2(dx,dz));
-  if(o&&o.h<=STEP&&hypot(o.x-player.x,o.z-player.z)<2.1)start(o);
+  // Off a high roof only with a jump, never by accident.
+  if(o&&o.h<=STEP&&y-o.y<2.7&&hypot(o.x-player.x,o.z-player.z)<2.1)start(o);
  }
  // The surface went away (a car drove off): down to the nearest free ground.
  function settle(){
@@ -11479,16 +11950,18 @@ const Climb=(()=>{
    const a=k*2.4,r=.12*Math.sqrt(k)*2,x=player.x+sin(a)*r,z=player.z+cos(a)*r;
    if(free(x,z)){Object.assign(player,{x,z});break;}
   }
-  county.up=null;player.hop=null;
+  county.up=null;county.upRoom=null;player.hop=player.air=null;
  }
  // After loading: still on the roof where the game was saved.
  function restore(){
-  delete player.hop;county.up=null;
-  if(driving||player.tower||county.valid(player.x,player.z,.3)&&!nearCar(player.x,player.z))return;
+  const high=player.high;
+  delete player.hop;delete player.air;delete player.high;county.up=county.upRoom=null;
+  if(!driving&&!player.tower&&high!=null&&abs(surface(player.x,player.z)-high)<1.2){county.up=surface(player.x,player.z);return;}
+  if(driving||player.tower||county.roomAt(player.x,player.z)||county.valid(player.x,player.z,.3)&&!nearCar(player.x,player.z))return;
   const y=surface(player.x,player.z);
   if(y>=0)county.up=y;else settle();
  }
- const off=()=>{county.up=null;if(player)player.hop=null;};
+ const off=()=>{county.up=county.upRoom=null;if(player)player.hop=player.air=null;};
  // Prompt, refreshed a few times a second.
  let next=0,label='';
  function prompt(){
@@ -11496,7 +11969,8 @@ const Climb=(()=>{
   if(player.hop)return '';
   if(played<next&&next-played<.2)return label;
   next=played+.1;
-  const m=controls(),o=find(hypot(m.x,m.z)<.2?player.yaw:Math.atan2(m.x,m.z));
+  if(player.air)return label='';
+  const o=ladder()||find(wish());
   label=o?o.label:'';return label;
  }
  // Height above the ground zombies would have to reach.
@@ -11506,7 +11980,7 @@ const Climb=(()=>{
   const top=surface(x,z);if(top>=0)return y>top;
   return wall(x,z,.04)<y-ground(x,z);
  }
- return {find,go,start,fly,walk,restore,off,prompt,above,clears,surface};
+ return {press,jump,glide,ladder,find,go,start,fly,walk,restore,off,prompt,above,clears,surface};
 })();
 
 </script><script>
@@ -11559,6 +12033,7 @@ function clockText(){
 }
 function save(){
  if(!player||player.hp<=0)return;
+ player.high=!driving&&county.up!=null&&!county.upRoom?county.up:undefined;
  // car is the vehicle driven last; fleet holds the others (older saves: car only, the pickup).
  const data={player,car,driving,target,played,collected:county.items.filter(d=>d.collected).map(d=>d.id),
   active:car.id,fleet:fleet.filter(s=>s!==car).map(slim),day:daycycle()?{time:Daycycle.time,days:Daycycle.days}:undefined};
@@ -11571,7 +12046,7 @@ function reset(load=false){
  freshFleet();
  county.restorePosts();
  driving=false;target=null;clock=played=wheel=notice=flash=hit=stashTimer=radarTimer=gridTimer=action=0;spawnTimer=3;lastStop=-9;
- Horde.reset();
+ Horde.reset();if(typeof Lake!=='undefined')Lake.clear();
  if(!load){v.snow.tiles.clear();v.snow.data.fill(0);v.snow.time=v.snow.next=0;v.snow.tex.needsUpdate=true;}
  for(let d of county.items)d.collected=false;
  if(load)try{
@@ -11671,11 +12146,13 @@ function enter(){
   Object.assign(car,{speed:0,vx:0,vz:0,spin:0,ax:0,ay:0,slip:0});driving=false;
   car.pitchV-=.35;sound.play('door',0,.5);pad.rumble(.12,50);
  }else{
-  if(player.hop||climb())return;
-  const door=county.doorAt(player.x,player.z);
+  if(player.hop||player.air)return;
+  if(county.up==null&&climb())return;
+  if((Climb.ladder()||county.up!=null&&Climb.above()>2.6)&&Climb.go())return;
+  const door=county.up==null&&county.doorAt(player.x,player.z);
   if(door){transitionDoor(door);return;}
-  const room=county.roomAt(player.x,player.z);if(room&&!room.hall)return;
-  const pick=reachable();
+  const room=indoors();if(room&&!room.hall)return;
+  const pick=county.up!=null&&Climb.above()>2.6?null:reachable();
   if(!pick&&Climb.go())return;
   if(!pick){say('Geh näher an ein Fahrzeug');return;}
   if(pick!==car)mount(pick);
@@ -11940,9 +12417,10 @@ caseLabel=function(){
  if(player.tower)return 'Hinunterklettern';
  if(player.hop)return '';
  if(county.up==null&&tower())return 'Turm besteigen';
- const door=county.doorAt(player.x,player.z);
- if(door)return county.roomAt(player.x,player.z)?'Haus verlassen':'Haus betreten';
- const s=reachable();
+ if(Climb.ladder())return Climb.ladder().label;
+ const door=county.up==null&&county.doorAt(player.x,player.z);
+ if(door)return indoors()?'Haus verlassen':'Haus betreten';
+ const s=county.up!=null&&Climb.above()>2.6?null:reachable();
  return !s?Climb.prompt():s.kind==='pickup'?'Einsteigen':'Einsteigen · '+spec(s).name;
 };
 // Friction coefficient of the ground and the class's tyre factor for it.
@@ -11950,7 +12428,7 @@ function grip(x,z,s=null){
  let mu,hard=true;
  if(bridge(x,z))mu=.95; // glazed deck
  else if(roadDist(x,z)<4.4)mu=1.25;
- else{hard=false;mu=seaDist(x,z)<18||bank(x,z)<4?.66:.84;} // frozen shore, packed snow
+ else{hard=false;mu=onIce(x,z)?.5:seaDist(x,z)<18||bank(x,z)<4?.66:.84;} // frozen shore, packed snow
  return s?mu*handling(s).grip[hard?0:1]:mu;
 }
 // Lateral tyre force over slip angle: linear, peak near .15 rad. The front
@@ -12373,24 +12851,26 @@ function controls(){
  const len=max(1,hypot(x,y));
  return {x:(x*cos(v.yaw)+y*sin(v.yaw))/len,z:(-x*sin(v.yaw)+y*cos(v.yaw))/len,analog:!keyboard};
 }
+// The room the player is in; none while up on its roof.
+const indoors=()=>county.up!=null&&!county.upRoom?undefined:county.roomAt(player.x,player.z);
 function dodge(){
- if(driving||Climb.go()||player.dash>0||player.rest>0)return;
+ if(driving||player.hop||player.air||player.dash>0||player.rest>0)return;
  const m=controls(),n=hypot(m.x,m.z);
  player.dodge=n<.2?{x:sin(player.yaw),z:cos(player.yaw)}:{x:m.x/n,z:m.z/n};
  player.dash=.215;player.inv=.42;player.rest=DODGE_COOL;sound.play('dodge');
 }
 function walk(dt){
  if(player.hop){Climb.fly(dt);return;}
- const up=county.up!=null;
+ const air=!!player.air,up=county.up!=null;player.land=max(0,(player.land||0)-dt);
  const dash=player.dash>0,m=dash?player.dodge:controls(),power=clamp(hypot(m.x,m.z));
- const onFloor=county.roomAt(player.x,player.z);
+ const onFloor=indoors();
  let sprint=m.analog?smooth(.72,1,power):Number(pressed.has('ShiftLeft'));
  if(onFloor)sprint=0; // no stamina: sprint as long as you like
  // Deep powder slows the next step (measured ahead, so trodden furrows are quick again).
  const ahead=Math.atan2(m.x,m.z),deep=onFloor||up||!power?0:v.snow.depthAt?.(player.x+sin(ahead)*.5,player.z+cos(ahead)*.5)||0;
  player.deep=mix(player.deep||0,deep,1-Math.exp(-dt*6));
- const rate=(dash?12:onFloor||up?3.5:mix(4.15,6.5,sprint))*(1-.55*smooth(.05,.6,player.deep));
- const blend=dash?1:1-Math.exp(-dt*(power>0?16:23));
+ const rate=(dash?12:onFloor?3.5:up&&!air?mix(3.5,5.6,sprint):mix(4.15,6.5,sprint))*(1-.55*smooth(.05,.6,player.deep));
+ const blend=dash?1:air?1-Math.exp(-dt*(power>0?2.6:.4)):1-Math.exp(-dt*(power>0?16:23));
  player.vx=mix(player.vx,m.x*rate,blend);
  player.vz=mix(player.vz,m.z*rate,blend);
  if(abs(player.vx)<.008)player.vx=0;
@@ -12399,13 +12879,15 @@ function walk(dt){
  if(player.tower&&county.perch){
   const q=county.perch;
   player.x=clamp(player.x+player.vx*dt,q.x-q.r,q.x+q.r);player.z=clamp(player.z+player.vz*dt,q.z-q.r,q.z+q.r);
- }else if(up)Climb.walk(player.vx*dt,player.vz*dt);
+ }else if(air)Climb.glide(player.vx*dt,player.vz*dt,dt);
+ else if(up)Climb.walk(player.vx*dt,player.vz*dt);
  else county.move(player,player.vx*dt,player.vz*dt);
  if(!player.tower&&!up&&nearCar(player.x,player.z)){
   if(!nearCar(ox,player.z))player.x=ox;
   else if(!nearCar(player.x,oz))player.z=oz;
   else{player.x=ox;player.z=oz;}
  }
+ if(player.hop)return;
  const dx=player.x-ox,dz=player.z-oz,ds=hypot(dx,dz),pace=min(6.5,ds/dt);
  if(dx===0)player.vx=0;
  if(dz===0)player.vz=0;
@@ -12419,7 +12901,7 @@ function walk(dt){
   const old=player.phase;
   player.phase+=Math.PI*ds/Actors.stepLength(pace);
   const step=floor(player.phase/Math.PI);
-  if(floor(old/Math.PI)!==step){
+  if(floor(old/Math.PI)!==step&&!player.air){
    const lead=Actors.footLead(pace),offset=step%2?-.11:.11;
    const facing=cos(angle-player.yaw)<0?angle+Math.PI:angle;
    const fx=player.x+offset*cos(facing)+lead*sin(angle),fz=player.z-offset*sin(facing)+lead*cos(angle);
@@ -12431,7 +12913,7 @@ function walk(dt){
    }
   }
  }
- if(!!onFloor!==!!county.roomAt(player.x,player.z))sound.play('door',0,.75);
+ if(!!onFloor!==!!indoors())sound.play('door',0,.75);
  county.reveal(player.x,player.z,false);
  if(player.x<WORLD.x0+.3||player.z<WORLD.z0+.3||player.z>WORLD.z1-.3)say('Grenze von Oak County');
 }
@@ -12504,7 +12986,7 @@ function discover(p){
 // A new morning: the count goes up and so does the crowd.
 function newDay(){
  const d=dayCount();if(d<=dawn)return;
- dawn=d;say('Tag '+(d+1)+' · Es werden mehr',3.4);sound.play('distant',0,.7);save();
+ dawn=d;say('Tag '+(d+1)+' · Mehr Schnee, mehr Infizierte',3.4);sound.play('distant',0,.7);save();
 }
 // ── Line of sight of the camera ─────────────────────────────────────────────
 // Zombies appear and are recycled only off screen. The orthographic camera
@@ -12614,7 +13096,7 @@ function fire(){
  }
 
  // From the lookout the shot clears its own railing and the undergrowth.
- for(let d=player.tower?range:.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)&&!(up&&Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,county.walkY(victim.x,victim.z)+1.1,d/range):eye-.1*d))){range=d;victim=null;break;}
+ for(let d=player.tower?range:.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)&&!(up&&(d<9&&abs(Climb.surface(player.x+u*d,player.z+w*d)-county.up)<1.3||Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,county.walkY(victim.x,victim.z)+1.1,d/range):eye-.1*d)))){range=d;victim=null;break;}
  if(victim){
   const heavy=Horde.TYPES[victim.kind]?.heavy||0;
   sound.play('hit');victim.stagger=heavy?.07:.17;wake(victim);Materials.hit(victim.m);
@@ -12736,7 +13218,7 @@ function hostiles(dt){
     if(abs(car.speed)>3.2){runOver(e);continue;}
     const len=max(.01,d);county.move(e,(e.x-p.x)*dt*3/len,(e.z-p.z)*dt*3/len);
    }
-  }else if(d<(county.up!=null?1.75:1.38)&&!player.tower&&e.cool<0&&player.inv<=0&&(county.up!=null?Climb.above()<1.75:county.clearPath(e,player))){
+  }else if(d<(county.up!=null&&!player.air?1.75:1.38)&&!player.tower&&e.cool<0&&player.inv<=0&&(player.air?Climb.above()<.55&&county.clearPath(e,player):county.up!=null?Climb.above()<1.75:county.clearPath(e,player))){
    pad.rumble(.83,180);
    e.cool=1.4;player.inv=.65;player.hp=max(0,player.hp-K.bite);player.calm=0;hit=.39;action=played;sound.play('hurt');
    if(!player.hp){dialog('dead');sound.play('loss');return;}
@@ -12758,12 +13240,12 @@ function hostiles(dt){
 function collect(){
  if(driving||player.tower)return;
  for(const g of county.gifts||[]){
-  if(player.gifts.includes(g.id)||dist(player,g)>1.6||county.roomAt(player.x,player.z)!==g.home)continue;
+  if(player.gifts.includes(g.id)||dist(player,g)>1.6||indoors()!==g.home)continue;
   player.gifts.push(g.id);player.mag=magSize();player.reload=0;player.hp=100;
   say(g.text,4);sound.play('win',0,.7);pad.rumble?.(.5,200);save();
  }
  for(let d of county.items){
-  if(!d.collected&&dist(player,d)<1.72&&(!d.home||county.roomAt(player.x,player.z)===d.home)&&county.clearPath(player,d)){
+  if(!d.collected&&dist(player,d)<1.72&&abs(county.standY(player.x,player.z)-d.y)<1.9&&(!d.home||indoors()===d.home)&&(d.roof||county.clearPath(player,d))){
    d.collected=true;player.found++;
    const gain=min(HEAL,100-player.hp);player.hp=min(100,player.hp+HEAL);
    say((gain>=1?'+'+Math.round(gain)+' Gesundheit · ':'')+'Kiste '+player.found+' / '+county.items.length);sound.play('pickup');save();
@@ -12803,7 +13285,7 @@ function tick(dt){
  }
  hostiles(dt);
  Ragdoll.car(car.x,car.z,car.yaw,car.vx||0,car.vz||0,spec(car));Ragdoll.step(dt);Shards.step(dt);
- coast(dt);tumble(dt);
+ coast(dt);tumble(dt);if(typeof Lake!=='undefined')Lake.step(dt);
  if(target&&dist(focus(),target)<5){target=null;say('Ziel erreicht');}
  if(stashTimer>4){stashTimer=0;save();}
 }
@@ -12858,10 +13340,11 @@ function bind(){
  if(code==='KeyN'&&daycycle()&&(mode==='play'||mode==='ready')){Daycycle.set((Daycycle.time+(e.shiftKey?23:1))%24);say(clockText());climate()?.update(Daycycle.days*24+Daycycle.time,0);if(climate())Climate.rush=4;return;}
  // B turns to the next weather.
  if(code==='KeyB'&&climate()&&(mode==='play'||mode==='ready')){Climate.next(Daycycle.days*24+Daycycle.time);sky=Climate.held;say('Wetter: '+Climate.STATES[sky].label);return;}
-  if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowUp','ArrowDown','ArrowRight','KeyF','Space','ShiftLeft','KeyE'].includes(code)||!begin())return;
+  if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowUp','ArrowDown','ArrowRight','KeyF','Space','ShiftLeft','KeyE','KeyQ'].includes(code)||!begin())return;
   e.preventDefault();pressed.add(code);
   if(code==='KeyE')enter();
-  if(code==='Space')dodge();
+  if(code==='Space'&&!e.repeat){if(!driving)Climb.press();}
+  if(code==='KeyQ')dodge();
  });
  window.addEventListener('keyup',e=>pressed.delete(e.code));
  const field=$('field');
@@ -12909,6 +13392,7 @@ function bind(){
  }
  $('light').onclick=toggleLight;$('enter').onclick=enter;$('camera').onclick=changeZoom;
  if($('evade'))$('evade').onpointerdown=()=>{if(begin())dodge();};
+ if($('jump')){$('jump').onpointerdown=()=>{if(begin()){sticks.jump=true;Climb.press();}};$('jump').onpointerup=$('jump').onpointercancel=()=>{sticks.jump=false;};}
  if($('reload'))$('reload').onpointerdown=e=>{e.preventDefault?.();if(begin())reload();};
  $('sound').onclick=()=>{
   sound.setMuted(!sound.muted);$('sound').querySelector('use').setAttribute('href',sound.muted?'#soundOff':'#soundOn');
@@ -13000,7 +13484,7 @@ function redraw(dt,snap=false){
  // Reload pose: the rifle dips and comes back up over the reload.
  const loading=player.reload>0?sin(Math.PI*clamp(1-player.reload/reloadTime())):0;
  v.hero.userData.animate(player.phase,player.run,flash>0?1:0,loading,
-  {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace,climb:player.hop?{k:player.hop.t/player.hop.T,pull:player.hop.pull}:null});
+  {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace,climb:player.hop?.ladder?{k:.3+.12*sin(player.hop.t*9),pull:true}:player.hop?{k:player.hop.t/player.hop.T,pull:player.hop.pull}:player.air?{k:.5*clamp(player.air.t/.16)*(player.air.vy<-2.5?.62:1)}:player.land>0?{k:.24*player.land/.16}:null});
  v.lampOn=player.light&&!driving;
  v.settle(v.truck,car.x,car.z,car.yaw,true);
  // A snowed-in car sheds its load once it gets going.
@@ -13020,7 +13504,7 @@ function redraw(dt,snap=false){
  Ragdoll.sync();Shards.sync();county.topple(dt);
  showSupplies();Gore.update(dt,focus());
  v.torch.intensity=max(0,flash)*85;if(activeShot)activeShot.visible=flash>.019;
- sound.setIndoors?.(!driving&&!!county.roomAt(player.x,player.z));
+ sound.setIndoors?.(!driving&&!!indoors());
  engine.update(car.speed,driving,clamp(1-waterDist(focus().x,focus().z)/26));
  v.paint(focus(),car,dt,clock,driving,snap);hud(snap);
 }

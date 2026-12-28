@@ -47,6 +47,7 @@ function clockText(){
 }
 function save(){
  if(!player||player.hp<=0)return;
+ player.high=!driving&&county.up!=null&&!county.upRoom?county.up:undefined;
  // car is the vehicle driven last; fleet holds the others (older saves: car only, the pickup).
  const data={player,car,driving,target,played,collected:county.items.filter(d=>d.collected).map(d=>d.id),
   active:car.id,fleet:fleet.filter(s=>s!==car).map(slim),day:daycycle()?{time:Daycycle.time,days:Daycycle.days}:undefined};
@@ -59,7 +60,7 @@ function reset(load=false){
  freshFleet();
  county.restorePosts();
  driving=false;target=null;clock=played=wheel=notice=flash=hit=stashTimer=radarTimer=gridTimer=action=0;spawnTimer=3;lastStop=-9;
- Horde.reset();
+ Horde.reset();if(typeof Lake!=='undefined')Lake.clear();
  if(!load){v.snow.tiles.clear();v.snow.data.fill(0);v.snow.time=v.snow.next=0;v.snow.tex.needsUpdate=true;}
  for(let d of county.items)d.collected=false;
  if(load)try{
@@ -159,11 +160,13 @@ function enter(){
   Object.assign(car,{speed:0,vx:0,vz:0,spin:0,ax:0,ay:0,slip:0});driving=false;
   car.pitchV-=.35;sound.play('door',0,.5);pad.rumble(.12,50);
  }else{
-  if(player.hop||climb())return;
-  const door=county.doorAt(player.x,player.z);
+  if(player.hop||player.air)return;
+  if(county.up==null&&climb())return;
+  if((Climb.ladder()||county.up!=null&&Climb.above()>2.6)&&Climb.go())return;
+  const door=county.up==null&&county.doorAt(player.x,player.z);
   if(door){transitionDoor(door);return;}
-  const room=county.roomAt(player.x,player.z);if(room&&!room.hall)return;
-  const pick=reachable();
+  const room=indoors();if(room&&!room.hall)return;
+  const pick=county.up!=null&&Climb.above()>2.6?null:reachable();
   if(!pick&&Climb.go())return;
   if(!pick){say('Geh näher an ein Fahrzeug');return;}
   if(pick!==car)mount(pick);
@@ -428,9 +431,10 @@ caseLabel=function(){
  if(player.tower)return 'Hinunterklettern';
  if(player.hop)return '';
  if(county.up==null&&tower())return 'Turm besteigen';
- const door=county.doorAt(player.x,player.z);
- if(door)return county.roomAt(player.x,player.z)?'Haus verlassen':'Haus betreten';
- const s=reachable();
+ if(Climb.ladder())return Climb.ladder().label;
+ const door=county.up==null&&county.doorAt(player.x,player.z);
+ if(door)return indoors()?'Haus verlassen':'Haus betreten';
+ const s=county.up!=null&&Climb.above()>2.6?null:reachable();
  return !s?Climb.prompt():s.kind==='pickup'?'Einsteigen':'Einsteigen · '+spec(s).name;
 };
 // Friction coefficient of the ground and the class's tyre factor for it.
@@ -438,7 +442,7 @@ function grip(x,z,s=null){
  let mu,hard=true;
  if(bridge(x,z))mu=.95; // glazed deck
  else if(roadDist(x,z)<4.4)mu=1.25;
- else{hard=false;mu=seaDist(x,z)<18||bank(x,z)<4?.66:.84;} // frozen shore, packed snow
+ else{hard=false;mu=onIce(x,z)?.5:seaDist(x,z)<18||bank(x,z)<4?.66:.84;} // frozen shore, packed snow
  return s?mu*handling(s).grip[hard?0:1]:mu;
 }
 // Lateral tyre force over slip angle: linear, peak near .15 rad. The front
@@ -861,24 +865,26 @@ function controls(){
  const len=max(1,hypot(x,y));
  return {x:(x*cos(v.yaw)+y*sin(v.yaw))/len,z:(-x*sin(v.yaw)+y*cos(v.yaw))/len,analog:!keyboard};
 }
+// The room the player is in; none while up on its roof.
+const indoors=()=>county.up!=null&&!county.upRoom?undefined:county.roomAt(player.x,player.z);
 function dodge(){
- if(driving||Climb.go()||player.dash>0||player.rest>0)return;
+ if(driving||player.hop||player.air||player.dash>0||player.rest>0)return;
  const m=controls(),n=hypot(m.x,m.z);
  player.dodge=n<.2?{x:sin(player.yaw),z:cos(player.yaw)}:{x:m.x/n,z:m.z/n};
  player.dash=.215;player.inv=.42;player.rest=DODGE_COOL;sound.play('dodge');
 }
 function walk(dt){
  if(player.hop){Climb.fly(dt);return;}
- const up=county.up!=null;
+ const air=!!player.air,up=county.up!=null;player.land=max(0,(player.land||0)-dt);
  const dash=player.dash>0,m=dash?player.dodge:controls(),power=clamp(hypot(m.x,m.z));
- const onFloor=county.roomAt(player.x,player.z);
+ const onFloor=indoors();
  let sprint=m.analog?smooth(.72,1,power):Number(pressed.has('ShiftLeft'));
  if(onFloor)sprint=0; // no stamina: sprint as long as you like
  // Deep powder slows the next step (measured ahead, so trodden furrows are quick again).
  const ahead=Math.atan2(m.x,m.z),deep=onFloor||up||!power?0:v.snow.depthAt?.(player.x+sin(ahead)*.5,player.z+cos(ahead)*.5)||0;
  player.deep=mix(player.deep||0,deep,1-Math.exp(-dt*6));
- const rate=(dash?12:onFloor||up?3.5:mix(4.15,6.5,sprint))*(1-.55*smooth(.05,.6,player.deep));
- const blend=dash?1:1-Math.exp(-dt*(power>0?16:23));
+ const rate=(dash?12:onFloor?3.5:up&&!air?mix(3.5,5.6,sprint):mix(4.15,6.5,sprint))*(1-.55*smooth(.05,.6,player.deep));
+ const blend=dash?1:air?1-Math.exp(-dt*(power>0?2.6:.4)):1-Math.exp(-dt*(power>0?16:23));
  player.vx=mix(player.vx,m.x*rate,blend);
  player.vz=mix(player.vz,m.z*rate,blend);
  if(abs(player.vx)<.008)player.vx=0;
@@ -887,13 +893,15 @@ function walk(dt){
  if(player.tower&&county.perch){
   const q=county.perch;
   player.x=clamp(player.x+player.vx*dt,q.x-q.r,q.x+q.r);player.z=clamp(player.z+player.vz*dt,q.z-q.r,q.z+q.r);
- }else if(up)Climb.walk(player.vx*dt,player.vz*dt);
+ }else if(air)Climb.glide(player.vx*dt,player.vz*dt,dt);
+ else if(up)Climb.walk(player.vx*dt,player.vz*dt);
  else county.move(player,player.vx*dt,player.vz*dt);
  if(!player.tower&&!up&&nearCar(player.x,player.z)){
   if(!nearCar(ox,player.z))player.x=ox;
   else if(!nearCar(player.x,oz))player.z=oz;
   else{player.x=ox;player.z=oz;}
  }
+ if(player.hop)return;
  const dx=player.x-ox,dz=player.z-oz,ds=hypot(dx,dz),pace=min(6.5,ds/dt);
  if(dx===0)player.vx=0;
  if(dz===0)player.vz=0;
@@ -907,7 +915,7 @@ function walk(dt){
   const old=player.phase;
   player.phase+=Math.PI*ds/Actors.stepLength(pace);
   const step=floor(player.phase/Math.PI);
-  if(floor(old/Math.PI)!==step){
+  if(floor(old/Math.PI)!==step&&!player.air){
    const lead=Actors.footLead(pace),offset=step%2?-.11:.11;
    const facing=cos(angle-player.yaw)<0?angle+Math.PI:angle;
    const fx=player.x+offset*cos(facing)+lead*sin(angle),fz=player.z-offset*sin(facing)+lead*cos(angle);
@@ -919,7 +927,7 @@ function walk(dt){
    }
   }
  }
- if(!!onFloor!==!!county.roomAt(player.x,player.z))sound.play('door',0,.75);
+ if(!!onFloor!==!!indoors())sound.play('door',0,.75);
  county.reveal(player.x,player.z,false);
  if(player.x<WORLD.x0+.3||player.z<WORLD.z0+.3||player.z>WORLD.z1-.3)say('Grenze von Oak County');
 }
@@ -992,7 +1000,7 @@ function discover(p){
 // A new morning: the count goes up and so does the crowd.
 function newDay(){
  const d=dayCount();if(d<=dawn)return;
- dawn=d;say('Tag '+(d+1)+' · Es werden mehr',3.4);sound.play('distant',0,.7);save();
+ dawn=d;say('Tag '+(d+1)+' · Mehr Schnee, mehr Infizierte',3.4);sound.play('distant',0,.7);save();
 }
 // ── Line of sight of the camera ─────────────────────────────────────────────
 // Zombies appear and are recycled only off screen. The orthographic camera
@@ -1102,7 +1110,7 @@ function fire(){
  }
 
  // From the lookout the shot clears its own railing and the undergrowth.
- for(let d=player.tower?range:.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)&&!(up&&Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,county.walkY(victim.x,victim.z)+1.1,d/range):eye-.1*d))){range=d;victim=null;break;}
+ for(let d=player.tower?range:.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)&&!(up&&(d<9&&abs(Climb.surface(player.x+u*d,player.z+w*d)-county.up)<1.3||Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,county.walkY(victim.x,victim.z)+1.1,d/range):eye-.1*d)))){range=d;victim=null;break;}
  if(victim){
   const heavy=Horde.TYPES[victim.kind]?.heavy||0;
   sound.play('hit');victim.stagger=heavy?.07:.17;wake(victim);Materials.hit(victim.m);
@@ -1224,7 +1232,7 @@ function hostiles(dt){
     if(abs(car.speed)>3.2){runOver(e);continue;}
     const len=max(.01,d);county.move(e,(e.x-p.x)*dt*3/len,(e.z-p.z)*dt*3/len);
    }
-  }else if(d<(county.up!=null?1.75:1.38)&&!player.tower&&e.cool<0&&player.inv<=0&&(county.up!=null?Climb.above()<1.75:county.clearPath(e,player))){
+  }else if(d<(county.up!=null&&!player.air?1.75:1.38)&&!player.tower&&e.cool<0&&player.inv<=0&&(player.air?Climb.above()<.55&&county.clearPath(e,player):county.up!=null?Climb.above()<1.75:county.clearPath(e,player))){
    pad.rumble(.83,180);
    e.cool=1.4;player.inv=.65;player.hp=max(0,player.hp-K.bite);player.calm=0;hit=.39;action=played;sound.play('hurt');
    if(!player.hp){dialog('dead');sound.play('loss');return;}
@@ -1246,12 +1254,12 @@ function hostiles(dt){
 function collect(){
  if(driving||player.tower)return;
  for(const g of county.gifts||[]){
-  if(player.gifts.includes(g.id)||dist(player,g)>1.6||county.roomAt(player.x,player.z)!==g.home)continue;
+  if(player.gifts.includes(g.id)||dist(player,g)>1.6||indoors()!==g.home)continue;
   player.gifts.push(g.id);player.mag=magSize();player.reload=0;player.hp=100;
   say(g.text,4);sound.play('win',0,.7);pad.rumble?.(.5,200);save();
  }
  for(let d of county.items){
-  if(!d.collected&&dist(player,d)<1.72&&(!d.home||county.roomAt(player.x,player.z)===d.home)&&county.clearPath(player,d)){
+  if(!d.collected&&dist(player,d)<1.72&&abs(county.standY(player.x,player.z)-d.y)<1.9&&(!d.home||indoors()===d.home)&&(d.roof||county.clearPath(player,d))){
    d.collected=true;player.found++;
    const gain=min(HEAL,100-player.hp);player.hp=min(100,player.hp+HEAL);
    say((gain>=1?'+'+Math.round(gain)+' Gesundheit · ':'')+'Kiste '+player.found+' / '+county.items.length);sound.play('pickup');save();
@@ -1291,7 +1299,7 @@ function tick(dt){
  }
  hostiles(dt);
  Ragdoll.car(car.x,car.z,car.yaw,car.vx||0,car.vz||0,spec(car));Ragdoll.step(dt);Shards.step(dt);
- coast(dt);tumble(dt);
+ coast(dt);tumble(dt);if(typeof Lake!=='undefined')Lake.step(dt);
  if(target&&dist(focus(),target)<5){target=null;say('Ziel erreicht');}
  if(stashTimer>4){stashTimer=0;save();}
 }
@@ -1346,10 +1354,11 @@ function bind(){
  if(code==='KeyN'&&daycycle()&&(mode==='play'||mode==='ready')){Daycycle.set((Daycycle.time+(e.shiftKey?23:1))%24);say(clockText());climate()?.update(Daycycle.days*24+Daycycle.time,0);if(climate())Climate.rush=4;return;}
  // B turns to the next weather.
  if(code==='KeyB'&&climate()&&(mode==='play'||mode==='ready')){Climate.next(Daycycle.days*24+Daycycle.time);sky=Climate.held;say('Wetter: '+Climate.STATES[sky].label);return;}
-  if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowUp','ArrowDown','ArrowRight','KeyF','Space','ShiftLeft','KeyE'].includes(code)||!begin())return;
+  if(!['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowUp','ArrowDown','ArrowRight','KeyF','Space','ShiftLeft','KeyE','KeyQ'].includes(code)||!begin())return;
   e.preventDefault();pressed.add(code);
   if(code==='KeyE')enter();
-  if(code==='Space')dodge();
+  if(code==='Space'&&!e.repeat){if(!driving)Climb.press();}
+  if(code==='KeyQ')dodge();
  });
  window.addEventListener('keyup',e=>pressed.delete(e.code));
  const field=$('field');
@@ -1397,6 +1406,7 @@ function bind(){
  }
  $('light').onclick=toggleLight;$('enter').onclick=enter;$('camera').onclick=changeZoom;
  if($('evade'))$('evade').onpointerdown=()=>{if(begin())dodge();};
+ if($('jump')){$('jump').onpointerdown=()=>{if(begin()){sticks.jump=true;Climb.press();}};$('jump').onpointerup=$('jump').onpointercancel=()=>{sticks.jump=false;};}
  if($('reload'))$('reload').onpointerdown=e=>{e.preventDefault?.();if(begin())reload();};
  $('sound').onclick=()=>{
   sound.setMuted(!sound.muted);$('sound').querySelector('use').setAttribute('href',sound.muted?'#soundOff':'#soundOn');
@@ -1488,7 +1498,7 @@ function redraw(dt,snap=false){
  // Reload pose: the rifle dips and comes back up over the reload.
  const loading=player.reload>0?sin(Math.PI*clamp(1-player.reload/reloadTime())):0;
  v.hero.userData.animate(player.phase,player.run,flash>0?1:0,loading,
-  {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace,climb:player.hop?{k:player.hop.t/player.hop.T,pull:player.hop.pull}:null});
+  {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace,climb:player.hop?.ladder?{k:.3+.12*sin(player.hop.t*9),pull:true}:player.hop?{k:player.hop.t/player.hop.T,pull:player.hop.pull}:player.air?{k:.5*clamp(player.air.t/.16)*(player.air.vy<-2.5?.62:1)}:player.land>0?{k:.24*player.land/.16}:null});
  v.lampOn=player.light&&!driving;
  v.settle(v.truck,car.x,car.z,car.yaw,true);
  // A snowed-in car sheds its load once it gets going.
@@ -1508,7 +1518,7 @@ function redraw(dt,snap=false){
  Ragdoll.sync();Shards.sync();county.topple(dt);
  showSupplies();Gore.update(dt,focus());
  v.torch.intensity=max(0,flash)*85;if(activeShot)activeShot.visible=flash>.019;
- sound.setIndoors?.(!driving&&!!county.roomAt(player.x,player.z));
+ sound.setIndoors?.(!driving&&!!indoors());
  engine.update(car.speed,driving,clamp(1-waterDist(focus().x,focus().z)/26));
  v.paint(focus(),car,dt,clock,driving,snap);hud(snap);
 }

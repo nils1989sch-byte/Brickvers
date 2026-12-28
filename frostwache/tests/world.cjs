@@ -7,7 +7,7 @@ const nodes={},g={document:{querySelector:mock,getElementById:id=>nodes[id]??=mo
  Daycycle:{time:12,days:0,set(h){this.time=h}}};
 g.window=g;const context=vm.createContext(g);
 const t0=Date.now();
-for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','horde','gore','climb','play'])
+for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','horde','gore','lake','climb','play'])
  vm.runInContext(fs.readFileSync(require.resolve('../game/world/'+n+'.js'),'utf8').replace(/boot\(\);\s*$/,''),context,{filename:n+'.js'});
 vm.runInContext(`
 // 1. Roads: gentle enough to drive, never in the water, all one network.
@@ -52,7 +52,7 @@ assert(county.jamCars>250);
 // 3. Landmarks stand clear of the lanes; every home has its door free.
 assert.equal(county.halls.length,2);assert.equal(county.perches.length,1);
 for(const h of county.houses)assert(roadDist(h.x,h.z)>9,'house on the road at '+[h.x,h.z]);
-assert(county.items.every((d,i)=>d.id===i&&county.valid(d.x,d.z,.33)),'supplies free');
+assert(county.items.every((d,i)=>d.id===i&&(d.roof||county.valid(d.x,d.z,.33))),'supplies free');
 const far=county.items.filter(d=>d.x<-600||abs(d.z)>600).length;assert(far>60,'supplies in the new land '+far);
 // 4. Pressure rises by the day and is capped.
 v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene,spray(){},paint(){},torch:new T.PointLight(),snow:{tiles:new Map(),data:[],tex:{},stamp(){}}};

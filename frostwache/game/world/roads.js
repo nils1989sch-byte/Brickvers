@@ -180,6 +180,8 @@ const Roads=(()=>{
  // Forest tracks: up to the fire lookout, and one that ends in the trees.
  add('Lookout Trail',2,[[-250,740],[-262,820,45],[-205,872,45],[-236,930]],{from:R9});
  add('Hunter Trail',2,[[-1045,-305],[-1140,-330,55],[-1185,-450,70],[-1110,-560,60],[-1158,-640]],{from:I95});
+ add('Lake Track',2,[[-1200,622],[-1252,628,20],[-1274,640]],{from:'Lake Road'});
+ add('Rail Track',2,[[-1240,-70],[-1268,-62,20],[-1304,-52]],{from:'West Loop'});
  interchange();cutSegments();
  area(-720,-379,55,34.5); // mall car park
  area(-720,-434,33,21);   // mall floor

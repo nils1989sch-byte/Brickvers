@@ -200,7 +200,8 @@ var Autos=(()=>{
     o.position.set(c.x,c.y,c.z);o.rotation.set(c.pitch,c.yaw,c.roll);o.updateMatrix();
     const i=t.body.count++;t.shell.count++;t.body.setMatrixAt(i,o.matrix);t.shell.setMatrixAt(i,o.matrix);
     if(c.tint==null)t.body.instanceColor.setXYZ(i,-1,-1,-1);else{col.set(c.tint);t.body.instanceColor.setXYZ(i,col.r,col.g,col.b);}
-    if(c.snow>.12){const m=t.caps[c.snow>.75?1:0];m.setMatrixAt(m.count++,o.matrix);}
+    const lie=c.snow+(typeof freshSnow!=='undefined'?freshSnow*1.4:0);
+    if(lie>.12&&!(Math.abs(c.roll)>1)){const m=t.caps[lie>.75?1:0];m.setMatrixAt(m.count++,o.matrix);}
    }
    for(const m of this.meshes){m.visible=m.count>0;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
   }

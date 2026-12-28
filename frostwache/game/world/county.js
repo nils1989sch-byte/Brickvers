@@ -81,7 +81,7 @@ const _postAxis=new T.Vector3(),_postUp=new T.Vector3(0,1,0),_postYaw=new T.Quat
 class County{
  constructor(scene,low){
   this.scene=scene;this.low=low;this.blocks=new Map();this.meshes=[];this.items=[];this.homes=[];this.lamps=[];this.posts=[];this.batch=[];
-  this.tops=new Map();this.up=null;
+  this.tops=new Map();this.roofs=[];this.ladders=[];this.up=null;
   this.lot=typeof Autos!=='undefined'&&Autos.on?new Autos.Lot(scene,low):null;
   if(this.lot)this.lot.onAdd=q=>this.top({x:q.x,z:q.z,yaw:q.yaw,hl:Autos.D[q.name].hl,hw:Autos.D[q.name].hw,name:q.name,y:q.y,pitch:q.pitch});
   this.loose=[];this.looseCells=new Map();this.looseParts=new Map();
@@ -170,6 +170,7 @@ class County{
   this.scenes();
   this.dress();
   this.jam();
+  this.outposts();
   // From here on vehicles also stop at porches: with the yard fences
   // knockable a nose could otherwise wedge into the gap between the steps.
   // (Not during dress(), so every placement stays where it was.)
@@ -192,7 +193,7 @@ class County{
   const choose=a=>a[floor(rnd()*a.length)];
   const loot=this.items.filter(d=>!d.home);
   const free=(x,z,r,road=6.9,item=2.1)=>{
-   if(!land(x,z)||roadDist(x,z)<road||seaDist(x,z)<7||bank(x,z)<3)return false;
+   if(!land(x,z)||roadDist(x,z)<road||seaDist(x,z)<7||bank(x,z)<3||x<-1240&&this.onSite(x,z))return false;
    // Keep the spawn clear so the pickup can turn freely at the start.
    if(hypot(x-1.1,z-.48)<20+r)return false;
    for(const h of this.houses){
@@ -258,6 +259,7 @@ class County{
 
   // Yards: driveways with snowed-in cars, bins, backyard clutter, shrubs.
   const smoke=this.wreckSmoke?[this.wreckSmoke]:[];
+  smoke.push([-1326,ground(-1326,-52)+1.2,-52,.6,2.4],[-1323,ground(-1323,-47)+1.6,-47,.1,2.4]); // burning tank car (outposts)
   for(const [index,h] of this.houses.entries()){
    const {x,z,sign}=h,W=(u,v)=>[x+sign*u,z+sign*v],face=sign>0?0:Math.PI;
    const farm=index>=36&&index<36+farms.length,side=rnd()<.5?-1:1;
@@ -444,6 +446,7 @@ class County{
   this.props=yard.tris;
  }
  onSite(x,z){
+  if(x<-1240){const l=lakeDist(x,z);if(l<4&&hypot(x-LAKE.ix,z-LAKE.iz)>LAKE.ir+1||railAt(x,z).d<5||abs(x+1317)<19&&z>-84&&z<6)return true;}
   return sites.some(s=>s.id!=='town'&&abs(x-s.x)<s.hw+1&&abs(z-s.z)<s.hd+1)||this.townLots?.some(([a,b,w,d])=>abs(x-a)<w&&abs(z-b)<d);
  }
  nearFarm(x,z,r){return farms.some(([a,b])=>abs(x-a)<r&&abs(b-z)<r)}
@@ -593,9 +596,10 @@ class County{
  reveal(x,z,driving){
   const old=this.openHouse;
   let next=null;
+  const aloft=this.up!=null&&!this.upRoom; // standing on the roof, not inside
   // Cars may roll into a hall (the mall), never into a home.
   if(driving)next=this.halls.find(h=>abs(h.x-x)<h.hw&&abs(h.z-z)<h.hd)||null;
-  else{
+  else if(!aloft){
    next=this.roomAt(x,z);
    const p=this.porchAt(x,z);
    if(p&&abs(p.x-x)<1.95&&abs(p.z-z)<(old===p?5.83:5.35))next=p;
@@ -762,7 +766,7 @@ class County{
   const grassRadius=min(radius,hypot(w+6,(h+6)*1.732)+3),cells=Math.ceil(grassRadius/3);
   for(let i=-cells;i<=cells;i++)for(let j=-cells;j<=cells;j++){
    const cx=(floor(x/3)+i)*3,cz=(floor(z/3)+j)*3;
-   if(hypot(cx+1.5-x,cz+1.5-z)>grassRadius||seaDist(cx,cz)<8||bank(cx,cz)<-.8)continue;
+   if(hypot(cx+1.5-x,cz+1.5-z)>grassRadius||seaDist(cx,cz)<8||bank(cx,cz)<-.8||onIce(cx,cz)||cx<-1285&&railAt(cx,cz).d<3.4)continue;
    const cy=ground(cx+1.5,cz+1.5);
    if(!inView(cx+1.5,cy,cz+1.5,8))continue;
    const dx=cx+1.5-x,dz=cz+1.5-z;

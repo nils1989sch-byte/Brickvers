@@ -395,7 +395,7 @@ class Vista{
   this.sun.position.copy(anchor).addScaledVector(dir,69.4);
   // Orthographic ISO: equal foreshortening on X, Y, Z. Only the scale can change.
   const c=this.camera,k=snap?1:1-Math.exp(-dt*11);
-  const desired=(innerWidth<innerHeight?25.5:19.5)*this.zoom*(driving?1.19:room&&!room.hall?.69:room?.86:1)*(this.county.perch?1.75:1);
+  const desired=(innerWidth<innerHeight?25.5:19.5)*this.zoom*(driving?1.19:room&&!room.hall?.69:room?.86:1)*(this.county.perch?1.75:this.county.up!=null&&!this.county.upRoom&&y-ground(x,z)>3?1.18:1);
   this.frameHeight=mix(this.frameHeight,desired,k);this.frameCamera();
   const focus=this.focusPoint.set(x,y+.83,z);
   if(room&&!room.hall)focus.lerp(this.roomPoint.set(room.x,room.floor+.82,room.z),.64);
@@ -429,6 +429,8 @@ class Vista{
   Materials.frame(dt,time,this,x,z);
   // Warning lights of the staged scenes: phase 0 and .5 alternate, 2 stays on.
   for(const [m,p] of this.county.blinkers||[])m.visible=p>1||(time*1.7+p)%1<.5;
+  // The winter deepens: fresh snow follows from the time played alone.
+  setFreshSnow(snowfallBy(Daycycle.days*24+Daycycle.time));
   this.beams.update(x,z,time,this.localLights,this.land.uniforms.randMap.value);
   this.flakes.update(this,time,!!this.gpu);
   this.atmosphere.draw(this,time);

@@ -66,7 +66,8 @@ Maus                    Zielen
 Linke Maustaste         Feuern, für Dauerfeuer gedrückt halten
 F gedrückt halten       Automatisch auf nahe Infizierte feuern
 R                       Nachladen (leer: automatisch)
-Leertaste               Ausweichen, vor Hindernissen klettern
+Leertaste               Springen, vor Hindernissen klettern
+Q                       Ausweichen
 E                       Haustür, Fahrzeug oder Kletterstelle benutzen
 T                       Taschenlampe ein- und ausschalten
 W und S im Pickup       Beschleunigen oder bremsen und rückwärtsfahren
@@ -95,6 +96,7 @@ R2                      Feuern
 L1                      Taschenlampe
 Kreuz                   Haustür oder Pickup benutzen, im Menü bestätigen
 Kreis                   Ausweichen, im Menü zurück
+Dreieck                 Springen und klettern
 Quadrat                 Nachladen
 Steuerkreuz hoch        Karte öffnen
 Steuerkreuz runter      Zoom ändern
@@ -112,14 +114,22 @@ des rechten Steuerknüppels gedrückt, um automatisch auf nahe Infizierte
 zu feuern. Tippe auf das Radar, um die Karte zu öffnen. Im Pickup lenkst
 du links und bedienst rechts Gas und Bremse.
 
-Klettern
+Springen und Klettern
 
-Stell dich vor einen Zaun, eine Leitplanke, ein Auto oder einen Bus und
-drücke die Leertaste (Controller: Kreis, Touch: Ausweichen-Taste). Du
+Leertaste springt, länger gedrückt etwas höher. Stell dich vor einen Zaun, eine Leitplanke, ein Auto oder einen Bus und
+drücke die Leertaste (Controller: Dreieck, Touch: Pfeil nach oben). Du
 steigst über Zäune, kletterst auf Autos und ziehst dich an Bussen und
-Lastwagen hoch. Von Dach zu Dach springst du mit der Leertaste oder
-läufst einfach über die Kante. Auf Autos erreichen dich die Infizierten
+Lastwagen hoch. Von Autodach zu Autodach springst du mit der Leertaste
+oder läufst einfach über die Kante. Auf Autos erreichen dich die Infizierten
 noch, auf Bussen und Lastwagen nicht.
+
+An den Läden in Millbrook und am Einkaufszentrum lehnen Leitern. Mit E
+steigst du auf das flache Dach. Dort liegen Vorräte. Herunter kommst du
+über die Leiter oder mit einem Sprung.
+
+Im Westen liegen Moose Lake und das Zugunglück. Das Eis trägt dich und
+das Schneemobil. Mit dem Auto musst du in Bewegung bleiben, sonst bricht
+es ein. Von Tag zu Tag liegt mehr Schnee.
 
 Unterwegs findest du neue Szenen: einen umgekippten Krankenwagen
 westlich von Pinebrook, eine Polizeisperre, eine Wagenburg, einen

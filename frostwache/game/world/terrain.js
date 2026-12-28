@@ -20,7 +20,9 @@ const bridge=(x,z)=>{
  return false;
 };
 const waterDist=(x,z)=>min(seaDist(x,z),bank(x,z));
-const land=(x,z)=>z>WORLD.z0&&z<WORLD.z1&&x>WORLD.x0&&(waterDist(x,z)>.65||bridge(x,z));
+// Holes in the lake ice {x,z,r}, made by lake.js.
+const iceHoles=[];
+const land=(x,z)=>!(x<-1240&&iceHoles.some(h=>hypot(h.x-x,h.z-z)<h.r))&&z>WORLD.z0&&z<WORLD.z1&&x>WORLD.x0&&(waterDist(x,z)>.65||bridge(x,z));
 function naturalY(x,z){
  const coast=seaDist(x,z),side=bank(x,z);
  const rural=smooth(80,210,max(abs(x),abs(z)*1.6));
@@ -50,8 +52,47 @@ const sites=[
 ];
 for(const s of sites)s.y=naturalY(s.x,s.z)+(s.rise||0);
 const site=id=>sites.find(s=>s.id===id);
+// Moose Lake: a wobbly ellipse of thick ice with a small wooded island.
+// lakeDist is roughly the distance to the shore in metres, negative on the
+// ice. The same formula stands in the ground shader (lakeAt).
+const LAKE={x:-1340,z:622,rx:62,rz:92,ix:-1348,iz:648,ir:9};
+LAKE.y=Math.min(...[0,1,2,3,4,5,6,7].map(i=>naturalY(LAKE.x+cos(i*TAU/8)*LAKE.rx,LAKE.z+sin(i*TAU/8)*LAKE.rz)))+1.2;
+function lakeDist(x,z){
+ const u=(x-LAKE.x)/LAKE.rx,w=(z-LAKE.z)/LAKE.rz;
+ if(abs(u)>1.8||abs(w)>1.8)return 60;
+ const r=hypot(u,w),a=Math.atan2(w,u),d=(r-1-.07*sin(3*a+.6)-.045*sin(5*a+2))*LAKE.rx;
+ return max(d,LAKE.ir-hypot(x-LAKE.ix,z-LAKE.iz));
+}
+const onIce=(x,z)=>x<-1240&&lakeDist(x,z)<-.6;
+// The old logging railway: in from the northern edge, out to the west.
+// Points every 4 m with the height of the levelled track bed.
+const RAIL=(()=>{
+ const P=[[-1336,-1060],[-1336,-900],[-1338,-700],[-1328,-500],[-1318,-300],[-1318,-120],[-1320,40],[-1336,180],[-1376,290],[-1450,370]],out=[];
+ for(let i=0;i+1<P.length;i++){
+  const a=P[max(0,i-1)],b=P[i],c=P[i+1],d=P[min(P.length-1,i+2)],n=Math.round(hypot(c[0]-b[0],c[1]-b[1])/4);
+  for(let k=0;k<n;k++){const t=k/n,q=j=>.5*(2*b[j]+(c[j]-a[j])*t+(2*a[j]-5*b[j]+4*c[j]-d[j])*t*t+(3*b[j]-a[j]-3*c[j]+d[j])*t*t*t);out.push({x:q(0),z:q(1)});}
+ }
+ const raw=out.map(p=>naturalY(p.x,p.z));
+ out.forEach((p,i)=>{let s=0,c=0;for(let k=-14;k<=14;k++)if(raw[i+k]!==undefined){s+=raw[i+k];c++;}p.y=s/c+.45;const q=out[min(out.length-1,i+1)],o=out[max(0,i-1)];p.yaw=Math.atan2(q.x-o.x,q.z-o.z);});
+ return out;
+})();
+// Nearest point of the railway: {d, y, i} (d = 99 when far away).
+function railAt(x,z){
+ if(x>-1285)return {d:99};
+ let best={d:99};
+ for(let i=max(0,floor((z+1060)/4.6)-24);i<min(RAIL.length-1,floor((z+1060)/4)+30);i++){
+  const a=RAIL[i],b=RAIL[i+1],dx=b.x-a.x,dz=b.z-a.z,t=clamp(((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz)),d=hypot(x-a.x-dx*t,z-a.z-dz*t);
+  if(d<best.d)best={d,y:mix(a.y,b.y,t),i:i+t};
+ }
+ return best;
+}
 function baseY(x,z){
  let h=naturalY(x,z)+Roads.rise(x,z);
+ if(x<-1240){
+  const l=lakeDist(x,z);
+  if(l<26)h=hypot(x-LAKE.ix,z-LAKE.iz)<LAKE.ir+1?LAKE.y+1.5*smooth(0,5,l):mix(LAKE.y,h,smooth(0,26,l));
+  const r=railAt(x,z);if(r.d<13)h=mix(r.y,h,smooth(2.1,13,r.d));
+ }
  if(x<-180)for(const s of sites){
   const q=max(abs(x-s.x)-s.hw,abs(z-s.z)-s.hd);
   if(q<s.blend)h=mix(s.y,h,smooth(0,s.blend,q));
@@ -113,14 +154,23 @@ function snowBaseData(){
   let yard=1;
   for(const lot of lots){const q=max(abs(x-lot[0]),abs(z-lot[1]));if(q<18)yard=min(yard,mix(.3,1,smooth(8,18,q)));}
   if(x<-150)for(const s of sites){const q=max(abs(x-s.x)-s.hw,abs(z-s.z)-s.hd);if(q<20)yard=min(yard,mix(s.snow,1,smooth(0,20,q)));}
+  if(x<-1240){yard=min(yard,mix(.1,1,smooth(-5,7,lakeDist(x,z))),mix(.3,1,smooth(2,12,railAt(x,z).d)));}
   const hollow=m[k]-h[k],swell=valueNoise(x/83+3.3,z/83+1.9,2);
   const base=clamp(.15+.36*smooth(.05,1.1,hollow)-.12*smooth(.1,.9,-hollow),0,.6);
   const amp=shore*town*yard;
   out[k*4]=Math.round(base*amp/BASE_SCALE*255);
+  out[k*4+2]=Math.round(amp*255);
   out[k*4+1]=Math.round(.34*(.4+.9*swell)*amp/BASE_SCALE*255);
  }
  return snowBase=out;
 }
+// The winter goes on: every day lays more snow over the county. freshSnow is
+// the depth in metres that has fallen since the first morning, applied on open
+// ground through the B channel of the base map (yards, shores and ice keep less).
+let freshSnow=0;
+const freshUniform={value:0};
+const snowfallBy=hours=>.62*(1-Math.exp(-max(0,hours-12)/76));
+function setFreshSnow(m){freshSnow=freshUniform.value=m;}
 function driftDepth(x,z){
  const b=snowBaseData(),q=(x-BASE_X)/4,r=(z-BASE_Z)/4,i=floor(q),j=floor(r),n=BASE_N;
  if(i<0||j<0||i>=n-1||j>=n-1)return 0;
@@ -128,13 +178,13 @@ function driftDepth(x,z){
  let u=q-i,w=r-j;u=u*u*(3-2*u);w=w*w*(3-2*w);
  const k=(j*n+i)*4,s=n*4;
  const at=c=>mix(mix(b[k+c],b[k+4+c],u),mix(b[k+s+c],b[k+s+4+c],u),w)*(BASE_SCALE/255);
- const base=at(0),dunes=at(1);
- if(!(base+dunes))return 0;
+ const base=at(0),dunes=at(1),fresh=freshSnow?at(2)/BASE_SCALE*freshSnow:0;
+ if(!(base+dunes+fresh))return 0;
  // Crests run across the wind: short wavelength along it, long across it.
  const a=x*WIND_X+z*WIND_Z,c=z*WIND_X-x*WIND_Z;
  const wa=valueNoise(x/31+7.1,z/31-2.3,0)-.5,wc=valueNoise(x/31+7.1,z/31-2.3,1)-.5;
  const dune=valueNoise((a+wa*22)/13,(c+wc*30)/41,3);
- return min(.74,base+dunes*smooth(.32,.86,dune))*open;
+ return (min(.74,base+dunes*smooth(.32,.86,dune))+fresh)*open;
 }
 // ---------- Plough berms ----------
 // The snow the ploughs threw onto the curbs is part of the same deformable
@@ -183,6 +233,7 @@ function bermShape(h,g,b,lump,wander,d){
 // Named places [name, x, z, radius]; the map labels and the crowd use them too.
 const places=[
  ['Pine Ridge Mall',-720,-400,82],['Millbrook',-756,426,140],['Lookout Hill',-236,940,75],
+ ['Moose Lake',-1340,622,104],['Train Wreck',-1312,-40,78],
  ['Old Cemetery',-1096,745,75],['Hunter Woods',-1180,-560,170],['Crash Site',-480,-762,60]
 ];
 // Smaller scenes named on arrival only (places.js fills them in).
@@ -339,7 +390,7 @@ class Snowpack{
  cover(x,z){
   let d=driftDepth(x,z);
   const k=this.contacts?.sample(x,z);
-  if(k)d=min(.85,d*(1-k[1])+k[2]*.45*smooth(5.4,12,roadDist(x,z))*smooth(10,26,seaDist(x,z))*smooth(1.5,10,bank(x,z)));
+  if(k)d=min(.85+freshSnow,d*(1-k[1])+k[2]*.45*smooth(5.4,12,roadDist(x,z))*smooth(10,26,seaDist(x,z))*smooth(1.5,10,bank(x,z)));
   // Plough banks stand on top; snow cleared around posts and walls dents them.
   const b=bermDepth(x,z);
   return b?d+b*(1-.7*(k?k[1]:0)):d;
@@ -493,7 +544,7 @@ function makeTerrain(scene,snow,low){
   coverMap:{value:coverMap},latticeMap:{value:latticeMap},bermMap:{value:bermMap},
   packMap:{value:snow.tex},packOrigin:{value:snow.origin},elevation:{value:elevation},randMap:{value:noise},
   lightsPos:{value:Array.from({length:6},()=>new T.Vector3(-1200,0,-1200))},
-  autoPos:{value:new T.Vector4()},focusPos:{value:new T.Vector2()},elapsed:{value:0},dayExposure:{value:1}
+  autoPos:{value:new T.Vector4()},focusPos:{value:new T.Vector2()},elapsed:{value:0},dayExposure:{value:1},freshSnow:freshUniform
  };
  const shared=`
  uniform sampler2D elevation,randMap,packMap;
@@ -503,6 +554,7 @@ function makeTerrain(scene,snow,low){
  uniform float elapsed,dayExposure;
  vec4 landData(vec2 p){return texture2D(elevation,(p-vec2(${WORLD.fx-.5},${WORLD.fz-.5}))/${WORLD.size}.0);}
  float levelAt(vec4 e){return dot(e.rg,vec2(256.,1.))*255./2048.-3.;}
+ uniform float freshSnow;
  float grain(vec2 p){return texture2D(randMap,p/256.).r;}
 ${Roads.glsl}
  vec4 packState(vec2 p){
@@ -534,17 +586,31 @@ ${Roads.glsl}
   float H=m.r*${BERM_MAX.toFixed(2)}*(.68+.62*lump),c=4.+m.g*6.+(wander-.5)*.7,w=(.8+m.b*1.2)*1.55;
   return H*smoothstep(max(4.5,c-1.1-.3*H),c-.12,d)*(1.-smoothstep(c+.1,c+w,d));
  }
+ // Distance to the nearest border between irregular plates.
+ float plates(vec2 q){
+  vec2 i=floor(q),f=q-i,near=vec2(9.);float best=9.,edge=9.;vec2 at[9];
+  for(int k=0;k<9;k++){vec2 c=vec2(float(k%3)-1.,float(k/3)-1.),h=i+c;vec2 r=c+fract(sin(vec2(dot(h,vec2(127.1,311.7)),dot(h,vec2(269.5,183.3))))*43758.5453)-f;at[k]=r;float d=dot(r,r);if(d<best){best=d;near=r;}}
+  for(int k=0;k<9;k++){vec2 e=at[k]-near;if(dot(e,e)>.0001)edge=min(edge,dot((at[k]+near)*.5,normalize(e)));}
+  return edge;
+ }
+ // Mirror of lakeDist() in JS, negative on the ice of Moose Lake.
+ float lakeAt(vec2 p){
+  vec2 q=(p-vec2(${LAKE.x}.,${LAKE.z}.))/vec2(${LAKE.rx}.,${LAKE.rz}.);
+  if(max(abs(q.x),abs(q.y))>1.8)return 60.;
+  float a=atan(q.y,q.x);
+  return max((length(q)-1.-.07*sin(3.*a+.6)-.045*sin(5.*a+2.))*${LAKE.rx}.,${LAKE.ir}.-length(p-vec2(${LAKE.ix}.,${LAKE.iz}.)));
+ }
  // Mirror of driftDepth() and Snowpack.cover() in JS: loose snow above ground.
  float snowDepth(vec2 p,vec4 e,float d){
   vec2 q=(p-vec2(${BASE_X}.,${BASE_Z}.))/4.;vec2 i=floor(q),f=q-i;f=f*f*(3.-2.*f);
-  vec2 b=texture2D(coverMap,(i+f+.5)/${BASE_N}.).rg*${BASE_SCALE};
+  vec3 b=texture2D(coverMap,(i+f+.5)/${BASE_N}.).rgb*vec3(vec2(${BASE_SCALE}),freshSnow);
   float a=dot(p,vec2(${WIND_X},${WIND_Z})),c=dot(p,vec2(-${WIND_Z},${WIND_X}));
   vec2 w=lattice4(p/31.+vec2(7.1,-2.3)).rg-.5;
   float dune=lattice4(vec2((a+w.x*22.)/13.,(c+w.y*30.)/41.)).a;
-  float D=min(.74,b.r+b.g*smoothstep(.32,.86,dune))*smoothstep(5.4,15.,d);
+  float D=(min(.74,b.r+b.g*smoothstep(.32,.86,dune))+b.b)*smoothstep(5.4,15.,d);
   vec4 k=contactState(p);
   float sea=e.b*72.-18.,bank=e.a*72.-18.;
-  return min(.85,D*(1.-k.g)+k.b*.45*smoothstep(5.4,12.,d)*smoothstep(10.,26.,sea)*smoothstep(1.5,10.,bank))+bermDepth(p,d)*(1.-.7*k.g);
+  return min(.85+freshSnow,D*(1.-k.g)+k.b*.45*smoothstep(5.4,12.,d)*smoothstep(10.,26.,sea)*smoothstep(1.5,10.,bank))+bermDepth(p,d)*(1.-.7*k.g);
  }
  `;
  const mat=new T.MeshPhongMaterial({color:0xffffff,specular:0x0b111a,shininess:48});
@@ -562,6 +628,7 @@ ${Roads.glsl}
     float d=road(p);
     float ridge=(1.-smoothstep(0.,1.15,abs(d-5.04)))*.28;
     float mounds=(grain(p*.49)-.5)*.24+(grain(p*2.7)-.5)*.063;
+    mounds*=.12+.88*smoothstep(-2.,3.,lakeAt(p));
     vec4 state=packState(p);
     // Drifted powder on top. Ruts push it away down to the packed floor,
     // the displaced snow bulges up as a soft rim in deep snow.
@@ -667,6 +734,11 @@ ${Roads.glsl}
     float asphalt=(1.-smoothstep(4.01,4.41,d+snowNoise*.27))*smoothstep(1.2,3.2,bankD);
     // Snowed-in median between the carriageways.
     if(wide)asphalt*=smoothstep(1.75,2.15,raw+snowNoise*.3);
+    // Later days: nobody ploughs any more. Snow blows over the lanes from the
+    // sides and between the wheel tracks.
+    float laneRut=wide?abs(abs(mod(raw-2.9,3.7)-1.85)-.85):abs(mod(raw,1.96)-.98);
+    float blown=smoothstep(0.,.14,freshSnow)*smoothstep(-.12,.3,freshSnow*1.5+snowNoise*.9+smoothstep(1.5,4.4,d)*.18-1.06)*mix(.6,1.,smoothstep(.12,.5,laneRut));
+    asphalt*=1.-.93*blown;
     float rut=lot?.6:wide?abs(abs(mod(raw-2.9,3.7)-1.85)-.85):abs(mod(raw,1.96)-.98);
     float sand=1.-smoothstep(.39,.54,e.b+snowNoise*.046);
     float rough=(fleck.b-.5)*.19+(ice.r-.5)*.134;
@@ -751,6 +823,22 @@ ${Roads.glsl}
     // Contact shade where the bank meets the lane and the yards.
     float foot=smoothstep(.01,.2,bm)*(1.-smoothstep(.25,.75,bm));
     col*=1.-.2*foot*(1.-hole);
+    // Lake ice: dark and glassy where the wind swept it, with pale crack lines
+    // and frozen bubbles, under streaks of blown snow.
+    float lakeD=lakeAt(p),iceShow=0.;
+    if(lakeD<1.5){
+     vec2 wq=vec2(dot(p,vec2(${WIND_X},${WIND_Z}))/9.,dot(p,vec2(-${WIND_Z},${WIND_X}))/3.4);
+     float swept=lattice4(wq+3.).r*.62+lattice4(p/21.).g*.55+snowNoise*.12;
+     iceShow=(1.-smoothstep(-2.6,-.4,lakeD+snowNoise))*(1.-smoothstep(.62,.78,swept+freshSnow*.38))*(1.-.7*compression);
+     // Cracks: straight-edged plates (cell borders), a coarse and a fine net.
+     vec2 cw=(lattice4(p/7.).rg-.5)*1.6;float cv=lattice4(p/11.+2.).r;
+     float c1=plates((p+cw)/9.5),c2=plates((p-cw)/3.7+7.);
+     float crackle=(1.-smoothstep(.003,.014,c1))*.85+(1.-smoothstep(.002,.018,c2))*.5*smoothstep(.45,.72,cv)+(1.-smoothstep(.0,.09,c1))*.12;
+     vec3 iceCol=mix(vec3(.012,.05,.075),vec3(.06,.17,.21),lattice4(p/5.).g*.7+snowNoise*.3);
+     iceCol=mix(iceCol,vec3(.55,.72,.78),crackle*.75);
+     iceCol+=vec3(.12,.17,.18)*smoothstep(.86,.96,fleck.g)*smoothstep(.5,.75,cv);
+     col=mix(col,iceCol,iceShow);snowField*=1.-iceShow;
+    }
     // Packed snow turns grey, smooth and a little glossy; shallow prints keep
     // a dark trace, deep holes glow blue from light scattered in the pack.
     vec3 packed=mix(vec3(.43,.48,.56)*(.86+.3*snowNoise),roadCol*.5,asphalt);
@@ -795,8 +883,8 @@ ${Roads.glsl}
     vec3 extra=vec3(0.);
     vec3 N=surfaceN;vec3 R=reflectedSky;
     float wetSand=sand*bchWet*(1.-bchSnow)+bankWet*.6;
-    float wet=asphalt*(1.-.85*trail)*(.17+.85*used+grooves*.55+rough)+state.a*.98+wetSand*.84+puddle*1.4;
-    outgoingLight+=vec3(.032,.056,.095)*pow(max(0.,R.y),2.)*(wetSand+state.a*.64);
+    float wet=asphalt*(1.-.85*trail)*(.17+.85*used+grooves*.55+rough)+state.a*.98+wetSand*.84+puddle*1.4+iceShow*1.25;
+    outgoingLight+=vec3(.032,.056,.095)*pow(max(0.,R.y),2.)*(wetSand+state.a*.64+iceShow*1.5);
     outgoingLight+=state.g*vec3(.05,.074,.11)*max(0.,N.y);
     for(int i=0;i<6;i++){
      vec3 L=lightsPos[i];

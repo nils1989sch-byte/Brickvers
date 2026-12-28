@@ -361,7 +361,7 @@ var Materials=(()=>{
   M.clock+=dt;U.fwClock.value=M.clock;
   // Cover grows while it snows harder than a light flurry and recedes slowly.
   if(!started){U.fwSnowCover.value=.4+.45*snowfall;started=true;}
-  U.fwSnowCover.value=Math.max(.25,Math.min(1,U.fwSnowCover.value+(snowfall-.32)*dt/420));
+  U.fwSnowCover.value=Math.max(.25+(typeof freshSnow!=='undefined'?freshSnow*1.1:0),Math.min(1,U.fwSnowCover.value+(snowfall-.32)*dt/420));
   // Wind strength from the same gust pattern as the flakes (weather.js).
   const t=M.clock,gust=.55+.35*snowfall+.25*Math.sin(.64*t)+.1*Math.sin(1.33*t+1.7)+(typeof Climate!=='undefined'?1.1*Climate.now.gale:0);
   U.fwWind.value.set(.985,Math.max(.15,gust),.17);

@@ -130,7 +130,7 @@ class GameAudio {
       wind1: 6.7, wind2: 8.3, distant: 19.8,
       shoot: 0.87, empty: 0.13, reload: 1.4, step: 0.3, floor: 0.36, door: 0.94, growl: 1.24,
       hit: 0.32, hurt: 0.6, dodge: 0.56, pickup: 0.39,
-      wave: 1.16, win: 1.65, loss: 2.4
+      ice: 1.9, wave: 1.16, win: 1.65, loss: 2.4
     }[name];
     if (!seconds) return null;
     const buffer = this.ctx.createBuffer(1, Math.ceil(hz * seconds), hz);
@@ -317,6 +317,16 @@ class GameAudio {
         band(0, 0.55, 348, 0.78, 1.15, 0.11, 3.8);
         band(0.06, 0.39, 1650, 0.85, 0.29, 0.065);
         band(0.261, 0.29, 715, 0.93, 0.33, 0.028);
+        break;
+      case 'ice':
+        // Lake ice under load: a sharp report, then a falling whistle through the sheet.
+        band(0, 0.09, 3100, 0.7, 0.8);
+        band(0.004, 0.2, 940, 1.1, 0.75);
+        thump(0, 0.5, 210, 41, 0.5);
+        thump(0.05, 1.1, 1450, 190, 0.12, 3.4);
+        band(0.16, 0.12, 2300, 1.3, 0.42);
+        band(0.42, 0.1, 2700, 1.2, 0.26);
+        band(0.2, 1.6, 170, 1.1, 0.7, 0.05);
         break;
       case 'pickup':
         bolt(0, 0.27);

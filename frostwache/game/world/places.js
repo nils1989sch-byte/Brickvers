@@ -226,6 +226,7 @@
     const label=textPlane(names[i],5.4,1.15,{bg:'#20262b',fg:'#ffd9a0',glow:1.15});label.position.set(0,3.55,sign*(d/2+.1));label.rotation.y=front;
     g.add(label);for(const m of top.children.slice())g.add(m);
     this.put(g,x,z).userData.reach=34;
+    this.roofs.push({x,z,hw:w/2,hd:d/2});this.top({x,z,yaw:0,hl:d/2+.12,hw:w/2+.12,h:h+.65});
     this.solid(x,z,w/2,d/2);this.homes.push([x,z,w,d,false]);
     this.lamps.push(new T.Vector3(x,.66,z+sign*(d/2+1.4)));
     this.stash(x+7.2,z+sign*(d/2+1.6));
@@ -858,6 +859,172 @@
    this.plant(0,x+sin(yaw)*2.55,z+cos(yaw)*2.55,1.35);
    for(let k=0;k<2;k++)glow(x+sin(yaw)*2.35+cos(yaw)*(k-.5)*1.4,ground(x,z)+.72,z+cos(yaw)*2.35-sin(yaw)*(k-.5)*1.4,0xffd9a0,2);
   }
+  for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
+ };
+ // ---------- Roofs ----------
+ // A ladder from the ground at (x,z) to the edge point (tx,tz) at height y.
+ P.ladder=function(yard,x,z,tx,tz,y){
+  const yaw=Math.atan2(tx-x,tz-z),g=ground(x,z),q=yard.at(x,g,z,yaw),h=y-g+.7,lean=.2;
+  for(const s of [-1,1])q.tube([s*.26,-.1,.12],[s*.26,h,.12+lean],.035,.035,0xb08a3c,5);
+  for(let i=1;i*.32<h;i++)q.box(0,i*.32,.12+lean*i*.32/h,.5,.045,.045,0xc9a251);
+  const l={x,z,tx,tz,y,yaw};this.ladders.push(l);return l;
+ };
+ // Supplies on a roof or the like: they stay where they are put.
+ P.cache=function(x,z,y){
+  const d={x,z,kind:this.items.length%4,id:this.items.length,y,roof:true,collected:false};this.items.push(d);return d;
+ };
+ // Only flat roofs can be reached: every shop in Millbrook gets a ladder, and
+ // those who painted HELP left their stores up there.
+ P.rooftops=function(yard){
+  const high=(x,z)=>this.topAt(x,z)?.y??-1;
+  const attach=r=>{
+   for(const u of [-.62,.62,-.3,.3,0,-.85,.85])for(const [nx,nz] of [[1,0],[0,1],[-1,0],[0,-1]]){
+    const x=r.x+(nx?nx*(r.hw+.62):u*r.hw),z=r.z+(nz?nz*(r.hd+.62):u*r.hd),tx=x-nx*1.35,tz=z-nz*1.35,y=high(tx,tz);
+    if(y<0||!this.valid(x,z,.36)||!this.valid(x+nx*.8,z+nz*.8,.36)||this.porchAt(x,z)||this.porchAt(x+nx,z+nz)||roadDist(x,z)<4.7||(this.parked||[]).some(p=>hypot(p.x-x,p.z-z)<3.4))continue;
+    this.ladder(yard,x,z,tx,tz,y);return;
+   }
+  };
+  for(const r of this.roofs){
+   attach(r);
+   for(const [u,w] of [[4.4,-2.6],[-3.4,-3.8]]){const x=r.x+u,z=r.z+w,y=high(x,z);if(y>0)this.cache(x,z,y);}
+  }
+ };
+ // The mall's flat roof: parapet, plant, skylight and the last camp.
+ P.mallRoof=function(yard){
+  const X=-720,Z=-434,W=33,D=21,y=ground(X,Z)+5.62,T1=(u,v,hw,hl,h)=>this.top({x:X+u,z:Z+v,yaw:0,hw,hl,h,y:y-.6});
+  T1(0,0,W,D,.6);for(const s of [-1,1]){T1(0,s*D,W+.35,.3,1.4);T1(s*W,0,.3,D,1.4);}
+  T1(0,1,25.6,2.7,1.32);for(const [a,b] of [[-26,-14],[-14,-15],[22,-13],[27,14],[-25,14]])T1(a,b,1.7,1.3,2.2);
+  this.ladder(yard,X+W+1.05,Z-12,X+W-.75,Z-12,y);
+  this.ladder(yard,X-W-1.05,Z-15,X-W+.75,Z-15,y);
+  const at=(u,v,a=0)=>yard.at(X+u,y,Z+v,a);
+  tent(at(13,10.5,.2),0x6b5b3a);T1(13,10.5,2.2,3,1.8);tent(at(-9,-10.5,1.4));T1(-9,-10.5,3,2.2,1.8);
+  fire(at(6.6,9.4),1.1);
+  for(const [u,v,a] of [[5,8.4,.6],[7.8,8,-.5],[5.4,11.2,2.4]]){const q=at(u,v,a);q.box(0,.4,0,.55,.07,.55,0x2f6d8a);q.box(0,.7,-.25,.55,.55,.06,0x2f6d8a);}
+  for(let i=0;i<9;i++){const q=at(17.4+(i%3)*.75,14.4+floor(i/3)*.8,.1*i);q.box(0,.3,0,.6,.6,.6,choose([0x8a6a3a,0x6b5b45,0x4d5a42]));}
+  const s=at(-20,8,.4);for(const k of [-1,1])s.tube([k*.9,0,0],[0,2.6,0],.05,.05,steel,5);s.tube([0,0,1.2],[0,2.6,0],.05,.05,steel,5);s.dome?.(0,2.6,0,.7,.35,.7,0xb8c2c8);s.ball(0,3.1,0,.1,.1,.1,0xff4030,{lit:true,shade:2.2});
+  for(const [u,v] of [[10,14.5],[-12.5,-6.5],[24,-4],[-28,3]])this.cache(X+u,Z+v,y);
+ };
+
+ // ---------- Moose Lake ----------
+ P.mooseLake=function(yard){
+  const L=LAKE,at=(x,z,yaw=0,dy=0)=>yard.at(x,ground(x,z)+dy,z,yaw);
+  // Fishing huts with their holes, one still lit.
+  const huts=[[-1318,590,.4,0x8f3a2e],[-1328,601,-.5,0x3f6076],[-1312,604,1.2,0x6a6f3f],[-1359,560,.2,0xb58a3a],[-1351,574,2.3,0x54606a]];
+  huts.forEach(([x,z,a,col],i)=>{
+   if(lakeDist(x,z)>-4)return;
+   const y=at(x,z,a);
+   for(const s of [-1,1])y.box(s*.8,.1,0,.14,.18,2.9,0x4a3a2c);
+   y.box(0,1.2,0,2.2,2,2.4,col);for(let k=0;k<6;k++)y.box(0,.4+k*.32,1.21,2.2,.03,.02,col,{shade:.7});
+   y.box(0,2.27,0,2.5,.12,2.75,0x39332d,{pitch:.05});y.lump(0,2.32,0,1.15,.16,1.25,i%3);
+   y.box(.35,1.05,1.22,.8,1.6,.04,0x4a3a2c);y.box(-.6,1.45,1.23,.5,.45,.03,i===1?0xffc46a:0x1a2836,{lit:true,shade:i===1?1.6:.8});
+   y.tube([-.7,2.2,-.7],[-.7,3.1,-.7],.08,.08,dark,6);
+   this.hulk(x,z,a,1.25,1.1,2.42,ground(x,z));
+   if(i===1)this.lamps.push(new T.Vector3(x+sin(a)*1.6,.66,z+cos(a)*1.6));
+   const hx=x+sin(a)*2.9+cos(a)*.9,hz=z+cos(a)*2.9-sin(a)*.9,q=at(hx,hz,a,.03);
+   q.cyl(0,0,0,.34,.34,.03,0x051820,14);for(let k=0;k<9;k++)q.lump(sin(k*.7)*.5,0,cos(k*.7)*.5,.17,.1,.17,k%3);
+   q.box(0,.34,1,.42,.68,.42,choose([0xd9d4c4,0x7a3b32,0x35566e]));q.tube([.2,.1,.65],[0,.75,.05],.02,.012,wood,4);
+  });
+  this.stash(-1322,597.5);this.stash(-1355,566);
+  // Hockey rink nobody finished playing on.
+  {const x=-1346,z=590,y=at(x,z,.12,.04);
+   for(const s of [-1,1]){y.box(0,.02,s*9,8.6,.02,.09,0xa82a24);
+    for(const k of [-1,1])y.tube([k*.9,0,s*9],[k*.9,1.15,s*9],.045,.045,0xc4342a,6);y.tube([-.9,1.15,s*9],[.9,1.15,s*9],.045,.045,0xc4342a,6);
+    for(const k of [-1,1])y.tube([k*.9,1.15,s*9],[k*.75,0,s*9.9],.03,.03,0xd8dcde,5);for(let k=-3;k<=3;k++)y.tube([k*.26,1.12,s*9.02],[k*.22,0,s*9.88],.01,.01,0xd8dcde,3);}
+   y.box(0,.02,0,8.6,.02,.09,0x2a4f8a);y.cyl(1.3,.02,2.2,.09,.09,.05,dark,8);
+   for(const [a,b,r] of [[1.9,2.6,.7],[-2.2,-4,2.1],[3.2,-6.4,1.2]]){y.box(a,.05,b,.05,.04,1.3,wood,{yaw:r});y.box(a+sin(r)*.7,.05,b+cos(r)*.7,.3,.05,.06,dark,{yaw:r});}
+  }
+  // Jetty and boats on the east shore, beside the track from Lake Road.
+  {let x=-1290;while(lakeDist(x,642)>-5&&x>-1320)x-=.5;const y0=L.y+.75,y=yard.at(x+4.5,y0,642);
+   y.box(0,0,0,11,.12,2,wood);for(let i=-9;i<=9;i++)y.box(i*.57,.08,0,.5,.05,2.05,i%3?0x7a5f43:0x6a4f36);
+   for(const a of [-5,-1.7,1.7,5])for(const s of [-1,1])y.tube([a,-1.2,s*.95],[a,.75,s*.95],.09,.09,0x4a3a2c,6);y.lump(1,.08,.2,3.4,.12,.7,1);
+   this.hulk(x+4.5,642,PI/2,5.5,1,.87,L.y);
+   const q=at(x+13.5,646.5,-1.2);q.box(0,1.5,0,1.9,1,.06,0xd8b23a);q.box(0,.6,0,.1,1.3,.08,wood);
+   const p=textPlane('DANGER · THIN ICE',1.8,.9,{bg:'#e0b63a',fg:'#1c1a16',size:.17,glow:.8}),g=new T.Group();p.position.set(0,1.5,.05);g.add(p);this.put(g,x+13.5,646.5,-1.2+.0);
+  }
+  for(const [x,z,a,c] of [[-1283,652,.5,0x2a5f86],[-1281,633,1.9,0xb8392b]])if(this.valid(x,z,1.4)){Props.rowboat(at(x,z,a),c);this.solid(x,z,1.2,1.2).low=.9;}
+  // The island: worth the walk across.
+  for(const [a,r,s] of [[.3,5,1.2],[1.7,5.6,1],[2.9,4.6,1.35],[4.2,5.4,.95],[5.3,5,1.1]])this.plant(0,L.ix+sin(a)*r,L.iz+cos(a)*r,s);
+  tent(at(L.ix-.6,L.iz-.8,.5),0x7a4a2a);this.solid(L.ix-.6,L.iz-.8,2.3,2.8);
+  fire(at(L.ix+2.6,L.iz+2.4),1);this.solid(L.ix+2.6,L.iz+2.4,.35,.35);this.lamps.push(new T.Vector3(L.ix+2.6,.66,L.iz+2.4));
+  for(const [a,b] of [[3.8,-1.6],[-1,3.6],[1.4,4.4]])this.stash(L.ix+a,L.iz+b);
+  // The snowmobile: light enough for the ice.
+  this.parked.push({kind:'sled',x:-1276,z:628,yaw:-1.7,paint:0,snow:0,street:true});
+ };
+
+ // ---------- Derailed freight train ----------
+ P.derail=function(yard){
+  const GAUGE=.75;
+  // Track: sleepers through the snow, rails, a torn gap at the wreck.
+  RAIL.forEach((p,i)=>{
+   const n=RAIL[i+1];if(!n||p.x<WORLD.x0-6||p.z<WORLD.z0-8)return;
+   const torn=p.z>-70&&p.z<-10,g=yard.at(p.x,p.y,p.z,p.yaw),l=hypot(n.x-p.x,n.z-p.z),pitch=-Math.atan2(n.y-p.y,l),dy=(n.y-p.y)/2;
+   for(let k=0;k<5;k++){if(torn&&rnd()<.35)continue;g.box(torn?rnd(-.4,.4):0,.04+dy*k/2.5,k*l/5,2.5,.16,.26,0x4a3b2f,{yaw:torn?rnd(-.5,.5):0});}
+   if(torn&&(p.z>-58&&p.z<-24))return;
+   for(const s of [-1,1]){g.box(s*GAUGE,.2+dy,l/2,.09,.16,l+.06,0x6b5a4e,{pitch});g.box(s*GAUGE,.285+dy,l/2,.07,.03,l+.06,0xaab2b6,{pitch});}
+   if(i%3===0)g.lump(rnd(-.3,.3),.02,l/2,.62,.12,1.7,i%3);
+  });
+  for(const [x,z,a] of [[-1320,-47,.7],[-1315,-40,-.4],[-1322.5,-33,.25]]){const g=yard.at(x,ground(x,z)+.4,z,a);g.tube([0,.1,-4],[.6,1.1,0],.06,.06,0x7a6a5e,5);g.tube([.6,1.1,0],[-.4,.3,4.4],.06,.06,0x7a6a5e,5);}
+  const under=(y,L)=>{
+   y.box(0,1,0,2.5,.3,L,0x2c2e30);y.box(0,.75,0,.5,.4,L*.5,0x26282a);
+   for(const e of [-1,1]){y.box(0,.62,e*(L/2-1.9),1.9,.32,2.5,0x232527);for(const q of [-.85,.85])for(const s of [-1,1])y.tube([s*.62,.5,e*(L/2-1.9)+q],[s*.8,.5,e*(L/2-1.9)+q],.46,.46,0x4a3f38,12);y.box(0,.95,e*(L/2+.25),.3,.28,.6,0x232527);}
+  };
+  const box=(col,open)=>y=>{
+   under(y,12);y.box(0,2.62,0,2.9,2.95,12,col);y.box(0,4.14,0,3,.12,12.1,col,{shade:.75});
+   for(const s of [-1,1]){for(let i=-7;i<=7;i++)if(abs(i)>1)y.box(s*1.47,2.6,i*.8,.05,2.9,.09,col,{shade:.78});
+    y.box(s*1.48,2.5,open===s?1.9:0,.07,2.5,2.1,col,{shade:1.18});if(open===s)y.box(s*1.46,2.5,0,.06,2.4,1.9,0x15110e);
+    for(let i=0;i<8;i++)y.box(s*1.1,1.2+i*.4,6.06,.45,.05,.06,steel);}
+   y.lump(0,4.18,0,1.35,.2,5.8,1);
+  };
+  const tank=col=>y=>{under(y,11.6);y.tube([0,2.45,-5.3],[0,2.45,5.3],1.35,1.35,col,18);for(const e of [-1,1])y.ball(0,2.45,e*5.3,1.33,1.33,.5,col);y.cyl(0,3.6,0,.55,.5,.6,col,12);y.box(0,3.82,0,.6,.06,9,steel);for(const e of [-3.4,3.4])y.tube([0,2.45,e-.1],[0,2.45,e+.1],1.38,1.38,0x2c2e30,18);y.box(1.32,2.5,0,.06,.7,3,0xc8281e);y.lump(0,3.72,2.6,.8,.16,2,1);y.lump(0,3.72,-2.6,.8,.16,2,0);};
+  const flat=y=>{under(y,13);y.box(0,1.22,0,2.8,.16,13,0x5d4a36);y.box(0,2.6,-2.9,2.45,2.6,6.1,0x2f6f86);for(const s of [-1,1])for(let i=0;i<9;i++)y.box(s*1.24,2.6,-5.6+i*.67,.04,2.4,.1,0x2f6f86,{shade:.8});y.lump(0,3.88,-2.9,1.15,.2,2.9,2);y.lump(0,1.28,3.4,1.2,.16,2.7,1);};
+  const hopper=y=>{under(y,11.4);for(const s of [-1,1])y.box(s*1.3,2.4,0,.14,2.2,11.2,0x54606a);for(const e of [-1,1])y.box(0,2.4,e*5.55,2.7,2.2,.14,0x54606a);y.box(0,2.5,0,2.5,1.6,11,0x1d1d20);for(let i=0;i<7;i++)y.lump(rnd(-.4,.4),3.1,-4.5+i*1.5,1,.45,1,i%3);};
+  const loco=y=>{
+   under(y,14.5);const c=0x1f4f3a,k=0xd8a62e;
+   y.box(0,1.28,0,3,.24,14.4,0x26282a);y.box(0,2.6,-1.4,2.3,2.5,9.6,c);y.box(0,2.75,4.6,2.95,2.9,2.7,c);y.box(0,2,6.4,2.5,1.4,1.4,c);y.box(0,4.25,4.6,3.05,.16,2.9,c,{shade:.8});
+   y.box(0,3.45,5.98,2.3,.75,.06,0x142030);for(const s of [-1,1]){y.box(s*1.49,3.45,4.6,.05,.75,1.6,0x142030);y.box(s*1.17,2.1,-1.4,.03,.4,9.6,k);y.box(s*1.27,1.9,6.4,.03,.4,1.4,k);for(let i=0;i<9;i++)y.box(s*1.17,3,-5.6+i*.95,.04,.9,.6,dark);y.tube([s*1.45,1.4,-6.6],[s*1.45,2.35,-6.6],.03,.03,k,4);y.tube([s*1.45,2.35,-6.6],[s*1.45,2.35,3.2],.03,.03,k,4);}
+   y.box(0,1.9,7.12,2.5,.4,.04,k);y.box(0,2.95,7.0,.7,.3,.2,0xffe2a0,{lit:true,shade:2});for(const q of [-4.4,-1.6])y.cyl(0,3.84,q,.62,.62,.2,0x26282a,14);
+   y.lump(0,3.86,-2.4,1.05,.2,4.4,1);y.lump(0,4.32,4.6,1.4,.2,1.3,2);
+  };
+  const climbs=[];
+  const track=z=>{const p=RAIL.reduce((a,b)=>abs(b.z-z)<abs(a.z-z)?b:a);return p;};
+  const set=(draw,hl,x,z,yaw,{pitch=0,roll=0,lift=0,h=4.2,hw=1.45,up=true,shift=0}={})=>{
+   const y0=ground(x,z)+lift,g=bake(draw);this.put(g,x+cos(yaw)*shift,z-sin(yaw)*shift,yaw,y0);g.rotation.set(pitch,yaw,roll,'YXZ');g.userData.reach=20;
+   this.hulk(x,z,yaw,hl,hw,h,y0);
+   if(!up)return;
+   climbs.push([x,z,yaw,hl,hw,y0+h]);
+  };
+  for(const [m,hl,z,h] of [[hopper,5.7,-126,3.4],[box(0x7a3a2a),6,-112.6,4.2],[box(0x35566e,1),6,-99,4.2]]){const p=track(z);set(m,hl,p.x,p.z,p.yaw,{h,lift:.28,up:z>-120});}
+  {const p=track(-84.6);set(flat,6.5,p.x+.4,p.z,p.yaw+.07,{h:1.32,lift:.2,up:false});
+   this.top({x:p.x+.4-sin(p.yaw+.07)*2.9,z:p.z-cos(p.yaw+.07)*2.9,yaw:p.yaw+.07,hl:3.05,hw:1.22,h:3.95,y:ground(p.x,p.z)+.2});}
+  set(box(0x6d5a34),6,-1313.4,-71.5,.8,{roll:-.05});
+  set(tank(0xb9bfc2),5.7,-1322.5,-59.5,-.55,{roll:PI/2,lift:1.45,h:1.35,hw:1.6,up:false,shift:-2.3});
+  set(box(0x7f8a52,-1),6,-1314.5,-45,1.2,{roll:.07,pitch:.02});
+  set(tank(0x2f3a42),5.7,-1324.5,-40,.3,{roll:-.12,h:3.75,up:false});
+  set(box(0x8a4a2e),6,-1316.5,-27.5,-.75,{roll:PI/2*.97,lift:1.5,h:1.45,hw:2,up:false,shift:-2.6});
+  set(loco,7.2,-1323,-12,.32,{roll:.16,pitch:.05,lift:-.2,h:3.85});
+  // Ploughed-up earth, spilled cargo, coal, barrels.
+  for(let i=0;i<26;i++){const x=-1318+rnd(-10,10),z=rnd(-76,-2);if(!this.valid(x,z,.7))continue;
+   const g=yard.at(x,ground(x,z),z,rnd(0,6)),k=i%4;
+   if(k===0){g.box(0,.4,0,.85,.8,.85,choose([0x9a7748,0x86663c]));g.box(0,.83,0,.83,.07,.83,snow);this.solid(x,z,.43,.43).low=.85;}
+   else if(k===1){g.tube([-.45,.32,0],[.45,.32,0],.31,.31,choose([0xb0392c,0x2f6d8a,0x6d6f3a]),10);}
+   else if(k===2)g.lump(0,-.1,0,rnd(.8,1.6),rnd(.4,.8),rnd(.8,1.4),0);
+   else g.box(0,.07,0,rnd(1,2.6),.1,.22,0x4a3b2f,{roll:rnd(-.1,.1)});}
+  for(const [x,z,s] of [[-1323,-47,1.5],[-1319.5,-50,1],[-1326,-52,.9]]){if(!this.valid(x,z,.3))continue;fire(yard.at(x,ground(x,z),z),s);this.solid(x,z,.45,.45);}
+  this.lamps.push(new T.Vector3(-1321,.66,-49));
+  for(const [x,z] of [[-1310.5,-56],[-1319,-34],[-1312,-15],[-1314.6,-98]])this.stash(x,z);
+  this.cache(-1313.4,-71.5,ground(-1313.4,-71.5)+4.2);
+  // Side ladders wherever there is room to stand once everything lies in place.
+  for(const [x,z,yaw,hl,hw,y] of climbs)search:for(const e of [1,-1,.6,-.6])for(const s of [1,-1]){
+   const a=e*(hl-.9),at=w=>[x+sin(yaw)*a+cos(yaw)*s*w,z+cos(yaw)*a-sin(yaw)*s*w],[bx,bz]=at(hw+.6),[qx,qz]=at(hw+1.4),[tx,tz]=at(hw-.6);
+   if(this.valid(bx,bz,.36)&&this.valid(qx,qz,.36)&&abs((this.topAt(tx,tz)?.y??-9)-y)<.3){this.ladder(yard,bx,bz,tx,tz,y);break search;}
+  }
+  // Signal that still says stop.
+  {const p=track(4),x=p.x+3,z=p.z,g=yard.at(x,ground(x,z),z,PI);g.tube([0,0,0],[0,5,0],.09,.07,steel,7);g.box(0,4.6,.12,.5,1.3,.18,dark);this.solid(x,z,.15,.15);
+   const m=new T.Mesh(new T.SphereGeometry(.15,8,6),new T.MeshBasicMaterial({color:new T.Color(0xff2414).multiplyScalar(2.2)})),q=new T.Group();q.add(m);this.put(q,x,z-.24,0,ground(x,z)+4.9);this.blinkers.push([m,0]);}
+ };
+ P.outposts=function(){
+  const yard=new Props.Yard(36);
+  this.mooseLake(yard);this.derail(yard);this.rooftops(yard);this.mallRoof(yard);
   for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
  };
 })();

@@ -471,29 +471,32 @@ var Props=(() => {
    const size=32,rgba=new Uint8Array(size*size*4);
    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const d=Math.hypot(x-15.5,y-15.5)/16;
-    rgba.set([255,255,255,Math.round(255*Math.max(0,1-d)**2)],(y*size+x)*4);
+    rgba.set([255,255,255,Math.round(225*Math.pow(Math.min(1,Math.max(0,1-d)*1.35),1.5)*(.8+.2*Math.sin(x*.9+Math.sin(y*.7)*2)))],(y*size+x)*4);
    }
    const map=new T.DataTexture(rgba,size,size);map.magFilter=map.minFilter=T.LinearFilter;map.needsUpdate=true;
-   const mat=new T.MeshBasicMaterial({map,color:0x7d8796,transparent:true,opacity:.3,depthWrite:false,fog:false});
+   const mat=new T.MeshBasicMaterial({map,color:0x7d8796,transparent:true,opacity:.42,depthWrite:false,fog:false});
    this.puffs=low?6:9;this.near=low?6:10;
-   this.mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,this.puffs*this.near);
+   this.mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,this.puffs*(this.near+12));
    this.mesh.count=0;this.mesh.frustumCulled=false;this.mesh.renderOrder=2;
    this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
    scene.add(this.mesh);
+   this.pale=new T.Color(1,1,1);this.dark=new T.Color(.13,.12,.12);
+   this.mesh.setColorAt(0,this.pale); // compiled with instance colours from the start
    this.sources=sources;this.face=new T.Quaternion().setFromEuler(new T.Euler(-Math.atan(1/Math.SQRT2),PI/4,0,'YXZ'));
    this.m=new T.Matrix4();this.s=new T.Vector3();this.v=new T.Vector3();
   }
   update(x,z,time){
    const near=this.sources.filter(s=>Math.abs(s[0]-x)<40&&Math.abs(s[2]-z)<40).slice(0,this.near);
    let k=0;
-   for(const [sx,sy,sz,phase] of near)for(let i=0;i<this.puffs;i++){
-    const t=((time*.11+i/this.puffs+phase)%1);
-    const r=.35+t*1.7,fade=Math.sin(Math.PI*Math.min(1,t*1.15));
-    this.v.set(sx+t*t*4.2+.3*Math.sin(time*.7+i),sy+t*3.4,sz+t*t*2.6);
+   for(const [sx,sy,sz,phase,big=1] of near)for(let i=0,n=this.puffs*(big>1?7:1);i<n;i++){
+    const t=((time*(big>1?.075:.11)+i/n+phase)%1);
+    const r=(.35+t*1.7)*big,fade=Math.sin(Math.PI*Math.min(1,big>1?.12+t*.88:t*1.15));
+    // Drifts across the picture; towards the camera it would cancel its own rise.
+    this.v.set(sx+t*t*2.4*big+.3*Math.sin(time*.7+i),sy+t*(big>1?5.4:3.6)*big,sz-t*t*1.8*big);
     this.s.setScalar(r*fade);
-    this.m.compose(this.v,this.face,this.s);this.mesh.setMatrixAt(k++,this.m);
+    this.m.compose(this.v,this.face,this.s);this.mesh.setColorAt(k,big>1?this.dark:this.pale);this.mesh.setMatrixAt(k++,this.m);
    }
-   this.mesh.count=k;this.mesh.instanceMatrix.needsUpdate=true;
+   this.mesh.count=k;this.mesh.instanceMatrix.needsUpdate=true;if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true;
   }
  }
 

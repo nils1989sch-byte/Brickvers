@@ -1,5 +1,5 @@
 'use strict';
-// Climbing. Space (or E when nothing else is in reach) takes the player over a
+// Climbing and jumping. Space (or E when nothing else is in reach) takes the player over a
 // fence, up onto a car, up the side of a bus, across from roof to roof and
 // down again. Surfaces come from county.top()/topAt(), low obstacles are the
 // solids tagged with `low` (their height in metres).
@@ -32,8 +32,8 @@ const Climb=(()=>{
   return low;
  }
  // The move open to the player towards an angle: {x,z,y,ground,h,label} or null.
- function find(angle){
-  if(driving||player.tower||player.hop||county.roomAt(player.x,player.z))return null;
+ function find(angle,flying=false){
+  if(driving||player.tower||player.hop||player.air&&!flying||indoors())return null;
   const u=sin(angle),w=cos(angle),x=player.x,z=player.z,y0=feet(),up=county.up!=null;
   // Up onto something. The spot must carry the player a little further in too.
   for(let s=.3;s<(up?2.7:1.45);s+=.1){
@@ -73,28 +73,115 @@ const Climb=(()=>{
  }
  function start(o){
   const y0=feet(),rise=o.y-y0,d=hypot(o.x-player.x,o.z-player.z),pull=!o.over&&rise>1.9;
-  const T=pull?.75+.16*rise:o.over?.5:rise>.3?.34+.16*rise:.26+.1*d+.05*max(0,-rise);
+  const T=o.ladder?.35+.24*abs(rise):pull?.75+.16*rise:o.over?.5:rise>.3?.34+.16*rise:.26+.1*d+.05*max(0,-rise);
   player.hop={x0:player.x,z0:player.z,y0,...o,t:0,T,pull,arc:o.over?o.over+.12:rise>.3?.25:.16+.13*d};
-  player.yaw=player.heading=Math.atan2(o.x-player.x,o.z-player.z);
+  player.yaw=player.heading=o.ladder?o.ladder.yaw:Math.atan2(o.x-player.x,o.z-player.z);
   player.inv=max(player.inv,T+.1);player.vx=player.vz=0;county.up=y0;action=played;
   sound.play('dodge',0,.7);pad.rumble?.(.12,50);
  }
- // Space: climb if there is something ahead. True when a move started.
+ // A ladder at the player's feet (or at the roof edge beside it).
+ function ladder(){
+  if(driving||player.tower||player.hop||player.air)return null;
+  const up=county.up!=null;
+  for(const l of county.ladders||[]){
+   const [x,z]=up?[l.tx,l.tz]:[l.x,l.z];
+   if(hypot(x-player.x,z-player.z)>1.35||up&&abs(l.y-county.up)>1)continue;
+   if(!up&&(county.roomAt(player.x,player.z)||!free(l.x,l.z)))continue;
+   return up?{x:l.x,z:l.z,y:county.walkY(l.x,l.z),ground:true,ladder:l,h:0,label:'Leiter hinab'}:{x:l.tx,z:l.tz,y:l.y,ladder:l,h:l.y,label:'Leiter hinauf'};
+  }
+  return null;
+ }
+ const wish=()=>{const m=controls();return hypot(m.x,m.z)<.2?player.yaw:Math.atan2(m.x,m.z);};
+ // E: ladder first, then whatever can be climbed ahead. True when a move started.
  function go(){
-  if(player.hop)return true;
-  const m=controls(),o=find(hypot(m.x,m.z)<.2?player.yaw:Math.atan2(m.x,m.z));
+  if(player.hop||player.air)return true;
+  const o=ladder()||find(wish());
   if(o)start(o);
-  return !!o||county.up!=null;
+  return !!o;
+ }
+ // ── Jumping ──
+ // Space: up a wall, a car or over a fence when one is right ahead, otherwise
+ // a real jump. Holding the key jumps higher; a press just before landing
+ // still counts, as does one just after running off a low edge.
+ const RISE=5.7,FALL=15;
+ let early=-9;
+ function press(){
+  if(driving||player.tower||player.hop)return;
+  if(player.air){early=clock;return;}
+  const o=find(wish());
+  if(o&&(o.over||o.h>STEP)){start(o);return;}
+  jump();
+ }
+ function jump(){
+  const room=indoors()||null,y=feet();
+  player.air={vy:room?3.7:RISE,t:0,y0:y,room:!!room,top:y};county.up=y;county.upRoom=room;
+  player.dash=0;action=played;sound.play('dodge',0,.45);
+ }
+ const held=()=>pressed.has('Space')||pad.active&&pad.down(3)||sticks.jump;
+ // Highest surface within a hand's breadth: the body of a car or house whose
+ // collider reaches a little past its roof line.
+ function near(x,z){
+  let y=surface(x,z);
+  for(let i=0;i<8;i++)y=max(y,surface(x+sin(i*TAU/8)*.4,z+cos(i*TAU/8)*.4));
+  return y;
+ }
+ // May the airborne player be at (x,z) with the feet at height y?
+ function passes(x,z,y){
+  if(!land(x,z))return false;
+  if(player.air.room&&county.roomAt(x,z))return county.valid(x,z,.33);
+  const c=nearCar(x,z);
+  if(c&&y<ground(c.x,c.z)+spec(c).h-.45&&y<near(x,z)-.35)return false;
+  const w=wall(x,z,.25);
+  if(!w)return true;
+  if(w<Infinity)return y-ground(x,z)>w-.2;
+  const top=near(x,z);return top>=0&&y>=top-.35;
+ }
+ function glide(dx,dz,dt){
+  const a=player.air,old=county.up;
+  a.t+=dt;a.vy-=(a.vy>0&&!held()&&a.t>.09?27:FALL)*dt;
+  let y=old+a.vy*dt;
+  if(passes(player.x+dx,player.z+dz,y)){player.x+=dx;player.z+=dz;}
+  else{
+   // Catch the edge of a roof or hood that is just out of jumping height.
+   const o=a.vy<2.6&&hypot(dx,dz)>.004&&!a.room&&find(Math.atan2(dx,dz),true);
+   if(o&&!o.over&&!o.ground&&o.y-y<=2.05&&o.y>y&&hypot(o.x-player.x,o.z-player.z)<1.5){player.air=null;county.upRoom=null;county.up=y;start(o);return;}
+   if(passes(player.x+dx,player.z,y))player.x+=dx;else player.vx=0;
+   if(passes(player.x,player.z+dz,y))player.z+=dz;else player.vz=0;
+  }
+  county.up=y;a.top=max(a.top,y);
+  if(a.vy>0)return;
+  const s=a.room&&county.roomAt(player.x,player.z)?-1:surface(player.x,player.z),g=county.walkY(player.x,player.z);
+  if(s>=0&&y<=s&&old>=s-.4){touch(s,a);return;}
+  if(y<=g){
+   if(!free(player.x,player.z)&&!indoorsAt()){settle();}
+   touch(null,a);
+  }
+ }
+ const indoorsAt=()=>county.roomAt(player.x,player.z)&&county.valid(player.x,player.z,.3);
+ function touch(s,a){
+  const hard=s!=null||!!county.roomAt(player.x,player.z)||bridge(player.x,player.z)||roadDist(player.x,player.z)<4.4,drop=a.top-(s??ground(player.x,player.z));
+  player.air=null;county.up=s;county.upRoom=null;player.land=.16;
+  sound.play(hard?'floor':'step',0,min(1,.5+.12*drop));pad.rumble?.(min(.5,.1+.06*drop),70);
+  if(s==null&&!hard){v.snow.stamp(player.x,player.z,player.yaw);v.spray(player.x,player.z,0,0,Math.ceil(5+4*drop));}
+  if(drop>3.5)v.shake?.(.25);
+  if(clock-early<.15){early=-9;jump();}
  }
  // Advances the jump; the position is scripted, so nothing can be hit midway.
  function fly(dt){
   const h=player.hop,k=min(1,(h.t+=dt)/h.T),rise=h.y-h.y0;
   let go=k,y;
-  if(h.pull){ // hang at the edge, heave up, roll over it
+  if(h.ladder){ // hand over hand, then a step across the edge
+   const l=h.ladder,b=.35/h.T,q=h.ground?1-k:k,e=smooth(1-b,1,q);
+   y=mix(county.walkY(l.x,l.z),l.y,min(1,q/(1-b)));
+   const f=h.ground?smooth(0,.5*b,k):smooth(0,.1,k),X=mix(l.x,l.tx,e),Z=mix(l.z,l.tz,e);
+   player.x=mix(h.x0,X,f);player.z=mix(h.z0,Z,f);
+   const rung=floor(y/.32);if(rung!==h.rung){h.rung=rung;sound.play('floor',rung%2?-.1:.1,.22);}
+  }else if(h.pull){ // hang at the edge, heave up, roll over it
    go=k<.6?.3*smooth(0,.3,k):mix(.3,1,smooth(.6,1,k));
    y=h.y0+(rise+.1)*smooth(.06,.7,k)-.1*smooth(.75,1,k);
   }else y=mix(h.y0,h.y,rise>0?smooth(0,.75,k):k*k)+4*h.arc*k*(1-k)*(h.over?1:.8);
-  player.x=mix(h.x0,h.x,go);player.z=mix(h.z0,h.z,go);county.up=y;player.pace=player.run=0;
+  if(!h.ladder){player.x=mix(h.x0,h.x,go);player.z=mix(h.z0,h.z,go);}
+  county.up=y;player.pace=player.run=0;
   if(k<1)return;
   player.hop=null;
   const hard=!h.ground;county.up=hard?h.y:null;
@@ -109,7 +196,8 @@ const Climb=(()=>{
   if(to>=0&&to-y<=STEP&&to-y>-.9){player.x+=dx;player.z+=dz;county.up=mix(y,to,min(1,.25+abs(to-y)));return;}
   if(to>=0&&to>y)return;
   const o=hypot(dx,dz)>.012&&find(Math.atan2(dx,dz));
-  if(o&&o.h<=STEP&&hypot(o.x-player.x,o.z-player.z)<2.1)start(o);
+  // Off a high roof only with a jump, never by accident.
+  if(o&&o.h<=STEP&&y-o.y<2.7&&hypot(o.x-player.x,o.z-player.z)<2.1)start(o);
  }
  // The surface went away (a car drove off): down to the nearest free ground.
  function settle(){
@@ -117,16 +205,18 @@ const Climb=(()=>{
    const a=k*2.4,r=.12*Math.sqrt(k)*2,x=player.x+sin(a)*r,z=player.z+cos(a)*r;
    if(free(x,z)){Object.assign(player,{x,z});break;}
   }
-  county.up=null;player.hop=null;
+  county.up=null;county.upRoom=null;player.hop=player.air=null;
  }
  // After loading: still on the roof where the game was saved.
  function restore(){
-  delete player.hop;county.up=null;
-  if(driving||player.tower||county.valid(player.x,player.z,.3)&&!nearCar(player.x,player.z))return;
+  const high=player.high;
+  delete player.hop;delete player.air;delete player.high;county.up=county.upRoom=null;
+  if(!driving&&!player.tower&&high!=null&&abs(surface(player.x,player.z)-high)<1.2){county.up=surface(player.x,player.z);return;}
+  if(driving||player.tower||county.roomAt(player.x,player.z)||county.valid(player.x,player.z,.3)&&!nearCar(player.x,player.z))return;
   const y=surface(player.x,player.z);
   if(y>=0)county.up=y;else settle();
  }
- const off=()=>{county.up=null;if(player)player.hop=null;};
+ const off=()=>{county.up=county.upRoom=null;if(player)player.hop=player.air=null;};
  // Prompt, refreshed a few times a second.
  let next=0,label='';
  function prompt(){
@@ -134,7 +224,8 @@ const Climb=(()=>{
   if(player.hop)return '';
   if(played<next&&next-played<.2)return label;
   next=played+.1;
-  const m=controls(),o=find(hypot(m.x,m.z)<.2?player.yaw:Math.atan2(m.x,m.z));
+  if(player.air)return label='';
+  const o=ladder()||find(wish());
   label=o?o.label:'';return label;
  }
  // Height above the ground zombies would have to reach.
@@ -144,5 +235,5 @@ const Climb=(()=>{
   const top=surface(x,z);if(top>=0)return y>top;
   return wall(x,z,.04)<y-ground(x,z);
  }
- return {find,go,start,fly,walk,restore,off,prompt,above,clears,surface};
+ return {press,jump,glide,ladder,find,go,start,fly,walk,restore,off,prompt,above,clears,surface};
 })();

@@ -142,9 +142,10 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
  #fire{right:max(5vw,env(safe-area-inset-right))}
  #fire i{border-color:rgba(255,182,92,.65);color:var(--ember)}
  #evade{position:absolute;right:calc(max(5vw,env(safe-area-inset-right)) + 9.3em);bottom:max(22px,env(safe-area-inset-bottom));width:3.6em;height:3.6em;margin:0}
+ #jump{position:absolute;right:calc(max(5vw,env(safe-area-inset-right)) + 9.3em);bottom:calc(max(22px,env(safe-area-inset-bottom)) + 8.4em);width:3.6em;height:3.6em;margin:0;border-color:rgba(255,182,92,.45)}
  #reload{position:absolute;right:calc(max(5vw,env(safe-area-inset-right)) + 9.5em);bottom:calc(max(22px,env(safe-area-inset-bottom)) + 4.4em);width:3.2em;height:3.2em;margin:0;color:var(--ember);border-color:rgba(255,182,92,.45)}
  #mag{right:max(5vw,env(safe-area-inset-right));bottom:calc(max(22px,env(safe-area-inset-bottom)) + max(8.6em,120px) + .9em)}
- .driving #fire,.driving #evade,.driving #reload{display:none}
+ .driving #fire,.driving #evade,.driving #jump,.driving #reload{display:none}
  .driving .fw-pedal{display:grid;place-content:center;gap:.15em;position:absolute;bottom:max(22px,env(safe-area-inset-bottom));width:5.6em;height:6.6em;min-width:76px;
   border-radius:8px;font-size:1.1em;letter-spacing:.18em;text-transform:uppercase;color:var(--snow);text-shadow:var(--halo);
   background:rgba(9,16,26,.32);border:1px solid rgba(243,247,250,.4);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}

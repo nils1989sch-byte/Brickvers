@@ -87,6 +87,14 @@
       pathLine(c,off,1.3,'#83deef3b');
     }
     for(const edge of [left,right,beach])pathLine(c,edge,1.3,'#8bd5de');
+    { // Moose Lake with its island, and the old railway.
+     const ring=(cx,cz,d)=>{const q=[];for(let k=0;k<=48;k++){const a=k*TAU/48;let r=4;while(r<140&&d(cx+Math.cos(a)*r,cz+Math.sin(a)*r))r+=1.5;q.push(cx+Math.cos(a)*r,cz+Math.sin(a)*r);}return q;};
+     const shore=ring(LAKE.x,LAKE.z-20,(x,z)=>lakeDist(x,z)<0||Math.hypot(x-LAKE.ix,z-LAKE.iz)<LAKE.ir+1);
+     c.beginPath();for(let k=0;k<shore.length;k+=2)c[k?'lineTo':'moveTo'](shore[k],shore[k+1]);c.fillStyle='#3d7286';c.fill();
+     pathLine(c,shore,1.6,'#8bd5de');disk(c,LAKE.ix,LAKE.iz,LAKE.ir,'#2c4a45','#8bd5de');
+     const rail=RAIL.filter(p=>p.x>WORLD.x0&&p.z>WORLD.z0).flatMap(p=>[p.x,p.z]);
+     pathLine(c,rail,3.4,'#0a1a2c');c.setLineDash([4,4]);pathLine(c,rail,2.6,'#93a3ad');c.setLineDash([]);
+    }
     // Road casings first so intersections remain open.
     const chain=r=>r.path.flat(),wide=r=>r.cls===1?2.3:r.cls===2?.55:r.cls===3?.62:1;
     for(const a of Roads.areas)if(a.hw>10){c.fillStyle='#526575';c.fillRect(a.x-a.hw,a.z-a.hd,2*a.hw,2*a.hd);}
