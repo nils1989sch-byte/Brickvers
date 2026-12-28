@@ -211,22 +211,22 @@
     };
   }
   // The scanned zombie: the same limb groups, one skinned mesh instead of parts.
-  function walker(type){
+  function walker(type,who){
     const root=group(),hip=group(root,0,.91,0),torso=group(hip),head=group(torso,0,.62,.034),limbs=[],arms=[],upper=group(torso,0,.485,0);
     for(const s of sides){
       const thigh=group(hip,.11*s,0,0),shin=group(thigh,0,-thighLength,0),sleeve=group(upper,s*.205,0,0),fore=group(sleeve,s*.05,-.245,0);
       limbs.push({s,thigh,shin,boot:null});arms.push({s,sleeve,fore});
     }
     const [L,R]=limbs[0].s<0?[0,1]:[1,0];
-    root.userData.skin=Zombie.mesh(root,[hip,torso,head,arms[L].sleeve,arms[R].sleeve,arms[L].fore,arms[R].fore,limbs[L].thigh,limbs[R].thigh,limbs[L].shin,limbs[R].shin],type);
-    root.scale.setScalar([1,.98,1.05,.945,1.11][type]);
+    root.userData.skin=Zombie.mesh(root,[hip,torso,head,arms[L].sleeve,arms[R].sleeve,arms[L].fore,arms[R].fore,limbs[L].thigh,limbs[R].thigh,limbs[L].shin,limbs[R].shin],who);root.userData.who=who;
+    root.scale.setScalar([1,.98,1.03,.96,1.05][type]*Zombie.size(who));
     root.userData.animate=zombieMotion(type,hip,torso,head,limbs,arms);root.userData.animate(0,0);
     root.userData.rig={hip,torso,head,upper,legs:limbs,arms};
     return root;
   }
 
-  function person(type=0){
-    if(type>0&&typeof Zombie!=='undefined'&&Zombie.on)return walker(type);
+  function person(type=0,who){
+    if(type>0&&typeof Zombie!=='undefined'&&Zombie.on)return walker(type,who??Zombie.pick());
     const hero=type===0, [coat,seam,pants,skin,hair]=palettes[type];
     const red=0xbd2722,blood=0x601d20, webbing=0x786948, leather=0x383128;
     const root=group(),hip=group(root,0,.91,0),torso=group(hip),head=group(torso,0,.62,.034);

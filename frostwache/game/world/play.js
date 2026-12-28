@@ -1053,7 +1053,7 @@ function spawn(x,z,kind,marching=false,hall=null){
  if(!county.valid(x,z)||(county.roomAt(x,z)||null)!==hall||!land(x,z))return null;
  kind??=Horde.pick(isNight());
  const K=Horde.TYPES[kind]||Horde.TYPES.shambler;
- const m=Horde.dress(Actors.person(1+floor(random()*4)),kind);v.scene.add(m);
+ const m=Horde.dress(Actors.person(1+floor(random()*4),typeof Zombie!=='undefined'&&Zombie.on?Zombie.pick(kind,random):undefined),kind);v.scene.add(m);
  const e={x,z,m,kind,yaw:Math.atan2(focus().x-x,focus().z-z),hp:K.hp,phase:range(0,TAU),speed:range(...(marching?K.march:K.speed)),
   cool:0,stagger:0,alert:false,walk:0,dead:0,think:random()*.3,acc:0,id:enemies.length+frameNo};
  if(hall){e.hall=true;e.yaw=range(0,TAU);}
@@ -1561,6 +1561,7 @@ function frame(now){
 async function boot(){
  try{
   v=new Vista($('field'));
+  if(typeof Zombie!=='undefined'&&Zombie.on)setTimeout(Zombie.warm,1500);
   const display=document.createElement('canvas');
   display.hidden=true;display.id='cinematic';$('field').after(display);
   v.gpu=window.CinemaGPU?await CinemaGPU.create(display):null;

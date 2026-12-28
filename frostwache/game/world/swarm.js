@@ -28,7 +28,7 @@ const Swarm=(()=>{
  let dist=new Int32Array(CELLS),work=new Int32Array(CELLS);
  const FAR=1e8,DX=[1,-1,0,0,1,1,-1,-1],DZ=[0,0,1,-1,1,-1,1,-1],DI=DX.map((d,i)=>d+DZ[i]*W);
  const S={on:false,adapt:true,wanted:0,barrels:[],blips:[]};
- let N=0,built=false,acc=0,near=null,far=null,epoch={x:0,z:0,y:0},open=0,time=0,slow=0,alive=0,grown=0;
+ let N=0,built=false,acc=0,near=null,far=null,all=[],epoch={x:0,z:0,y:0},open=0,time=0,slow=0,alive=0,grown=0;
  const X0=AT.x-HALF,Z0=AT.z-HALF;
  const cellOf=(x,z)=>{const i=floor((x-X0)/CELL),j=floor((z-Z0)/CELL);return i<1||j<1||i>=W-1||j>=W-1?-1:i+j*W;};
  const cx=c=>X0+(c%W+.5)*CELL,cz=c=>Z0+(floor(c/W)+.5)*CELL;
@@ -412,7 +412,7 @@ const Swarm=(()=>{
   m.onBeforeCompile=s=>{
    s.vertexShader=HEADER+s.vertexShader.replace('#include <begin_vertex>','vec3 transformed=posed(position,false);');
    if(MODEL&&!depth){
-    s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=posed(normal,true);vTone=(1.05+.6*fract(look.w*7.7))*mix(vec3(1.),look.rgb*2.6,.22);');
+    s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=posed(normal,true);vTone=vec3(1.35+.5*fract(look.w*7.7));');
     s.fragmentShader='varying vec3 vTone;\n'+s.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n diffuseColor.rgb*=vTone;');
    }else if(!depth)s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=posed(normal,true);')
     .replace('#include <color_vertex>','#include <color_vertex>\n vColor.rgb*=mix(vec3(1.),look.rgb,limb.y);vColor.rgb=mix(vColor.rgb*(.8+.4*look.w),vec3(.62,.68,.76),smoothstep(.55,1.,normalize(normal).y)*.42*limb.y);');
@@ -420,11 +420,20 @@ const Swarm=(()=>{
   m.customProgramCacheKey=()=>'swarm-'+depth;
   return m;
  }
- function crowd(fine,cap){
-  const m=new T.InstancedMesh(MODEL?Zombie.crowd(fine?1:2):figure(fine),dress(new T.MeshLambertMaterial(MODEL?{map:Zombie.texture(fine?1:2)}:{vertexColors:true}),false),cap);
+ function crowd(fine,cap,who=0){
+  const m=new T.InstancedMesh(MODEL?Zombie.crowd(who,fine?1:2):figure(fine),dress(new T.MeshLambertMaterial(MODEL?{map:Zombie.texture(who,fine?1:2)}:{vertexColors:true}),false),cap);
   for(const n of ['pose','look'])m.geometry.setAttribute(n,new T.InstancedBufferAttribute(new Float32Array(cap*4),4).setUsage(T.DynamicDrawUsage));
   m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.customDepthMaterial=dress(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}),true);
   m.castShadow=m.receiveShadow=true;m.frustumCulled=false;m.count=0;v.scene.add(m);return m;
+ }
+ // One mesh per model and level of detail; near[w] and far[w] by body number.
+ const CREW=MODEL?Zombie.crew:[0];
+ function recruit(){
+  const kinds=[...new Set(CREW)],set=(fine,room)=>{
+   const by=new Map(kinds.map(k=>{const share=CREW.filter(c=>c===k).length/CREW.length;return [k,crowd(fine,Math.ceil(room*share)+CREW.length,k)];}));
+   all.push(...by.values());return CREW.map(c=>by.get(c));
+  };
+  near=set(true,MODEL?400:320);far=set(false,MAX);
  }
  function put(m,i,k){
   const n=m.count++,o=n*16,M=m.instanceMatrix.array,s=size[i],a=yaw[i],b=pitch[i],r=state[i]===DEAD?0:(seed[i]-.5)*(state[i]===PILE?.7:.14);
@@ -441,16 +450,22 @@ const Swarm=(()=>{
  }
  function draw(dt){
   if(!S.on||!near)return;
-  const k=clamp(acc/HZ),p=focus(),{h,w}=viewFrame(),e=v.camera.matrixWorldInverse.elements,room=near.instanceMatrix.count;
-  near.count=far.count=0;S.blips.length=0;
+  const k=clamp(acc/HZ),p=focus(),{h,w}=viewFrame(),e=v.camera.matrixWorldInverse.elements,room=MODEL?220:320;let close=0;
+  for(const m of all)m.count=0;S.blips.length=0;
   for(let i=0;i<N;i++){
    if(state[i]===GONE)continue;
    const x=px[i],y=py[i]+.9,z=pz[i];
    if(state[i]<DEAD&&i%9===0)S.blips.push({x,z,hp:1,alert:true});
    if(abs(e[0]*x+e[4]*y+e[8]*z+e[12])>w+3||abs(e[1]*x+e[5]*y+e[9]*z+e[13])>h+4)continue;
-   put(near.count<room&&abs(x-p.x)+abs(z-p.z)<17?near:far,i,k);
+   const c=(i*7+(i>>4)*5)%CREW.length,n=near[c]; // mixed, yet even within every 16
+   
+   if(close<room&&n.count<n.instanceMatrix.count&&abs(x-p.x)+abs(z-p.z)<17){close++;put(n,i,k);}else put(far[c],i,k);
   }
-  for(const m of [near,far]){m.instanceMatrix.needsUpdate=m.geometry.attributes.pose.needsUpdate=m.geometry.attributes.look.needsUpdate=true;}
+  // Only the used part of each buffer goes to the graphics card.
+  for(const m of all){
+   m.visible=m.count>0;if(!m.count)continue;
+   for(const a of [m.instanceMatrix,m.geometry.attributes.pose,m.geometry.attributes.look]){a.clearUpdateRanges();a.addUpdateRange(0,m.count*a.itemSize);a.needsUpdate=true;}
+  }
   // Too much for this machine: fewer bodies rather than a slide show.
   if(S.adapt&&mode==='play'&&dt>0){
    slow=clamp(slow+(dt>1/27?dt*(dt>.08?4:1):-dt*1.5),0,4);
@@ -471,7 +486,7 @@ const Swarm=(()=>{
  }
  function start(n=1500){
   S.on=true;S.wanted=n;
-  if(!built){built=true;S.barrels=county.arena(AT.x,AT.z);survey();near=crowd(true,MODEL?220:320);far=crowd(false,MAX);}
+  if(!built){built=true;S.barrels=county.arena(AT.x,AT.z);survey();recruit();}
   reset();
  }
  // Called at the end of reset(): everybody and everything back to its place.
@@ -498,7 +513,7 @@ const Swarm=(()=>{
  const tallest=()=>stack.reduce((a,b)=>max(a,b),0);
  Object.assign(S,{start,step,draw,shot,blast,place,banner,tallest,AT,kill,resize});
  return Object.defineProperties(S,Object.getOwnPropertyDescriptors({
-  get tris(){return [near,far].map(m=>m?.geometry.index.count/3);},get count(){return N;},get alive(){return alive;},get piled(){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE)n++;return n;},
+  get tris(){return [near,far].map(m=>m?.[0].geometry.index.count/3);},get count(){return N;},get alive(){return alive;},get piled(){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE)n++;return n;},
   near(x,z,r){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE&&hypot(px[i]-x,pz[i]-z)<r)n++;return n;},
   each(fn){for(let i=0;i<N;i++)fn(px[i],py[i],pz[i],state[i],i);}}));
 })();

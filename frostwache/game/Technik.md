@@ -137,3 +137,10 @@ Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft
 - **Schnee:** Dächer, Autos, Bäume und Requisiten haben Farbe, Windriffel, blaues Streulicht und Kristallglitzern des Bodens.
 - **Tannen:** Äste mit echten Zweigtexturen, eine zweite hängende Lage für Tiefe und gewölbte Schneepolster. Stämme tragen eine Rindentextur.
 - **Kosten (SwiftShader, weitester Zoom):** Pinebrook 469 Zeichenaufrufe und 0,96 Mio. Dreiecke, Wald 67 und 0,78 Mio., Horde mit 1.500 Infizierten 337 und 4,6 Mio.
+
+## Version 17: Acht verschiedene Infizierte
+
+- **Figuren:** Hemdträger, Flanellhemd, Lederjacke, Häftling, Jugendlicher, die Schwere, Unterhemd und Polizist. Drei davon stammen aus einem gemeinsamen Modell und werden beim Aufbereiten getrennt.
+- **Aufbereitung:** Je Figur sind die Gelenkpunkte in ihrer eigenen Haltung angegeben. Jeder Knochen wird auf das Gelenk des Spielskeletts gedreht und gestreckt. So steht auch der Polizist gerade, dessen Modell mitten im Schritt eingefroren war.
+- **Verteilung:** Brocken sind meist die Schwere, Läufer meist der Jugendliche oder das Unterhemd. In der Horde kommt jede Figur in jedem Block von 16 mit festem Anteil vor.
+- **Kosten (SwiftShader):** Horde mit 1.500 Infizierten je nach Zoom 281 bis 394 Zeichenaufrufe und 2,8 bis 4,6 Mio. Dreiecke, also kaum mehr als mit einer Figur. Nur der benutzte Teil der Instanzpuffer wird übertragen. zombie-data.js ist 2,9 MB groß.
