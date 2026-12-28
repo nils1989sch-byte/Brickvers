@@ -1,0 +1,177 @@
+/* ==========================================================================
+   Erkan Ates AZAV Consult – Styles (Tailwind CSS v4)
+   Bauen: npm run build  ->  assets/styles.css
+   Einige Effekte sind Vanilla-Portierungen von Magic UI (MIT, auch auf
+   21st.dev gelistet): Bento Grid, Magic Card, Number Ticker, Blur Fade,
+   Animated Grid Pattern.
+   ========================================================================== */
+@import "tailwindcss" source(none);
+@source "../*.html";
+@source "../assets/app.js";
+
+/* Schrift liegt lokal: keine Verbindung zu Google Fonts (DSGVO) */
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("fonts/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+
+  --color-navy: #0f172a;
+  --color-ink: #1e293b;
+  --color-muted: #64748b;
+  --color-line: #e2e8f0;
+  --color-mist: #f8fafc;
+  /* Petrol. #0d9488 erreicht mit weißer Schrift nur 3,7:1. Für Buttons und
+     Text deshalb die dunklere Stufe mit 5,5:1 (WCAG AA). */
+  --color-accent: #0f766e;
+  --color-accent-dark: #115e59;
+  --color-accent-bright: #0d9488;
+  --color-accent-soft: #5eead4; /* nur auf Marineblau */
+
+  /* Radien: Karten 24px, Felder 12px, Buttons voll gerundet */
+  --radius-card: 1.5rem;
+  --radius-field: 0.75rem;
+
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    scroll-padding-top: 6.5rem;
+    -webkit-tap-highlight-color: transparent;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
+  }
+  body { @apply bg-white font-sans text-ink antialiased; line-height: 1.65; }
+  h1, h2, h3 { @apply text-navy; text-wrap: balance; }
+  p { text-wrap: pretty; }
+  a, button, select, input, textarea, label { touch-action: manipulation; }
+  button, select { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-accent-bright); outline-offset: 3px; }
+  .on-navy :focus-visible { outline-color: var(--color-accent-soft); }
+}
+
+@layer components {
+  .wrap { @apply mx-auto w-full max-w-6xl px-5 sm:px-8; }
+  .section { @apply py-20 md:py-28; }
+  .h2 { @apply text-3xl font-bold leading-[1.15] tracking-[-0.025em] md:text-[2.75rem]; }
+  .icon { width: 1.5rem; height: 1.5rem; flex: none; fill: none; stroke: currentColor;
+          stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* --- Buttons --- */
+  .btn { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-6 text-center font-semibold min-[360px]:whitespace-nowrap;
+         transition: background-color 160ms ease, border-color 160ms ease, transform 160ms var(--ease-out-strong); }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { @apply bg-accent text-white hover:bg-accent-dark; }
+  .btn-light { @apply bg-white text-navy hover:bg-slate-200; }
+  .link { @apply font-semibold text-navy underline decoration-line decoration-2 underline-offset-[6px];
+          transition: text-decoration-color 160ms ease; }
+  .link:hover { text-decoration-color: var(--color-accent); }
+
+  /* --- Schwebende Glas-Navigation --- */
+  .nav { @apply rounded-[1.75rem] border border-white/70 px-3 py-3 sm:pl-6;
+         background: rgb(255 255 255 / 0.72);
+         -webkit-backdrop-filter: blur(12px) saturate(160%);
+         backdrop-filter: blur(12px) saturate(160%);
+         box-shadow: 0 1px 0 rgb(255 255 255 / 0.8) inset, 0 0 0 1px rgb(15 23 42 / 0.05), 0 8px 30px -12px rgb(15 23 42 / 0.12);
+         transition: padding 240ms var(--ease-out-strong), background-color 240ms ease, box-shadow 240ms ease; }
+  .is-scrolled .nav { @apply py-1.5; background: rgb(255 255 255 / 0.84);
+         box-shadow: 0 1px 0 rgb(255 255 255 / 0.8) inset, 0 0 0 1px rgb(15 23 42 / 0.07), 0 14px 40px -14px rgb(15 23 42 / 0.25); }
+  .nav:has(#menu:not([hidden])) { background: rgb(255 255 255 / 0.97); }
+  .nav-link { @apply flex min-h-11 items-center rounded-full px-4 text-[0.95rem] font-medium text-ink;
+              transition: background-color 160ms ease, color 160ms ease; }
+  .nav-link:hover { @apply bg-slate-900/5; }
+  .nav-link[aria-current="true"] { @apply text-accent; }
+  @media (prefers-reduced-transparency: reduce) {
+    .nav, .is-scrolled .nav { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+
+  /* --- Hero: Prüfraster, einzelne Felder werden abgehakt --- */
+  .raster { mask-image: radial-gradient(70% 75% at 72% 40%, #000 25%, transparent 100%); }
+  .raster .tick rect { fill: rgb(13 148 136 / 0.08); }
+  .raster .tick path { fill: none; stroke: var(--color-accent-bright); stroke-width: 2; stroke-linecap: round;
+                       stroke-linejoin: round; stroke-dasharray: 26; opacity: 0.55; }
+
+  /* --- Porträt-Platzhalter: Hintergrund, bis das Foto da ist --- */
+  .portrait { @apply relative overflow-hidden rounded-card;
+              background: radial-gradient(120% 90% at 75% 10%, #f1f5f9 0%, #cbd5e1 55%, #94a3b8 100%); }
+  .portrait img { @apply absolute inset-0 h-full w-full object-cover; }
+
+  /* --- Bento-Karten mit Lichtkante unter dem Mauszeiger (Magic Card) --- */
+  .card { @apply relative rounded-card border border-line bg-white; }
+  .card-hover { transition: transform 260ms var(--ease-out-strong), box-shadow 260ms ease; }
+  .card-hover::before { content: ""; @apply pointer-events-none absolute -inset-px opacity-0;
+    border-radius: inherit; padding: 1px;
+    background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), var(--color-accent-bright), transparent 70%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    transition: opacity 260ms ease; }
+  @media (hover: hover) and (pointer: fine) {
+    .card-hover:hover { transform: translateY(-4px); box-shadow: 0 24px 48px -24px rgb(15 23 42 / 0.22); }
+    .card-hover:hover::before { opacity: 1; }
+  }
+
+  /* --- Timeline --- */
+  .step { @apply relative pb-14 pl-20 last:pb-0; }
+  .step-track, .step-fill { @apply absolute bottom-0 left-[1.4375rem] top-12 w-0.5; }
+  .step-track { @apply bg-line; }
+  .step-fill { @apply bg-accent-bright; transform-origin: top; }
+  .step-node { @apply absolute left-0 top-0 grid size-12 place-items-center rounded-full border-2 border-line bg-white font-bold text-navy;
+               transition: background-color 240ms ease, border-color 240ms ease, color 240ms ease; }
+  .step-node .icon { @apply absolute; opacity: 0; transform: scale(0.8); transition: opacity 200ms ease, transform 240ms var(--ease-out-strong); }
+  .step-node span { transition: opacity 160ms ease; }
+  .step.is-done .step-node { @apply border-accent bg-accent text-white; }
+  .step.is-done .step-node .icon { opacity: 1; transform: none; }
+  .step.is-done .step-node span { opacity: 0; }
+
+  /* --- FAQ: weiche Höhenanimation über grid-template-rows --- */
+  .faq-btn { @apply rounded-lg flex w-full items-center justify-between gap-6 py-6 text-left text-lg font-semibold text-navy; }
+  .faq-btn .icon { @apply text-muted; transition: transform 280ms var(--ease-out-strong); }
+  .faq-btn[aria-expanded="true"] .icon { @apply text-accent; transform: rotate(45deg); }
+  .faq-panel { display: grid; grid-template-rows: 1fr; }
+  .faq-panel > div { overflow: hidden; }
+  .js .faq-panel { grid-template-rows: 0fr; visibility: hidden;
+    transition: grid-template-rows 320ms var(--ease-out-strong), visibility 0s 320ms; }
+  .js .faq-panel.is-open { grid-template-rows: 1fr; visibility: visible;
+    transition: grid-template-rows 320ms var(--ease-out-strong), visibility 0s; }
+
+  /* --- Formular --- */
+  .label { @apply mb-2 block text-[0.95rem] font-semibold text-navy; }
+  .field { @apply block w-full rounded-field border border-slate-400 bg-white px-4 py-3 text-base text-ink placeholder:text-muted;
+           transition: border-color 160ms ease; }
+  .field:hover { @apply border-slate-500; }
+  .field[aria-invalid="true"] { @apply border-red-700; }
+  .error { @apply mt-2 text-sm font-medium text-red-700 empty:hidden; }
+
+  /* --- Rechtstexte --- */
+  .legal h2 { @apply mt-12 mb-3 text-xl font-bold; }
+  .legal p, .legal ul { @apply mt-3; }
+  .legal ul { @apply list-disc pl-5; }
+  .legal a { @apply underline underline-offset-4; }
+}
+
+/* --- Einblenden beim Scrollen. Nur mit JavaScript und ohne Bewegungs-Reduktion --- */
+@media (prefers-reduced-motion: no-preference) {
+  .js [data-reveal] { opacity: 0; transform: translateY(24px);
+    transition: opacity 700ms var(--ease-out-strong), transform 700ms var(--ease-out-strong);
+    transition-delay: var(--delay, 0ms); }
+  .js [data-reveal].is-visible { opacity: 1; transform: none; }
+
+  .hero-in { animation: hero-in 800ms var(--ease-out-strong) both; animation-delay: var(--delay, 0ms); }
+  @keyframes hero-in { from { opacity: 0; transform: translateY(18px); } }
+
+  .raster .tick { animation: tick-in 500ms ease both; animation-delay: calc(500ms + var(--i) * 260ms); }
+  .raster .tick path { animation: tick-draw 500ms var(--ease-out-strong) both; animation-delay: calc(650ms + var(--i) * 260ms); }
+  @keyframes tick-in { from { opacity: 0; } }
+  @keyframes tick-draw { from { stroke-dashoffset: 26; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 1ms !important; transition-delay: 0ms !important; }
+}

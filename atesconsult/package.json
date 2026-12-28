@@ -1,0 +1,16 @@
+{
+  "name": "atesconsult-website",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Webseite für Erkan Ates AZAV Consult",
+  "scripts": {
+    "build": "tailwindcss -i src/styles.css -o assets/styles.css --minify",
+    "dev": "tailwindcss -i src/styles.css -o assets/styles.css --watch"
+  },
+  "devDependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.1",
+    "@tailwindcss/cli": "^4.3.5",
+    "lucide-static": "^1.96.0",
+    "tailwindcss": "^4.3.5"
+  }
+}
