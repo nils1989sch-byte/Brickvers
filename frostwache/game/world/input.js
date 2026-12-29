@@ -6,7 +6,7 @@ let gunHold=0,tossPull=false,padUI=false,padRow=0,padNext=0,repeatDirection=0,ma
 function controlHints(){
  if(typeof Title!=='undefined')Title.hints();
  const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['△','Springen'],['L3','Ducken'],['○','Ausweichen']]:
-  [['WASD','Laufen'],['Linksklick','Feuern'],['G','Werfen'],['X','Waffenrad'],['R','Nachladen'],['Leertaste','Springen'],['C','Ducken'],['M','Karte']];
+  [['WASD','Laufen'],['Linksklick','Feuern'],['G','Werfen'],['X','Waffenrad'],['R','Nachladen'],['Leertaste','Springen'],['C','Ducken'],['I','Inventar'],['M','Karte']];
  const ride=pad.active?[['R2','Gas'],['L2','Bremse'],['L','Lenken'],['✕','Aussteigen'],['↑','Karte']]:
   [['W/S','Gas & Bremse'],['A/D','Lenken'],['Leertaste','Handbremse'],['E','Aussteigen'],['M','Karte']];
  const row=typeof Glyph!=='undefined'?Glyph.row:([code,text])=>'<span><kbd>'+code+'</kbd>'+text+'</span>';
@@ -19,8 +19,8 @@ function controlHints(){
  $('guide').classList.toggle('prose',phone);
  $('guide').innerHTML=phone?
   'Links bewegen oder lenken, rechts zielen und feuern. Neben dem Feuerstick: springen, ducken, ausweichen, nachladen, werfen. Tippe auf die Waffe, um zu wechseln. Vor Türen, Fahrzeugen, Zäunen und Leitern erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
-  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['L2','Granate / Molotow'],['R1','Waffe wechseln · halten: Rad'],['□','Nachladen'],['△','Springen'],['L3','Ducken und schleichen'],['○','Ausweichen'],['✕','Tür oder Fahrzeug'],['L1','Taschenlampe'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2','Gas im Wagen'],['L2','Bremse']]:
-   [['WASD','Laufen'],['Umschalt','Sprinten'],['Linksklick','Feuern · Zuschlagen'],['G','Werfen · halten: zielen'],['3 / 4','Granate · Molotow'],['X','Waffenrad'],['1 / 2 / 5','Gewehr · Flinte · Axt'],['R','Nachladen'],['F','Zielhilfe'],['Leertaste','Springen'],['C','Ducken und schleichen'],['Q','Ausweichen'],['E','Tür oder Fahrzeug'],['T','Taschenlampe'],['M','Karte'],['Mausrad','Zoom'],['N','Uhrzeit'],['B','Wetter']]).map(row).join('');
+  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['L2','Granate / Molotow'],['R1','Waffe wechseln · halten: Rad'],['□','Nachladen'],['△','Springen'],['L3','Ducken und schleichen'],['○','Ausweichen'],['✕','Tür, Fahrzeug, Durchsuchen'],['R3','Inventar'],['L1','Taschenlampe'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2','Gas im Wagen'],['L2','Bremse']]:
+   [['WASD','Laufen'],['Umschalt','Sprinten'],['Linksklick','Feuern · Zuschlagen'],['G','Werfen · halten: zielen'],['3 / 4','Granate · Molotow'],['X','Waffenrad'],['1 / 2 / 5','Gewehr · Flinte · Axt'],['R','Nachladen'],['F','Zielhilfe'],['Leertaste','Springen'],['C','Ducken und schleichen'],['Q','Ausweichen'],['E','Tür, Fahrzeug, Durchsuchen'],['I','Inventar'],['T','Taschenlampe'],['M','Karte'],['Mausrad','Zoom'],['N','Uhrzeit'],['B','Wetter']]).map(row).join('');
 }
 function toggleLight(){
  if(driving||!['play','ready'].includes(mode))return;
@@ -78,7 +78,8 @@ function pollController(dt,now){
  if(mode==='play'||mode==='ready'){
   if(pad.hit(9)){dialog('pause');return;}
   if(pad.hit(12)||pad.hit(17)||pad.hit(8)){dialog('map');return;}
-  if(pad.hit(13)||pad.hit(11))changeZoom();
+  if(pad.hit(13))changeZoom();
+  if(pad.hit(11)&&typeof Loot!=='undefined'){Loot.show();return;}
   if(pad.hit(4))toggleLight();
   if(pad.hit(0)){enter();return;}
   const moving=pad.move.x||pad.move.y||pad.aim.x||pad.aim.y;
@@ -97,11 +98,12 @@ function pollController(dt,now){
   }
   return;
  }
- const tune=typeof Settings!=='undefined'&&Settings.open;
+ const tune=typeof Settings!=='undefined'&&Settings.open,bag=typeof Loot!=='undefined'&&Loot.open;
+ if(bag&&(pad.hit(1)||pad.hit(9)||pad.hit(11))){Loot.close();return;}
  if(tune&&(pad.hit(1)||pad.hit(9))){Settings.close();return;}
  if(!tune&&mode!=='menu'&&(pad.hit(1)||pad.hit(9))||mode==='map'&&(pad.hit(17)||pad.hit(8))){resume();return;}
  if(mode==='map'){controllerMap(dt);return;}
- const choices=[...$(tune?'settings':mode==='menu'?'menu':'overlay').querySelectorAll('button')].filter(b=>b.offsetWidth&&!b.disabled);
+ const choices=[...$(tune?'settings':bag?'bag':mode==='menu'?'menu':'overlay').querySelectorAll('button')].filter(b=>b.offsetWidth&&!b.disabled);
  if(!choices.length)return;
  const dir=pad.down(13)||pad.move.y>.53?1:pad.down(12)||pad.move.y<-.53?-1:0;
  if(dir&&(repeatDirection!==dir||now>=padNext)){

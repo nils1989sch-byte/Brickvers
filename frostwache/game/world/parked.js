@@ -50,6 +50,7 @@ const Parked=(()=>{
  function lift(list){for(const o of list)for(let i=floor((o.x-o.w)/20);i<=floor((o.x+o.w)/20);i++)for(let j=floor((o.z-o.d)/20);j<=floor((o.z+o.d)/20);j++){const a=c0.bucket(i*20,j*20,false)?.solid,k=a?a.indexOf(o):-1;if(k>=0)a.splice(k,1);}}
  const lay=o=>{for(let i=floor((o.x-o.w)/20);i<=floor((o.x+o.w)/20);i++)for(let j=floor((o.z-o.d)/20);j<=floor((o.z+o.d)/20);j++)c0.bucket(i*20,j*20,true).solid.push(o);};
  function wake(s){
+  if(typeof Loot!=='undefined')Loot.touch(s);
   if(P.awake.has(s))return;
   P.awake.add(s);
   // Squares along the body from now on: they follow any direction.

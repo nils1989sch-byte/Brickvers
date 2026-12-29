@@ -427,5 +427,5 @@ var Gore=(()=>{
  }
 
  const G={level:1}; // 0: no blood (settings.js); the muzzle flash stays
- return Object.assign(G,{init,surface,update,shot:(...a)=>{if(G.level>0)shot(...a);},splat:(...a)=>{if(G.level>0)splat(...a);},stain:(...a)=>{if(G.level>0)stain(...a);}});
+ return Object.assign(G,{init,surface,update,spray:(...a)=>{if(ready&&G.level>0)spray(...a);},shot:(...a)=>{if(G.level>0)shot(...a);},splat:(...a)=>{if(G.level>0)splat(...a);},stain:(...a)=>{if(G.level>0)stain(...a);}});
 })();

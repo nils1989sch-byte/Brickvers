@@ -66,7 +66,27 @@ var Zombie=(()=>{
   // A fixed sphere: lights that do not reach the body skip it in their shadow map.
   m.boundingSphere=new T.Sphere(new T.Vector3(0,.95,.1),1.5);return m;
  }
- return {on:!!D,hero:!!HERO,rig,giant:who=>!!GIANT[NAMES[who]],mesh,crowd:geometry,texture,pick,crew,names:NAMES,size:who=>D[who].h,
+ // One limb of a figure as its own geometry around its middle: at = that middle
+ // in the figure at rest, joint = where it was attached, seen from the middle.
+ const cuts=new Map(),spot=new T.Matrix4();
+ const rest=(who,b)=>inverse.get(who)?.[b];
+ function part(who,bones){
+  const id=who+':'+bones;if(cuts.has(id))return cuts.get(id);
+  if(!inverse.has(who))return null;
+  const g=geometry(who,0),P=g.attributes.position,N=g.attributes.normal,U=g.attributes.uv,I=g.attributes.skinIndex,W=g.attributes.skinWeight,X=g.index.array,own=[];
+  for(let k=0;k<P.count;k++)own.push(bones.includes(W.getX(k)>=.5?I.getX(k):I.getY(k)));
+  const map=new Map(),p=[],n=[],u=[],list=[];
+  for(let k=0;k<X.length;k+=3){
+   if(own[X[k]]+own[X[k+1]]+own[X[k+2]]<2)continue;
+   for(let q=0;q<3;q++){const a=X[k+q];if(!map.has(a)){map.set(a,p.length/3);p.push(P.getX(a),P.getY(a),P.getZ(a));n.push(N.getX(a),N.getY(a),N.getZ(a));u.push(U.getX(a),U.getY(a));}list.push(map.get(a));}
+  }
+  if(!list.length){cuts.set(id,null);return null;}
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('normal',new T.Float32BufferAttribute(n,3));geo.setAttribute('uv',new T.Float32BufferAttribute(u,2));geo.setIndex(list);
+  geo.computeBoundingBox();const at=geo.boundingBox.getCenter(new T.Vector3());geo.translate(-at.x,-at.y,-at.z);geo.computeBoundingBox();geo.computeBoundingSphere();
+  const joint=new T.Vector3().setFromMatrixPosition(spot.copy(rest(who,bones[0])).invert()).sub(at),r={geo,at,joint};
+  cuts.set(id,r);return r;
+ }
+ return {part,rest,material,on:!!D,hero:!!HERO,rig,giant:who=>!!GIANT[NAMES[who]],mesh,crowd:geometry,texture,pick,crew,names:NAMES,size:who=>D[who].h,
   // Decodes the close-up textures ahead of the first encounter.
   ready:()=>Promise.all([...NAMES.map((n,w)=>w),...(HERO?[-1]:[])].map(w=>texture(w,0).userData.ready))};
 })();

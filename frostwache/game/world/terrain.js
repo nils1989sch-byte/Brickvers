@@ -926,7 +926,7 @@ ${Roads.glsl}
     #include <opaque_fragment>
    `);
  };
- const patches=[];
+ const patches=[],tiles=[];
  // Nested rings keep centimetre-scale detail near the player. Stitch the outer
  // edges to the next grid to prevent cracks where the sampling rate changes.
  function ring(size,inner,step,next){
@@ -942,12 +942,38 @@ ${Roads.glsl}
   }
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(indices);
+  // Triangles by tile, so view() can send only those near the picture.
+  const tile=size>40?8:size>12?4:2,m=Math.ceil(size*2/tile),bins=Array.from({length:m*m},()=>[]);
+  for(let k=0;k<indices.length;k+=3){
+   let a=0,b=0;for(let q=0;q<3;q++){a+=pos[indices[k+q]*3];b+=pos[indices[k+q]*3+2];}
+   bins[min(m-1,floor((a/3+size)/tile))+m*min(m-1,floor((b/3+size)/tile))].push(indices[k],indices[k+1],indices[k+2]);
+  }
+  tiles.push({geo,bins:bins.flatMap((b,k)=>b.length?[{x:(k%m+.5)*tile-size,z:(floor(k/m)+.5)*tile-size,list:Uint32Array.from(b)}]:[]),r:tile*.75});
   const normals=new Float32Array(pos.length);for(let i=1;i<pos.length;i+=3)normals[i]=1;geo.setAttribute('normal',new T.BufferAttribute(normals,3));
-  const snowNoise=new T.Mesh(geo,mat);snowNoise.receiveShadow=true;snowNoise.frustumCulled=false;scene.add(snowNoise);patches.push(snowNoise);
+  const snowNoise=new T.Mesh(geo,mat);snowNoise.receiveShadow=true;snowNoise.frustumCulled=false;snowNoise.renderOrder=1;/* drawn after what covers it: hidden ground is never shaded */scene.add(snowNoise);patches.push(snowNoise);
  }
  ring(10,0,low?.1:.0625,.25);ring(32,10,.25,1);ring(92,32,1,0);
  const water=Ocean.make(scene,uniforms,shared);
- return {uniforms,contacts,update(x,z,clock){
+ // Frustum culling of the ground. The three grids travel with the player, so
+ // in their own coordinates the picture hardly moves: the index is rebuilt only
+ // when the zoom or the offset of the camera changes. dx,dy,dz: middle of the
+ // picture relative to the player's spot on the ground; w,h: half its size.
+ let seen=null;
+ function view(dx,dy,dz,w,h){
+  if(seen&&!view.all&&abs(dx-seen.dx)<2&&abs(dy-seen.dy)<2&&abs(dz-seen.dz)<2&&w<seen.w&&w>seen.w*.84&&h<seen.h&&h>seen.h*.84)return;
+  seen={dx,dy,dz,w:w*1.06,h:h*1.06};view.sent=0;
+  for(const {geo,bins,r} of tiles){
+   // 9 m: offset 3.5, slopes, step of the grid; tiles near the rim of the world count too.
+   const M=r+6,N=r+3.2,out=geo.index.array;let n=0;
+   for(const b of bins){
+    const a=b.x-dx,c=b.z-dz;
+    if(!view.all&&(abs(a-c)*.7071>seen.w+N||abs(a+c+2*dy)*.40825>seen.h+M))continue;
+    out.set(b.list,n);n+=b.list.length;
+   }
+   geo.setDrawRange(0,n);geo.index.needsUpdate=true;view.sent+=n/3;
+  }
+ }
+ return {uniforms,contacts,view,update(x,z,clock){
   snow.follow(x,z,clock);uniforms.elapsed.value=clock;uniforms.focusPos.value.set(x,z);
   for(const p of patches)p.position.set(Math.round(x*2)*.5,0,Math.round(z*2)*.5);
   water.position.set(Math.round(x),0,Math.round(z));water.visible=x>15 && (x>310 || Math.abs(x-river(z))<162);

@@ -218,3 +218,31 @@ Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft
 - **Axt:** Die Arme der Spielfigur haben jetzt Schulter und Ellenbogen. Die Axt läuft durch Schlüsselbilder (quer vor der Brust, über die Schulter, Einschlag, Durchziehen), beide Hände folgen per inverser Kinematik. Die rechte Hand rutscht beim Schlag zum Stielende. Beim Rennen und Ducken liegt die Axt anders.
 - **Gangarten:** elf Arten, darunter Schlurfen, Hinken, Bein nachziehen, Taumeln, gebückt, steif und mit ausgestrecktem Arm, für schnelle Infizierte drei eigene. Jede Figur weicht zusätzlich zufällig ab. Kurze Schritte kommen schneller, Hinkende gehen ungleichmäßig. In der Horde rechnet das der Vertex-Shader.
 - **Stimmen:** fünf Einzellaute und eine endlose Menge von 29,7 Sekunden, geschnitten aus den Aufnahmen des Nutzers, zusammen rund 300 KB. Jeder Infizierte hat seine eigene Tonhöhe. Richtung und Entfernung sind zu hören, Wände dämpfen. Höchstens sieben Stimmen gleichzeitig.
+
+## Version 27: Körperteile, Lücken im Stau, Durchsuchen und Bauen, Alarmanlagen, Leistung
+
+**Körperteile** (`limbs.js`). Schrot, Axt, Explosionen und schnelle Fahrzeuge trennen Kopf, Arme, Unterarme, Beine und Unterschenkel ab. Der Knochen schrumpft auf einen Punkt, darüber sitzt ein roter Stumpf. `Zombie.part` schneidet dasselbe Stück einmal je Modell als eigene Geometrie aus, es fliegt als Körper von `Tumble`, blutet und bleibt 40 s liegen (höchstens 36 Teile, wiederverwendet). Wer ein Bein verliert und lebt, kriecht (`e.crawl`), ohne Arm beißt er schwächer. In der Horde steht die Maske fehlender Glieder in `look.r`, der Shader zieht sie ein. Schalter „Körperteile“ in den Einstellungen.
+
+**Lücken im Stau.** Fußgänger werden gegen den echten, gedrehten Umriss der Autos geprüft statt gegen achsparallele Kästen, mit schmalen Schultern (`SLIM`, `SQUEEZE`). Infizierte suchen seitlich die nächste offene Richtung und klettern nach gut einer Sekunde ohne Fortschritt über Autos, Leitplanken und Zäune (`vault`, `clamber`). Gemessen an drei Stellen der Interstate: 2 statt 10 von 42 Lücken sind zu, 44 statt 20 von 48 Infizierten erreichen den Spieler in 22 s.
+
+**Durchsuchen und Bauen** (`loot.js`). Fundorte: alle Wracks aus `Parked`, Möbel (benannte Blöcke in interiors.js), Regale und Kisten der Hallen (`county.finds`), Mülltonnen. Vier Materialien, acht Baupläne in `PLANS`, alles dauerhaft. Spielstand in `player.mats`, `made`, `looted`. `built(id)` fragt eine Verbesserung ab.
+
+**Alarm und Lärm.** Etwa jedes dreizehnte Wrack ist scharf (`Loot.armed`). `Loot.ring` legt eine Lärmquelle an, `Loot.noise` gibt sie den Infizierten als Ziel. Der Lockwecker (`toss.js`, `lure`) nutzt dasselbe.
+
+**Funken.** Jedes Feuer wirft kleine aufsteigende Funken, gelegentlich eine Handvoll auf einmal. Viele Feuer teilen sich ein Budget.
+
+**Leistung.** Die drei Bodengitter folgen dem Spieler und wurden immer ganz gezeichnet. `land.view` schickt nur noch die Kacheln im Bild: 194.000 statt 258.000 Dreiecke, an fünf Orten pixelgleich. Schattenkarten der Laternen und Scheinwerfer werden nur jedes zweite Bild neu gezeichnet, wenn sich im Licht etwas bewegt, sonst jedes sechste: im Mittel rund halb so viele Aufrufe. Geprüft und verworfen: ruhende Weltmatrizen (0,60 ms mit und ohne).
+
+| Verfahren | Stand |
+|---|---|
+| Frustum Culling | vorhanden für Gebäude, Autos, Zombies, neu für den Boden |
+| Backface Culling | vorhanden, doppelseitig nur wo die Modelle es brauchen |
+| Chunk Loading | vorhanden, 20-m-Zellen |
+| LOD | vorhanden für Zombies. Nach Entfernung bringt es sonst nichts: Die isometrische Kamera sieht alles gleich groß |
+| GPU Instancing | vorhanden für Bäume, Gras, Autos, Horde |
+| Mipmapping, Texturatlas | vorhanden |
+| Object Pooling | vorhanden für Blut, Funken, Geschosse, neu für Körperteile |
+| Sichtweite und Nebel | vorhanden, die Kamera begrenzt die Sicht ohnehin |
+| Occlusion Culling | lohnt nicht: von schräg oben verdeckt kaum etwas ganze Objekte, die Prüfung kostet mehr |
+| Billboards | lohnt nicht: keine Ferne, flache Bäume fielen sofort auf |
+| Baked Lighting | passt nicht zu Tageszeit, Taschenlampe und Feuer |

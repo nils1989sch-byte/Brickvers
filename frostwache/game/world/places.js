@@ -72,7 +72,11 @@ const hearths=[];
   inside.position.set(o.x,y,o.z);inside.visible=false;this.scene.add(inside);
   const h={sign:1,hall:true,floor:y+.06,outside,inside,...o,lamps:lamps.map(([a,b,c])=>new T.Vector3(o.x+a,y+b,o.z+c))};
   this.halls.push(h);
-  for(const [a,b,w,d] of solids)this.solid(o.x+a,o.z+b,w,d);
+  for(const [a,b,w,d] of solids){
+   this.solid(o.x+a,o.z+b,w,d);
+   // Shelves, counters and crates can be searched; walls and pillars not.
+   if(min(w,d)>.19&&max(w,d)<2.6&&!(w===d&&w<.3)&&w*d>.1)this.finds.push({x:o.x+a,z:o.z+b,w,d,home:h,...o.open?{name:'Regal',kind:'shelf'}:{name:'Kiste',kind:'crate'}});
+  }
   for(const [a,b] of loot)this.stash(o.x+a,o.z+b,h);
   this.homes.push([o.x,o.z,o.hw*2,o.hd*2,false]);
   return h;

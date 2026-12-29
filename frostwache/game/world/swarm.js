@@ -20,7 +20,7 @@ const Swarm=(()=>{
  const WALK=0,PILE=1,DEAD=2,GONE=3;
  const F=()=>new Float32Array(MAX);
  const px=F(),py=F(),pz=F(),ox=F(),oy=F(),oz=F(),vx=F(),vy=F(),vz=F(),yaw=F(),pitch=F(),phase=F(),speed=F(),timer=F(),wait=F(),tum=F(),walkA=F(),reach=F(),size=F(),seed=F(),lit=F(),dirX=F(),dirZ=F();
- const state=new Uint8Array(MAX),hp=new Int8Array(MAX),coat=new Uint8Array(MAX),below=new Int16Array(MAX),slot=new Int32Array(MAX);
+ const torn=new Uint8Array(MAX),state=new Uint8Array(MAX),hp=new Int8Array(MAX),coat=new Uint8Array(MAX),below=new Int16Array(MAX),slot=new Int32Array(MAX);
  // Grid: height of the standable surface, walls, bodies per cell.
  const fixed=new Float32Array(CELLS),base=new Float32Array(CELLS),wallAt=new Uint8Array(CELLS),shut=new Uint8Array(CELLS);
  const stack=new Uint8Array(CELLS),top=new Int16Array(CELLS).fill(-1);
@@ -118,7 +118,7 @@ const Swarm=(()=>{
   const kind=random(),big=MODEL?Zombie.giant(CREW[role(i)]):kind>.975,run=!big&&kind<.26;
   state[i]=WALK;hp[i]=big?10:run?1:2;size[i]=big?1.42:range(.93,1.07);
   speed[i]=big?1.7:run?range(2.9,4):range(1.2,2);
-  vx[i]=vy[i]=vz[i]=pitch[i]=wait[i]=tum[i]=walkA[i]=reach[i]=lit[i]=0;phase[i]=random()*TAU;seed[i]=random();
+  vx[i]=vy[i]=vz[i]=pitch[i]=torn[i]=wait[i]=tum[i]=walkA[i]=reach[i]=lit[i]=0;phase[i]=random()*TAU;seed[i]=random();
   coat[i]=random()*COATS.length|0;yaw[i]=Math.atan2(p.x-px[i],p.z-pz[i]);slot[i]=-1;timer[i]=0;dirX[i]=sin(yaw[i]);dirZ[i]=cos(yaw[i]);
  }
  function unstack(i){
@@ -142,10 +142,21 @@ const Swarm=(()=>{
   // Lean against the wall, arms up; shift a little so the heap looks alive.
   px[i]=mix(px[i],cx(c),.35);pz[i]=mix(pz[i],cz(c),.35);
  }
+ // rip: how many limbs the coming kill tears off; set around a call of kill().
+ let rip=0;const BIT={head:1,armA:2,armB:4,legA:8,legB:16},KEYS=['head','armA','armB','legA','legB'];
+ function tear(i,dx,dz,n,alive=false){
+  if(!MODEL||typeof Limbs==='undefined'||!Limbs.on)return;
+  for(let k=0;k<8&&n>0;k++){
+   const key=k===0&&!alive&&random()<.5?'head':KEYS[1+random()*(alive?2:4)|0];
+   if(torn[i]&BIT[key])continue;
+   torn[i]|=BIT[key];n--;
+   Limbs.fling(CREW[role(i)],key,px[i],py[i],pz[i],yaw[i],size[i],dx,dz,range(3,6.5));
+  }
+ }
  function kill(i,ix,iy,iz){
   if(state[i]>=DEAD)return;
   if(state[i]===PILE)unstack(i);
-  state[i]=DEAD;hp[i]=0;vx[i]=ix;vy[i]=iy;vz[i]=iz;timer[i]=0;walkA[i]=0;
+  state[i]=DEAD;hp[i]=0;if(rip>0)tear(i,ix,iz,rip);vx[i]=ix;vy[i]=iy;vz[i]=iz;timer[i]=0;walkA[i]=0;
   player.kills++;killPop=.35;action=played;
   // Nothing to search for out here: the crowd itself refills your belt.
   if(player.kills%40===0&&typeof Toss!=='undefined')Toss.give(player.kills%80?'frag':'molotov',1);
@@ -349,12 +360,14 @@ const Swarm=(()=>{
    if(!clear(a,c,d,ty))continue;
    if(b){kegs.push(b);continue;}
    const f=clamp(1.2-d/W.reach);
+   rip=n<8?d<4.5?2+random()*2|0:d<9?1:random()<.4?1:0:0;
    if((hp[i]-=d<4.5?5:d<9?3:d<13?2:1)<=0)kill(i,a*range01(4,8)*f,range01(1.5,4)*f,c*range01(4,8)*f);
+   else if(d<11&&n<8&&random()<.35){tear(i,a,c,1,true);loose(i,a*5*f,1.5*f,c*5*f);}
    else if(size[i]<1.3)loose(i,a*5*f,1.5*f,c*5*f);else{vx[i]*=.1;vz[i]*=.1;}
    if(n<4){Gore.shot({x:px[i],y:ty,z:pz[i],dx:a,dz:c,kill:hp[i]<=0,indoor:false});ends.push(new T.Vector3(x+ax,ty,z+az));}
    if(++n>=16)break;
   }
-  if(n)sound.play('hit');
+  rip=0;if(n)sound.play('hit');
   for(const b of kegs)if(b.live)burst(b);
   for(const k of [-.13,-.045,.045,.13])ends.push(new T.Vector3(x+(ux+uz*k)*W.reach*.8,y-.9,z+(uz-ux*k)*W.reach*.8));
   return ends;
@@ -368,10 +381,10 @@ const Swarm=(()=>{
   }
   line.sort((a,b)=>a[0]-b[0]);
   for(const [,i,a,c] of line.slice(0,W.most+2)){
-   if((hp[i]-=W.hurt)<=0)kill(i,a*range01(3,6),range01(2,4),c*range01(3,6));else loose(i,a*4,1.5,c*4);
+   rip=random()<.6?1:0;if((hp[i]-=W.hurt)<=0)kill(i,a*range01(3,6),range01(2,4),c*range01(3,6));else loose(i,a*4,1.5,c*4);
    Gore.shot({x:px[i],y:py[i]+1.2,z:pz[i],dx:a,dz:c,kill:hp[i]<=0,indoor:false});
   }
-  return min(line.length,W.most+2);
+  rip=0;return min(line.length,W.most+2);
  }
  // For the voices: how many stand within r metres, weighted by closeness.
  function around(p,r){
@@ -384,11 +397,12 @@ const Swarm=(()=>{
  function burst(b){b.live=false;b.t=45;b.mesh.visible=false;blast(b.x,b.y+.5,b.z);
   for(const o of S.barrels)if(o.live&&hypot(o.x-b.x,o.z-b.z)<5)burst(o);}
  function blast(x,y,z){
+  let boom=0;
   for(let i=0;i<N;i++){
    if(state[i]>=DEAD)continue;
    const ax=px[i]-x,ay=py[i]-y,az=pz[i]-z,d=Math.sqrt(ax*ax+ay*ay*.6+az*az)+.1;
    if(d>8.5)continue;const f=1-d/9,o=hypot(ax,az)+.2;
-   if(d<5)kill(i,ax/o*11*f,3+9*f*random(),az/o*11*f);else loose(i,ax/o*7*f,2+4*f,az/o*7*f);
+   if(d<5){rip=boom++<14?1+random()*2|0:0;kill(i,ax/o*11*f,3+9*f*random(),az/o*11*f);rip=0;}else loose(i,ax/o*7*f,2+4*f,az/o*7*f);
   }
   if(typeof Fx!=='undefined'){
    Fx.explode(x,y,z,1.25);
@@ -453,11 +467,18 @@ const Swarm=(()=>{
  }
  const MODEL=typeof Zombie!=='undefined'&&Zombie.on;
  // The scanned zombie blends two limbs per vertex, the simple figure has one.
+ // Torn off (bits in look.r: head, arms, legs of -x and +x): shrunk into its joint.
+ const TORN=`if(id>.5&&id<9.5&&mod(floor(look.r/exp2(id<1.5?0.:floor(id*.5))+.01),2.)>.5){
+   gone=1.;vec3 j=id<1.5?vec3(0.,uNeck,0.):id<5.5?vec3(id<3.5?-.21:.21,uRig.w,0.):vec3(id<7.5?-.105:.105,uRig.y-.02,0.);
+   if(!dir)p=j+(p-j)*.03;
+  }`;
  const HEADER=`
  ${MODEL?'attribute vec3 limb;varying vec3 vTone;':'attribute vec2 limb;'}attribute vec4 pose;attribute vec4 look;uniform vec4 uRig;uniform float uNeck; // knee, hip, elbow, shoulder
  vec3 turnX(vec3 p,vec3 o,float a){float c=cos(a),s=sin(a);p-=o;return vec3(p.x,p.y*c-p.z*s,p.y*s+p.z*c)+o;}
  // pose: phase, stride, reach (arms up), fallen;  look: coat colour, seed
+ float gone=0.;
  vec3 limbOf(float id,vec3 p,bool dir){
+  ${MODEL?TORN:''}
   if(id>9.5){if(!dir)p.y+=.03*abs(sin(pose.x))*pose.y;return p;}
   float up=pose.z,q=look.w;
   // Everybody walks differently: length of step, a lame leg (longer on the
@@ -491,7 +512,7 @@ const Swarm=(()=>{
    s.uniforms.uRig={value:new T.Vector4(k0,h0,e0,s0)};s.uniforms.uNeck={value:n0-.04};
    s.vertexShader=HEADER+s.vertexShader.replace('#include <begin_vertex>','vec3 transformed=posed(position,false);');
    if(MODEL&&!depth){
-    s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=posed(normal,true);vTone=vec3(1.35+.5*fract(look.w*7.7));');
+    s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=posed(normal,true);vTone=gone>.5?vec3(.9,.06,.05):vec3(1.35+.5*fract(look.w*7.7));');
     s.fragmentShader='varying vec3 vTone;\n'+s.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n diffuseColor.rgb*=vTone;');
    }else if(!depth)s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=posed(normal,true);')
     .replace('#include <color_vertex>','#include <color_vertex>\n vColor.rgb*=mix(vec3(1.),look.rgb,limb.y);vColor.rgb=mix(vColor.rgb*(.8+.4*look.w),vec3(.62,.68,.76),smoothstep(.55,1.,normalize(normal).y)*.42*limb.y);');
@@ -528,7 +549,7 @@ const Swarm=(()=>{
   M[o+12]=x;M[o+13]=y+(state[i]===DEAD?.13*min(1,timer[i]*4):0);M[o+14]=z;M[o+15]=1;
   const q=n*4,p=m.geometry.attributes.pose.array,l=m.geometry.attributes.look.array,c=COATS[coat[i]];
   p[q]=phase[i];p[q+1]=walkA[i];p[q+2]=reach[i];p[q+3]=state[i]===DEAD?1:0;
-  l[q]=c.r;l[q+1]=c.g;l[q+2]=c.b;l[q+3]=seed[i];
+  l[q]=MODEL?torn[i]:c.r;l[q+1]=c.g;l[q+2]=c.b;l[q+3]=seed[i];
  }
  function draw(dt){
   if(!S.on||!near)return;

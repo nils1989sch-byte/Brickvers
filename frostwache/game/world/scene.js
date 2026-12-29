@@ -408,6 +408,7 @@ class Vista{
    const k2=1-Math.exp(-dt*8);this.pan.x+=(vx-this.pan.x)*k2;this.pan.y+=(vy-this.pan.y)*k2;
   }else this.pan.set(0,0);
   (this.lastTarget||(this.lastTarget=new T.Vector3())).copy(this.target);
+  this.land.view(this.target.x-x,this.target.y-ground(x,z),this.target.z-z,c.right,c.top);
   this.speed=driving?Math.abs(car.speed||0):0;
   c.position.copy(this.target).addScalar(22);
   c.lookAt(this.target);
@@ -425,7 +426,7 @@ class Vista{
   if(room){this.cutaway.set(room.x,room.floor,room.z,1).applyMatrix4(c.matrixWorldInverse);this.cutaway.w=roomCode(room);}
   else this.cutaway.w=0;
   this.fill.position.set(x,y+2.4,z+.62);this.fill.intensity=(driving?.12:room?.96:.59)*Math.max(Daycycle.exposure,.35);
-  this.localLights.update(x,z,this.hero,!!this.lampOn);
+  this.localLights.update(x,z,this.hero,!!this.lampOn,dt,driving);
   Materials.frame(dt,time,this,x,z);
   // Warning lights of the staged scenes: phase 0 and .5 alternate, 2 stays on.
   for(const [m,p] of this.county.blinkers||[])m.visible=p>1||(time*1.7+p)%1<.5;

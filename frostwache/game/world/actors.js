@@ -356,6 +356,18 @@
     }
     const move=heroMotion(hip,torso,head,upper,group(),limbs);
     root.userData.guns=guns;
+    // The home-made silencer (loot.js): a taped can on the rifle's muzzle.
+    if(guns.rifle){
+      let far=-9,n=0,mx=0,my=0;const p=new T.Vector3(),pts=[];
+      guns.rifle.updateMatrixWorld(true);const inv=guns.rifle.matrixWorld.clone().invert();
+      guns.rifle.traverse(o=>{const a=o.geometry?.attributes.position;if(a)for(let i=0;i<a.count;i++){p.fromBufferAttribute(a,i).applyMatrix4(o.matrixWorld).applyMatrix4(inv);pts.push([p.x,p.y,p.z]);far=Math.max(far,p.z);}});
+      for(const [x,y,z] of pts)if(z>far-.035){n++;mx+=x;my+=y;}
+      const s=1/guns.rifle.scale.x,can=group(guns.rifle);can.position.set(mx/n,my/n,far+.07*s);can.scale.setScalar(s);can.visible=false;
+      for(const [r,l,z,c] of [[.021,.17,0,0x1d2023],[.0225,.03,-.045,0x6b6f72],[.0225,.03,.03,0x6b6f72]]){
+        const m=new T.Mesh(new T.CylinderGeometry(r,r,l,12).rotateX(PI/2),new T.MeshStandardMaterial({color:c,roughness:.6,metalness:.35}));m.position.z=z;m.castShadow=true;can.add(m);
+      }
+      root.userData.silencer=can;
+    }
     root.userData.weapon=name=>{
       for(const k in guns)guns[k].visible=k===name;
       if(name==='axe')lens.position.set(.115,-.12,.19);else lens.position.set(-.145,-.02,.74); // clipped to the chest strap

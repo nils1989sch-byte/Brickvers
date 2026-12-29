@@ -76,11 +76,12 @@ function grassMaterial(base,{elapsed,focusPos,autoPos,packMap,packOrigin}){
 // vehicle loses.
 const LOOSE={cone:{tier:0,m:.004},can:{tier:0,m:.03},sawhorse:{tier:0,m:.02},mailbox:{tier:1,m:.03},stop:{tier:1,m:.05},
  fence:{tier:1,m:.1},sign:{tier:1,m:.12},hydrant:{tier:2,m:.3}};
+const SLIM=.4;
 const _box=new T.Box3();
 const _postAxis=new T.Vector3(),_postUp=new T.Vector3(0,1,0),_postYaw=new T.Quaternion(),_postDark=new T.MeshBasicMaterial({color:0x2a2722});
 class County{
  constructor(scene,low){
-  this.scene=scene;this.low=low;this.blocks=new Map();this.meshes=[];this.items=[];this.homes=[];this.lamps=[];this.posts=[];this.batch=[];
+  this.scene=scene;this.low=low;this.blocks=new Map();this.meshes=[];this.items=[];this.homes=[];this.finds=[];this.lamps=[];this.posts=[];this.batch=[];
   this.tops=new Map();this.roofs=[];this.ladders=[];this.up=null;
   this.lot=typeof Autos!=='undefined'&&Autos.on?new Autos.Lot(scene,low):null;
   if(this.lot)this.lot.onAdd=q=>this.top({x:q.x,z:q.z,yaw:q.yaw,hl:Autos.D[q.name].hl,hw:Autos.D[q.name].hw,name:q.name,y:q.y,pitch:q.pitch});
@@ -552,7 +553,7 @@ class County{
   const h={x,z,sign,style,look,outside,inside,loot:interior.loot,floor:ground(x,z)+.55,
    lamps:interior.lamps.map(([u,y,v])=>new T.Vector3(x+sign*u,ground(x,z)+y,z+sign*v))};
   this.houses.push(h);
-  for(const [u,v,w,d] of interior.blocks)this.solid(x+sign*u,z+sign*v,w,d);
+  for(const [u,v,w,d,name,kind] of interior.blocks){this.solid(x+sign*u,z+sign*v,w,d);if(name)this.finds.push({x:x+sign*u,z:z+sign*v,w,d,name,kind,home:h});}
   this.homes.push([x,z,10,8,false]);this.lamps.push(new T.Vector3(x,.66,z+sign*5.8));
  }
  roomAt(x,z){
@@ -725,7 +726,12 @@ class County{
   if(!land(x,z)||r>.78&&this.houses.some(h=>abs(h.x-x)<5+r&&(abs(h.z-z)<4.25+r||this.porches&&abs(h.x-x)<2.2+r&&(z-h.z)*h.sign>0&&(z-h.z)*h.sign<6.1+r)))return false;
   for(let i=floor((x-r)/20);i<=floor((x+r)/20);i++)for(let j=floor((z-r)/20);j<=floor((z+r)/20);j++){
    let b=this.bucket(i*20,j*20,false);if(!b)continue;
-   for(let o of b.solid)if(abs(x-o.x)<o.w+r&&abs(z-o.z)<o.d+r&&!(free&&o.ride))return false;
+   for(let o of b.solid)if(abs(x-o.x)<o.w+r&&abs(z-o.z)<o.d+r&&!(free&&o.ride)){
+    // People turn sideways between parked cars: measured along the body, not
+    // with its axis-parallel boxes, and with narrow shoulders.
+    if(o.ride&&r<.4){const s=o.ride,u=sin(s.yaw),w=cos(s.yaw),a=x-s.x,c=z-s.z,k=r*SLIM;if(abs(a*u+c*w)>=s.spec.hl+k||abs(a*w-c*u)>=s.spec.hw+k)continue;}
+    return false;
+   }
   }
   return true;
  }

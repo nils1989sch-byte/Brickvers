@@ -101,7 +101,11 @@ R                       Nachladen (leer: automatisch)
 Leertaste               Springen, über Zäune und auf Autos
 C                       Ducken und schleichen (Umschalt steht wieder auf)
 Q                       Ausweichen
-E                       Haustür, Fahrzeug, Leiter oder Zaun benutzen
+E                       Haustür, Fahrzeug, Leiter oder Zaun benutzen,
+                        Autos, Schränke, Regale und Mülltonnen durchsuchen
+I                       Inventar: aus Materialien Ausrüstung bauen
+                        (Controller: R3, am Handy: Pause, dann Inventar)
+6                       Lockwecker zum Werfen wählen
 T                       Taschenlampe ein- und ausschalten
 W und S im Pickup       Beschleunigen oder bremsen und rückwärtsfahren
 A und D im Pickup       Lenken
@@ -117,7 +121,7 @@ Esc oder P              Pause oder weiterspielen
 Einstellungen
 
 Im Startbildschirm und im Pausemenü: Lautstärke, Zombie-Laute, Grafik, Schatten,
-Menge der Zombies, Blut, Kamerawackeln, Vibration, Größe der Anzeigen
+Menge der Zombies, Blut, Körperteile, Kamerawackeln, Vibration, Größe der Anzeigen
 und Bildrate. Sie bleiben im Browser gespeichert.
 
 PS5-Controller (DualSense)
@@ -166,6 +170,20 @@ bleibst. Sprinten, Ausweichen und Schüsse verraten dich wieder.
 Die Feuerwehraxt trifft alles dicht vor dir und macht keinen Lärm, der
 andere anlockt. Feuertaste halten schlägt weiter, abwechselnd von rechts
 und links.
+
+Durchsuchen und Bauen
+
+Mit E durchsuchst du liegen gebliebene Autos, Schränke, Betten, Regale,
+Kisten und Mülltonnen. Du findest immer etwas: Schrott, Klebeband,
+Elektronik oder Chemikalien. Im Inventar (I) baust du daraus Schalldämpfer,
+große Magazine, Schnelllader, Drachenatem für die Schrotflinte, eine
+geschliffene Axt, eine Schutzweste, einen Rammbügel und Lockwecker. Was
+gebaut ist, bleibt und nutzt sich nicht ab.
+
+Einige Autos haben eine Alarmanlage. Aus der Nähe siehst du ein rotes
+Lämpchen blinken. Durchsuchst, rammst oder beschießt du so ein Auto, hupt
+es und lockt alle Infizierten im Umkreis an. Dafür liegt darin doppelt so
+viel. Ein Lockwecker macht dasselbe, wohin du ihn wirfst.
 
 Springen
 

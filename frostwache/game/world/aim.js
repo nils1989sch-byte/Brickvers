@@ -63,7 +63,7 @@ const Aim=(()=>{
   const foot=!driving&&['play','ready'].includes(mode)&&player.hp>0,on=foot&&A.laser&&!player.hop&&!gun().melee;
   ring.visible=foot&&A.ring&&A.power>0;beam.visible=dot.visible=on;
   if(ring.visible){
-   const U=ring.material.uniforms,k=player.reload>0?clamp(1-player.reload/reloadTime()):0;
+   const U=ring.material.uniforms,s=typeof Loot!=='undefined'&&Loot.search,k=player.reload>0?clamp(1-player.reload/reloadTime()):s?clamp(s.t/s.T):0;
    if(k>0){U.load.value=k;U.glow.value=1;full=clock;}else if(U.glow.value>0){U.load.value=1;U.glow.value=player.weapon==='axe'?0:max(0,1-(clock-full)/.4);}
    U.size.value=.62-.12*(player.low||0);
 ring.position.copy(v.hero.position);ring.rotation.y=player.yaw;ring.material.uniforms.power.value=A.power;drape();}

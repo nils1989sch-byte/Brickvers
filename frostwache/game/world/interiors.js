@@ -57,7 +57,7 @@ const Interiors=(()=>{
     }
     const box=(...a)=>shape(cube,...a),soft=(...a)=>shape(pillow,...a);
     const drum=(x,y,z,d,h,c)=>shape(round,x,y,z,d,h,d,c);
-    function block(x,z,w,d){blocks.push([flip*x,z,w*.5,d*.5])}
+    function block(x,z,w,d,name,kind){blocks.push([flip*x,z,w*.5,d*.5,name,kind])} // name: can be searched (loot.js)
     function wallBlock(x,z,w,d){
       block(x,z,w,d);
       box(x,1.27,z,w,2.54,d,wall,0,hidden);
@@ -228,7 +228,7 @@ const Interiors=(()=>{
     // Bedroom and bathroom trade ends of the house in styles 2 and 3.
     const bed=-3.426;
     carpet(bed,-1.16*swap,2.28,1.53,rug);
-    block(bed,-2.61*swap,1.79,2.33);
+    block(bed,-2.61*swap,1.79,2.33,'Bett','cloth');
     box(bed,.264,-2.62*swap,1.8,.397,2.22,walnut);
     box(bed,.608,-3.734*swap,1.86,1.021,.12,oak);
     soft(bed,.527,-2.568*swap,1.716,.239,2.097,porcelain);
@@ -240,7 +240,7 @@ const Interiors=(()=>{
     }
     soft(bed,.738,-1.763*swap,1.788,.089,.51,rug);
     for(let i=0;i<5;i++)box(bed,.786,(-1.765+(i-2)*.079)*swap,1.721,.012,.017,trim);
-    block(-1.765,-3.35*swap,.623,.581);
+    block(-1.765,-3.35*swap,.623,.581,'Nachttisch','cloth');
     box(-1.765,.287,-3.35*swap,.61,.574,.57,walnut);
     box(-1.765,.61,-3.35*swap,.667,.074,.631,oak);
     for(let i=0;i<2;i++){
@@ -248,7 +248,7 @@ const Interiors=(()=>{
       box(-1.765,.178+i*.256,-3.025*swap,.097,.03,.046,brass);
     }
     lamp(-1.765,-3.35*swap,.65,.429);
-    block(-4.46,-.715*swap,.615,1.512);
+    block(-4.46,-.715*swap,.615,1.512,'Kommode','cloth');
     box(-4.46,.53,-.715*swap,.608,.92,1.506,walnut);
     box(-4.46,1.011,-.715*swap,.667,.061,1.529,oak);
     for(let i=0;i<3;i++){
@@ -273,7 +273,7 @@ const Interiors=(()=>{
     soft(-2.54,.469,.874*swap,.541,.102,.592,porcelain);
     soft(-2.54,.557,.501*swap,.531,.53,.206,porcelain);
     box(-2.54,.845,.501*swap,.574,.057,.229,porcelain);
-    block(-2.537,3.437*swap,1.39,.678);
+    block(-2.537,3.437*swap,1.39,.678,'Badschrank','bath');
     box(-2.537,.429,3.437*swap,1.372,.805,.649,cabinets);
     box(-2.537,.87,3.437*swap,1.417,.085,.701,porcelain);
     soft(-2.54,.92,3.4*swap,.707,.069,.436,0x879a9d);
@@ -284,8 +284,8 @@ const Interiors=(()=>{
 
     // L-shaped kitchen. Appliance handles, a note on the icebox and crockery
     // are intentionally high-contrast so they still read at a distance.
-    block(2.94,-3.411,3.73,.819);
-    block(4.428,-1.618,.756,2.684);
+    block(2.94,-3.411,3.73,.819,'Küchenschrank','kitchen');
+    block(4.428,-1.618,.756,2.684,'Herdzeile','kitchen');
     soft(1.497,.974,-3.411,.858,1.915,.822,0xb8c3c4);
     box(1.497,1.329,-2.988,.833,.046,.048,iron);
     for(const y of [.903,1.573])box(1.153,y,-2.931,.052,.429,.083,steel);
@@ -356,7 +356,7 @@ const Interiors=(()=>{
     // Living room. Layer small, saturated details above the low-value fabric.
     carpet(3.041,1.944,3.234,2.626,rug);
     const seat=style%2?2.667:3.014;
-    block(seat,3.137,2.375,1.024);
+    block(seat,3.137,2.375,1.024,'Sofa','cloth');
     soft(seat,.283,3.137,2.405,.402,.99,cloth);
     for(let j=-1;j<=1;j++){
       soft(seat+j*.716,.518,3.022,.693,.212,.789,cloth);
@@ -375,7 +375,7 @@ const Interiors=(()=>{
     for(let i=0;i<4;i++)box(coffee-.226,.564,1.78+i*.044,.342,.006,i===0?.025:.009,iron,.129);
     drum(coffee+.276,.633,1.777,.158,.178,cabinets);
     drum(coffee+.276,.721,1.777,.114,.009,walnut);
-    block(3.039,.407,1.819,.505);
+    block(3.039,.407,1.819,.505,'Regal','shelf');
     box(3.04,.27,.407,1.824,.51,.5,oak);
     box(3.04,.268,.669,1.676,.373,.03,iron);
     for(let i=0;i<8;i++){

@@ -121,7 +121,7 @@ function reset(load=false){
  for(let e of enemies){v.scene.remove(e.m);Materials.release(e.m);}
  enemies=[];Ragdoll.clear();
  for(const d of debris)v.scene.remove(d.m);
- debris.length=0;for(const s of fleet)rebuildWreck(s);Shards.clear();Fx.clear();if(typeof Toss!=='undefined')Toss.reset();
+ debris.length=0;for(const s of fleet)rebuildWreck(s);Shards.clear();Fx.clear();if(typeof Limbs!=='undefined')Limbs.clear();if(typeof Toss!=='undefined')Toss.reset();if(typeof Loot!=='undefined')Loot.reset();
  county.reveal(focus().x,focus().z,driving);
  // A few zombies already about, all beyond the edge of the (widest) view.
  for(let n=0,k=0;n<8&&k<40;k++)if(spawnHidden(focus()))n++;
@@ -182,6 +182,7 @@ function enter(){
   if((Climb.ladder()||county.up!=null&&Climb.above()>2.6)&&Climb.go())return;
   const door=county.up==null&&county.doorAt(player.x,player.z);
   if(door){transitionDoor(door);return;}
+  if(typeof Loot!=='undefined'){if(Loot.search)return;const o=Loot.here();if(o&&nearerThanSeat(o)){Loot.begin(o);return;}}
   const room=indoors();if(room&&!room.hall)return;
   const pick=county.up!=null&&Climb.above()>2.6?null:reachable();
   if(!pick&&Climb.go())return;
@@ -279,6 +280,8 @@ const ASSIST={from:.14,rate:9,tc:.65};
 const RIG=CLASSES.pickup; // legacy name for the pickup's handling
 const spec=s=>s.spec||Actors.VEHICLES[s.kind]||Actors.VEHICLES.pickup;
 const handling=s=>s.rules||CLASSES[s.kind]||RIG;
+const built=id=>typeof Loot!=='undefined'&&Loot.has(id); // upgrades from the inventory (loot.js)
+const armorOf=s=>handling(s).armor*(built('ram')&&s===car?.35:1);
 // Collision probes along the body: three circles of radius r at -f, 0, f
 // (pickup: 1.03 at ±1.76).
 function probes(s){
@@ -440,14 +443,22 @@ function reachable(){
  }
  return best;
 }
+// Walkers get closer to a vehicle than its bumper zone (county.js SLIM).
+const SQUEEZE=-.12;
 function inside(s,x,z,pad=0){
  const S=spec(s),dx=x-s.x,dz=z-s.z,ax=sin(s.yaw),az=cos(s.yaw);
  return abs(dx*ax+dz*az)<S.hl+.24+pad&&abs(dx*az-dz*ax)<S.hw+.3+pad;
 }
 // Any vehicle body at (x,z), optionally ignoring one.
-function nearCar(x,z,skip=null){
- for(const s of fleet)if(s!==skip&&abs(x-s.x)<6&&abs(z-s.z)<6&&inside(s,x,z))return s;
+function nearCar(x,z,skip=null,pad=0){
+ for(const s of fleet)if(s!==skip&&abs(x-s.x)<6&&abs(z-s.z)<6&&inside(s,x,z,pad))return s;
  return null;
+}
+// Between searching a wreck and getting into a vehicle the nearer one counts.
+function nearerThanSeat(o){
+ const s=county.up!=null&&Climb.above()>2.6?null:reachable();if(!s||indoors())return true;
+ const gap=(b,hl,hw)=>{const u=sin(b.yaw||0),w=cos(b.yaw||0),x=player.x-b.x,z=player.z-b.z;return hypot(max(0,abs(x*u+z*w)-hl),max(0,abs(x*w-z*u)-hw));};
+ return (o.car?gap(o.car,o.car.spec.hl,o.car.spec.hw):gap(o,o.d,o.w))<gap(s,spec(s).hl,spec(s).hw);
 }
 caseLabel=function(){
  if(driving)return 'Aussteigen';
@@ -457,6 +468,7 @@ caseLabel=function(){
  if(Climb.ladder())return Climb.ladder().label;
  const door=county.up==null&&county.doorAt(player.x,player.z);
  if(door)return indoors()?'Haus verlassen':'Haus betreten';
+ if(typeof Loot!=='undefined'){if(Loot.search)return '';const o=Loot.here();if(o&&nearerThanSeat(o))return Loot.label(o);}
  const s=county.up!=null&&Climb.above()>2.6?null:reachable();
  return !s?Climb.prompt():s.kind==='pickup'?'Einsteigen':'Einsteigen · '+(s.kind==='van'&&typeof Autos!=='undefined'&&Autos.on&&Autos.pick(s.kind,s.variant).name==='ambulance'?'Krankenwagen':spec(s).name);
 };
@@ -758,7 +770,7 @@ function impact(speed,nx,nz,at,s=car,height,other=null){
  if(own)onCrash(hx,hz,speed,{x:nx,z:nz});
  const front=-(nx*ax+nz*az),left=-(nx*az-nz*ax);
  const zone=front>.55?0:front<-.55?1:left>0?2:3;
- const energy=speed*speed/380*(zone<2?1:1.2)*handling(s).armor;
+ const energy=speed*speed/380*(zone<2?1:1.2)*armorOf(s);
  s.damage[zone]=min(1,s.damage[zone]+energy);
  // Dent exactly where it struck (deform.js): contact and direction in body space.
  const hit=Deform.local(s,S,spot?spot.at:at,nx,nz,clamp(min(S.h,height??S.h)*.5,.42,1.05),spot?.side||0);
@@ -940,9 +952,9 @@ function walk(dt){
  }else if(air)Climb.glide(player.vx*dt,player.vz*dt,dt);
  else if(up)Climb.walk(player.vx*dt,player.vz*dt);
  else county.move(player,player.vx*dt,player.vz*dt);
- if(!player.tower&&!up&&nearCar(player.x,player.z)){
-  if(!nearCar(ox,player.z))player.x=ox;
-  else if(!nearCar(player.x,oz))player.z=oz;
+ if(!player.tower&&!up&&nearCar(player.x,player.z,null,SQUEEZE)){
+  if(!nearCar(ox,player.z,null,SQUEEZE))player.x=ox;
+  else if(!nearCar(player.x,oz,null,SQUEEZE))player.z=oz;
   else{player.x=ox;player.z=oz;}
  }
  if(player.hop)return;
@@ -1121,6 +1133,9 @@ function kill(e){
 // body simply topples and slides (see hostiles and redraw), which stays cheap
 // when a vehicle ploughs through a horde.
 function ragdoll(e,impulse){
+ if(e.over){e.over=null;e.lift=0;} // shot off the bonnet
+ // Without legs it only slides on where it lies.
+ if(e.crawl){e.vx=impulse.x*.4;e.vz=impulse.z*.4;return false;}
  let awake=0;
  for(const b of Ragdoll.bodies)if(!b.asleep)awake++;
  if(awake<6&&Ragdoll.start(e,impulse))return true;
@@ -1140,8 +1155,9 @@ function runOver(e){
  car.vx*=keep;car.vz*=keep;car.spin-=away*min(.06,speed*.003)*(1+heavy)*Math.sign(along||1);
  const zone=along>S.hl*.57?0:along<-S.hl*.57?1:side>0?2:3;
  // Small dents per body, so a run through forty zombies scuffs but does not wreck the vehicle.
- car.damage[zone]=min(1,car.damage[zone]+(heavy?min(.08,.02+speed*.003):min(.012,.002+speed*.0005))*handling(car).armor);
+ car.damage[zone]=min(1,car.damage[zone]+(heavy?min(.08,.02+speed*.003):min(.012,.002+speed*.0005))*armorOf(car));
  if(zone<2)crushAt(car,clamp(side,-.8,.8)*S.hw/1.02,S.h*.5,(zone?-1:1)*S.hl*.973,0,zone?1:-1,.01+speed*.003);
+ if(speed>11&&typeof Limbs!=='undefined'&&random()<.4)Limbs.blow(e,car.vx/speed,car.vz/speed,3+speed*.18,1,.3);
  Gore.splat(e.x,e.z,car.vx/speed,car.vz/speed,clamp(speed/18,.25,1));
  sound.play('hurt',0,.32);pad.rumble(min(1,.45+speed*.025+heavy*.2),150);
  shake(car.vx/speed,car.vz/speed,min(.45,.12+speed*.012+heavy*.1));
@@ -1152,6 +1168,8 @@ function shake(dx,dz,amount){
  if(!v.target||v.still)return;
  v.target.x+=dx*amount;v.target.z+=dz*amount;v.target.y-=amount*.35;
 }
+// The home-made silencer sits on the rifle only.
+const hush=()=>built('silencer')&&(player.weapon||'rifle')==='rifle';
 // What a shot along (u,w) meets first: a zombie (victim), an obstacle or nothing
 // within range. y is the height there. Used by fire() and the laser (aim.js).
 function sight(u,w,range=0){
@@ -1179,14 +1197,14 @@ function chop(){
  if(typeof Swarm!=='undefined'&&Swarm.on)n=Swarm.chop(player.x,y+gunY(),player.z,u,w,W);
  else for(const e of enemies){
   const x=e.x-player.x,z=e.z-player.z,d=hypot(x,z);
-  if(e.hp>0&&d<W.reach&&(d<.5||(x*u+z*w)/d>.3)&&abs(county.walkY(e.x,e.z)-y)<1.7&&(county.up!=null||county.clearPath(e,player)))hits.push([d,e,x/(d||1),z/(d||1)]);
+  if(e.hp>0&&d<W.reach+(built('blade')?.35:0)&&(d<.5||(x*u+z*w)/d>.3)&&abs(county.walkY(e.x,e.z)-y)<1.7&&(county.up!=null||county.clearPath(e,player)))hits.push([d,e,x/(d||1),z/(d||1)]);
  }
  hits.sort((a,b)=>a[0]-b[0]);
  for(const [,e,x,z] of hits.slice(0,W.most)){
   const heavy=Horde.TYPES[e.kind]?.heavy||0,a=x*.7-w*player.side*.5,b=z*.7+u*player.side*.5;
-  e.hp-=W.hurt;e.stagger=heavy?.2:.5;Materials.hit(e.m);n++;
+  e.hp-=W.hurt+(built('blade')?3:0);e.stagger=heavy?.2:.5;Materials.hit(e.m);n++;
   const dead=e.hp<=0;
-  if(dead){kill(e);ragdoll(e,{x:a*4.6,y:1.9,z:b*4.6});}
+  if(dead){kill(e);ragdoll(e,{x:a*4.6,y:1.9,z:b*4.6});if(typeof Limbs!=='undefined'&&random()<(built('blade')?1:.7))Limbs.blow(e,a,b,3.4,built('blade')?2:1,.6);}
   else{wake(e);county.move(e,x*.5,z*.5);}
   Gore.shot({x:e.x,y:county.walkY(e.x,e.z)+1.2,z:e.z,dx:a,dz:b,kill:dead,indoor:!!county.roomAt(e.x,e.z)});
  }
@@ -1201,7 +1219,7 @@ function fire(){
  if(driving||player.cool>0||player.reload>0)return;
  if(gun().melee){swing();return;}
  if(player.mag<=0){player.cool=.3;sound.play('empty',0,.6);reload();return;}
- const W=gun();player.shots++;player.mag--;player.cool=W.rate;action=played;pad.rumble(W.reach?.7:.28,W.reach?130:65);sound.play(W.sound);
+ const W=gun();player.shots++;player.mag--;player.cool=W.rate;action=played;pad.rumble(W.reach?.7:.28,W.reach?130:65);sound.play(hush()?'hush':W.sound);
  const u=sin(player.yaw),w=cos(player.yaw);
  const eye=county.standY(player.x,player.z)+gunY();
  if(typeof Swarm!=='undefined'&&Swarm.on)return tracer(new T.Vector3(player.x+u*.6,eye,player.z+w*.6),...[].concat(W.reach?Swarm.scatter(player.x,eye,player.z,u,w,W):Swarm.shot(player.x,eye,player.z,u,w,62)));
@@ -1244,8 +1262,15 @@ function scatter(W,u,w,eye){
   const heavy=Horde.TYPES[e.kind]?.heavy||0,force=clamp(1.15-d/W.reach);
   wake(e);Materials.hit(e.m);e.stagger=heavy?.14:.32;e.hp-=d<4.5?5:d<9?3:d<13?2:1;
   const dead=e.hp<=0;
-  if(dead){kill(e);ragdoll(e,{x:a*(3+5*force),y:1.4+1.6*force,z:b*(3+5*force)});}
-  else county.move(e,a*force*(heavy?.25:.8),b*force*(heavy?.25:.8));
+  if(dead){
+   kill(e);ragdoll(e,{x:a*(3+5*force),y:1.4+1.6*force,z:b*(3+5*force)});
+   // Up close the load tears off several limbs, further out one at most.
+   if(typeof Limbs!=='undefined')Limbs.blow(e,a,b,2.6+3.6*force,d<4.5?2+floor(random()*3):d<9?1+floor(random()*2):random()<.6?1:0,d<4.5?.6:.45);
+  }else{
+   county.move(e,a*force*(heavy?.25:.8),b*force*(heavy?.25:.8));
+   if(typeof Limbs!=='undefined'&&d<13&&random()<(heavy?.2:.5))Limbs.maim(e,a,b,2.4+2.6*force);
+  }
+  if(d<10&&built('dragon'))Blaze.burn(e,dead?3:5);
   if(ends.length<5)Gore.shot({x:e.x,y:ty+.1,z:e.z,dx:a,dz:b,kill:dead,indoor:!!county.roomAt(e.x,e.z)});
  }
  if(ends.length)sound.play('hit');
@@ -1254,6 +1279,11 @@ function scatter(W,u,w,eye){
   ends.push(new T.Vector3(player.x+a*d,mix(eye,county.walkY(player.x+a*d,player.z+b*d)+.7,d/W.reach),player.z+b*d));
   strike(player.x+a*(d-.1),player.z+b*(d-.1),a,b,d<W.reach*.79);
  }
+ if(built('dragon'))for(let i=0;i<34;i++){
+  // A jet of burning magnesium ahead of the muzzle.
+  const k=range(-.17,.17),s=range(5,17),x=from.x+u*.5,z=from.z+w*.5;
+  Fx.emit(i%3?'flame':'ember',x,eye,z,(u+w*k)*s,range(-.6,1.3),(w-u*k)*s,range(.2,.42),0,range(.2,.5));
+ }
  shake(-u,-w,.16);tracer(from,...ends);
 }
 // What a missed shot throws up: sparks off metal, splinters off trees, snow.
@@ -1261,6 +1291,7 @@ function strike(x,z,u,w,solid){
  const g=county.walkY(x,z),y=g+(solid?1:.06);
  let what='snow';
  if(solid){
+  if(typeof Loot!=='undefined')for(const s of Parked.near(x,z,5))if(inside(s,x+u*.35,z+w*.35,.1))Loot.touch(s);
   if(nearCar(x,z)||nearCar(x+u*.4,z+w*.4))what='metal';
   else for(const o of county.bucket(x+u*.3,z+w*.3,false)?.solid||[])if(abs(x+u*.3-o.x)<o.w+.15&&abs(z+w*.3-o.z)<o.d+.15){what=o.ride||o.hulk?'metal':'wood';break;}
  }
@@ -1284,7 +1315,8 @@ function tracer(from,...ends){
     gl_FragColor=vec4(c*smoothstep(0.,.5,x),1.);}`}));
   activeShot.frustumCulled=false;activeShot.renderOrder=4;activeShot.userData.next=0;v.scene.add(activeShot);
  }
- v.torch.position.copy(from);flash=.067;
+ const quiet=hush();
+ v.torch.position.copy(from);flash=quiet?.03:.067;
  const attr=activeShot.geometry.attributes.position,shot=activeShot.geometry.attributes.shot,big=ends.length>1;
  const n=min(12,ends.length);
  for(let i=0;i<n;i++){
@@ -1297,9 +1329,9 @@ function tracer(from,...ends){
  attr.needsUpdate=shot.needsUpdate=true;activeShot.visible=true;activeShot.userData.at=clock;
  // The streak lights the snow it passes and flares up where it strikes.
  const to=ends[n>>1],far=Math.hypot(to.x-from.x,to.z-from.z);
- if(far>4)Fx.flare(mix(from.x,to.x,min(.5,5/far)),from.y,mix(from.z,to.z,min(.5,5/far)),0xffa24a,big?16:11,.09,9);
+ if(far>4&&!quiet)Fx.flare(mix(from.x,to.x,min(.5,5/far)),from.y,mix(from.z,to.z,min(.5,5/far)),0xffa24a,big?16:11,.09,9);
  Fx.flare(to.x,to.y+.2,to.z,0xffb25c,big?12:8,.12,6);
- Fx.muzzle(from.x+sin(player.yaw)*.4,from.y,from.z+cos(player.yaw)*.4,sin(player.yaw),cos(player.yaw),big);
+ if(!quiet)Fx.muzzle(from.x+sin(player.yaw)*.4,from.y,from.z+cos(player.yaw)*.4,sin(player.yaw),cos(player.yaw),big);
 }
 // A zombie that notices the player alerts its close neighbours too (one hop, from the grid).
 function wake(e){
@@ -1310,13 +1342,39 @@ function wake(e){
 // Walk towards the goal: the player (and into an open house through its door),
 // the zombie's place in a marching horde, or nowhere. Separation from the grid
 // keeps a body width between zombies so a crowd reads as a mass, not a single file.
+// Stuck at a car, a barrier or a fence with the player beyond it: clamber over.
+// Straight on in the direction (gx,gz) to the first free spot; walls, trees and
+// anything taller than a van still stop them. e.over carries the climb.
+function vault(e,gx,gz){
+ let top=0,far=0;
+ for(let d=.3;d<4.4;d+=.2){
+  const x=e.x+gx*d,z=e.z+gz*d,body=nearCar(x,z,null,SQUEEZE);
+  if(body===car&&driving||body&&spec(body).h>2.3)return false;
+  if(!body&&county.valid(x,z)){if(top){far=d+.15;break;}if(d>1)return false;continue;}
+  top=max(top,body?spec(body).h*.62:.4);
+  for(const o of county.bucket(x,z,false)?.solid||[])if(abs(x-o.x)<o.w+.32&&abs(z-o.z)<o.d+.32){
+   const h=o.ride?o.ride.spec.h*.62:o.low;if(!h||h>1.45)return false;top=max(top,h);}
+ }
+ if(!far||!county.valid(e.x+gx*far,e.z+gz*far))return false;
+ e.over={x:e.x,z:e.z,dx:gx*far,dz:gz*far,h:top,t:0,T:.5+far*.55};e.yaw=Math.atan2(gx,gz);return true;
+}
+function clamber(e,dt){
+ const o=e.over,k=clamp((o.t+=dt)/o.T);
+ e.x=o.x+o.dx*k;e.z=o.z+o.dz*k;e.lift=o.h*clamp(min(k*3.2,(1-k)*3.6));e.phase+=dt*4;e.walk=.01;
+ if(k>=1){e.over=null;e.lift=0;e.stuck=0;e.wayT=0;}
+}
 function stride(e,dt,p,d){
+ if(e.over){clamber(e,dt);return;}
  let goal=null;
  if(e.alert){
   if(d<=1.06){e.walk=0;return;}
   goal=p;
-  const house=county.openHouse;
-  if(house?.hall){
+  const house=county.openHouse,n=e.noise;
+  if(n&&d>3.6){
+   const l=hypot(n.x-e.x,n.z-e.z);
+   if(l<n.near+(e.id%5)*.35){e.walk=0;e.yaw+=wrap(Math.atan2(n.x-e.x,n.z-e.z)-e.yaw)*min(1,dt*6);return;}
+   goal=n;
+  }else if(house?.hall){
    // Into a hall through the nearest gate, then straight on.
    if(county.roomAt(e.x,e.z)!==house){
     let best=1e9;
@@ -1338,6 +1396,8 @@ function stride(e,dt,p,d){
  const gl=hypot(gx,gz);
  if(gl<.35&&!e.alert){e.walk=0;return;}
  gx/=gl||1;gz/=gl||1;
+ // A way round what stopped it (see below), kept for a moment.
+ if(e.wayT>0){e.wayT-=dt;const c=cos(e.way),s=sin(e.way),a=gx*c+gz*s;gz=gz*c-gx*s;gx=a;}
  const push=Horde.separate(e);
  gx+=push.x*1.4;gz+=push.z*1.4;
  e.yaw+=wrap(Math.atan2(gx,gz)-e.yaw)*min(1,dt*10);
@@ -1347,17 +1407,34 @@ function stride(e,dt,p,d){
  const g=e.gait,x=e.x,z=e.z,step=e.speed*hurry*dt*(g?1+g.surge*sin(e.phase*(g.limp?1:2)):1);
  if(g?.weave&&gl>2.5)e.yaw+=g.weave*sin(clock*1.3+g.o)*dt;
  county.move(e,step*sin(e.yaw),step*cos(e.yaw));
- if(nearCar(e.x,e.z,driving?car:null)){e.x=x;e.z=z;}
+ if(nearCar(e.x,e.z,driving?car:null,SQUEEZE)){e.x=x;e.z=z;}
  // Blocked (a house, a fence): step sideways. Each zombie keeps its own side
  // and swaps it only after being stuck a while (a corner), so a crowd splits
  // around a house instead of piling up against its back wall.
  if(hypot(e.x-x,e.z-z)<step*.22){
   e.side??=random()<.5?1:-1;
   county.move(e,e.side*step*cos(e.yaw),-e.side*step*sin(e.yaw));
+  // Look for the nearest open direction, its own side first: this is how they
+  // find the gaps between cars.
+  if(!(e.wayT>0)&&e.alert)look:for(const a of [.5,1,1.5,2])for(const s of [e.side,-e.side]){
+   const u=Math.atan2(goal.x-e.x,goal.z-e.z)+a*s,open=d=>county.valid(e.x+sin(u)*d,e.z+cos(u)*d)&&!nearCar(e.x+sin(u)*d,e.z+cos(u)*d,null,SQUEEZE);
+   if(!open(.3)||!open(.65)||!open(1))continue;
+   e.way=a*s;e.wayT=.3+.35*a;e.side=s;break look;
+  }
   if(hypot(e.x-x,e.z-z)<step*.22&&(e.stuck=(e.stuck||0)+dt)>1.2){e.side=-e.side;e.stuck=0;}
  }else if(e.stuck)e.stuck=max(0,e.stuck-dt);
+ // No nearer for a good second: over the top, straight or a little to one side.
+ if(e.alert&&(goal===p&&d<30||goal===e.noise)){
+  const l=hypot(goal.x-e.x,goal.z-e.z);
+  if(l<(e.best??1e9)-.3||l>e.best+3){e.best=l;e.jam=0;}
+  else if((e.jam=(e.jam||0)+dt)>1.2+(e.id%7)*.13){
+   e.jam-=.35;
+   if(!e.crawl)for(const a of [0,.5,-.5,.95,-.95]){const u=Math.atan2(goal.x-e.x,goal.z-e.z)+a;if(vault(e,sin(u),cos(u))){e.jam=0;return;}}
+  }
+ }
+ if(e.crawl&&(e.smear=(e.smear||0)+hypot(e.x-x,e.z-z))>.4){e.smear=0;Gore.stain(e.x-.5*sin(e.yaw),e.z-.5*cos(e.yaw),sin(e.yaw),cos(e.yaw),.62,range(.16,.26),1,.1);}
  e.walk=hypot(e.x-x,e.z-z);e.phase+=e.walk*5.8*(g?g.rate:1);
- if(e.phase>TAU){e.phase-=TAU;if(d<40&&!county.roomAt(e.x,e.z))v.snow.stamp(e.x,e.z,e.yaw);}
+ if(e.phase>TAU){e.phase-=TAU;if(d<40&&!e.crawl&&!county.roomAt(e.x,e.z))v.snow.stamp(e.x,e.z,e.yaw);}
 }
 // Per tick: spawning, senses and movement staggered by distance (near every
 // tick, mid at 30 Hz, far at 12 Hz), contact with the vehicle and bites every tick.
@@ -1391,7 +1468,9 @@ function hostiles(dt){
   }
   e.cool-=dt;e.stagger-=dt;e.think-=dt;
   const d=dist(e,p),K=Horde.TYPES[e.kind]||Horde.TYPES.shambler;
-  if(flash>0&&d<29)wake(e);
+  if(flash>0&&d<(hush()?6.5:29))wake(e);
+  // A noise nearby (car alarm, screamer) draws it away from the player.
+  if(typeof Loot!=='undefined'){const n=Loot.noise(e,d);if(n&&!e.alert&&!e.horde)e.alert=e.drawn=true;else if(!n&&e.drawn){e.drawn=false;if(d>heard*1.7)e.alert=false;}e.noise=n;}
   const hides=!driving&&player.crouch&&player.low>.5&&flash<=0;
   if(e.think<=0){
    e.think=d<20?.15:d<45?.4:.8;
@@ -1412,7 +1491,7 @@ function hostiles(dt){
    }
   }else if(d<(county.up!=null&&!player.air?1.75:1.38)&&!player.tower&&e.cool<0&&player.inv<=0&&(player.air?Climb.above()<.55&&county.clearPath(e,player):county.up!=null?Climb.above()<1.75:county.clearPath(e,player))){
    pad.rumble(.83,180);
-   e.cool=1.4;player.inv=.65;player.hp=max(0,player.hp-K.bite);if(typeof Voices!=='undefined')Voices.say(e,'bite');player.calm=0;hit=.39;action=played;sound.play('hurt');
+   e.cool=1.4;player.inv=.65;player.hp=max(0,player.hp-K.bite*(built('vest')?.5:1)*(e.crawl?.5:e.torn?.length?.7:1));if(typeof Voices!=='undefined')Voices.say(e,'bite');player.calm=0;hit=.39;action=played;sound.play('hurt');
    if(!player.hp){dialog('dead');sound.play('loss');return;}
   }
   if(e.alert&&d<15)action=played;
@@ -1423,7 +1502,7 @@ function hostiles(dt){
  enemies=enemies.filter(e=>{
   // The last 1.6 s a corpse burns away (materials.js dissolve) instead of popping out.
   // Far ones are recycled only while off screen.
-  if(e.dead<rot&&(dist(p,e)<(e.horde||e.hall?100:67)||e.hp>0&&inSight(e.x,e.z,1))){if(e.dead>rot-1.6)Materials.dissolve(e.m,(e.dead-rot+1.6)/1.6);return true;}
+  if(e.dead<rot&&(dist(p,e)<(e.horde||e.hall?100:67)||e.hp>0&&inSight(e.x,e.z,1))){if(e.dead>rot-1.6){const k=(e.dead-rot+1.6)/1.6;Materials.dissolve(e.m,k);if(e.stumps)Limbs.fade(e,k);}return true;}
   v.scene.remove(e.m);Materials.release(e.m);return false;
  });
 }
@@ -1477,7 +1556,7 @@ function tick(dt){
   walk(dt);const canFire=aim();if(canFire&&(cursor.held||pad.down(7)||pressed.has('KeyF')||sticks.fire.id!=null))fire();collect();
  }
  hostiles(dt);
- Ragdoll.car(car.x,car.z,car.yaw,car.vx||0,car.vz||0,spec(car));Ragdoll.step(dt);Shards.step(dt);
+ Ragdoll.car(car.x,car.z,car.yaw,car.vx||0,car.vz||0,spec(car));Ragdoll.step(dt);Shards.step(dt);if(typeof Loot!=='undefined')Loot.step(dt);if(typeof Limbs!=='undefined')Limbs.step(dt);
  coast(dt);if(typeof Parked!=='undefined')Parked.step(dt);if(typeof Toss!=='undefined')Toss.step(dt);tumble(dt);if(typeof Lake!=='undefined')Lake.step(dt);
  if(target&&dist(focus(),target)<5){target=null;say('Ziel erreicht');}
  if(stashTimer>4){stashTimer=0;save();}
@@ -1506,7 +1585,7 @@ function dialog(type,flat=false){
  $('stats').textContent=typeof Swarm!=='undefined'&&Swarm.on?player.kills+' ERLEDIGT · '+Swarm.count+' AUF EINMAL':player.kills+' ERLEDIGT · '+(player.hordes|0)+' HORDEN · '+player.found+'/'+county.items.length+' KISTEN';
  controlHints();
  if(mode==='map'){Atlas.open();atlas();}
- if($('guide')){$('guide').hidden=true;$('overlay').querySelector?.('section')?.classList.remove('guiding');if($('pauseGuide'))$('pauseGuide').textContent='Steuerung';}if($('pauseMap'))$('pauseMap').hidden=mode==='dead';
+ if($('guide')){$('guide').hidden=true;$('overlay').querySelector?.('section')?.classList.remove('guiding');if($('pauseGuide'))$('pauseGuide').textContent='Steuerung';}if($('pauseMap'))$('pauseMap').hidden=mode==='dead';if($('pauseBag'))$('pauseBag').hidden=mode==='dead'||typeof Swarm!=='undefined'&&Swarm.on;
  if(!pad.active)$(mode==='dead'?'again':'resume').focus?.({preventScroll:true});
 }
 // Start screen: the game itself or the horde mode (?start=spiel|horde skips it).
@@ -1544,6 +1623,7 @@ function bind(){
   pad.deactivate();
   const code=e.code;
   if(typeof Settings!=='undefined'&&Settings.key(e))return;
+  if(typeof Loot!=='undefined'){if(Loot.key(e))return;if(code==='KeyI'&&(mode==='play'||mode==='ready')){Loot.show();return;}}
   if(typeof Title!=='undefined'&&Title.key(e))return;
   if(code==='KeyT'){toggleLight();return;}
   if(code==='Escape'&&typeof Wheel!=='undefined'&&Wheel.open){Wheel.close();return;}
@@ -1557,11 +1637,11 @@ function bind(){
   if(code==='KeyR'&&(mode==='play'||mode==='ready')){if(begin())reload();return;}
   if(typeof Wheel!=='undefined'){
    if(code==='KeyX'&&(mode==='play'||mode==='ready')){Wheel.press();return;}
-   if(Wheel.open&&['Digit1','Digit2','Digit3','Digit4','Digit5'].includes(code))Wheel.close();
+   if(Wheel.open&&['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6'].includes(code))Wheel.close();
   }
    if(typeof Toss!=='undefined'){
    if(code==='KeyG'){if(mode==='play'||mode==='ready')Toss.press();return;}
-   if(code==='Digit3'||code==='Digit4'){if((mode==='play'||mode==='ready')&&begin())Toss.pick(code==='Digit3'?'frag':'molotov');return;}
+   {const kind={Digit3:'frag',Digit4:'molotov',Digit6:'lure'}[code];if(kind){if((mode==='play'||mode==='ready')&&begin())Toss.pick(kind);return;}}
   }
   const slot={Digit1:'rifle',Digit2:'shotgun',Digit5:'axe',KeyX:undefined};
   if(code in slot&&(mode==='play'||mode==='ready')){if(begin())swap(slot[code]);return;}
@@ -1711,19 +1791,22 @@ function crowdLOD(f){
   if(e.cast!==cast){e.cast=cast;e.m.traverse(o=>{if(o.isMesh)o.castShadow=cast;});}
   v.settle(e.m,e.x,e.z,e.yaw);
   const every=e.hp<=0||d<18?1:d<32?2:4;
-  if(!e.pose||(frameNo+e.id)%every===0){e.go=mix(e.go??0,e.walk>.001?1:0,.22*every);e.m.userData.animate(e.phase,e.go,e.cool>1?1:0,0,clock);e.pose=1;}
+  if(!e.pose||(frameNo+e.id)%every===0){e.go=mix(e.go??0,e.walk>.001?1:0,.22*every);e.m.userData.animate(e.phase,e.go,e.cool>1?1:0,0,clock);if(e.crawl)Limbs.pose(e);e.pose=1;}
   e.m.rotation.x=e.hp<=0?min(1.48,e.dead*6):e.stagger>0?-.3:0;
-  if(e.hp<=0)e.m.position.y+=.17;
+  if(e.crawl){e.prone=min(1,e.prone+.05);const k=e.prone;e.m.rotation.x=1.44*k*k;e.m.position.y+=.17*k;e.m.position.x-=.85*k*sin(e.yaw);e.m.position.z-=.85*k*cos(e.yaw);}
+  else if(e.hp<=0)e.m.position.y+=.17;
+  if(e.over&&e.hp>0){e.m.position.y+=e.lift;e.m.rotation.x=.75*min(1,e.lift*2);}
  }
 }
 function redraw(dt,snap=false){
  v.settle(v.hero,player.x,player.z,player.yaw);
  const drift=player.heading-player.yaw;
  // Reload pose: the rifle dips and comes back up over the reload.
- const loading=player.reload>0?sin(Math.PI*clamp(1-player.reload/reloadTime())):0;
+ const loading=player.reload>0?sin(Math.PI*clamp(1-player.reload/reloadTime())):typeof Loot!=='undefined'&&Loot.search?.75:0;
  v.hero.userData.animate(player.phase,player.run,flash>0?1:0,loading,
   {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace,low:player.low||0,axe:gun().melee?1:0,swing:player.swing?{k:player.swing.t/SWING,side:player.swing.side}:null,climb:player.hop?.ladder?{k:.3+.12*sin(player.hop.t*9),pull:true}:player.hop?{k:player.hop.t/player.hop.T}:player.air?{k:.5*clamp(player.air.t/.16)*(player.air.vy<-2.5?.62:1)}:player.land>0?{k:.24*player.land/.16}:null});
  v.hero.userData.weapon?.(player.weapon);
+ if(v.hero.userData.silencer)v.hero.userData.silencer.visible=built('silencer');
  v.lampOn=player.light&&!driving;
  v.settle(v.truck,car.x,car.z,car.yaw,true);
  // A snowed-in car sheds its load once it gets going.
@@ -1745,6 +1828,7 @@ function redraw(dt,snap=false){
  if(typeof Parked!=='undefined')Parked.draw();if(typeof Toss!=='undefined'){Toss.draw();Blaze.glow();}
  v.torch.intensity=max(0,flash)*230;if(activeShot){activeShot.visible=clock-activeShot.userData.at<.17;activeShot.material.uniforms.now.value=clock;}
  if(!driving&&!gun().melee)Fx.vent?.(player.x+sin(player.yaw)*1.05,county.standY(player.x,player.z)+gunY(),player.z+cos(player.yaw)*1.05);
+ if(typeof Loot!=='undefined')Loot.draw(dt);
  if(typeof Voices!=='undefined')Voices.update(dt);
  sound.setIndoors?.(!driving&&!!indoors());
  engine.update(car.speed,driving,clamp(1-waterDist(focus().x,focus().z)/26));
@@ -1772,7 +1856,8 @@ async function rehearse(){
  await Zombie.ready();
  const cast=Zombie.names.map((n,w)=>Horde.dress(Actors.person(1+w%4,w),['shambler','runner','brute'][w%3]));
  for(const m of cast){m.userData.skin.frustumCulled=false;m.position.set(player.x,-60,player.z);v.scene.add(m);}
- redraw(.01,true);for(const m of cast)Materials.hit(m,.01);redraw(.01,true);
+ if(typeof Limbs!=='undefined'){for(let i=0;i<3;i++)Limbs.fling(i,'head',player.x,-60,player.z,0,1,1,0,0);for(const f of Limbs.flying)f.m.frustumCulled=false;}
+ redraw(.01,true);if(typeof Limbs!=='undefined'){for(const f of Limbs.flying)f.m.frustumCulled=true;Limbs.clear();}for(const m of cast)Materials.hit(m,.01);redraw(.01,true);
  for(const m of cast){v.scene.remove(m);Materials.release(m);}
 }
 // Keeps the game fluid: when frames stay slow the picture is drawn a little
@@ -1801,7 +1886,7 @@ async function boot(){
   v.gpu=window.CinemaGPU?await CinemaGPU.create(display):null;
   if(!v.gpu)display.remove();else document.body.classList.add("with-gpu");
   await step();
-  county=v.county;Atlas.init(county);if(typeof Parked!=='undefined')Parked.init(county);if(typeof Toss!=='undefined')Toss.init(county);Gore.init(v);Aim.init(v);Holo.init(v);Wheel.init(v);bind();reset(true);if(typeof Settings!=='undefined')Settings.init();
+  county=v.county;Atlas.init(county);if(typeof Parked!=='undefined')Parked.init(county);if(typeof Loot!=='undefined')Loot.init(county);if(typeof Toss!=='undefined')Toss.init(county);Gore.init(v);Aim.init(v);Holo.init(v);Wheel.init(v);bind();reset(true);if(typeof Settings!=='undefined')Settings.init();
   await step();await rehearse();await step();
   $('loader').hidden=true;last=performance.now();
   const start=/[?&]start=(\w+)/.exec(location.search)?.[1];

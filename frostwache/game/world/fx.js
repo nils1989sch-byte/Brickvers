@@ -36,6 +36,7 @@ var Fx=(()=>{
     void main(){q=position.xy;vS=state;vT=tint;
      vec4 m=viewMatrix*vec4(place.xyz,1.);float k=state.z,s=place.w;vec2 d=q;
      if(k<.5)d=vec2(q.x*.85,q.y*1.275+.935); // a flame stands on its root and leans with rot
+     else if(k<1.5)s=max(s,.0088/projectionMatrix[1][1]); // a spark never gets smaller than two pixels
      else if(k>5.5&&k<6.5)d=q*1.5;
      float c=cos(state.w),r=sin(state.w);d=vec2(d.x*c-d.y*r,d.x*r+d.y*c);
      m.xy+=d*s;m.z+=min(s,.8)*.6+.15;gl_Position=projectionMatrix*m;}`,
@@ -57,7 +58,7 @@ var Fx=(()=>{
       float h=e*e*1.95*vT.a;h*=smoothstep(0.,.05,u.y);
       gl_FragColor=vec4(burn(h),min(.88,h*1.25+.05*step(.01,h)));
      }else if(k<1.5){
-      float a=max(0.,1.-r);a*=a;gl_FragColor=vec4(vT.rgb*a*vT.a,0.);
+      float a=max(0.,1.-r);a=a*a+smoothstep(.6,.1,r)*1.3;gl_FragColor=vec4((vT.rgb+vec3(.25,.35,.2)*smoothstep(.4,.0,r))*a*vT.a,0.);
      }else if(k<5.5){
       if(r>1.)discard;
       float n=fbm(q*1.25+o+vec2(0.,-t*.55)),m=fbm(q*2.6+o.yx+vec2(t*.4,-t*.8));
@@ -133,7 +134,7 @@ var Fx=(()=>{
  // A burning spot. The pictures carry the motion, so a few overlapping ones
  // with different phases are enough; the wide pool joins neighbours up.
  // They follow a beat per place: by chance alone a small fire would go out at times.
- let beat=0;
+ let beat=0,fires=0,burning=0;
  function fire(x,y,z,dt,size=1,smoke=1){
   if(!ensure())return;
   const thin=v.low?.7:1,p=beat*3.1*thin+Math.abs(x*7.31+z*3.17)%1,n=Math.floor(p)-Math.floor(p-dt*3.1*thin);
@@ -142,6 +143,11 @@ var Fx=(()=>{
    emit('flame',x+R(-r,r),y-.03,z+R(-r,r),0,.05,0,size*(pool?R(.8,1):R(.85,1.2)),pool?1:0,R(.9,1.35));
   }
   if(Math.random()<dt*2.2*thin)emit('halo',x,y+.6*size,z,0,0,0,R(1.6,2.2)*size,R(.09,.15),R(.5,.8));
+  // Small sparks: a steady swirl drawn up by the heat, and now and then a log
+  // cracks and throws a handful. Many fires share one budget.
+  fires++;const few=Math.min(1,5/(burning||1))*thin,k=Math.min(1.7,.5+size*.7);
+  for(let q=dt*38*k*few;q>0;q--)if(Math.random()<q)emit('ember',x+R(-.24,.24)*size,y+R(.15,.8)*size,z+R(-.24,.24)*size,R(-.5,.5)+.2,R(1.9,4.4)*(.7+.3*size),R(-.5,.5)+.05,R(.024,.044),0,R(.8,2.1));
+  if(Math.random()<dt*.85*few)for(let q=R(7,14);q>0;q--)emit('ember',x+R(-.1,.1)*size,y+.3*size,z+R(-.1,.1)*size,R(-1.7,1.7),R(1.8,4.6),R(-1.7,1.7),R(.028,.05),0,R(.5,1.3));
   if(Math.random()<dt*5*size)emit('ember',x+R(-.3,.3)*size,y+.5*size,z+R(-.3,.3)*size,R(-.4,.4)+.3,R(1.4,2.9),R(-.4,.4),R(.035,.06));
   if(smoke&&Math.random()<dt*4.5*size*smoke*thin)emit('soot',x+R(-.2,.2)*size,y+1.5*size,z+R(-.2,.2)*size,.3,R(1,1.6),.05,R(.42,.7)*size,1);
  }
@@ -210,9 +216,9 @@ var Fx=(()=>{
   scars.setMatrixAt(i,mm.m.compose(mm.p,mm.q,mm.s));scars.instanceMatrix.needsUpdate=true;
   scars.userData.age[i]=0;scars.geometry.attributes.scar.setXY(i,0,Math.random());scars.userData.busy=true;
  }
- const glow=[3.2,1.05,.22];
+ const glow=[3.2,1.45,.26];
  function update(dt,vista){
-  beat+=dt;
+  beat+=dt;burning=dt>0?fires:burning;fires=0;
   // Burning barrels and camp fires of the map (places.js).
   if(typeof hearths!=='undefined'&&vista?.target){
    const x=vista.target.x,z=vista.target.z;
@@ -239,7 +245,7 @@ var Fx=(()=>{
     let r=1,g=1,b=1,a=1,size=s[j+8],rot=s[j+11];
     if(k===0){r=age;g=heat;b=s[j+10]*7%1>.5?1:0;a=Math.min(1,t*5)*Math.min(1,(1-t)*3.2);rot-=(s[j+3]-s[j+5])*.2;}
     else if(k===7){r=1.1;g=.36;b=.06;a=heat*Math.min(1,t*5)*(1-t);}
-    else if(k===1){r=glow[0];g=glow[1]*(1-.4*t);b=glow[2];a=(1-t)*(.6+.4*Math.sin(age*25+i));}
+    else if(k===1){r=glow[0];g=glow[1]*(1-.4*t);b=glow[2];a=Math.sqrt(1-t)*1.5*(.65+.35*Math.sin(age*25+i));}
     else if(k===6)size*=1+.12*t;
     else{
      // Lit by the sky by day, a cold grey at night; soot is darker and still

@@ -50,7 +50,23 @@ class NightLights {
   Materials.bulbs(this.poles.map(l=>l.position));
   this.paintSky={low:U.fwSkyLow,high:U.fwSkyHigh,frost:U.fwSkyFrost,bulbs:U.fwBulbPower};
  }
- update(x,z,hero,on){
+ // A lamp's shadow map is drawn again only when something in its light moves
+ // (then in turn, every second frame), else six times less often for the wind.
+ due(l,i,dt,busy){
+  const p=l.position,t=l.target.position,k=p.x+p.y*3.1+p.z*7.3+t.x*1.7+t.y*2.3+t.z*.9;
+  if(!l.shadow.map||abs(k-(l.seenAt??1e9))>.002){l.seenAt=k;return true;}
+  const f=this.turn+i*3;
+  return busy?dt>1/45||f%2===0:f%6===0;
+ }
+ stir(x,z,r){
+  const near=o=>abs(o.x-x)<r&&abs(o.z-z)<r;
+  if(near(focus())||near(car)&&hypot(car.vx||0,car.vz||0)>.05)return true;
+  if(typeof Swarm!=='undefined'&&Swarm.on)return true;
+  for(const e of enemies)if(e.m.visible&&near(e))return true;
+  return typeof Parked!=='undefined'&&Parked.awake.size>0;
+ }
+ update(x,z,hero,on,dt=1,driving=false){
+  this.turn=(this.turn||0)+1;
   // Use the animated lens, backed up towards the player if the gun crosses
   // a solid prop. The spotlight and scattering share the same shadow map.
   const hand=this.hand,lens=hero.userData.flashlight,room=this.county.openHouse;
@@ -86,7 +102,7 @@ class NightLights {
     const lit=D?D.lampOn(p.x,p.z):1;
     l.intensity=105*(1-smooth(17,30,d))*(p.dim??1)*lit*Math.max(adapt,.5);
     this.paintSky.bulbs.value.setComponent(pole-1,lit*(p.dim??1)*adapt);
-    l.shadow.autoUpdate=l.intensity>0||!l.shadow.map;
+    l.shadow.autoUpdate=!l.shadow.map||l.intensity>0&&this.due(l,pole,dt,this.stir(p.x,p.z,13));
    }else if(p.y<1&&porch<this.windows.length){
     const l=this.windows[porch++];
     const barn=p.y>.7;
@@ -117,7 +133,7 @@ class NightLights {
    l.target.position.set(1.37*sign,-.22,14.25).applyMatrix4(truck.matrixWorld);
    const on=truck.userData.lights?truck.userData.lights[1-i]:true;
    l.intensity=on?fade*78*Math.max(adapt,.22):0;
-   l.shadow.autoUpdate=fade>0||!l.shadow.map;
+   l.shadow.autoUpdate=!l.shadow.map||l.intensity>0&&this.due(l,i,dt,driving||this.stir(l.position.x,l.position.z,21));
   }
  }
 }

@@ -149,7 +149,7 @@ const Blaze=(()=>{
     if(k<=0||abs(county.walkY(e.x,e.z)-y)>3.4)continue;
     const heavy=Horde.TYPES[e.kind]?.heavy||0;
     e.hp-=k>.42?6:k>.18?2:1;e.stagger=.5;Materials.hit(e.m);
-    if(e.hp<=0){kill(e);ragdoll(e,{x:dx/d*(4+12*k),y:3+7*k*Math.random(),z:dz/d*(4+12*k)});if(k>.55&&Math.random()<.3)e.burn=2.2;
+    if(e.hp<=0){kill(e);ragdoll(e,{x:dx/d*(4+12*k),y:3+7*k*Math.random(),z:dz/d*(4+12*k)});if(k>.3&&typeof Limbs!=='undefined')Limbs.blow(e,dx/d,dz/d,3+4*k,k>.6?2+(Math.random()*3|0):1,.5);if(k>.55&&Math.random()<.3)e.burn=2.2;
      Gore.shot({x:e.x,y:county.walkY(e.x,e.z)+1,z:e.z,dx:dx/d,dz:dz/d,kill:true,indoor:!!county.roomAt(e.x,e.z)});}
     else county.move(e,dx/d*k*(heavy?.6:2),dz/d*k*(heavy?.6:2));
    }
