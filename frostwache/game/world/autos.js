@@ -145,12 +145,28 @@ var Autos=(()=>{
  }
  // A single object outside the lot (bins that tumble, guns).
  const solos=new Map();
- function solo(name,outside=false){
+ // Dark covers would drown in a dim room.
+ const LIFT={leather:1.8,couch:2.1,palm:1.4,twigs:1.6,checkout:1.4};
+ function stuff(name,outside=false){
   if(!solos.has(name)){
-   const m=new T.MeshStandardMaterial({map:texture(name),roughness:.75,metalness:.1,side:T.DoubleSide});solos.set(name,m);
+   const m=new T.MeshStandardMaterial({map:texture(name),roughness:.75,metalness:.1,side:T.DoubleSide});m.color.setScalar(LIFT[name]||1);solos.set(name,m);
    if(outside&&typeof Materials!=='undefined')Materials.snowify(m,{amount:'.55+.45*fwSnowCover',modelled:false});
   }
-  const m=new T.Mesh(whole(name),solos.get(name));m.castShadow=m.receiveShadow=true;return m;
+  return solos.get(name);
+ }
+ function solo(name,outside=false){
+  const m=new T.Mesh(whole(name),stuff(name,outside));m.castShadow=m.receiveShadow=true;return m;
+ }
+ // Many indoor things at once: [name,x,y,z,yaw,scale,tilt], one mesh per model.
+ function set(list){
+  const by=new Map(),o=new T.Object3D(),out=[];o.rotation.order='YXZ';
+  for(const q of list)if(D?.[q[0]]){if(!by.has(q[0]))by.set(q[0],[]);by.get(q[0]).push(q);}
+  for(const [name,all] of by){
+   const m=new T.InstancedMesh(whole(name),stuff(name),all.length);m.castShadow=m.receiveShadow=true;
+   all.forEach(([,x,y,z,yaw=0,k=1,tilt=0],i)=>{o.position.set(x,y,z);o.rotation.set(tilt,yaw,0);o.scale.setScalar(k);o.updateMatrix();m.setMatrixAt(i,o.matrix);});
+   m.computeBoundingSphere();out.push(m);
+  }
+  return out;
  }
  // ---------- Parked wrecks ----------
  const CAP=[.07,.19];
@@ -224,5 +240,5 @@ var Autos=(()=>{
  // Props.car kinds (sedan, SUV, pickup, police, estate) to a model name.
  const h1=(x,z)=>{const s=Math.sin(x*127.1+z*311.7)*43758.5453;return s-Math.floor(s);};
  const model=(kind,x,z)=>kind===1&&h1(z,x)<.5?(h1(x+9,z)<.5?'pickup':'wagon'):['','suv','pickup','police','wagon'][kind]||KINDS.sedan[Math.floor(h1(x,z)*3)];
- return {on:!!D,D,KINDS,PAINT,pick,build,Lot,model,hash:h1,height,part,whole,solo,cap,REPAINT,lin};
+ return {on:!!D,D,KINDS,PAINT,pick,build,Lot,model,hash:h1,height,part,whole,solo,set,cap,REPAINT,lin};
 })();

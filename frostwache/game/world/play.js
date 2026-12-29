@@ -2544,7 +2544,7 @@ const WinterContact=(()=>{
   }
  }
  function track(e,d){
-  if(d>21||e.hp<=0||e.down||Swarm.on)return;
+  if(d>21||e.hp<=0||e.down||typeof Swarm!=='undefined'&&Swarm.on)return;
   if(e.over){climb(e,e.over);e.dragLast=null;return}
   const bad=e.crawl||e.gait?.limp||e.hp<(Horde.TYPES[e.kind]?.hp||1);
   if(!bad||e.walk<=.001||stampCount>=14)return;

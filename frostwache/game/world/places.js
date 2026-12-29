@@ -72,10 +72,11 @@ const hearths=[];
   inside.position.set(o.x,y,o.z);inside.visible=false;this.scene.add(inside);
   const h={sign:1,hall:true,floor:y+.06,outside,inside,...o,lamps:lamps.map(([a,b,c])=>new T.Vector3(o.x+a,y+b,o.z+c))};
   this.halls.push(h);
-  for(const [a,b,w,d] of solids){
+  for(const [a,b,w,d,name,kind] of solids){
    this.solid(o.x+a,o.z+b,w,d);
    // Shelves, counters and crates can be searched; walls and pillars not.
-   if(min(w,d)>.19&&max(w,d)<2.6&&!(w===d&&w<.3)&&w*d>.1)this.finds.push({x:o.x+a,z:o.z+b,w,d,home:h,...o.open?{name:'Regal',kind:'shelf'}:{name:'Kiste',kind:'crate'}});
+   if(name)this.finds.push({x:o.x+a,z:o.z+b,w,d,home:h,name,kind});
+   else if(name!==''&&min(w,d)>.19&&max(w,d)<2.6&&!(w===d&&w<.3)&&w*d>.1)this.finds.push({x:o.x+a,z:o.z+b,w,d,home:h,...o.open?{name:'Regal',kind:'shelf'}:{name:'Kiste',kind:'crate'}});
   }
   for(const [a,b] of loot)this.stash(o.x+a,o.z+b,h);
   this.homes.push([o.x,o.z,o.hw*2,o.hd*2,false]);
@@ -281,7 +282,9 @@ const hearths=[];
 
  P.mall=function(at){
   const X=-720,Z=-434,W=33,D=21,H=5.4,solids=[],loot=[],lamps=[];
-  const S=(u,v,w,d)=>solids.push([u,v,w,d]);
+  const S=(...a)=>solids.push(a); // u,v, half sizes, name and kind if it can be searched ('' never)
+  // The user's furniture and shop fittings: [model,u,y,v,yaw,scale,tilt].
+  const things=[],put=(n,u,v,yaw=0,y=.06,k=1,tilt=0)=>things.push([n,u,y,v,yaw,k,tilt]);
   // Outer walls with a south portal and drive-in side gates (6 m).
   S(0,-D,W,.35);
   for(const s of [-1,1]){S(s*(W+3.6)/2,D,(W-3.6)/2,.35);for(const [v,d] of [[-11.5,9.5],[12.5,8.5]])S(s*W,v,.35,d);}
@@ -361,7 +364,7 @@ const hearths=[];
    // Books.
    for(const u of [22.4,25,27.6,30.2])shelf(u,-14.6,.7,6,1.35,paper);
    // Diner, pharmacy, electronics, and the camp of the last survivors.
-   for(const [u,v] of [[-29.6,13],[-25,13],[-29.6,17.4],[-25,17.4]]){y.cyl(u,.05,v,.1,.1,.75,steel,6);y.cyl(u,.78,v,.8,.8,.07,0xd8cfbd,12);for(const s of [-1,1]){y.box(u+s*1.25,.45,v,.5,.1,.9,red);y.box(u+s*1.5,.85,v,.1,.8,.9,red);}S(u,v,1.5,.6);}
+   for(const [u,v] of [[-29.6,13],[-25,13],[-29.6,17.4],[-25,17.4]]){y.cyl(u,.05,v,.1,.1,.75,steel,6);y.cyl(u,.78,v,.8,.8,.07,0xd8cfbd,12);for(const s of [-1,1])put('chair',u+s*1.12,v+s*.08,-s*(PI/2-.2));S(u,v,1.5,.6);}
    for(const v of [13,17])shelf(-13.2,v,7,.7,1.1,[0xf0f0ec,0x6fb58a,0xd85a52,0x7fb0d8]);
    y.box(-9.6,1.5,20.3,1.2,.36,.06,0x44d07a,{lit:true,shade:1.6});y.box(-9.6,1.5,20.3,.36,1.2,.06,0x44d07a,{lit:true,shade:1.6});
    for(const v of [12.6,16.6])for(let i=0;i<5;i++){const u=9.4+i*1.8;y.box(u,.4,v,1.4,.8,.6,0x4b4f55);y.box(u,1.2,v-.1,1.3,.8,.1,dark);y.box(u,1.2,v-.04,1.16,.66,.03,choose([0x6fa8d8,0x9ab7c8,0x26323c]),{lit:true,shade:rnd(.4,1.4)});}
@@ -374,14 +377,29 @@ const hearths=[];
    y.cyl(0,0,1,3.4,3.4,.55,0xa79c8c,22);y.cyl(0,.5,1,3,3,.08,0x54707e,22);y.cyl(0,.5,1,1.3,1.1,.5,0xa79c8c,14);
    y.root.makeTranslation(0,.95,1);pine(y,5.4,true);y.root.identity();S(0,1,3.1,2.4);S(0,1,2.4,3.1);
    for(const u of [-24,-14,14,24]){
-    y.box(u,.4,1,2.6,.8,1.4,0x8a7a66);for(let i=0;i<5;i++)y.ball(u-.9+i*.45,1.1+.15*(i%2),1+rnd(-.3,.3),.42,.55,.42,i%2?0x3a5f41:0x4f7a4c);S(u,1,1.3,.7);
+    y.box(u,.4,1,2.6,.8,1.4,0x8a7a66);for(let i=0;i<5;i++)rnd();put('palm',u-.62,1,u,.8,.9);put(u<0?'pepper':'aloe',u+.15,1.1,1,.8,.95);put('palm',u+.75,.95,u+2,.8,.72);S(u,1,1.3,.7);
     for(const s of [-1,1]){y.box(u,.45,1+s*1.35,2.2,.1,.5,wood);y.box(u,.22,1+s*1.35,1.8,.4,.1,steel);}S(u,1,1.1,1.6);
    }
    for(const [u,v,c] of [[-8.6,5.2,0x2f5a6e],[8.8,-3.6,0x8f3a2e]]){y.box(u,.5,v,2.6,1,1.8,c);y.box(u,1.04,v,2.8,.08,2,0xe4dccb);for(const a of [-1,1])for(const b of [-1,1])y.box(u+a*1.2,1.6,v+b*.8,.07,1.1,.07,steel);S(u,v,1.35,.95);}
    // Shopping trolleys pushed into a barricade at the south door.
    for(const [u,v,a] of [[-3,18.4,.3],[-1.9,18.9,-.5],[2.6,18.3,1.2],[3.1,16.8,.2],[-3.2,16.6,-.9]]){
-    y.root.makeRotationY(a).setPosition(u,0,v);y.box(0,.75,0,.6,.45,.95,0xaab2b6,{shade:.9});y.box(0,.77,0,.5,.44,.85,0x3b4145);y.box(0,1.05,-.6,.62,.05,.06,red);for(const s of [-1,1])for(const e of [-1,1])y.box(s*.25,.25,e*.4,.05,.5,.05,steel);y.root.identity();S(u,v,.42,.42);
+    put('cart',u,v,a+PI/2);S(u,v,.42,.42);
    }
+   // More trolleys, dropped where people ran; one on its side.
+   for(const [u,v,a] of [[-7.4,-4.6,.5],[10.6,5.4,2.2],[-19.4,-5.2,1.3],[22.2,6.6,-.7],[-29.2,-9.9,2.8]]){put('cart',u,v,a);S(u,v,.42,.42,'');}
+   put('cart',-10.4,7.2,.8,.36,1,-PI/2);S(-10.4,7.2,.5,.5,'');
+   // Tills inside the shops.
+   for(const [u,v,a] of [[-30.4,-9.1,0],[17.3,-9,0],[30.3,-9,0],[-9.3,11,PI]]){put('checkout',u,v,a);S(u,v,1.3,.6,'Kasse','kitchen');}
+   // Ticket machines before the cinema.
+   for(const u of [-5.3,-4.2,4.2,5.3]){put('ticket',u,-6.32);S(u,-6.32,.36,.46,u<0?'Automat':'','shelf');}
+   // Two places to sit in the concourse, with what is left of the plants.
+   put('sectional',-19,1.1);S(-19,.62,1.4,.42,'Sofa','cloth');S(-17.95,1.45,.42,.5,'');
+   put('cozy',19,.5);S(19,.5,1.1,.5,'Sofa','cloth');put('beige',17.1,2.1,PI/2-.3);S(17.1,2.1,.45,.45,'');put('lounge',20.9,2.1,-PI/2+.3);S(20.9,2.1,.42,.42,'');
+   put('twigs',-16.9,.3,.4);put('bouquet',21,.5,-.4);
+   // A corner to read in, a chair to try shoes on, the survivors' own living room.
+   put('wing',24.2,-18.9,.35);put('beige',26.6,-19,-.3);put('bouquet',25.4,-19.7);S(24.2,-18.9,.44,.44,'');S(26.6,-19,.5,.4,'');
+   put('lounge',10.2,-9.2,.3);S(10.2,-9.2,.4,.4,'');
+   put('leather',24.6,11.7,.06);S(24.6,11.7,1.1,.46,'Sofa','cloth');put('wing',27.1,13.4,-PI/2-.2);S(27.1,13.4,.44,.44,'');
    // Blood, paper and fallen panels: something happened here.
    for(let i=0;i<46;i++)y.box(rnd(-31,31),F+.012,rnd(-6,8),rnd(.2,.45),.01,rnd(.25,.4),choose([0xe9e4d8,0xcfc8b8,0xb8b0a0]),{yaw:rnd(0,6)});
    for(let i=0;i<14;i++){const u=rnd(-30,30),v=rnd(-6,18);y.cyl(u,F+.008,v,rnd(.3,.95),rnd(.3,.9),.012,0x4d0e0c,9);}
@@ -391,6 +409,7 @@ const hearths=[];
   for(const [u,t,bg] of L){const p=textPlane(t,t.length>8?7.4:5,1,{bg,fg:'#fff1d2',glow:1.4});p.position.set(u,t==='CINEMA'?4.85:3.95,-D+.36);inside.add(p);}
   for(const [u,t,bg] of [[-26.4,'DINER','#7a231c'],[-13.2,'PHARMACY','#1f5a3c'],[13.2,'ELECTRONICS','#28384e'],[26.4,'STORAGE','#4a463c']]){
    const p=textPlane(t,5.2,1,{bg,fg:'#fff1d2',glow:.9});p.rotation.x=-PI/2;p.position.set(u,.085,7.6);inside.add(p);}
+  if(typeof Autos!=='undefined'&&Autos.on)for(const m of Autos.set(things))inside.add(m);
   // Shadow casters: near walls and a roof with the skylight left open.
   for(const s of [-1,1])shade(inside,s*(W+3.6)/2,2.4,D,W-3.6,4.8,.4);
   shade(inside,W,2.4,-11.5,.4,4.8,19);shade(inside,W,2.4,12.5,.4,4.8,17);
@@ -415,7 +434,7 @@ const hearths=[];
    this.wreckCar(at,x,z,yaw,-.04,kind,paint,deep,open);
    block(this,x,z,yaw,4.4,.95);
   }
-  for(const [x,z] of [[-734,-368],[-706,-394]]){const y=at(x,z);y.box(0,1.1,0,2.4,.06,5,0x4b6a7a);for(const a of [-1,1])for(const b of [-1,1])y.box(a*1.1,.55,b*2.3,.07,1.1,.07,steel);for(let i=0;i<4;i++)y.box(rnd(-.2,.2),.7,-1.7+i*1.1,.6,.45,.95,0xaab2b6);y.lump(0,1.12,0,1.3,.2,2.6,1);this.solid(x,z,1.2,2.5);}
+  for(const [x,z] of [[-734,-368],[-706,-394]]){const y=at(x,z);y.box(0,1.1,0,2.4,.06,5,0x4b6a7a);for(const a of [-1,1])for(const b of [-1,1])y.box(a*1.1,.55,b*2.3,.07,1.1,.07,steel);for(let i=0;i<4;i++)rnd();if(this.lot&&Autos.D.cart)for(const s of [-1,1])for(let i=0;i<(s<0?5:3);i++)this.lot.add('cart',x+s*.55,z-1.7+i*.42,PI/2,{snow:0,pose:{top:false}});y.lump(0,1.12,0,1.3,.2,2.6,1);this.solid(x,z,1.2,2.5);}
   if(this.lot)this.lot.add('bus',-698,-371,1.2,{snow:1});else bus(at(-698,-371,1.2));
   // Two big ones with the keys in them.
   this.parked.push({kind:'van',x:-757,z:-362,yaw:0,paint:0,snow:.6,street:true},{kind:'bus',x:-664,z:-368,yaw:PI,paint:0,snow:.5,street:true});

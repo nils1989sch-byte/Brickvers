@@ -546,7 +546,7 @@ class County{
  }
  home(x,z,yaw,style,look=0){
   const outside=this.put(Buildings.house(style,look),x,z,yaw);
-  const sign=cos(yaw),interior=Interiors.make(style,sign<0);
+  const sign=cos(yaw),interior=Interiors.make(style,sign<0,this.houses.length);
   const inside=interior.mesh;
   inside.position.copy(outside.position);inside.rotation.y=yaw;inside.visible=false;this.scene.add(inside);
   const h={x,z,sign,style,look,outside,inside,loot:interior.loot,floor:ground(x,z)+.55,

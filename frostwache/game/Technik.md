@@ -328,3 +328,11 @@ Test: `tests/leaper_browser.py`.
 **Weg:** Kompass oben. **Tastenleiste:** nur noch An oder Aus (`help`), anfangs aus.
 
 Tests: `tests/combat_browser.py`, `tests/trove_browser.py`.
+
+## Version 35: Inventar im feinen Raster, Möbel in Häusern und Mall
+
+- **Rucksack** (`pack.js`): 12 Fächer breit, 8 Reihen, jeder größere Rucksack bringt zwei Reihen mehr (höchstens 12 × 12; die gesperrten Reihen sind auf großen Bildschirmen dunkel zu sehen). Waffen belegen 4 × 2 Fächer, Schrott 2 × 2, Elektronik 2 × 1, Chemikalien und Molotows 1 × 2, Granaten und Klebeband 1 × 1. `player.shapes` = 2; ältere Spielstände werden neu gepackt, Überzähliges liegt in einem Beutel neben der Figur.
+- **Seite** (`bag.js`): Neben der Figur stehen die Waffen als Kacheln (`[data-gun]`), ein Druck nimmt sie in die Hand. Die Baupläne sitzen als Rad am rechten Rand und fahren bei Maus, Fokus oder Tippen herein; der erste Tipp baut noch nichts.
+- **Fund** (`trove.js`): dasselbe Raster, flach über dem Auto oder Schrank: 3 × 2, 3 × 3, 4 × 3, 4 × 4 oder 6 × 4 Fächer, je nach Größe.
+- **Möbel** (`home-data.js`): 16 Modelle des Nutzers, mit `art/autos/prep.py` von zusammen 1,1 GB auf 2,9 MB verkleinert, gepackt mit `python3 pack.py <Ordner> home`. `Interiors.make` stellt in jedes Haus Sofa, Sessel, Stühle und Pflanzen; welche, hängt von der Nummer des Hauses ab. In der Mall setzt `Autos.set` Kassen, Einkaufswagen, Kartenautomaten, Sitzgruppen und Pflanzen als Instanzen.
+- **Behoben:** Das Lagerfeuer auf dem Dach der Mall schien durch die Decke in den Brunnen.

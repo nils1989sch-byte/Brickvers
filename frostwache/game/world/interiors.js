@@ -27,7 +27,8 @@ const Interiors=(()=>{
   const collection=()=>({xyz:[],rgb:[],normal:[],indices:[]});
 
   function build(style,reversed){
-    const group=new T.Group(),blocks=[],loot=[],lamps=[];
+    const group=new T.Group(),blocks=[],loot=[],lamps=[],seats=[];
+    const put=(...a)=>seats.push(a); // [slot,x,y,z,yaw,scale]
     const flip=style&1?-1:1,swap=style>1?-1:1;
     const eyeZ=reversed?-1:1,eyeX=eyeZ*flip;
     group.scale.x=flip;
@@ -104,15 +105,6 @@ const Interiors=(()=>{
       shape(shade,x,y+h,z,width,width*.78,width,0xffcf88,0,true);
       drum(x,y+h+width*.42,z,.044,.06,brass);
       light(x,y+h,z);
-    }
-    function plant(x,z,y,size){
-      shape(shade,x,y+.14*size,z,.3*size,.29*size,.3*size,0x965840,0,false,PI);
-      drum(x,y+.27*size,z,.28*size,.047*size,walnut);
-      for(let i=0;i<9;i++){
-        const a=i*2.4,r=size*(.1+.043*Math.cos(i));
-        shape(ball,x+r*Math.sin(a),y+size*(.46+.085*Math.sin(i)),z+r*Math.cos(a),
-          .119*size,.45*size,.064*size,i%2?0x375d47:0x647547,a,false,.4+i*.089);
-      }
     }
     // Winter oak boards laid in a staggered pattern.
     box(0,-.55,0,10.05,1.08,8.05,0x685748);
@@ -255,7 +247,6 @@ const Interiors=(()=>{
       box(-4.14,.233+i*.294,-.715*swap,.072,.258,1.43,oak);
       for(const s of [-1,1])box(-4.088,.233+i*.294,-.715*swap+s*.39,.062,.032,.17,brass);
     }
-    plant(-4.459,-.334*swap,1.04,.86);
     for(let i=0;i<3;i++)box(-4.47,1.071+i*.059,-1.09*swap,.39,.058,.24,[cloth,porcelain,rug][i],.047*i);
     stash(-2.87,-.511*swap);
 
@@ -317,7 +308,6 @@ const Interiors=(()=>{
     box(4.142,1.493,-1.5,.13,.057,.658,0xffd793,0,true);
     box(4.619,1.317,-1.5,.159,.521,.864,steel);
     light(4.035,1.436,-1.5);
-    plant(2.206,-3.4,.979,.78);
     for(let i=0;i<3;i++){
       const x=3.741+i*.18;
       drum(x,1.117,-3.498,.159,.269,[0xc3916d,0xc6cead,0x804332][i]);
@@ -332,14 +322,11 @@ const Interiors=(()=>{
       drum(x,.403,z,.153,.682,walnut);
       drum(x,.791,z,1.209,.109,oak);
       for(const s of [-1,1]){
-        const u=x+s*.819;
-        for(const a of [-1,1])for(const b of [-1,1])box(u+.177*a,.224,z+.175*b,.044,.439,.044,walnut);
-        soft(u,.456,z,.435,.103,.461,cloth);
-        box(u+.182*s,.745,z,.061,.479,.445,walnut);
         drum(x+.328*s,.855,z,.323,.023,porcelain);
         drum(x+.311*s,.925,z-.311*s,.135,.16,rug);
       }
       drum(x,.956,z,.131,.232,0x788880);
+      for(const s of [-1,1])put('chair',x+s*.9,0,z,-s*PI/2);
     }else{
       block(2.211,-.858,2.149,1.038);
       box(2.21,.441,-.693,1.924,.879,.573,cabinets);
@@ -356,18 +343,22 @@ const Interiors=(()=>{
     // Living room. Layer small, saturated details above the low-value fabric.
     carpet(3.041,1.944,3.234,2.626,rug);
     const seat=style%2?2.667:3.014;
-    block(seat,3.137,2.375,1.024,'Sofa','cloth');
-    soft(seat,.283,3.137,2.405,.402,.99,cloth);
-    for(let j=-1;j<=1;j++){
-      soft(seat+j*.716,.518,3.022,.693,.212,.789,cloth);
-      soft(seat+j*.716,.794,3.427,.724,.713,.348,cloth,0,false,.11);
+    // The seats are the user's models (home-data.js): which sofa and armchair a
+    // home has is drawn in make(). The corner sofa needs its own plan.
+    const corner=style===2,easy=[4.33,corner?1.9:2.12];
+    if(corner){
+      block(3.1,3.25,2.8,.82,'Sofa','cloth');block(2.13,2.4,.86,.9);put('sectional',3.1,0,2.8,PI);
+      block(4.6,2.55,.36,.36);lamp(4.6,2.55,0,1.396);
+      block(3.2,2.5,1.28,.68); // the narrow bit between corner sofa and table
+    }else{
+      block(seat,3.137,2.3,1.024,'Sofa','cloth');put('sofa',seat,0,3.16,PI);
+      block(4.525,3.271,.422,.422);lamp(4.525,3.271,0,1.396);
     }
-    for(const s of [-1,1]){
-      soft(seat+1.142*s,.531,3.128,.223,.585,1.04,cloth);
-      soft(seat+.752*s,.773,3.173,.409,.408,.182,s>0?0xc99758:0xf9dfb6,.14*s,false,.14,.27*s);
-    }
-    block(4.525,3.271,.422,.422);lamp(4.525,3.271,0,1.396);
-    const coffee=seat+.035;
+    block(easy[0],easy[1],.86,.86);put('easy',easy[0],0,easy[1],-PI/2-.22);
+    put('sill',-4.46,1.04,-.36*swap,.6,.62);put('sill',2.206,.98,-3.42,.2,.62);
+    if(!corner&&style%2===0){block(1.36,3.46,.5,.5);put('palm',1.36,0,3.42,.7,.84);}
+    else if(!corner)put('twigs',1.12,0,3.6,0);
+    const coffee=corner?3.36:seat+.035;
     block(coffee,1.848,1.245,.644);
     for(const x of [-.526,.526])for(const z of [-.238,.238])box(coffee+x,.242,1.848+z,.074,.459,.077,walnut);
     soft(coffee,.497,1.848,1.299,.087,.676,oak);
@@ -402,13 +393,19 @@ const Interiors=(()=>{
       mesh.castShadow=material!==luminous;
       group.add(mesh);
     }
-    return {mesh:group,blocks,loot,lamps};
+    return {mesh:group,blocks,loot,lamps,seats};
   }
-  function make(style=0,reversed=false){
+  // Which model stands in a slot; homes with the same plan still differ.
+  const CHOICE={sofa:['leather','couch','cozy'],easy:['wing','beige','lounge'],sill:['bouquet','pepper','aloe','twigs']};
+  function make(style=0,reversed=false,seed=0){
     const type=(style|0)&3,key=type+(reversed?4:0);
     if(!catalog.has(key))catalog.set(key,build(type,reversed));
-    const {mesh,blocks,loot,lamps}=catalog.get(key);
-    return {mesh:mesh.clone(),blocks:blocks.map(b=>b.slice()),loot:loot.map(b=>b.slice()),lamps:lamps.map(b=>b.slice())};
+    const {mesh:base,blocks,loot,lamps,seats}=catalog.get(key),mesh=base.clone();
+    if(typeof Autos!=='undefined'&&Autos.on&&Autos.D.chair)seats.forEach(([slot,x,y,z,yaw=0,k=1],i)=>{
+      const all=CHOICE[slot],m=Autos.solo(all?all[(seed+(slot==='sill'?i:slot==='easy'?(seed/3|0):0))%all.length]:slot);
+      m.position.set(x,y+floor,z);m.rotation.y=yaw;m.scale.setScalar(k);mesh.add(m);
+    });
+    return {mesh,blocks:blocks.map(b=>b.slice()),loot:loot.map(b=>b.slice()),lamps:lamps.map(b=>b.slice())};
   }
   return {make};
 })();

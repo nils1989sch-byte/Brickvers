@@ -46,11 +46,11 @@ with sync_playwright() as pw:
     page.evaluate('tapButton(1);tapButton(11)')
     assert page.evaluate("Bag.open&&document.activeElement.dataset.tile!=null")
     # The d-pad walks the slots, ✕ opens a menu, ○ closes it, then the page.
-    page.evaluate("document.querySelector('[data-tile=rifle]').focus();tapButton(13)")
+    page.evaluate("document.querySelector('[data-tile=rifle]').focus();tapButton(15)")
     assert page.evaluate("document.activeElement.dataset.tile==='shotgun'"), page.evaluate("document.activeElement.outerHTML")
     page.evaluate('tapButton(0);tapButton(0)')
     assert page.evaluate("player.weapon==='shotgun'&&Bag.open")
-    page.evaluate('tapButton(12)')
+    page.evaluate('tapButton(14)')
     assert page.evaluate("document.activeElement.dataset.tile==='rifle'")
     page.evaluate('tapButton(0);tapButton(0);tapButton(0);tapButton(1)')
     assert page.evaluate("Bag.open&&!document.querySelector('.slot-menu')")

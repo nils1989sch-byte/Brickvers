@@ -1,6 +1,7 @@
 'use strict';
-// The inventory page: the survivor in 3D on the left, the backpack as a grid
-// of slots (pack.js) and beside it what can be built (loot.js PLANS).
+// The inventory page: the survivor in 3D with the guns at hand beside him, the
+// backpack as a fine grid (pack.js), and at the right edge a wheel with what can
+// be built (loot.js PLANS); it slides in when it is touched or focused.
 // While it is open the main canvas draws only this small stage, the world rests.
 // Every tile shows a real model, photographed once by the same renderer.
 // A slot: click, Enter or ✕ opens its menu (arm, move, turn, put down); dragging
@@ -83,7 +84,8 @@ const Bag=(()=>{
  }
  // ── The page ──
  const q=n=>$('bag').querySelector('[data-box='+n+']');
- const list=()=>menu?[...menu.querySelectorAll('button')]:[...$('bag').querySelectorAll('button')];
+ // Free slots are only steps on the way while something is being moved.
+ const list=()=>menu?[...menu.querySelectorAll('button')]:[...$('bag').querySelectorAll('button')].filter(b=>held||b.dataset.slot==null||b.dataset.tile);
  const plan=id=>Loot.PLANS.find(p=>p.id===id);
  const can=p=>!Loot.has(p.id)&&Object.entries(p.cost).every(([k,n])=>player.mats[k]>=n);
  function picture(id,turned){
@@ -97,16 +99,30 @@ const Bag=(()=>{
  const slot=c=>q('pack').querySelector('[data-slot="'+(Pack.on(c)?.at??c)+'"]');
  const area=(at,w,h)=>(floor(at/Pack.WIDE)+1)+' / '+(at%Pack.WIDE+1)+' / span '+h+' / span '+w;
  const used=o=>(player.weapon||'rifle')===o.id||player.toss===o.id;
+ // Guns at hand beside the figure: a press takes one up.
+ const HANDS=[['shotgun','axe'],['rifle']];
+ function hands(){
+  HANDS.forEach((ids,side)=>{
+   const col=q('hands').children[side];
+   for(const id of ids){
+    let b=col.querySelector('[data-gun='+id+']');
+    if(!b){b=document.createElement('button');b.type='button';b.dataset.gun=id;b.append(picture(id),Object.assign(document.createElement('span'),{textContent:Pack.KINDS[id].name}));
+     b.onclick=()=>{unmenu();held=null;mark();if((player.weapon||'rifle')!==id){arm(id);sound.play('reload',0,.3);}fill();b.focus({preventScroll:true});flash(b);};
+     b.addEventListener('focus',()=>note(b));b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!menu&&!drag&&!held)note(b);});col.append(b);}
+    b.dataset.state=(player.weapon||'rifle')===id?'on':'';
+   }
+  });
+ }
  function fill(focusOn){
   const box=q('pack'),keep=focusOn??(box.contains(document.activeElement)?+document.activeElement.dataset.slot:null);
-  box.textContent='';box.style.setProperty('--rows',Pack.rows());$('bag').style.setProperty('--rows',Pack.rows());
+  box.textContent='';  $('bag').style.setProperty('--rows',Pack.rows());hands();
   for(let c=0;c<Pack.size();c++){
    const o=Pack.on(c);if(o&&o.at!==c)continue;
    const b=document.createElement('button'),K=o&&Pack.KINDS[o.id];b.type='button';b.dataset.slot=c;b.style.gridArea=area(c,...(o?Pack.span(o.id,o.r):[1,1]));
    if(o){
     b.dataset.tile=o.id;b.append(picture(o.id,o.r),Object.assign(document.createElement('span'),{textContent:K.name}));
     if(K.stack){const n=document.createElement('b');n.textContent=o.n;b.append(n);if(o.n===K.stack)b.dataset.full='';}
-    if(used(o))b.dataset.state='on';
+    if(used(o))b.dataset.state='on';if(K.fixed)b.classList.add('gun');if(o.r)b.classList.add('turned');
    }else b.setAttribute('aria-label','Freies Fach');
    if(o)b.setAttribute('aria-label',K.name+(K.stack?' '+o.n:''));
    if(held&&held===o)b.classList.add('held');
@@ -115,12 +131,13 @@ const Bag=(()=>{
    b.addEventListener('pointerdown',e=>grab(e,b,o));
    box.append(b);
   }
-  $('packUsed').textContent=Pack.used+' / '+Pack.size();
+  // What a bigger backpack would add.
+  for(let c=Pack.size();c<Pack.WIDE*Pack.FULL;c++){const d=document.createElement('div');d.className='locked';box.append(d);}
   const plans=q('plans');
   for(const p of Loot.PLANS){
    let b=plans.querySelector('[data-plan='+p.id+']');
    if(!b){b=document.createElement('button');b.type='button';b.dataset.plan=p.id;b.append(picture(p.id),document.createElement('span'),document.createElement('b'));
-    b.onclick=()=>{unmenu();held=null;if(Loot.build(p.id)){fill();flash(b);note(b);}else{sound.play('empty',0,.35);note(b);}};
+    b.onclick=()=>{if(b.closest('.make').dataset.peek){delete b.closest('.make').dataset.peek;note(b);return;}unmenu();held=null;if(Loot.build(p.id)){fill();flash(b);note(b);}else{sound.play('empty',0,.35);note(b);}};
     b.addEventListener('focus',()=>note(b));b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!menu&&!drag)note(b);});plans.append(b);}
    const got=Loot.has(p.id);b.children[1].textContent=p.name;b.children[2].textContent=got?'Gebaut':can(p)?'Bauen':'';b.dataset.state=got?'own':can(p)?'ready':'short';b.setAttribute('aria-disabled',String(!can(p)));
   }
@@ -168,7 +185,7 @@ const Bag=(()=>{
  }
  // The slot under the top left corner of the dragged thing, or null beside the grid.
  function below(){
-  const r=q('pack').getBoundingClientRect(),W=Pack.WIDE,[w,h]=Pack.span(drag.o.id,way),x=(drag.at[0]-r.left)/r.width*W,y=(drag.at[1]-r.top)/r.height*Pack.rows();
+  const r=q('pack').getBoundingClientRect(),W=Pack.WIDE,[w,h]=Pack.span(drag.o.id,way),x=(drag.at[0]-r.left)/r.width*W,y=(drag.at[1]-r.top)/r.width*W;
   if(x<0||x>=W||y<0||y>=Pack.rows())return null;
   return clamp(Math.round(y-h/2),0,Pack.rows()-h)*W+clamp(Math.round(x-w/2),0,W-w);
  }
@@ -195,6 +212,7 @@ const Bag=(()=>{
   const box=$('bagNote');let t='',n='',cost='';
   if(held){t=Pack.KINDS[held.id].name+' verschieben';n=pad.active?'✕ ablegen · □ drehen':isPhone()?'Ziel antippen':'Ziel wählen · R dreht';if(b.dataset.slot!=null)mark(held,+b.dataset.slot,way);}
   else if(b.dataset.plan){const p=plan(b.dataset.plan);t=p.name;n=p.text+(p.id==='pack'&&player.rows?' · '+player.rows+' von 2':'');cost=Loot.has(p.id)?'<em>Gebaut</em>':Object.entries(p.cost).map(([k,c])=>'<i class="'+(player.mats[k]>=c?'ok':'')+'" title="'+Loot.MATS[k].name+'">'+Loot.MATS[k].icon+player.mats[k]+' / '+c+'</i>').join('');}
+  else if(b.dataset.gun){t=Pack.KINDS[b.dataset.gun].name;n=TEXT[b.dataset.gun]();}
   else if(b.dataset.tile){const o=Pack.on(+b.dataset.slot),K=Pack.KINDS[b.dataset.tile];t=K.name;n=TEXT[b.dataset.tile]();if(K.stack&&o)cost='<em>'+o.n+' / '+K.stack+'</em>';}
   else{t='Freies Fach';n='Was nicht passt, bleibt am Fundort liegen';}
   box.innerHTML='<strong>'+t+'</strong><span>'+n+'</span><p>'+cost+'</p>';
@@ -216,7 +234,7 @@ const Bag=(()=>{
  function back(){if(unmenu())return;if(held){const c=held.at;held=null;mark();fill(c);return;}close();}
  // The next tile in a direction, by what the eye sees.
  function move(dx,dy){
-  const all=list(),at=document.activeElement,a=all.includes(at)?at.getBoundingClientRect():null;if(!a){all[0].focus();return;}
+  const all=list(),at=document.activeElement,a=at&&at!==$('bag')&&$('bag').contains(at)?at.getBoundingClientRect():null;if(!a){all[0].focus();return;}
   // From edge to edge: a tile counts when it begins where this one ends.
   let best=null,score=1e9;
   for(const b of all){
@@ -249,6 +267,9 @@ const Bag=(()=>{
   r.render(s.scene,c);
  }
  if(typeof document!=='undefined'&&document.addEventListener&&typeof $==='function'&&$('bagFigure')){
+  // The first tap on the wheel only brings it in, it builds nothing yet.
+  const wheel=$('bag').querySelector('.make');
+  wheel.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'&&!wheel.contains(document.activeElement)&&getComputedStyle(wheel).position==='absolute')wheel.dataset.peek='1';else delete wheel.dataset.peek;});
   const f=$('bagFigure');let id=null,x=0,t=0;
   f.addEventListener('pointerdown',e=>{id=e.pointerId;x=e.clientX;t=e.timeStamp;spin=0;f.setPointerCapture?.(id);});
   f.addEventListener('pointermove',e=>{if(e.pointerId!==id)return;const k=(e.clientX-x)*.011;turn+=k;spin=k/max(.008,(e.timeStamp-t)/1000)*.5;x=e.clientX;t=e.timeStamp;});

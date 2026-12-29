@@ -221,8 +221,8 @@ var Fx=(()=>{
   beat+=dt;burning=dt>0?fires:burning;fires=0;
   // Burning barrels and camp fires of the map (places.js).
   if(typeof hearths!=='undefined'&&vista?.target){
-   const x=vista.target.x,z=vista.target.z;
-   for(const h of hearths)if(Math.abs(h.x-x)<30&&Math.abs(h.z-z)<30)fire(h.x,h.y,h.z,Math.min(dt,.05),h.s*.62,.5);
+   const x=vista.target.x,z=vista.target.z,room=typeof county!=='undefined'&&county?.roomAt?.(player.x,player.z),roof=room&&(county.up==null||county.up<room.floor+2)?room.floor+3.5:0; // no camp fire of the roof shines into the hall
+   for(const h of hearths)if(Math.abs(h.x-x)<30&&Math.abs(h.z-z)<30&&!(roof&&h.y>roof))fire(h.x,h.y,h.z,Math.min(dt,.05),h.s*.62,.5);
   }
   if(!ready)return;
   const D=typeof Daycycle!=='undefined'?Daycycle:null,day=D?D.daylight:0;

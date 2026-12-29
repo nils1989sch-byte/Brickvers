@@ -1,19 +1,19 @@
 'use strict';
-// What a search has found: a small see-through grid above the car or cupboard,
-// two to eight slots by its size. The game goes on behind it. A click, E or ✕
+// What a search has found: a small grid above the car or cupboard, as fine
+// as the backpack's and as big as the place. The game goes on behind it. A click, E or ✕
 // takes a thing, R or □ all; walking off, a click elsewhere, Esc or ○ closes it.
 // What stays there is kept in player.left (or in the sack) and found again.
 // Trove.fit(items,o)    only what the place has room for
 // Trove.show(o,items)   Trove.close()   Trove.take(i)   Trove.all()
 // Trove.key(event)  Trove.poll(dt)  Trove.step(dt)  Trove.draw()
 const Trove=(()=>{
- const SHAPE={2:[2,1],4:[2,2],6:[3,2],8:[4,2]},SIZE={bin:2,bath:2,kitchen:4,cloth:4,shelf:6,crate:6};
+ const SHAPE={6:[3,2],9:[3,3],12:[4,3],16:[4,4],24:[6,4]},SIZE={bin:6,bath:6,cloth:9,kitchen:12,shelf:12,crate:16};
  const X={fit,show,close,take,all,key,poll,step,draw,size,get open(){return !!now;},get list(){return now?.list||[];},get at(){return pick;}};
  let now=null,box=null,pick=0,ends=0,wait=0,way='',hands='';
- // The smallest cars hold two, saloons four, pickups and vans six, lorries and buses eight.
+ // Small cars hold 3 × 2, most 3 × 3, vans 4 × 4, lorries and buses 6 × 4.
  function size(o){
-  if(o.sack)return 8;if(!o.car)return SIZE[o.kind]||4;
-  const l=o.car.spec.hl;return l<2.4?2:l<2.5?4:l<3.6?6:8;
+  if(o.sack)return 24;if(!o.car)return SIZE[o.kind]||9;
+  const l=o.car.spec.hl;return l<2.4?6:l<3?9:l<3.6?16:24;
  }
  const stack=id=>Pack.KINDS[id].stack||1;
  // Lays the things out, big ones first; `rest` is what found no room.
@@ -42,7 +42,7 @@ const Trove=(()=>{
   if(!now)return;
   if(!box){
    box=document.createElement('div');box.id='trove';box.setAttribute?.('role','group');
-   box.innerHTML='<div class="glass"><div class="tiles"></div></div><p></p>';$('hud').append(box);
+   box.innerHTML='<div class="tiles"></div><p></p>';$('hud').append(box);
   }
   const grid=box.querySelector('.tiles');box.hidden=false;grid.textContent='';
   box.setAttribute?.('aria-label',now.o.name);
@@ -122,7 +122,7 @@ const Trove=(()=>{
  const P=new THREE.Vector3();
  function draw(){
   if(!now||!v.camera)return;aim(pick);
-  P.set(...now.at).project(v.camera);const w=box.offsetWidth/2+10,h=box.offsetHeight;
+  P.set(...now.at).project(v.camera);const w=max(box.offsetWidth,box.querySelector('p').offsetWidth)/2+10,h=box.offsetHeight;
   box.style.left=clamp((P.x+1)*innerWidth/2,w,innerWidth-w).toFixed(1)+'px';box.style.top=clamp((1-P.y)*innerHeight/2,h+34,innerHeight-12).toFixed(1)+'px';
  }
  return X;

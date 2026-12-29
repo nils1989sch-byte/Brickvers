@@ -56,6 +56,23 @@ MODELS={
  'rifle':  dict(file='tactical_rifle',hl=.46,hw=.04,tris=2600,wheels=0,paint=None,true=True,size=512),
  'axe':    dict(file='fire_axe',hl=.45,hw=.05,tris=1800,wheels=0,paint=None,true=True,size=512),
  'shotgun':dict(file='tactical_shotgun',hl=.5,hw=.03,tris=1800,wheels=0,paint=None,true=True,size=512),
+ # Furniture, plants and shop fittings for homes and the mall (home-data.js); +z is the front.
+ 'leather':dict(file='Brown_Leather_Sofa',hl=0.449,hw=1.1,tris=2600,wheels=0,paint=None,true=True,turn=False,size=768),
+ 'couch':dict(file='Apartment_Couch',hl=0.45,hw=1.075,tris=3000,wheels=0,paint=None,true=True,turn=False,size=768),
+ 'sectional':dict(file='Gray_L_Shaped',hl=0.851,hw=1.4,tris=3400,wheels=0,paint=None,true=True,turn=False,size=768),
+ 'cozy':dict(file='Cozy_Neutral_Sofa',hl=0.529,hw=1.1,tris=2800,wheels=0,paint=None,true=True,turn=False,size=768),
+ 'wing':dict(file='Sunny_Wingback',hl=0.44,hw=0.43,tris=1500,wheels=0,paint=None,true=True,turn=False,size=512),
+ 'beige':dict(file='Cozy_Beige_Armchair',hl=0.355,hw=0.523,tris=1300,wheels=0,paint=None,true=True,turn=False,size=512),
+ 'lounge':dict(file='Lounge_Chair_Light',hl=0.427,hw=0.377,tris=1400,wheels=0,paint=None,true=True,turn=False,size=512),
+ 'chair':dict(file='Curved_Taupe',hl=0.294,hw=0.276,tris=1000,wheels=0,paint=None,true=True,turn=False,size=384),
+ 'checkout':dict(file='Checkout_Lane',hl=0.694,hw=1.3,tris=4200,wheels=0,paint=None,true=True,turn=False,size=768),
+ 'cart':dict(file='Shopping_Cart',hl=0.3,hw=0.5,tris=5000,wheels=0,paint=None,true=True,turn=False,size=384),
+ 'ticket':dict(file='Ticket_Vending',hl=0.484,hw=0.354,tris=1400,wheels=0,paint=None,true=True,turn=False,size=512),
+ 'palm':dict(file='dead_potted_palm',hl=0.454,hw=0.472,tris=4500,wheels=0,paint=None,true=True,turn=False,size=512),
+ 'pepper':dict(file='Wilted_Pepper',hl=0.234,hw=0.32,tris=3600,wheels=0,paint=None,true=True,turn=False,size=512),
+ 'aloe':dict(file='Potted_Desert_Rose',hl=0.258,hw=0.266,tris=2200,wheels=0,paint=None,true=True,turn=False,size=512),
+ 'twigs':dict(file='Chestnut_Branches',hl=0.179,hw=0.475,tris=2600,wheels=0,paint=None,true=True,turn=False,size=384),
+ 'bouquet':dict(file='Gilded_Dried',hl=0.13,hw=0.35,tris=4200,wheels=0,paint=None,true=True,turn=False,size=512),
 }
 def load(f):
     b=open(f,'rb').read();n=struct.unpack('<I',b[12:16])[0];j=json.loads(b[20:20+n]);o=20+n+8

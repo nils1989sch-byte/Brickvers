@@ -1,5 +1,5 @@
 'use strict';
-// The backpack: a grid of slots, six wide. Every thing has its own shape and can
+// The backpack: a fine grid, twelve slots wide. Every thing has its own shape and can
 // be turned. What the player owns is counted in player.frag, .molotov and .mats;
 // player.pack only says where each stack lies ({id,n,at,r}: at its top left slot,
 // r turned), and sync() brings the two together after every change.
@@ -11,12 +11,12 @@
 // Pack.take(id,n)       after building or throwing: counts are lowered here
 // player.sacks          sacks on the ground, searched like a cupboard (loot.js)
 const Pack=(()=>{
- const WIDE=6,ROWS=5,EXTRA=2;
+ const WIDE=12,ROWS=8,EXTRA=2,MORE=2,FULL=ROWS+EXTRA*MORE; // each bigger backpack adds two rows
  // w × h in slots, as it lies unturned.
- const KINDS={rifle:{name:'Sturmgewehr',w:3,h:2,fixed:true},shotgun:{name:'Schrotflinte',w:4,h:1,fixed:true},axe:{name:'Feuerwehraxt',w:3,h:1,fixed:true},
-  frag:{name:'Granate',w:1,h:1,stack:4},molotov:{name:'Molotow',w:1,h:2,stack:4},metal:{name:'Schrott',w:2,h:1,stack:6},tape:{name:'Klebeband',w:1,h:1,stack:6},tech:{name:'Elektronik',w:1,h:1,stack:4},chem:{name:'Chemikalien',w:1,h:2,stack:4}};
+ const KINDS={rifle:{name:'Sturmgewehr',w:4,h:2,fixed:true},shotgun:{name:'Schrotflinte',w:4,h:2,fixed:true},axe:{name:'Feuerwehraxt',w:4,h:2,fixed:true},
+  frag:{name:'Granate',w:1,h:1,stack:2},molotov:{name:'Molotow',w:1,h:2,stack:2},metal:{name:'Schrott',w:2,h:2,stack:4},tape:{name:'Klebeband',w:1,h:1,stack:3},tech:{name:'Elektronik',w:2,h:1,stack:3},chem:{name:'Chemikalien',w:1,h:2,stack:3}};
  const free=()=>typeof Swarm!=='undefined'&&Swarm.on; // the horde mode has no backpack
- const rows=()=>ROWS+(player.rows|0),size=()=>WIDE*rows();
+ const rows=()=>ROWS+MORE*(player.rows|0),size=()=>WIDE*rows();
  const loose=id=>id==='frag'||id==='molotov',count=id=>KINDS[id].fixed?1:loose(id)?player[id]|0:player.mats[id]|0;
  const write=(id,n)=>{if(loose(id))player[id]=n;else if(!KINDS[id].fixed)player.mats[id]=n;};
  const place=r=>r?Math.round(r.x)+','+Math.round(r.z):null; // names a room in the save
@@ -86,8 +86,8 @@ const Pack=(()=>{
  }
  function reset(){
   player.rows=clamp(floor(+player.rows||0),0,EXTRA);
-  // Saves from before the shapes had four slots a row: everything is packed anew.
-  const old=player.shapes!==1;player.shapes=1;
+  // Saves with another grid: everything is packed anew.
+  const old=player.shapes!==2;player.shapes=2;
   const seen=new Set();player.pack=(Array.isArray(player.pack)&&!old?player.pack:[]).filter(q=>{
    if(!q||!Object.hasOwn(KINDS,q.id)||!(q.n>0))return false;
    q.r=q.r?1:0;if(!inside(q.id,q.at,q.r,WIDE,rows()))return false;
@@ -113,5 +113,5 @@ const Pack=(()=>{
    m.visible=dist(s,player)<40&&(s.home==null||place(indoors())===s.home);
   }
  }
- return {WIDE,place,EXTRA,KINDS,rows,size,count,room,add,take,sync,move,can,turn,span,gapIn,drop,reset,draw,on,cells,get used(){return player.pack.reduce((a,q)=>a+cells(q).length,0);}};
+ return {WIDE,FULL,place,EXTRA,KINDS,rows,size,count,room,add,take,sync,move,can,turn,span,gapIn,drop,reset,draw,on,cells,get used(){return player.pack.reduce((a,q)=>a+cells(q).length,0);}};
 })();

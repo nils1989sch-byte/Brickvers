@@ -25,7 +25,7 @@ const Loot=(()=>{
   {id:'blade',name:'Geschliffene Axt',text:'Härter, weiter und jeder Hieb trennt etwas ab',cost:{metal:5,chem:2}},
   {id:'vest',name:'Schutzweste',text:'Bisse tun nur noch halb so weh',cost:{metal:5,tape:6}},
   {id:'ram',name:'Rammbügel',text:'Dein Fahrzeug steckt viel mehr weg',cost:{metal:12,tech:2}},
-  {id:'pack',name:'Größerer Rucksack',text:'Eine Reihe Fächer mehr, zweimal baubar',cost:{metal:2,tape:6},times:2}];
+  {id:'pack',name:'Größerer Rucksack',text:'Zwei Reihen Fächer mehr, zweimal baubar',cost:{metal:2,tape:6},times:2}];
  // What a place holds: weights of the materials, how many pieces.
  const HOLDS={
   car:{metal:4,tape:2,tech:3,chem:2,n:[3,5]},kitchen:{metal:1,tape:2,tech:1,chem:4,n:[2,4]},

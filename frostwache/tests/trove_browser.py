@@ -28,9 +28,8 @@ with sync_playwright() as p:
     run("""()=>{empty();window.beside=(o,hw,hl)=>{const s=Math.sin(o.yaw||0),c=Math.cos(o.yaw||0);for(const [a,b] of [[hw,0],[-hw,0],[hw,1],[-hw,1],[0,hl],[0,-hl]]){const x=o.x+c*a+s*b,z=o.z-s*a+c*b;if(!county.valid(x,z,.33)||county.roomAt(x,z))continue;Object.assign(player,{x,z,vx:0,vz:0,hop:null,air:null,swing:null,hp:100});county.up=null;county.reveal(x,z,false);county.openHouse=null;return true;}return false;};}""")
     sizes = run("()=>{const n={};for(const s of Parked.list){const k=Trove.size({car:s});n[k]=(n[k]||0)+1;}return n;}")
     print('Cars by slots:', sizes)
-    assert set(sizes) <= {'2', '4', '6', '8'} and len(sizes) >= 3, sizes
-    assert set(sizes) == {"2", "4", "6", "8"}, sizes
-    for n in (2, 4, 6, 8):
+    assert set(sizes) == {'6', '9', '16', '24'}, sizes
+    for n in (6, 9, 16, 24):
         if str(n) not in sizes:
             continue
         ok = run("""n=>{Trove.close();for(const s of Parked.list){if(Trove.size({car:s})!==n||player.looted.includes(s.id)||Loot.armed(s)||!beside(s,s.spec.hw+.45,s.spec.hl+.45))continue;const o=Loot.here();if(o?.car!==s)continue;window.s2=s;Loot.begin(o);go(90);redraw(.02,true);return Trove.open;}return null;}""", n)
@@ -51,18 +50,21 @@ with sync_playwright() as p:
     assert run("player.mats.tape===3&&player.looted.includes(s2.id)&&!player.left[s2.id]")
     run("go(30)"); assert run("!Trove.open")
     # Full backpack: nothing is taken, nothing lost. Walking away closes it.
-    assert run("""()=>{player.looted=player.looted.filter(i=>i!==s2.id);Loot.reset();player.left[s2.id]={tech:2};Pack.add('metal',200);Loot.begin(Loot.here());go(60);const a=Trove.take(0);const b=player.mats.tech===0&&Trove.list.length===1;player.x+=.5;go(1);return !a&&b&&!Trove.open&&player.left[s2.id].tech===2;}""")
+    assert run("""()=>{player.looted=player.looted.filter(i=>i!==s2.id);Loot.reset();player.left[s2.id]={tech:2};Pack.add('metal',200);Pack.add('tape',400);Loot.begin(Loot.here());go(60);const a=Trove.take(0);const b=player.mats.tech===0&&Trove.list.length===1;player.x+=.5;go(1);return !a&&b&&!Trove.open&&player.left[s2.id].tech===2;}""")
 
     # Backpack: shapes never overlap, turning works, an old save keeps everything.
     pack = run("""()=>{const free=()=>{const c=player.pack.flatMap(q=>Pack.cells(q));return new Set(c).size===c.length&&c.every(k=>k>=0&&k<Pack.size());};
-      player.mats={metal:7,tape:3,tech:2,chem:3};player.frag=2;player.molotov=1;player.pack=[{id:'rifle',n:1,at:0},{id:'metal',n:6,at:2},{id:'tape',n:3,at:9}];player.shapes=0;player.rows=0;Pack.reset();
+      player.mats={metal:7,tape:3,tech:2,chem:3};player.frag=2;player.molotov=1;player.pack=[{id:'rifle',n:1,at:0},{id:'metal',n:6,at:2},{id:'tape',n:3,at:9}];player.shapes=1;player.rows=0;Pack.reset();
       const old=free()&&player.mats.metal===7&&player.mats.chem===3&&player.frag===2&&player.pack.filter(q=>q.id==='rifle').length===1;
       const q=player.pack.find(q=>q.id==='molotov'),t=Pack.turn(q);let ok=free();
       for(let i=0;i<3000&&ok;i++){const a=player.pack[Math.random()*player.pack.length|0],n=player.mats.metal+player.mats.chem;Pack.move(a,Math.random()*Pack.size()|0,Math.random()<.5?1:0);ok=free()&&player.mats.metal+player.mats.chem===n;}
       return {old,t,ok,kinds:new Set(player.pack.map(q=>q.id)).size};}""")
     print('Pack:', pack)
     assert pack['old'] and pack['ok'] and pack['kinds'] == 9, pack
-    page.keyboard.press('i'); page.wait_for_timeout(500); shot('bag34')
+    page.keyboard.press('i'); page.wait_for_timeout(500); shot('bag35')
+    # Guns at hand beside the figure: a press takes one up.
+    page.locator('#bag [data-gun=shotgun]').click(); assert run("player.weapon==='shotgun'&&document.querySelector('#bag [data-gun=shotgun]').dataset.state==='on'&&document.querySelectorAll('.locked').length===48")
+    page.locator('#bag [data-gun=rifle]').click(); assert run("player.weapon==='rifle'")
     page.locator('[data-tile=molotov]').first.click()
     page.locator('.slot-menu button', has_text='Verschieben').click()
     r = run("player.pack.find(q=>q.id==='molotov').r"); page.keyboard.press('r')
