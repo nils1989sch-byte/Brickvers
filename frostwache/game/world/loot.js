@@ -1,8 +1,8 @@
 'use strict';
 // Searching and building. Wrecks, cupboards, beds, shelves and bins hold four
 // materials; every search finds something. In the inventory they become
-// permanent upgrades. The backpack (pack.js) is small: what does not fit stays
-// where it was found. Some wrecks have an alarm that draws the infected.
+// permanent upgrades. What was found floats above the place (trove.js) and is
+// taken piece by piece; the rest stays there. Some wrecks have an alarm that draws the infected.
 // Loot.init(county)  Loot.reset()        spots; sanitise the save
 // Loot.here()   what E would search now  Loot.begin(spot)  Loot.step(dt)
 // Loot.has(id)  is this upgrade built?   Loot.build(id)
@@ -25,13 +25,13 @@ const Loot=(()=>{
   {id:'blade',name:'Geschliffene Axt',text:'Härter, weiter und jeder Hieb trennt etwas ab',cost:{metal:5,chem:2}},
   {id:'vest',name:'Schutzweste',text:'Bisse tun nur noch halb so weh',cost:{metal:5,tape:6}},
   {id:'ram',name:'Rammbügel',text:'Dein Fahrzeug steckt viel mehr weg',cost:{metal:12,tech:2}},
-  {id:'pack',name:'Größerer Rucksack',text:'Vier Fächer mehr, zweimal baubar',cost:{metal:2,tape:6},times:2}];
+  {id:'pack',name:'Größerer Rucksack',text:'Eine Reihe Fächer mehr, zweimal baubar',cost:{metal:2,tape:6},times:2}];
  // What a place holds: weights of the materials, how many pieces.
  const HOLDS={
   car:{metal:4,tape:2,tech:3,chem:2,n:[3,5]},kitchen:{metal:1,tape:2,tech:1,chem:4,n:[2,4]},
   cloth:{metal:1,tape:5,tech:1,chem:0,n:[2,4]},shelf:{metal:2,tape:2,tech:3,chem:2,n:[2,4]},
   bath:{metal:0,tape:2,tech:0,chem:5,n:[2,3]},bin:{metal:4,tape:2,tech:1,chem:1,n:[1,3]},crate:{metal:4,tape:3,tech:2,chem:2,n:[3,5]}};
- const L={MATS,PLANS,spots:[],search:null,sounds:[],init,reset,here,begin,step,has,build,touch,ring,noise,label,alarmed,armed,full,draw,show:()=>Bag.show(),close:()=>Bag.close(),key:e=>typeof Bag!=='undefined'&&Bag.key(e),get open(){return typeof Bag!=='undefined'&&Bag.open;}};
+ const L={MATS,PLANS,spots:[],search:null,sounds:[],init,reset,here,begin,step,has,build,touch,ring,noise,label,ready:p=>ready(p),settle,alarmed,armed,full,draw,show:()=>Bag.show(),close:()=>Bag.close(),key:e=>typeof Bag!=='undefined'&&Bag.key(e),get open(){return typeof Bag!=='undefined'&&Bag.open;}};
  let c0=null,cells=new Map(),done=new Set(),lamps=null,led=null,beat=0;
  const cell=(x,z)=>(floor(x/10)+400)*1000+floor(z/10)+400;
  const inHorde=()=>typeof Swarm!=='undefined'&&Swarm.on;
@@ -48,7 +48,7 @@ const Loot=(()=>{
  function full(s){return armed(s)||(Math.imul(+s.id.slice(1)+7,2654435761)>>>0)%100<30;}
  const sane=n=>Number.isFinite(n)&&n>0?Math.min(999,floor(n)):0;
  function reset(){
-  L.search=null;L.sounds.length=0;
+  L.search=null;Trove.close(true);L.sounds.length=0;
   const m=player.mats&&typeof player.mats==='object'?player.mats:{};
   player.mats=Object.fromEntries(Object.keys(MATS).map(k=>[k,sane(m[k])]));
   player.made=(Array.isArray(player.made)?player.made:[]).filter(id=>PLANS.some(p=>p.id===id&&!p.times));
@@ -63,7 +63,7 @@ const Loot=(()=>{
  function has(id){if(id==='pack')return (player?.rows|0)>=2;return !inHorde()&&!!(player?.made?.includes(id)||(id==='drum'||id==='quick')&&player?.gifts?.includes(id));}
  const bodyGap=s=>{const u=sin(s.yaw),w=cos(s.yaw),x=player.x-s.x,z=player.z-s.z,S=spec(s);return hypot(max(0,abs(x*u+z*w)-S.hl),max(0,abs(x*w-z*u)-S.hw));};
  function here(){
-  if(driving||inHorde()||player.tower||player.hop||player.air||player.hp<=0)return null;
+  if(driving||inHorde()||Trove.open||player.tower||player.hop||player.air||player.hp<=0)return null;
   const room=indoors()||null;let best=null,gap=.95;
   for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const o of cells.get(cell(player.x+i*10,player.z+j*10))||[]){
    if(done.has(o.id)||(o.home||null)!==room||o.prop?.down)continue;
@@ -81,18 +81,20 @@ const Loot=(()=>{
  }
  function label(o){return o.name+' durchsuchen';}
  function begin(o){
-  if(L.search||!o)return false;
-  L.search={o,t:0,T:o.car?1.25:.95,x:player.x,z:player.z,hp:player.hp,shots:player.shots,next:0};
+  if(L.search||!o||Trove.open)return false;
+  L.search={o,t:0,T:player.left[o.id]||o.sack?.35:o.car?1.25:.95,x:player.x,z:player.z,hp:player.hp,shots:player.shots,next:0};
   player.yaw=Math.atan2(o.x-player.x,o.z-player.z);action=played;
   if(o.car&&armed(o.car))touch(o.car);
   return true;
  }
  function step(dt){
+  Trove.step(dt);
   const s=L.search;
   if(s){
    if(driving||hypot(player.x-s.x,player.z-s.z)>.3||player.hp<s.hp||player.shots!==s.shots||player.swing||player.reload>0)L.search=null;
    else{
     s.t+=dt;if((s.next-=dt)<=0){s.next=.33;sound.play(s.o.car?'empty':'floor',0,.35);}
+    Bag.warm();
     if(s.t>=s.T){L.search=null;finish(s.o);}
    }
   }
@@ -113,20 +115,22 @@ const Loot=(()=>{
  }
  const ready=p=>!has(p.id)&&Object.entries(p.cost).every(([k,n])=>player.mats[k]>=n);
  function finish(o){
-  const H=HOLDS[o.kind]||HOLDS.crate,rich=o.car&&armed(o.car),before=PLANS.filter(ready).length;
+  const H=HOLDS[o.kind]||HOLDS.crate,rich=o.car&&armed(o.car);
   // What was left behind last time, else something new.
-  const again=o.sack?.items||player.left[o.id],got=again||draws(o.kind,(H.n[0]+floor(random()*(H.n[1]-H.n[0]+1)))*(rich?2:1)),text=[],rest={};
-  if(!again&&random()<(rich?.6:.14))got[random()<.5?'frag':'molotov']=1;
-  for(const [k,n] of Object.entries(got)){const over=Pack.add(k,n);if(n>over)text.push('+'+(n-over)+' '+Pack.KINDS[k].name);if(over)rest[k]=over;}
-  const left=Object.values(rest).reduce((a,n)=>a+n,0);
-  if(o.sack){o.sack.items=rest;if(!left)player.sacks=player.sacks.filter(q=>q!==o.sack);}
-  else if(left)player.left[o.id]=rest;
-  else{delete player.left[o.id];done.add(o.id);player.looted.push(o.id);}
-  if(text.length){sound.play('pickup');pad.rumble?.(.25,70);}else sound.play('empty',0,.5);
-  const fresh=PLANS.filter(ready),key=pad.active?'R3':isPhone?.()?'Pause › Inventar':'I';
-  if(left)text.push('Rucksack voll, '+left+' '+(left===1?'bleibt':'bleiben')+' liegen ('+key+')');
-  const news=fresh.length>before&&!left;
-  say(text.join(' · ')+(news?' — '+fresh[fresh.length-1].name+' herstellbar ('+key+')':''),left||news?5:2.6);
+  let got=o.sack?.items||player.left[o.id];
+  if(!got){
+   got=draws(o.kind,(H.n[0]+floor(random()*(H.n[1]-H.n[0]+1)))*(rich?2:1));
+   if(random()<(rich?.6:.14))got[random()<.5?'frag':'molotov']=1;
+   got=Trove.fit(got,o);player.left[o.id]=got;
+  }
+  Trove.show(o,got);
+ }
+ // The panel was changed: what is left there, or nothing any more.
+ function settle(o,items){
+  const left=Object.keys(items).length;
+  if(o.sack){o.sack.items=items;if(!left)player.sacks=player.sacks.filter(q=>q!==o.sack);}
+  else if(left)player.left[o.id]=items;
+  else{delete player.left[o.id];done.add(o.id);if(!player.looted.includes(o.id))player.looted.push(o.id);}
   save();
  }
  function build(id){

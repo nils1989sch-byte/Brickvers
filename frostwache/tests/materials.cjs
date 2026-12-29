@@ -10,11 +10,11 @@ const {uniforms,shared}=vm.runInContext(`(()=>{
  const a=make();Materials.hit(a);
  const m=a.children[0].material,shader={uniforms:{},vertexShader:'',fragmentShader:''};
  m.onBeforeCompile(shader); // the renderer compiles a material only once
- Materials.dissolve(a,1);Materials.release(a);
+ Materials.bury(a,1);Materials.release(a);
  const b=make();Materials.hit(b);
  return {uniforms:shader.uniforms,shared:b.children[0].material===m};
 })()`,context);
 assert.ok(shared,'the corpse material is reused');
-assert.equal(uniforms.fwBurn.value,0,'the next zombie does not inherit the dissolve');
+assert.equal(uniforms.fwBurn.value,0,'the next zombie does not inherit the snow');
 assert.equal(uniforms.fwHit.value,1,'and shows its own hit flash');
 console.log('Pooled zombie materials stay visible after a hit.');

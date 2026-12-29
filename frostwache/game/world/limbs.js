@@ -83,7 +83,7 @@ const Limbs=(()=>{
   for(const a of g.arms){const w=sin(ph)*a.s;a.sleeve.rotation.x=mix(a.sleeve.rotation.x,-2.15-.62*w,k);a.sleeve.rotation.z=.24*a.s*k;a.fore.rotation.x=-.35-.4*max(0,-w);}
   for(const l of g.legs){l.thigh.rotation.x=.12*sin(ph)*l.s;l.thigh.rotation.z=.1*l.s;l.shin.rotation.x=.1+.16*max(0,sin(ph)*l.s);}
  }
- function fade(e,k){for(const s of e.stumps||[])s.visible=k<.35;}
+ function fade(e,k){for(const s of e.stumps||[])s.visible=k<.62;}
  const floor=(x,z)=>county.walkY(x,z)+.015;
  function step(dt){
   for(let i=wounds.length-1;i>=0;i--){
@@ -103,7 +103,7 @@ const Limbs=(()=>{
      if(p.y<floor(p.x,p.z)+.16){f.landed=true;Gore.stain(p.x,p.z,f.dx,f.dz,R(.5,.8),R(.25,.4),1,.08);Gore.stain(p.x+f.dx*.15,p.z+f.dz*.15,f.dx,f.dz,R(.35,.55),R(.3,.45),0,3);}
     }
    }
-   if(f.age>LIFE-1.5){m.scale.setScalar(f.size*max(.01,(LIFE-f.age)/1.5));}
+   if(f.age>LIFE-2.5&&f.rest)m.position.y-=dt*.13; // the snow takes it
    if(f.age>=LIFE){v.scene.remove(m);flying.splice(i,1);pool.push(f);}
   }
  }

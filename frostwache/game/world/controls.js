@@ -11,7 +11,7 @@ const Controls=(()=>{
  // Glyph name, text, small second line. Left out: the button does nothing there.
  const FOOT={L2:['Werfen','Halten: zielen'],L1:['Waffe wechseln','Halten: Waffenrad'],'↑':['Karte'],'↓':['Zoom'],L:['Laufen'],L3:['Ducken'],Touch:['Karte'],Options:['Pause'],
   R2:['Feuern'],R1:['Taschenlampe'],'△':['Springen, klettern'],'○':['Rolle'],'✕':['Tür, Auto, Durchsuchen'],'□':['Nachladen'],R:['Zielen'],R3:['Inventar']};
- const RIDE={L2:['Bremse, rückwärts'],'↑':['Karte'],'↓':['Zoom'],L:['Lenken'],Touch:['Karte'],Options:['Pause'],R2:['Gas'],'○':['Handbremse'],'✕':['Aussteigen'],R3:['Inventar']};
+ const RIDE={L2:['Bremse, rückwärts'],'↑':['Karte'],'↓':['Zoom'],L:['Lenken'],Touch:['Karte'],Options:['Pause'],R2:['Gas'],'○':['Handbremse'],'✕':['Aussteigen, abspringen'],R3:['Inventar']};
  const KEYS=[['WASD','Laufen, lenken'],['Umschalt','Sprinten'],['Linksklick','Feuern, zuschlagen'],['G','Werfen, halten: zielen'],['3 / 4','Granate, Molotow'],['1 / 2 / 5','Gewehr, Flinte, Axt'],['X','Waffenrad'],['R','Nachladen'],['F','Zielhilfe'],
   ['Leertaste','Springen, Handbremse'],['C','Ducken und schleichen'],['Q','Rolle'],['E','Tür, Auto, Durchsuchen'],['I','Inventar'],['T','Taschenlampe'],['M','Karte'],['Mausrad','Zoom'],['N','Uhrzeit'],['B','Wetter']];
  const TOUCH='Links bewegen oder lenken, rechts zielen und feuern. Neben dem Feuerstick: springen, ducken, rollen, nachladen, werfen. Tippe auf die Waffe, um zu wechseln. Vor Türen, Fahrzeugen, Zäunen und Leitern erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht. Unter Einstellungen kannst du die Tasten verschieben.';

@@ -190,7 +190,7 @@ var Ragdoll=(()=>{
  function step(dt){
   for(let i=bodies.length-1;i>=0;i--){
    const b=bodies[i];
-   if(!b.m.parent||b.e.dead>=9.5){bodies.splice(i,1);if(b.e.rag===b)b.e.rag=null;continue;}
+   if(!b.m.parent||b.e.dead>=99){bodies.splice(i,1);if(b.e.rag===b)b.e.rag=null;continue;}
    b.age+=dt;b.splat-=dt;
    if(b.asleep){
     // A pickup rolling over a resting body wakes it again.

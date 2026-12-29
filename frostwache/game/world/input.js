@@ -75,6 +75,7 @@ function pollController(dt,now){
  if(mode==='play'||mode==='ready'){
   if(pad.hit(9)){dialog('pause');return;}
   if(typeof Leaper!=='undefined'&&Leaper.held){for(const b of [0,1,2,3,4,5,6,7])if(pad.hit(b))Leaper.mash();return;}
+  if(typeof Trove!=='undefined'&&Trove.poll(dt))return;
   if(pad.hit(12)||pad.hit(17)||pad.hit(8)){dialog('map');return;}
   if(pad.hit(13))changeZoom();
   if(pad.hit(11)&&typeof Loot!=='undefined'){Loot.show();return;}
@@ -107,6 +108,7 @@ function pollController(dt,now){
  }
  const tune=typeof Settings!=='undefined'&&Settings.open,bag=typeof Loot!=='undefined'&&Loot.open;
  if(bag&&pad.hit(1)){Bag.back();return;}
+ if(bag&&pad.hit(2)&&Bag.turn())return;
  if(bag&&(pad.hit(9)||pad.hit(11))){Loot.close();return;}
  if(tune&&(pad.hit(1)||pad.hit(9))){Settings.close();return;}
  if(!tune&&mode!=='menu'&&(pad.hit(1)||pad.hit(9))||mode==='map'&&(pad.hit(17)||pad.hit(8))){resume();return;}

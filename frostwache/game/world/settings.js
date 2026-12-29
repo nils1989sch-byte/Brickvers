@@ -158,7 +158,7 @@ const Settings=(()=>{
   ['shake','Kamerawackeln',ON,1,k=>{v.still=!k;}],
   ['rumble','Vibration',ON,1,k=>{pad.quiet=!k;}],
   ['size','Anzeigen',[['Klein',.85],['Normal',1],['Groß',1.25]],1,k=>document.documentElement.style.setProperty('--hud',k)],
-  ['keys','Tastenhilfe',[['Automatisch',0],['Aus',1],['Immer',2]],0,k=>{document.body.dataset.keys=k;}],
+  ['help','Tastenleiste',ON,0,k=>{document.body.dataset.help=k;}],
   ['fps','Bildrate',ON,0,k=>{$('fps').hidden=!k;}]
  ];
  const values={};let open=false,last=null,frames=0,since=0;

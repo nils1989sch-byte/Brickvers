@@ -46,16 +46,20 @@ with sync_playwright() as pw:
     page.evaluate('tapButton(1);tapButton(11)')
     assert page.evaluate("Bag.open&&document.activeElement.dataset.tile!=null")
     # The d-pad walks the slots, ✕ opens a menu, ○ closes it, then the page.
-    page.evaluate("document.querySelector('[data-tile=rifle]').focus();tapButton(15)")
+    page.evaluate("document.querySelector('[data-tile=rifle]').focus();tapButton(13)")
     assert page.evaluate("document.activeElement.dataset.tile==='shotgun'"), page.evaluate("document.activeElement.outerHTML")
     page.evaluate('tapButton(0);tapButton(0)')
     assert page.evaluate("player.weapon==='shotgun'&&Bag.open")
-    page.evaluate('tapButton(14)')
+    page.evaluate('tapButton(12)')
     assert page.evaluate("document.activeElement.dataset.tile==='rifle'")
     page.evaluate('tapButton(0);tapButton(0);tapButton(0);tapButton(1)')
     assert page.evaluate("Bag.open&&!document.querySelector('.slot-menu')")
     page.evaluate('tapButton(1)')
     assert page.evaluate("!Bag.open&&mode==='play'&&player.weapon==='rifle'")
+    # The find: the d-pad picks, ✕ takes one, □ all, ○ closes; the game goes on meanwhile.
+    assert page.evaluate("""()=>{window.find=()=>Trove.show({id:'t1',kind:'shelf',name:'Regal',x:player.x,z:player.z},{metal:2,tape:3,tech:1});find();const a=Trove.at;tapButton(15);const b=Trove.at,n=player.mats.metal+player.mats.tape+player.mats.tech;
+      tapButton(0);const one=Trove.list.length===2&&player.mats.metal+player.mats.tape+player.mats.tech>n;tapButton(1);const shut=!Trove.open&&mode==='play'&&!(player.dash>0)&&!!player.left.t1;find();tapButton(2);return a!==b&&one&&shut&&!Trove.list.length&&player.reload<=0&&player.looted.includes('t1');}""")
+    page.evaluate('Trove.close(true)')
     page.evaluate('tapButton(9)')
     page.evaluate('tapButton(0);tapButton(12)')
     assert page.evaluate("mode==='map'&&Holo.open&&$('overlay').hidden")

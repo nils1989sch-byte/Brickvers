@@ -1,7 +1,6 @@
 'use strict';
 // Radar.draw(canvas,yaw)  a small model of the surroundings on a tilted disc:
 //   houses, trees and cars stand up, the camera looks the same way as the game
-// Compass.draw(dt)        the strip at the top of the screen
 const Radar=(()=>{
  const W=440,H=360,CX=220,CY=214,RX=196,RANGE=54,K=RX/RANGE,TILT=.575,UP=.82*K,RY=RX*TILT,EDGE=15;
  let c=null,me={x:0,z:0},s=0,co=1,roads=null,shore=null;
@@ -104,45 +103,5 @@ const Radar=(()=>{
   if(h)mark(h,(x,y,out)=>{const p=.5+.5*Math.sin(performance.now()/180);c.strokeStyle='rgba(255,74,60,'+(.5+.5*p)+')';c.lineWidth=out?6:3;c.beginPath();c.ellipse(x,y,12+4*p,7+2.4*p,0,0,TAU);c.stroke();});
  }
  function gem(x,z,a,b,r){const X=px(x,z),Y=py(x,z,2.2+.3*Math.sin(clock*3+x));r*=2.4;quad(a,[X,Y-r*1.25],[X,Y+r*1.25],[X-r,Y]);quad(b,[X,Y-r*1.25],[X+r,Y],[X,Y+r*1.25]);}
- return {draw};
-})();
-
-const Compass=(()=>{
- let canvas=null,c=null,brush=null,now=null,W=0,H=0,dpr=1;
- const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
- // One dry stroke of a wide brush, painted once: thick near the middle, frayed.
- function paint(w,h){
-  brush=document.createElement('canvas');brush.width=Math.ceil(w*dpr);brush.height=Math.ceil(h*dpr);
-  const b=brush.getContext('2d');b.scale(dpr,dpr);let seed=7;const r=()=>(seed=(seed*16807)%2147483647)/2147483647;
-  for(let x=0;x<w;x+=.5){
-   const u=x/w,fade=smooth(0,.24,u)*smooth(0,.24,1-u),gap=abs(u-.5)*w<w*.026?0:1;if(!gap)continue;
-   const t=(.5+1.5*fade)*(.7+.6*r());b.fillStyle='rgba(255,255,255,'+(fade*(.62+.38*r()))+')';b.fillRect(x,h/2-t/2+(r()-.5)*.7,.7,t);
-   if(r()<.16*fade){b.fillStyle='rgba(255,255,255,'+.5*fade*r()+')';b.fillRect(x,h/2+(r()-.5)*5,1+r()*1.6,.6);}
-  }
- }
- function draw(dt=.03){
-  if(!canvas){canvas=$('compass');if(!canvas?.getContext)return;}
-  const w=canvas.clientWidth,h=canvas.clientHeight;if(!w)return;
-  const q=min(2.5,window.devicePixelRatio||1);
-  if(w!==W||h!==H||q!==dpr){W=w;H=h;dpr=q;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);paint(w,10);c=canvas.getContext('2d');}
-  // Bearing clockwise from north (−z): π − yaw.
-  const want=Math.PI-(driving?car.yaw:player.yaw);now=now===null?want:now+wrap(want-now)*(1-Math.exp(-dt*11));
-  c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);c.textAlign='center';c.textBaseline='middle';
-  const SPAN=1.92,base=H*.36,fade=u=>clamp((1-abs(u))*3.2),X=a=>W/2+a/SPAN*W/2;
-  c.shadowColor='rgba(4,10,18,.75)';c.shadowBlur=4*dpr;
-  for(let i=0;i<24;i++){
-   const d=wrap(i*TAU/24-now),u=d/SPAN;if(abs(u)>1)continue;
-   const x=X(d),name=i%3===0?['N','NO','O','SO','S','SW','W','NW'][i/3]:'',main=i%6===0;
-   c.globalAlpha=fade(u);
-   if(name){c.fillStyle=i===0?'#ffb65c':'#fff';c.font=(main?'800 ':'500 ')+Math.round(H*(main?.42:.27))+"px Barlow,'Arial Narrow',sans-serif";c.fillText(name,x,base+(main?0:1));}
-   else{c.fillStyle='rgba(255,255,255,.82)';c.fillRect(x-.65,base-H*.13,1.3,H*.26);}
-  }
-  c.globalAlpha=1;c.drawImage(brush,0,H*.7-5,W,10);
-  c.fillStyle='#fff';c.beginPath();c.moveTo(W/2,H*.66);c.lineTo(W/2+4.2,H*.66+7);c.lineTo(W/2+1.3,H*.66+7);c.lineTo(W/2+1.3,H*.66+10);c.lineTo(W/2-1.3,H*.66+10);c.lineTo(W/2-1.3,H*.66+7);c.lineTo(W/2-4.2,H*.66+7);c.closePath();c.fill();
-  // Goal and horde sit on the line in their direction, held at its ends.
-  const me=focus(),pin=(p,col,r)=>{const d=wrap(Math.PI-Math.atan2(p.x-me.x,p.z-me.z)-now),x=X(clamp(d,-SPAN*.86,SPAN*.86)),y=H*.7;c.fillStyle=col;c.beginPath();c.moveTo(x,y-r);c.lineTo(x+r*.8,y);c.lineTo(x,y+r);c.lineTo(x-r*.8,y);c.closePath();c.fill();};
-  if(target)pin(target,'#ffb65c',6);const foe=Horde.marker();if(foe)pin(foe,'#ff4b3e',6);
-  c.shadowBlur=0;
- }
  return {draw};
 })();

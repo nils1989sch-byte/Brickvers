@@ -103,7 +103,7 @@
     heelRotation.setFromEuler(heelEuler.set(pitch,toe,bank,'YXZ'));
     boot.quaternion.copy(thigh.quaternion).multiply(shin.quaternion).invert().multiply(heelRotation);
   }
-  const blow=w=>{const k=w?w.k:0;return {k,turn:w?w.side:0,wind:smooth(0,.3,k)*(1-smooth(.35,.46,k)),land:smooth(.36,.48,k)*(1-smooth(.64,1,k))};};
+  const blow=w=>{const k=w?w.k:0;return {k,turn:w&&!w.over?w.side:0,deep:w?.over?2:1,wind:smooth(0,.3,k)*(1-smooth(.35,.46,k)),land:smooth(.36,.48,k)*(1-smooth(.64,1,k))};};
   // The axe in both hands. Its keyframes are places in shoulder space (y up,
   // z ahead, -x the right hand): the left hand at the end of the shaft, the way
   // the shaft points, where the edge looks, and how far up the right hand holds.
@@ -115,6 +115,10 @@
   const BLOW=[[.3,{at:[-.03,.1,.27],to:[-.42,.62,-.62],edge:[0,.4,1],grip:.32}],[.35,{at:[-.03,.12,.27],to:[-.42,.6,-.66],edge:[0,.4,1],grip:.32}],
     [.4,{at:[-.02,.08,.4],to:[-.22,.8,.55],edge:[.05,-.5,1],grip:.24}],[.445,{at:[.0,-.17,.42],to:[.02,-.03,1],edge:[.12,-1,0],grip:.17}],
     [.54,{at:[.05,-.36,.27],to:[.46,-.56,.68],edge:[.5,-.7,-.6],grip:.15}],[.66,{at:[.06,-.37,.26],to:[.5,-.6,.6],edge:[.5,-.7,-.6],grip:.15}]];
+  // The last of a chain and the blow from a jump: straight over the head and down.
+  const OVER=[[.24,{at:[.0,.2,.22],to:[.0,.62,-.78],edge:[0,.8,.6],grip:.33}],[.34,{at:[.0,.24,.2],to:[.0,.5,-.87],edge:[0,.87,.5],grip:.33}],
+    [.4,{at:[.0,.27,.4],to:[.0,.97,.24],edge:[0,-.24,.97],grip:.27}],[.445,{at:[.0,-.1,.48],to:[.0,-.08,1],edge:[0,-1,-.08],grip:.19}],
+    [.52,{at:[.02,-.4,.34],to:[.0,-.66,.75],edge:[0,-.75,-.66],grip:.17}],[.7,{at:[.03,-.41,.33],to:[.0,-.68,.72],edge:[0,-.72,-.68],grip:.17}]];
   function axeman(axe,arms){
     const V=()=>new T.Vector3(),at=V(),to=V(),edge=V(),hand=V(),x=V(),y=V(),z=V(),bend=V(),elbow=V(),M=new T.Matrix4(),q=new T.Quaternion(),q2=new T.Quaternion();
     const basis=(out,along,normal)=>out.setFromRotationMatrix(M.makeBasis(along,normal,z.crossVectors(along,normal)));
@@ -151,7 +155,7 @@
       base.at[1]+=.007*Math.sin(time*2.7)+step*(.013+.02*run)*Math.cos(2*phase);base.at[0]+=step*.02*Math.sin(phase);base.to[0]+=step*.07*Math.sin(phase);
       const w=motion.swing;let p=base;
       if(w){
-        const side=w.side,keys=[[0,base],...BLOW.map(([k,f])=>[k,side>0?f:{...f,at:[-f.at[0],f.at[1],f.at[2]],to:[-f.to[0],f.to[1],f.to[2]],edge:[-f.edge[0],f.edge[1],f.edge[2]]}]),[1,base]];
+        const side=w.side,keys=[[0,base],...(w.over?OVER:BLOW).map(([k,f])=>[k,side>0?f:{...f,at:[-f.at[0],f.at[1],f.at[2]],to:[-f.to[0],f.to[1],f.to[2]],edge:[-f.edge[0],f.edge[1],f.edge[2]]}]),[1,base]];
         let i=1;while(i<keys.length-1&&keys[i][0]<w.k)i++;
         const [a,A]=keys[i-1],[b,B]=keys[i],u=clamp((w.k-a)/(b-a),0,1);p=mix(A,B,i===1||i===keys.length-1?smooth(0,1,u):u);
       }
@@ -387,8 +391,8 @@
       upper.rotation.set(.052-lean+.027*weight+.007*breath-.13*shoot+.64*load,
         -.82*counter,-.77*roll-.42*load,'YXZ');
       if(motion.axe){ // the trunk behind the blow; the arms follow in axeman()
-        const {wind,land,turn}=blow(motion.swing);
-        torso.rotation.y+=turn*(.42*land-.4*wind);torso.rotation.x+=.24*land-.13*wind;
+        const {wind,land,turn,deep}=blow(motion.swing);
+        torso.rotation.y+=turn*(.42*land-.4*wind);torso.rotation.x+=deep*(.24*land-.13*wind);
         head.rotation.y-=turn*(.36*land-.36*wind);head.rotation.x+=.1*wind-.2*land;
         upper.rotation.x+=.1*land;upper.position.z+=.04*land;
       }
@@ -529,7 +533,7 @@
       const crawl=!!e?.crawl,alive=!e||e.hp>0,move=crawl?0:clamp(speed,0,1);
       const k=g.progress??phase/(2*PI),ph=k*2*PI,lead=g.leader;
       const dt=lastTime<0?.016:clamp(time-lastTime,0,.2);lastTime=time;
-      const hit=e&&alive&&!crawl?smooth(0,.105,e.stagger):0;
+      const hit=e&&alive&&!crawl?smooth(0,.105,e.stagger)*(e.hurt?.25:1):0;
       flinch+=(hit-flinch)*(1-Math.exp(-dt*(hit>flinch?52:15)));
       const active=alive&&!crawl&&!e?.over,shock=active?flinch:0;
       const bite=active&&e?smooth(.78,1.21,e.cool)*(1-smooth(1.31,1.405,e.cool)):shoot;

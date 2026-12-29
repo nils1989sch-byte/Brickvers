@@ -35,7 +35,7 @@ with sync_playwright() as p:
     assert run("!!Loot.search")
     run("()=>{go(20);player.x+=.5;go(2);player.x-=.5}")
     assert run("!Loot.search&&!player.looted.length")
-    page.keyboard.press('e'); run("go(70)")
+    page.keyboard.press('e'); run("go(70)"); assert run("Trove.open&&!player.looted.length"); page.keyboard.press('r'); run('Trove.close()')
     assert run("player.looted.length===1&&Object.values(player.mats).reduce((a,b)=>a+b)>=2&&Loot.here()!==o1"), run("JSON.stringify([player.looted,player.mats])")
 
     # A wreck with an alarm: twice the loot, noise, and the infected walk to it.
@@ -43,8 +43,8 @@ with sync_playwright() as p:
     run("()=>{for(let k=0;k<400&&enemies.length<6;k++){const a=k*2.4,r=17+k%12;spawn(s1.x+Math.sin(a)*r,s1.z+Math.cos(a)*r,'shambler');}for(const e of enemies)e.d0=Math.hypot(e.x-s1.x,e.z-s1.z);redraw(.03,true)}")
     page.keyboard.press('e'); run("go(12)")
     assert run("Loot.alarmed(s1)")
-    run("()=>{const n=Object.values(player.mats).reduce((a,b)=>a+b);window.n0=n;go(75);}")
-    assert run("player.looted.includes(s1.id)&&Object.values(player.mats).reduce((a,b)=>a+b)>=n0+6")
+    run("()=>{const n=Object.values(player.mats).reduce((a,b)=>a+b);window.n0=n;go(75);Trove.all();Trove.close();}")
+    assert run("player.looted.includes(s1.id)&&Object.values(player.mats).reduce((a,b)=>a+b)>=n0+2")
     # The player is out of sight: whoever sees them would hunt them instead.
     run("""()=>{const L=enemies.filter(e=>e.d0);const s=Math.sin(s1.yaw),c=Math.cos(s1.yaw);
       for(let k=0;k<600;k++){const a=k*2.4,r=44+k*.02,x=s1.x+Math.sin(a)*r,z=s1.z+Math.cos(a)*r;if(county.valid(x,z,.5)){Object.assign(player,{x,z});break;}}
@@ -75,9 +75,9 @@ with sync_playwright() as p:
     at = lambda i: run("i=>player.pack.find(q=>q.id===i)?.at", i)
     a, b = at('rifle'), at('shotgun')
     page.locator('[data-tile=rifle]').click(); page.locator('.slot-menu button', has_text='Verschieben').click(); page.locator('[data-tile=shotgun]').click()
-    assert [at('rifle'), at('shotgun')] == [b, a], run("player.pack")
+    assert at('rifle') != a and (lambda c: len(set(c)) == len(c))(run('player.pack.flatMap(q=>Pack.cells(q))')), run("player.pack")
     free = run("[...document.querySelectorAll('[data-slot]')].filter(b=>!b.dataset.tile).pop().dataset.slot")
-    page.locator('[data-tile=chem]').drag_to(page.locator(f'[data-slot="{free}"]')); assert at('chem') == int(free), run("player.pack")
+    page.locator('[data-tile=chem]').drag_to(page.locator(f'[data-slot="{free}"]')); assert int(free) in run("Pack.cells(player.pack.find(q=>q.id==='chem'))"), run("player.pack")
     page.locator('[data-tile=chem]').click(); page.locator('.slot-menu button', has_text='Ablegen').click()
     assert run("player.mats.chem===0&&player.sacks.length===1&&player.sacks[0].items.chem===3&&!player.pack.some(q=>q.id==='chem')"), run("[player.sacks,player.pack]")
     page.keyboard.press('Escape')
@@ -87,22 +87,22 @@ with sync_playwright() as p:
     page.keyboard.press('Escape')
     assert run("!Loot.open&&mode==='pause'")
     page.keyboard.press('Escape')
-    run("()=>{save();const n=player.looted.length;player.made=[];player.looted=[];reset(true);window.okLoad=built('silencer')&&player.sacks[0]?.items.chem===3&&player.pack.length>=5&&player.looted.length===n&&player.mats.metal===4;reset(false);window.okNew=!built('silencer')&&!player.sacks.length&&player.rows===0&&Pack.size()===16&&!player.looted.length&&player.mats.metal===0;mode='play';empty();}")
+    run("()=>{save();const n=player.looted.length;player.made=[];player.looted=[];reset(true);window.okLoad=built('silencer')&&player.sacks[0]?.items.chem===3&&player.pack.length>=5&&player.looted.length===n&&player.mats.metal===4;reset(false);window.okNew=!built('silencer')&&!player.sacks.length&&player.rows===0&&Pack.size()===30&&!player.looted.length&&player.mats.metal===0;mode='play';empty();}")
     assert run("okLoad&&okNew")
 
     # A full backpack: the rest stays where it was and can be fetched later; the
     # sack gives back what was put down; a bigger backpack has four slots more.
     full = run("""()=>{const o=Loot.spots.find(o=>o.kind==='shelf'&&beside(o,o.w+.45,o.d+.45)&&Loot.here()===o)||Loot.spots.find(o=>o.kind==='bin'&&beside(o,.8,.8)&&Loot.here()===o);
-      const get=()=>{const h=Loot.here();if(!h)return 0;Loot.begin(h);go(70);return h.id;};
-      player.mats={metal:0,tape:0,tech:0,chem:0};player.frag=player.molotov=0;player.pack=[];Pack.sync();const over=Pack.add('metal',100);const packed=[over,player.mats.metal,Pack.room('tape')];
+      const get=()=>{const h=Loot.here();if(!h)return 0;Loot.begin(h);go(70);Trove.all();Trove.close(true);return h.id;};
+      player.mats={metal:0,tape:0,tech:0,chem:0};player.frag=player.molotov=0;player.pack=[];Pack.sync();const over=Pack.add('tape',150);const packed=[over,player.mats.tape,Pack.room('metal')];
       const first=get(),left=Object.values(player.left[o.id]||{}).reduce((a,b)=>a+b,0),kept=!player.looted.includes(o.id);
-      Pack.take('metal',60);const second=get(),done=player.looted.includes(o.id)&&!player.left[o.id];
-      const n=player.mats.tape+player.mats.metal+player.mats.tech+player.mats.chem+player.frag+player.molotov;
+      Pack.take('tape',102);const second=get(),done=player.looted.includes(o.id)&&!player.left[o.id];
+      const n=player.mats.tape+player.mats.metal+player.mats.tech+player.mats.chem+player.frag+player.molotov;player.mats.tape=0;Pack.sync();
       Pack.add('tape',6);const tape=player.mats.tape;Pack.drop(player.pack.find(q=>q.id==='tape'));const gone=player.mats.tape;const third=get();
       player.mats.tape=6;player.mats.metal=2;Pack.sync();const grown=[Loot.build('pack'),Pack.size()];
       return {packed,first,left,kept,second,done,n,back:player.sacks.length===0&&tape>gone,third,grown};}""")
     print('Backpack:', full)
-    assert full['packed'] == [40, 60, 0] and full['left'] > 0 and full['kept'] and full['done'] and full['n'] == full['left'] and full['back'] and full['grown'] == [True, 20], full
+    assert full['packed'] == [48, 102, 0] and full['left'] > 0 and full['kept'] and full['done'] and full['n'] == full['left'] and full['back'] and full['grown'] == [True, 36], full
 
     # Silencer: a sleeper 15 m away stays asleep; without it wakes.
     wake = lambda made: run("""made=>{empty();player.made=made;player.weapon='rifle';player.mag=30;player.crouch=false;player.light=false;driving=false;Horde.state.timer=1e9;

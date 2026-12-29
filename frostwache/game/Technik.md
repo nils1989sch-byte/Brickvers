@@ -310,3 +310,21 @@ Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft
 **Festhalten.** Trifft er, liegt der Spieler unter ihm (`Leaper.held`) und hält ihn mit der Waffe auf Abstand, auch mit dem Axtstiel. Jeder Druck auf eine Aktionstaste, Maustaste, Controllertaste oder den Bildschirm füllt den Ring (`mash`, sechs bis acht schnelle Drücke), pro Sekunde kostet es 9 Leben, mit Weste die Hälfte. Der Tritt wirft ihn 3 bis 5 m weit, die Richtung bestimmt der Stick; wer dicht dabeisteht, fällt oder taumelt. Solange halten die anderen Abstand.
 
 Test: `tests/leaper_browser.py`.
+
+## Version 34: Treffer, Axtfolge, Absprung, Schneehügel, Fund als Hologramm
+
+**Treffer** (hurt.js). `Hurt.zone` wählt die getroffene Stelle, seitliche Treffer gehen in die Schulter. `Hurt.hit` stößt gedämpfte Federn an (Kopf, Rumpf, Arme, Knie), `Hurt.pose` legt sie nach der normalen Animation auf das Skelett. Beintreffer lassen einknicken und einige Sekunden hinken, Rennende stürzen oft. `Hurt.fell` gibt denselben Stoß an die Ragdoll eines Getöteten weiter. Das alte Zurückzucken (`shock` in actors.js) läuft dabei nur zu einem Viertel mit.
+
+**Axt.** Ein Schlag zieht 1 ab, der dritte einer Folge (`player.chain`, über den Kopf, `OVER` in actors.js) 2 und wirft Überlebende um. Ein normaler Zombie braucht drei Schläge, mit der geschliffenen Axt zwei. Zuschlagen im Sprung ergibt den Sprungangriff: 3 Schaden rundum, sobald die Füße aufkommen.
+
+**Abspringen** (`bail` in play.js). Aussteigen über 2,6 m/s: Der Spieler rollt seitlich ab, ab 9 m/s kostet es etwas Gesundheit. Das Auto (`car.loose`) rollt in `coast` allein aus und überfährt, was im Weg steht.
+
+**Tote.** Statt des Auflösens legt sich Schnee auf die Körper (`Materials.bury`), darunter sinken sie ein, `Mounds` (hurt.js, eine Instanz-Mesh) zeichnet die Wehe, die am Ende verstreicht. In Häusern bleiben sie liegen, bis niemand hinsieht.
+
+**Fund** (trove.js). Nach dem Durchsuchen schwebt ein Raster über Auto oder Schrank, das Spiel läuft weiter. 2 Fächer bei den kleinsten Autos, 4 bei Limousinen, 6 bei SUV, Pick-up und Transporter, 8 bei Bus und Lkw. Klick, E oder ✕ nimmt ein Teil, R oder □ alles. ○, Esc, ein Klick daneben oder Weggehen schließt. Der Rest bleibt in `player.left`.
+
+**Rucksack** (pack.js). Raster 6 × 5, je Ausbau eine Reihe mehr. Jede Art hat eine Form (`w`, `h`) und lässt sich drehen (`r`). `Pack.move` räumt um, was im Weg liegt, oder lehnt ab. Alte Spielstände werden neu gepackt; was nicht passt, liegt in einem Beutel zu Füßen.
+
+**Weg:** Kompass oben. **Tastenleiste:** nur noch An oder Aus (`help`), anfangs aus.
+
+Tests: `tests/combat_browser.py`, `tests/trove_browser.py`.

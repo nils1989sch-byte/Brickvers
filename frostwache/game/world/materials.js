@@ -8,7 +8,7 @@
    Materials.vehicle(root,kind) per-vehicle clearcoat paint and trim (snow load,
                                 rime on the glass, sky and lamp reflections).
    Materials.hit(root,k)        short white hit flash on an actor (zombie).
-   Materials.dissolve(root,k)   0..1 burn-away of a corpse; release(root) frees it.
+   Materials.bury(root,k)       0..1 snow closing over a corpse; release(root) frees it.
    Materials.frame(dt,time,vista,x,z)  per-frame update (scene.js).
    Materials.uniforms           shared uniforms (snow cover, wind, clock, sky).
 
@@ -341,7 +341,7 @@ var Materials=(()=>{
   return root;
  }
 
- // ---------- actors: hit flash and dissolve ----------
+ // ---------- actors: hit flash and snowing in ----------
  // Uniform tables of compiled actor materials. A pooled material is not compiled
  // again, so its next owner must be bound here or it keeps the corpse's fwBurn=1.
  const compiled=new WeakMap();
@@ -350,18 +350,17 @@ var Materials=(()=>{
   const u=own.get(this);common(shader,false);Object.assign(shader.uniforms,u);
   compiled.set(this,shader.uniforms);
   shader.fragmentShader=ACTOR_HEAD+shader.fragmentShader
-   .replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
-    // Dissolve: threshold world-anchored noise, keep a thin glowing rim.
-    float fwEdge=0.;
+   .replace('#include <lights_physical_fragment>',`
+    // Snowed in: it settles on whatever faces up first, then closes over the rest.
     if(fwBurn>0.){
-     float dn=fwNoise(fwWorld.xz*13.+fwWorld.y*9.)*.45+fwNoise(fwWorld.xy*47.+fwWorld.z*31.)*.33+fwNoise(fwWorld.zy*96.+fwWorld.x*61.)*.22;
-     float cut=fwBurn*1.12-.06;
-     if(dn<cut)discard;
-     fwEdge=1.-smoothstep(cut,cut+.045,dn);
-    }`)
+     vec3 bn=normalize((vec4(normal,0.)*viewMatrix).xyz);
+     float dn=fwNoise(fwWorld.xz*7.)*.5+fwNoise(fwWorld.xy*23.+fwWorld.z*17.)*.3+fwNoise(fwWorld.zy*61.+fwWorld.x*43.)*.2;
+     float lie=bn.y*.5+.5,edge=1.12-1.3*fwBurn,white=smoothstep(edge-.1,edge+.1,lie*.62+dn*.38);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.79,.85,.93)*(.93+.1*dn),white);roughnessFactor=mix(roughnessFactor,.96,white);
+    }
+    #include <lights_physical_fragment>`)
    .replace('#include <opaque_fragment>',`
-    outgoingLight=mix(outgoingLight,vec3(1.35,1.3,1.22),fwHit*.8);
-    outgoingLight+=vec3(1.,.36,.08)*fwEdge*2.6;
+    outgoingLight=mix(outgoingLight,vec3(1.35,1.3,1.22),fwHit*.42);
     #include <opaque_fragment>`);
  }
  const actors=new Map(),pool=new Map();
@@ -379,24 +378,12 @@ var Materials=(()=>{
    }
    m.material=swap.get(m.material);
   });
-  a={u,mats,root,cast:true};actors.set(root,a);
+  a={u,mats,root};actors.set(root,a);
   return a;
  }
  function hit(root,k=1){if(root)actor(root).u.fwHit.value=Math.max(actor(root).u.fwHit.value,k);}
- const spot=new T.Vector3();
- function dissolve(root,k){
-  if(!root)return;
-  const a=actor(root);k=Math.max(0,Math.min(1,k));a.u.fwBurn.value=k;
-  if(k>0&&a.cast){a.cast=false;root.traverse(m=>{if(m.isMesh)m.castShadow=false;});}
-  // Fine sparks rise from the limbs, wherever the body came to lie.
-  if(k>.02&&k<.95&&typeof Fx!=='undefined'){
-   const rig=root.userData.rig,list=a.bones??=rig?[rig.hip,rig.torso,rig.head,rig.upper,...[...(rig.legs||[]),...(rig.arms||[])].flatMap(o=>o?.isObject3D?[o]:Object.values(o||{}))].filter(o=>o?.isObject3D):[],r=n=>(Math.random()-.5)*n;
-   for(let n=(typeof v!=='undefined'&&v.low?1.1:2.4)*Math.sin(k*Math.PI)+.25;n>0;n--)if(Math.random()<n){
-    if(list.length)list[Math.random()*list.length|0].getWorldPosition(spot);else spot.copy(root.position);
-    Fx.emit('ember',spot.x+r(.3),Math.max(root.position.y,spot.y)+.05+Math.random()*.12,spot.z+r(.3),r(.7),.5+Math.random()*1.5,r(.7),0,0,.6+Math.random()*1.3);
-   }
-  }
- }
+ // 0..1: how far fresh snow has closed over a body (play.js sinks it meanwhile).
+ function bury(root,k){if(root)actor(root).u.fwBurn.value=Math.max(0,Math.min(1,k));}
  function release(root){
   root.userData.skin?.skeleton.dispose(); // frees its bone texture
   const a=actors.get(root);if(!a)return;
@@ -483,7 +470,7 @@ var Materials=(()=>{
   if(typeof Fx!=='undefined')Fx.update(dt,vista);
   Lights.flush(x,z);
  }
- const M={uniforms:U,snowify,windDepth,vehicle,hit,dissolve,release,frame,clock:0,
+ const M={uniforms:U,snowify,windDepth,vehicle,hit,bury,release,frame,clock:0,
   // lighting.js hands over the two nearest street bulbs.
   bulbs(list){U.fwBulbs.value=list;}};
  return M;

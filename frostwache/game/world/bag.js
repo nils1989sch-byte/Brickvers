@@ -3,7 +3,9 @@
 // of slots (pack.js) and beside it what can be built (loot.js PLANS).
 // While it is open the main canvas draws only this small stage, the world rests.
 // Every tile shows a real model, photographed once by the same renderer.
-// A slot: click, Enter or ✕ opens its menu (arm, move, put down); dragging moves.
+// A slot: click, Enter or ✕ opens its menu (arm, move, turn, put down); dragging
+// moves. R or □ turns what is being moved.
+// Bag.picture(id,r)   a photo for a tile, r: turned     Bag.warm()  one photo ahead
 // Bag.show() / close() / key(event) / move(dx,dy)     page and walking the tiles
 // Bag.back()       ○: first closes the menu or stops moving, then the page
 // Bag.draw(dt)     from frame() in play.js while open
@@ -11,7 +13,7 @@
 // under the tile's id, e.g. 'metal', 'tape', 'tech', 'chem', 'silencer', 'drum'.
 const Bag=(()=>{
  const T=THREE;let stage=null,open=false,direct=false,last=null,turn=.42,spin=0,now=0,held=null,menu=null,drag=null;
- const B={show,close,key,move,back,draw,get open(){return open;},get stage(){return stage;}};
+ const B={show,close,key,move,back,draw,picture,warm,turn:()=>twist(),get open(){return open;},get stage(){return stage;}};
  const M=(c,r=.6,m=.15,more={})=>new T.MeshStandardMaterial({color:c,roughness:r,metalness:m,...more});
  const STEEL=M(0x8b9197,.38,.75),RUST=M(0x7c4a2c,.85,.3),DARK=M(0x3d4248,.5,.3),TAPE=M(0xa9adb0,.45,.25),CARD=M(0xb08a5a,.9,0),GREEN=M(0x1d5a34,.55,.1),GOLD=M(0xd0a03c,.35,.7),RED=M(0xa82a20,.5,.05);
  const mk=f=>()=>{const g=new T.Group(),add=(geo,m,x=0,y=0,z=0,rx=0,ry=0,rz=0)=>{const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.rotation.set(rx,ry,rz);g.add(o);return o;};f(add);return g;};
@@ -52,8 +54,8 @@ const Bag=(()=>{
  }
  const canvas=()=>v.renderer.domElement;
  // Renders into a corner of the canvas and keeps that corner as a picture.
- function snap(id,scene,cam){
-  const r=v.renderer,q=r.getPixelRatio(),size=r.getSize(new T.Vector2()),W=min(280,floor(size.x*q)),H=floor(min(W/1.25,size.y*q));
+ function snap(id,scene,cam,shape=1.25){
+  const r=v.renderer,q=r.getPixelRatio(),size=r.getSize(new T.Vector2()),W=min(280,floor(size.x*q)),H=floor(min(W/shape,size.y*q));
   cam.aspect=W/H;cam.updateProjectionMatrix();
   r.setViewport(0,0,W/q,H/q);r.setScissor(0,0,W/q,H/q);r.setScissorTest(true);r.render(scene,cam);r.setScissorTest(false);r.setViewport(0,0,size.x,size.y);
   let c=stage.shots.get(id);if(!c){c=document.createElement('canvas');c.setAttribute('aria-hidden','true');stage.shots.set(id,c);}
@@ -61,15 +63,18 @@ const Bag=(()=>{
   return c;
  }
  const box3=new T.Box3(),mid=new T.Vector3(),ext=new T.Vector3();
+ const shapeOf=id=>{const K=Pack.KINDS[id];return K?K.w/K.h:1.25;};
  function photo(id){
+  build();
   if(stage.shots.has(id))return stage.shots.get(id);
   const m=model(id),s=stage.studio,g=new T.Group();g.add(m);m.visible=true;box3.setFromObject(m);box3.getCenter(mid);box3.getSize(ext);m.position.sub(mid);
   // Long things lie across the tile, the rest stands a little turned.
   const long=ext.z>max(ext.x,ext.y)*1.5;if(long)g.rotation.set(0,-Math.PI/2+.22,0);else g.rotation.y=.5;
   if(long&&id!=='axe'&&id!=='blade')g.rotation.z=.12;if(id==='axe'||id==='blade')g.rotation.z=.3;
-  s.add(g);const d=max(long?ext.z*.86:hypot(ext.x,ext.z)*.98,ext.y*1.3)*1.12/(2*Math.tan(stage.eye.fov*Math.PI/360));
+  const shape=shapeOf(id);
+  s.add(g);const d=max((long?ext.z*1.02:hypot(ext.x,ext.z)*1.12)/shape,ext.y*1.3)*1.12/(2*Math.tan(stage.eye.fov*Math.PI/360));
   stage.eye.position.set(0,d*(long?.12:.36),d*.95);stage.eye.lookAt(0,0,0);
-  const c=snap(id,s,stage.eye);s.remove(g);return c;
+  const c=snap(id,s,stage.eye,shape);s.remove(g);return c;
  }
  function pose(dt){
   const f=stage.figure;f.userData.weapon?.(player.weapon||'rifle');if(f.userData.silencer)f.userData.silencer.visible=Loot.has('silencer');
@@ -81,21 +86,29 @@ const Bag=(()=>{
  const list=()=>menu?[...menu.querySelectorAll('button')]:[...$('bag').querySelectorAll('button')];
  const plan=id=>Loot.PLANS.find(p=>p.id===id);
  const can=p=>!Loot.has(p.id)&&Object.entries(p.cost).every(([k,n])=>player.mats[k]>=n);
- const picture=id=>{const a=photo(id),c=document.createElement('canvas');c.setAttribute('aria-hidden','true');c.width=a.width;c.height=a.height;c.getContext('2d').drawImage(a,0,0);return c;};
+ function picture(id,turned){
+  const a=photo(id),c=document.createElement('canvas'),x=c.getContext('2d');c.setAttribute('aria-hidden','true');
+  c.width=turned?a.height:a.width;c.height=turned?a.width:a.height;
+  if(turned){x.translate(0,c.height);x.rotate(-Math.PI/2);}x.drawImage(a,0,0);return c;
+ }
+ // One picture per call, so the first find of a session does not stutter.
+ function warm(){for(const id in Pack.KINDS)if(!stage?.shots.has(id)){photo(id);return;}}
  function flash(b){if(!b)return;b.classList.remove('built');void b.offsetWidth;b.classList.add('built');}
- const slot=c=>q('pack').querySelector('[data-slot="'+c+'"]')||q('pack').querySelector('[data-slot="'+(c-1)+'"]');
+ const slot=c=>q('pack').querySelector('[data-slot="'+(Pack.on(c)?.at??c)+'"]');
+ const area=(at,w,h)=>(floor(at/Pack.WIDE)+1)+' / '+(at%Pack.WIDE+1)+' / span '+h+' / span '+w;
  const used=o=>(player.weapon||'rifle')===o.id||player.toss===o.id;
  function fill(focusOn){
-  const box=q('pack'),W=Pack.WIDE,keep=focusOn??(box.contains(document.activeElement)?+document.activeElement.dataset.slot:null);
-  box.textContent='';
+  const box=q('pack'),keep=focusOn??(box.contains(document.activeElement)?+document.activeElement.dataset.slot:null);
+  box.textContent='';box.style.setProperty('--rows',Pack.rows());$('bag').style.setProperty('--rows',Pack.rows());
   for(let c=0;c<Pack.size();c++){
    const o=Pack.on(c);if(o&&o.at!==c)continue;
-   const b=document.createElement('button'),K=o&&Pack.KINDS[o.id];b.type='button';b.dataset.slot=c;b.style.gridArea=floor(c/W)+1+' / '+(c%W+1)+' / auto / span '+(K?.wide||1);
+   const b=document.createElement('button'),K=o&&Pack.KINDS[o.id];b.type='button';b.dataset.slot=c;b.style.gridArea=area(c,...(o?Pack.span(o.id,o.r):[1,1]));
    if(o){
-    b.dataset.tile=o.id;b.append(picture(o.id),Object.assign(document.createElement('span'),{textContent:K.name}));
+    b.dataset.tile=o.id;b.append(picture(o.id,o.r),Object.assign(document.createElement('span'),{textContent:K.name}));
     if(K.stack){const n=document.createElement('b');n.textContent=o.n;b.append(n);if(o.n===K.stack)b.dataset.full='';}
     if(used(o))b.dataset.state='on';
    }else b.setAttribute('aria-label','Freies Fach');
+   if(o)b.setAttribute('aria-label',K.name+(K.stack?' '+o.n:''));
    if(held&&held===o)b.classList.add('held');
    b.addEventListener('focus',()=>note(b));b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!menu&&!drag)note(b);});
    b.onclick=()=>{if(b.dataset.dragged){delete b.dataset.dragged;return;}press(c);};
@@ -115,12 +128,13 @@ const Bag=(()=>{
  }
  // A press on slot c: put down what is being moved, or open the menu.
  function press(c){
-  if(held){const o=held;held=null;if(o.at===c){fill(c);return;}shift(o,c);return;}
+  if(held){const o=held,t=way;held=null;mark();if(o.at===c&&t===(o.r||0)){fill(c);return;}shift(o,c,t);return;}
   const o=Pack.on(c);unmenu();if(!o)return;
   const K=Pack.KINDS[o.id],b=slot(c),act=[];
   if(K.fixed&&!used(o))act.push(['In die Hand',()=>{arm(o.id);sound.play('reload',0,.3);fill(o.at);flash(slot(o.at));}]);
   if((o.id==='frag'||o.id==='molotov')&&!used(o))act.push(['Bereithalten',()=>{player.toss=o.id;sound.play('empty',0,.35);fill(o.at);flash(slot(o.at));}]);
-  act.push(['Verschieben',()=>{held=o;fill(o.at);note(slot(o.at));}]);
+  act.push(['Verschieben',()=>{held=o;way=o.r||0;fill(o.at);note(slot(o.at));}]);
+  if(K.w!==K.h)act.push(['Drehen',()=>{const ok=Pack.turn(o);sound.play(ok?'floor':'empty',0,.4);fill(o.at);if(ok)flash(slot(o.at));else $('bagNote').querySelector('span').textContent='Hier ist kein Platz zum Drehen';}]);
   if(!K.fixed)act.push(['Ablegen',()=>{if(Pack.drop(o)){sound.play('floor',0,.6);fill(c);}else{sound.play('empty',0,.4);fill(c);$('bagNote').querySelector('span').textContent='Geht nicht aus dem Fahrzeug heraus';}}]);
   menu=document.createElement('div');menu.className='slot-menu';
   for(const [name,run] of act){const m=document.createElement('button');m.type='button';m.textContent=name;m.onclick=e=>{e.stopPropagation();unmenu();run();};menu.append(m);}
@@ -130,26 +144,48 @@ const Bag=(()=>{
   menu.dataset.slot=c;menu.firstChild.focus({preventScroll:true});sound.play('empty',0,.15);
  }
  function unmenu(){if(!menu)return false;const c=+menu.dataset.slot;menu.remove();menu=null;slot(c)?.focus({preventScroll:true});return true;}
- function shift(o,c){const ok=Pack.move(o,c);sound.play(ok?'floor':'empty',0,.4);fill(c);if(ok)flash(slot(c));}
+ // Where the moved thing would lie: white where it fits, red where not.
+ let way=0,over=null;
+ function mark(o,at,t){
+  q('pack').querySelector('.aim')?.remove();over=o?at:null;if(!o)return;
+  const [w,h]=Pack.span(o.id,t),W=Pack.WIDE,a=document.createElement('div');a.className='aim'+(Pack.can(o,at,t)?'':' no');
+  a.style.gridArea=area(max(0,min(floor(at/W),Pack.rows()-h))*W+max(0,min(at%W,W-w)),w,h);q('pack').append(a);
+ }
+ function twist(){
+  const o=held||drag?.ghost&&drag.o;if(!o)return false;
+  if(Pack.KINDS[o.id].w===Pack.KINDS[o.id].h)return true;
+  way=way?0:1;sound.play('empty',0,.25);if(drag?.ghost)dress();if(over!=null)mark(o,over,way);return true;
+ }
+ function shift(o,c,t=o.r||0){const ok=Pack.move(o,c,t);sound.play(ok?'floor':'empty',0,.4);fill(c);if(ok)flash(slot(c));}
  // Dragging with mouse or finger; a short press stays a click.
  function grab(e,b,o){
   if(!o||held||e.button)return;
   drag={o,b,id:e.pointerId,x:e.clientX,y:e.clientY,ghost:null};
  }
+ function dress(){
+  drag.ghost?.remove();const g=drag.ghost=picture(drag.o.id,way),[w,h]=Pack.span(drag.o.id,way),c=q('pack').getBoundingClientRect().width/Pack.WIDE;
+  g.className='ghost';g.style.width=w*c+'px';g.style.height=h*c+'px';document.body.append(g);place();
+ }
+ // The slot under the top left corner of the dragged thing, or null beside the grid.
+ function below(){
+  const r=q('pack').getBoundingClientRect(),W=Pack.WIDE,[w,h]=Pack.span(drag.o.id,way),x=(drag.at[0]-r.left)/r.width*W,y=(drag.at[1]-r.top)/r.height*Pack.rows();
+  if(x<0||x>=W||y<0||y>=Pack.rows())return null;
+  return clamp(Math.round(y-h/2),0,Pack.rows()-h)*W+clamp(Math.round(x-w/2),0,W-w);
+ }
+ function place(){const g=drag.ghost,c=below();g.style.transform='translate('+(drag.at[0]-g.offsetWidth/2)+'px,'+(drag.at[1]-g.offsetHeight/2)+'px)';if(c==null)mark();else if(c!==over||!q('pack').querySelector('.aim'))mark(drag.o,c,way);}
  addEventListener('pointermove',e=>{
-  if(!drag||e.pointerId!==drag.id)return;
+  if(!drag||e.pointerId!==drag.id)return;drag.at=[e.clientX,e.clientY];
   if(!drag.ghost){
    if(hypot(e.clientX-drag.x,e.clientY-drag.y)<9)return;
-   unmenu();const g=drag.ghost=picture(drag.o.id),r=drag.b.getBoundingClientRect();g.className='ghost';g.style.width=r.width+'px';g.style.height=r.height+'px';document.body.append(g);drag.b.classList.add('held');
+   unmenu();way=drag.o.r||0;drag.b.classList.add('held');dress();
   }
-  drag.ghost.style.transform='translate('+(e.clientX-drag.ghost.offsetWidth/2)+'px,'+(e.clientY-drag.ghost.offsetHeight/2)+'px)';
+  place();
  });
  for(const n of ['pointerup','pointercancel'])addEventListener(n,e=>{
   if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=null;if(!d.ghost)return;
+  drag=d;const c=below();drag=null;mark();
   d.ghost.remove();d.b.dataset.dragged='1';setTimeout(()=>delete d.b.dataset.dragged,0);
-  if(n==='pointercancel'||!open){fill();return;}
-  const r=q('pack').getBoundingClientRect(),W=Pack.WIDE,wide=Pack.KINDS[d.o.id].wide===2?.5:0,x=(e.clientX-r.left)/r.width*W-wide,y=(e.clientY-r.top)/r.height*Pack.rows();
-  if(x>-.5&&x<W&&y>=0&&y<Pack.rows())shift(d.o,floor(y)*W+clamp(floor(x),0,W-1));else fill(d.o.at);
+  if(n==='pointercancel'||!open||c==null)fill(d.o.at);else shift(d.o,c,way);
  });
  // Weapons change at once here, the world stands still.
  function arm(id){const m=mode;mode='play';try{swap(id);}finally{mode=m;}}
@@ -157,7 +193,7 @@ const Bag=(()=>{
   frag:()=>'Aus Munitionskisten',molotov:()=>'Aus Munitionskisten',metal:()=>'Vor allem in Autos und Mülltonnen',tape:()=>'Vor allem in Kommoden und Betten',tech:()=>'Vor allem in Autos und Regalen',chem:()=>'Vor allem in Bad und Küche'};
  function note(b){
   const box=$('bagNote');let t='',n='',cost='';
-  if(held){t=Pack.KINDS[held.id].name+' verschieben';n='Ziel wählen, belegte Fächer werden getauscht';}
+  if(held){t=Pack.KINDS[held.id].name+' verschieben';n=pad.active?'✕ ablegen · □ drehen':isPhone()?'Ziel antippen':'Ziel wählen · R dreht';if(b.dataset.slot!=null)mark(held,+b.dataset.slot,way);}
   else if(b.dataset.plan){const p=plan(b.dataset.plan);t=p.name;n=p.text+(p.id==='pack'&&player.rows?' · '+player.rows+' von 2':'');cost=Loot.has(p.id)?'<em>Gebaut</em>':Object.entries(p.cost).map(([k,c])=>'<i class="'+(player.mats[k]>=c?'ok':'')+'" title="'+Loot.MATS[k].name+'">'+Loot.MATS[k].icon+player.mats[k]+' / '+c+'</i>').join('');}
   else if(b.dataset.tile){const o=Pack.on(+b.dataset.slot),K=Pack.KINDS[b.dataset.tile];t=K.name;n=TEXT[b.dataset.tile]();if(K.stack&&o)cost='<em>'+o.n+' / '+K.stack+'</em>';}
   else{t='Freies Fach';n='Was nicht passt, bleibt am Fundort liegen';}
@@ -174,21 +210,28 @@ const Bag=(()=>{
   const b=slot(0);b.focus({preventScroll:true});note(b);draw(0);
  }
  function close(){
-  if(!open)return;unmenu();held=null;drag?.ghost?.remove();drag=null;open=false;padRow=0;$('bag').hidden=true;document.body.classList.remove('in-bag');save();redraw(0,true);
+  if(!open)return;unmenu();held=null;drag?.ghost?.remove();drag=null;mark();open=false;padRow=0;$('bag').hidden=true;document.body.classList.remove('in-bag');save();redraw(0,true);
   if(direct)resume();else{sound.ui?.('back');last?.focus?.({preventScroll:true});}
  }
- function back(){if(unmenu())return;if(held){const c=held.at;held=null;fill(c);return;}close();}
+ function back(){if(unmenu())return;if(held){const c=held.at;held=null;mark();fill(c);return;}close();}
  // The next tile in a direction, by what the eye sees.
  function move(dx,dy){
   const all=list(),at=document.activeElement,a=all.includes(at)?at.getBoundingClientRect():null;if(!a){all[0].focus();return;}
-  let best=null,score=1e9;const x=a.left+a.width/2,y=a.top+a.height/2;
-  for(const b of all){if(b===at)continue;const r=b.getBoundingClientRect(),u=r.left+r.width/2-x,w=r.top+r.height/2-y,go=u*dx+w*dy,off=abs(u*dy)+abs(w*dx);if(go<8||dx&&off>r.height*.6)continue;const s=go+off*(dx?3:.6);if(s<score){score=s;best=b;}}
+  // From edge to edge: a tile counts when it begins where this one ends.
+  let best=null,score=1e9;
+  for(const b of all){
+   if(b===at)continue;
+   const r=b.getBoundingClientRect(),go=dx>0?r.left-a.right:dx<0?a.left-r.right:dy>0?r.top-a.bottom:a.top-r.bottom;if(go<-4)continue;
+   const off=dx?max(0,r.top-a.bottom,a.top-r.bottom):max(0,r.left-a.right,a.left-r.right);if(dx&&off>r.height*.6)continue;
+   const start=dx?abs(r.top-a.top):abs(r.left-a.left),s=go+off*3+start*.05;if(s<score){score=s;best=b;}
+  }
   if(best){best.focus({preventScroll:true});best.scrollIntoView({block:'nearest'});}
  }
  function key(e){
   if(!open)return false;
   const go={ArrowDown:[0,1],ArrowUp:[0,-1],ArrowLeft:[-1,0],ArrowRight:[1,0],KeyS:[0,1],KeyW:[0,-1],KeyA:[-1,0],KeyD:[1,0]}[e.code];
   if(e.code==='Escape'){e.preventDefault();back();}
+  else if(e.code==='KeyR'){e.preventDefault();twist();}
   else if(['KeyP','KeyI','Tab'].includes(e.code)){e.preventDefault();close();}
   else if(go){e.preventDefault();move(...go);}
   return true;

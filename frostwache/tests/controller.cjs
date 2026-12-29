@@ -160,7 +160,11 @@ function scenarios(){
  assert.ok(full>3&&abs(half/full-.5)<.05,'analogue throttle');
  const heading=car.yaw;
  device.axes[0]=.75;frames(6);assert.ok(car.yaw<heading);
- device.axes[0]=0;button(R2,0);tap(cross);assert.ok(driving,'exit blocked while moving');
+ device.axes[0]=0;button(R2,0);{
+  // ✕ at speed jumps out: he rolls aside and the car runs on. Then back to the wheel.
+  const was={...car};tap(cross);assert.ok(!driving&&player.dash>0&&car.loose,'jumped out');const z=car.z,x=car.x;frames(30);assert.ok(hypot(car.x-x,car.z-z)>1,'the car runs on');
+  driving=true;Object.assign(car,{x:was.x,z:was.z,yaw:was.yaw,vx:was.vx,vz:was.vz,speed:was.speed,spin:0,loose:false});Object.assign(player,{dash:0,bail:null,hp:100,cool:0});frames();
+ }
  button(L2);frames(8);assert.ok(car.braking&&car.speed<full);
  frames(20);assert.ok(car.speed<0,'reverse after braking');
  button(L2,0);button(circle);frames(22);assert.equal(abs(car.speed),0);

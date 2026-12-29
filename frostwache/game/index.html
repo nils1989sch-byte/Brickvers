@@ -6,8 +6,8 @@
 <title>STILL HERE</title>
 <meta name="theme-color" content="#111a24">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23f75442' d='M10 0h12v10h10v12H22v10H10V22H0V10h10z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=33">
-<link rel="stylesheet" href="world/ui.css?v=33">
+<link rel="stylesheet" href="style.css?v=34">
+<link rel="stylesheet" href="world/ui.css?v=34">
 </head>
 <body>
 <svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
@@ -23,7 +23,6 @@
   <div class="fw-kills" title="Erledigte Infizierte"><svg aria-hidden="true"><use href="#skull"/></svg><b id="kills">0</b></div>
  </div>
  <div class="fw-place">
-  <canvas id="compass" aria-hidden="true"></canvas>
   <div class="fw-name"><i></i><div id="district">PINEBROOK</div><i></i></div>
   <div class="fw-sub"><span id="region">MAINE · USA</span><span id="target"></span></div>
  </div>
@@ -143,40 +142,41 @@
  <input hidden type="file" id="saveInput" accept=".json,application/json,text/plain">
 </dialog>
 <div id="loader" role="status" aria-label="Lädt"><i class="fw-spin"></i></div>
-<script src="world/three.min.js?v=33"></script>
-<script src="audio.js?v=33"></script>
-<script src="world/engine.js?v=33"></script>
-<script src="world/houses.js?v=33"></script>
-<script src="world/autos-data.js?v=33"></script>
-<script src="world/wrecks-data.js?v=33"></script>
-<script src="world/gear-data.js?v=33"></script>
-<script src="world/melee-data.js?v=33"></script>
-<script src="world/autos.js?v=33"></script>
-<script src="world/zombie-data.js?v=33"></script>
-<script src="world/zombie.js?v=33"></script>
-<script src="world/actors.js?v=33"></script>
-<script src="world/materials.js?v=33"></script>
-<script src="world/wood-data.js?v=33"></script>
-<script src="world/flora.js?v=33"></script>
-<script src="world/props.js?v=33"></script>
-<script src="world/roads.js?v=33"></script>
-<script src="world/terrain.js?v=33"></script>
-<script src="world/interiors.js?v=33"></script>
-<script src="world/county.js?v=33"></script>
-<script src="world/places.js?v=33"></script>
-<script src="world/map.js?v=33"></script><script src="world/radar.js?v=33"></script>
-<script src="world/climate.js?v=33"></script><script src="world/beams.js?v=33"></script><script src="world/ocean.js?v=33"></script>
-<script src="world/lighting.js?v=33"></script><script src="world/atmosphere.js?v=33"></script>
-<script src="world/scene.js?v=33"></script>
-<script src="world/weather.js?v=33"></script><script src="world/gpu.js?v=33"></script><script src="world/gamepad.js?v=33"></script><script src="world/glyphs.js?v=33"></script><script src="world/input.js?v=33"></script><script src="world/deform.js?v=33"></script><script src="world/physics.js?v=33"></script><script src="world/fx.js?v=33"></script><script src="world/blaze.js?v=33"></script><script src="world/toss.js?v=33"></script><script src="world/parked.js?v=33"></script><script src="world/horde.js?v=33"></script><script src="world/gore.js?v=33"></script><script src="world/lake.js?v=33"></script><script src="world/climb.js?v=33"></script><script src="world/swarm.js?v=33"></script>
-<script src="world/aim.js?v=33"></script>
-<script src="world/holo.js?v=33"></script><script src="world/wheel.js?v=33"></script>
-<script src="world/controls.js?v=33"></script><script src="world/settings.js?v=33"></script>
-<script src="world/title.js?v=33"></script>
-<script src="world/voices.js?v=33"></script><script src="world/limbs.js?v=33"></script><script src="world/wear.js?v=33"></script>
-<script src="world/pack.js?v=33"></script>
-<script src="world/loot.js?v=33"></script>
-<script src="world/bag.js?v=33"></script>
-<script src="world/leaper.js?v=33"></script>
-<script src="world/play.js?v=33"></script>
+<script src="world/three.min.js?v=34"></script>
+<script src="audio.js?v=34"></script>
+<script src="world/engine.js?v=34"></script>
+<script src="world/houses.js?v=34"></script>
+<script src="world/autos-data.js?v=34"></script>
+<script src="world/wrecks-data.js?v=34"></script>
+<script src="world/gear-data.js?v=34"></script>
+<script src="world/melee-data.js?v=34"></script>
+<script src="world/autos.js?v=34"></script>
+<script src="world/zombie-data.js?v=34"></script>
+<script src="world/zombie.js?v=34"></script>
+<script src="world/actors.js?v=34"></script>
+<script src="world/materials.js?v=34"></script>
+<script src="world/wood-data.js?v=34"></script>
+<script src="world/flora.js?v=34"></script>
+<script src="world/props.js?v=34"></script>
+<script src="world/roads.js?v=34"></script>
+<script src="world/terrain.js?v=34"></script>
+<script src="world/interiors.js?v=34"></script>
+<script src="world/county.js?v=34"></script>
+<script src="world/places.js?v=34"></script>
+<script src="world/map.js?v=34"></script><script src="world/radar.js?v=34"></script>
+<script src="world/climate.js?v=34"></script><script src="world/beams.js?v=34"></script><script src="world/ocean.js?v=34"></script>
+<script src="world/lighting.js?v=34"></script><script src="world/atmosphere.js?v=34"></script>
+<script src="world/scene.js?v=34"></script>
+<script src="world/weather.js?v=34"></script><script src="world/gpu.js?v=34"></script><script src="world/gamepad.js?v=34"></script><script src="world/glyphs.js?v=34"></script><script src="world/input.js?v=34"></script><script src="world/deform.js?v=34"></script><script src="world/physics.js?v=34"></script><script src="world/fx.js?v=34"></script><script src="world/blaze.js?v=34"></script><script src="world/toss.js?v=34"></script><script src="world/parked.js?v=34"></script><script src="world/horde.js?v=34"></script><script src="world/gore.js?v=34"></script><script src="world/lake.js?v=34"></script><script src="world/climb.js?v=34"></script><script src="world/swarm.js?v=34"></script>
+<script src="world/aim.js?v=34"></script>
+<script src="world/holo.js?v=34"></script><script src="world/wheel.js?v=34"></script>
+<script src="world/controls.js?v=34"></script><script src="world/settings.js?v=34"></script>
+<script src="world/title.js?v=34"></script>
+<script src="world/voices.js?v=34"></script><script src="world/limbs.js?v=34"></script><script src="world/wear.js?v=34"></script>
+<script src="world/pack.js?v=34"></script>
+<script src="world/trove.js?v=34"></script>
+<script src="world/loot.js?v=34"></script>
+<script src="world/bag.js?v=34"></script>
+<script src="world/hurt.js?v=34"></script><script src="world/leaper.js?v=34"></script>
+<script src="world/play.js?v=34"></script>
 </body></html>
