@@ -11,7 +11,7 @@ for(const n of ['roads','terrain','actors','materials','flora','props','houses',
  vm.runInContext(fs.readFileSync(require.resolve('../game/world/'+n+'.js'),'utf8').replace(/boot\(\);\s*$/,''),context,{filename:n+'.js'});
 vm.runInContext(`
 const dt=1/60;
-v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene:new T.Scene(),spray(){},paint(){},torch:new T.PointLight(),snow:{tiles:new Map(),data:[],tex:{},stamp(){}}};
+v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene:new T.Scene(),spray(){},paint(){},torch:new T.PointLight(),snow:{clear(){},stamp(){}}};
 county=new County(v.scene,false);reset();
 redraw=()=>{};
 save();const kept=localStorage.getItem('frostwache.maine.1');

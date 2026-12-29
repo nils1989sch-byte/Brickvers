@@ -105,7 +105,6 @@ E                       Haustür, Fahrzeug, Leiter oder Zaun benutzen,
                         Autos, Schränke, Regale und Mülltonnen durchsuchen
 I                       Inventar: aus Materialien Ausrüstung bauen
                         (Controller: R3, am Handy: Pause, dann Inventar)
-6                       Lockwecker zum Werfen wählen
 T                       Taschenlampe ein- und ausschalten
 W und S im Pickup       Beschleunigen oder bremsen und rückwärtsfahren
 A und D im Pickup       Lenken
@@ -177,18 +176,20 @@ Mit E durchsuchst du liegen gebliebene Autos, Schränke, Betten, Regale,
 Kisten und Mülltonnen. Du findest immer etwas: Schrott, Klebeband,
 Elektronik oder Chemikalien. Im Inventar (I) baust du daraus Schalldämpfer,
 große Magazine, Schnelllader, Drachenatem für die Schrotflinte, eine
-geschliffene Axt, eine Schutzweste, einen Rammbügel und Lockwecker. Was
+geschliffene Axt, eine Schutzweste, einen Rammbügel und mehr Platz. Was
 gebaut ist, bleibt und nutzt sich nicht ab.
 
-Links im Inventar steht deine Figur, du kannst sie mit der Maus, dem Finger
-oder dem rechten Stick drehen. Ein Klick auf eine Waffe nimmt sie in die
-Hand, ein Klick auf ein Kleidungsstück wechselt durch alles, was du davon
-besitzt. Neue Kleidung liegt in Kommoden, Betten, Kisten und Autos.
+Der Rucksack hat 16 Fächer. Waffen belegen zwei, alles andere stapelt sich
+bis zu einer Grenze. Ein Klick auf ein Fach öffnet das Menü: in die Hand
+nehmen, verschieben, ablegen. Mit Maus oder Finger kannst du auch ziehen.
+Was nicht hineinpasst, bleibt am Fundort liegen. Abgelegtes liegt in einem
+Beutel am Boden und bleibt dort, bis du es wieder holst. Ein größerer
+Rucksack (zweimal baubar) bringt je vier Fächer mehr.
 
 Einige Autos haben eine Alarmanlage. Aus der Nähe siehst du ein rotes
 Lämpchen blinken. Durchsuchst, rammst oder beschießt du so ein Auto, hupt
 es und lockt alle Infizierten im Umkreis an. Dafür liegt darin doppelt so
-viel. Ein Lockwecker macht dasselbe, wohin du ihn wirfst.
+viel.
 
 Springen
 

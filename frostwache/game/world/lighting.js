@@ -11,7 +11,7 @@ class NightLights {
    scene.add(l,l.target);
    return l;
   };
-  this.county=county;this.truck=truck;
+  this.county=county;this.truck=truck;this.low=low;
   this.poles=[0,1].map(()=>spot(0xffcd86,14.2,1.034,.79,2,low?512:1024,.6));
   this.heads=[-1,1].map(()=>spot(0xe4efff,21,.37,.81,1.32,low?384:768,.23));
   this.hand=spot(0xfff1dc,16,.412,.81,1.42,low?512:1024,.065);
@@ -54,7 +54,13 @@ class NightLights {
  // (then in turn, every second frame), else six times less often for the wind.
  due(l,i,dt,busy){
   const p=l.position,t=l.target.position,k=p.x+p.y*3.1+p.z*7.3+t.x*1.7+t.y*2.3+t.z*.9;
-  if(!l.shadow.map||abs(k-(l.seenAt??1e9))>.002){l.seenAt=k;return true;}
+  const jump=abs(k-(l.seenAt??1e9));
+  // The headlights of a moving car: on phones each in every fourth frame.
+  if(this.low&&i>1&&l.shadow.map&&jump>.002&&jump<30){if(this.turn%4!==(i-2)*2+1)return false;l.seenAt=k;return true;}
+  if(!l.shadow.map||jump>.002){l.seenAt=k;return true;}
+  // Phones: one of the four lamps at a time, never in the frame of the sky's
+  // map. The slower the picture the less there is to do, not the more.
+  if(this.low)return this.turn%(v?.lean?16:8)===i*2+1&&(busy||this.turn%3===0);
   const f=this.turn+i*3;
   return busy?dt>1/45||f%2===0:f%6===0;
  }
@@ -65,8 +71,8 @@ class NightLights {
   for(const e of enemies)if(e.m.visible&&near(e))return true;
   return typeof Parked!=='undefined'&&Parked.awake.size>0;
  }
- update(x,z,hero,on,dt=1,driving=false){
-  this.turn=(this.turn||0)+1;
+ update(x,z,hero,on,dt=1,driving=false,frame){
+  this.turn=frame??(this.turn||0)+1;
   // Use the animated lens, backed up towards the player if the gun crosses
   // a solid prop. The spotlight and scattering share the same shadow map.
   const hand=this.hand,lens=hero.userData.flashlight,room=this.county.openHouse;
@@ -102,7 +108,7 @@ class NightLights {
     const lit=D?D.lampOn(p.x,p.z):1;
     l.intensity=105*(1-smooth(17,30,d))*(p.dim??1)*lit*Math.max(adapt,.5);
     this.paintSky.bulbs.value.setComponent(pole-1,lit*(p.dim??1)*adapt);
-    l.shadow.autoUpdate=!l.shadow.map||l.intensity>0&&this.due(l,pole,dt,this.stir(p.x,p.z,13));
+    l.shadow.autoUpdate=!l.shadow.map||l.intensity>0&&this.due(l,pole-1,dt,this.stir(p.x,p.z,13));
    }else if(p.y<1&&porch<this.windows.length){
     const l=this.windows[porch++];
     const barn=p.y>.7;
@@ -133,7 +139,7 @@ class NightLights {
    l.target.position.set(1.37*sign,-.22,14.25).applyMatrix4(truck.matrixWorld);
    const on=truck.userData.lights?truck.userData.lights[1-i]:true;
    l.intensity=on?fade*78*Math.max(adapt,.22):0;
-   l.shadow.autoUpdate=!l.shadow.map||l.intensity>0&&this.due(l,i,dt,driving||this.stir(l.position.x,l.position.z,21));
+   l.shadow.autoUpdate=!l.shadow.map||l.intensity>0&&this.due(l,i+2,dt,driving||this.stir(l.position.x,l.position.z,21));
   }
  }
 }

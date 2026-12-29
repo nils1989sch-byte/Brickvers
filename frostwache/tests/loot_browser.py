@@ -56,7 +56,7 @@ with sync_playwright() as p:
     run("empty()")
 
     # The page: real keys, one upgrade built, saved and loaded again.
-    run("()=>{Object.assign(player.mats,{metal:9,tape:5,tech:2,chem:3})}")
+    run("()=>{Object.assign(player.mats,{metal:9,tape:5,tech:2,chem:3});player.pack=[];Pack.sync()}")
     page.keyboard.press('i')
     assert run("Loot.open&&mode==='pause'&&document.querySelector('#bag').contains(document.activeElement)"), run("document.activeElement.outerHTML")
     run("document.querySelector('[data-plan=silencer]').focus()")
@@ -65,15 +65,20 @@ with sync_playwright() as p:
     assert run("built('silencer')&&player.mats.metal===4&&player.mats.tape===2&&document.activeElement.dataset.state==='own'")
     page.keyboard.press('Enter')
     assert run("player.mats.metal===4")
-    # Tiles: arrows walk by sight, a weapon tile arms, clothes change and are kept.
+    # Slots: the menu arms, moving swaps, putting down makes a sack.
     page.keyboard.press('ArrowRight'); assert run("document.activeElement.dataset.plan==='drum'"), run("document.activeElement.outerHTML")
-    page.keyboard.press('ArrowUp'); assert run("!!Loot.MATS[document.activeElement.dataset.tile]"), run("document.activeElement.outerHTML")
-    page.locator('[data-tile=shotgun]').click(); assert run("player.weapon==='shotgun'&&mode==='pause'")
-    page.locator('[data-tile=rifle]').click(); assert run("player.weapon==='rifle'")
-    run("()=>{player.closet=[];player.wear={};Wear.reset();}")
-    page.locator('[data-tile=wear-coat]').click(); assert run("player.wear.coat==='coat-black'"), run("player.wear")
-    page.locator('[data-tile=wear-coat]').click(); assert run("player.wear.coat==='coat-blue'"), run("player.wear")
-    assert run("()=>{Wear.put('coat-red');const refused=player.wear.coat==='coat-blue';let n=0;while(Wear.find())n++;Wear.put('coat-red');return refused&&n===17&&player.wear.coat==='coat-red'&&!Wear.find();}"), run("player.closet")
+    page.locator('[data-tile=shotgun]').click(); assert run("document.activeElement.textContent==='In die Hand'")
+    page.keyboard.press('Enter'); assert run("player.weapon==='shotgun'&&mode==='pause'&&document.activeElement.dataset.tile==='shotgun'"), run("document.activeElement.outerHTML")
+    page.locator('[data-tile=rifle]').click(); page.keyboard.press('Enter'); assert run("player.weapon==='rifle'")
+    page.locator('[data-tile=rifle]').click(); page.keyboard.press('Escape'); assert run("Loot.open&&document.activeElement.dataset.tile==='rifle'")
+    at = lambda i: run("i=>player.pack.find(q=>q.id===i)?.at", i)
+    a, b = at('rifle'), at('shotgun')
+    page.locator('[data-tile=rifle]').click(); page.locator('.slot-menu button', has_text='Verschieben').click(); page.locator('[data-tile=shotgun]').click()
+    assert [at('rifle'), at('shotgun')] == [b, a], run("player.pack")
+    free = run("[...document.querySelectorAll('[data-slot]')].filter(b=>!b.dataset.tile).pop().dataset.slot")
+    page.locator('[data-tile=chem]').drag_to(page.locator(f'[data-slot="{free}"]')); assert at('chem') == int(free), run("player.pack")
+    page.locator('[data-tile=chem]').click(); page.locator('.slot-menu button', has_text='Ablegen').click()
+    assert run("player.mats.chem===0&&player.sacks.length===1&&player.sacks[0].items.chem===3&&!player.pack.some(q=>q.id==='chem')"), run("[player.sacks,player.pack]")
     page.keyboard.press('Escape')
     assert run("!Loot.open&&mode==='play'"), run("mode")
     page.keyboard.press('p'); page.locator('#pauseBag').click()
@@ -81,19 +86,28 @@ with sync_playwright() as p:
     page.keyboard.press('Escape')
     assert run("!Loot.open&&mode==='pause'")
     page.keyboard.press('Escape')
-    run("()=>{save();const n=player.looted.length;player.made=[];player.looted=[];reset(true);window.okLoad=built('silencer')&&player.wear.coat==='coat-red'&&player.looted.length===n&&player.mats.metal===4;reset(false);window.okNew=!built('silencer')&&player.wear.coat==='coat-blue'&&!player.closet.length&&!player.looted.length&&player.mats.metal===0;mode='play';empty();}")
+    run("()=>{save();const n=player.looted.length;player.made=[];player.looted=[];reset(true);window.okLoad=built('silencer')&&player.sacks[0]?.items.chem===3&&player.pack.length>=5&&player.looted.length===n&&player.mats.metal===4;reset(false);window.okNew=!built('silencer')&&!player.sacks.length&&player.rows===0&&Pack.size()===16&&!player.looted.length&&player.mats.metal===0;mode='play';empty();}")
     assert run("okLoad&&okNew")
+
+    # A full backpack: the rest stays where it was and can be fetched later; the
+    # sack gives back what was put down; a bigger backpack has four slots more.
+    full = run("""()=>{const o=Loot.spots.find(o=>o.kind==='shelf'&&beside(o,o.w+.45,o.d+.45)&&Loot.here()===o)||Loot.spots.find(o=>o.kind==='bin'&&beside(o,.8,.8)&&Loot.here()===o);
+      const get=()=>{const h=Loot.here();if(!h)return 0;Loot.begin(h);go(70);return h.id;};
+      player.mats={metal:0,tape:0,tech:0,chem:0};player.frag=player.molotov=0;player.pack=[];Pack.sync();const over=Pack.add('metal',100);const packed=[over,player.mats.metal,Pack.room('tape')];
+      const first=get(),left=Object.values(player.left[o.id]||{}).reduce((a,b)=>a+b,0),kept=!player.looted.includes(o.id);
+      Pack.take('metal',60);const second=get(),done=player.looted.includes(o.id)&&!player.left[o.id];
+      const n=player.mats.tape+player.mats.metal+player.mats.tech+player.mats.chem+player.frag+player.molotov;
+      Pack.add('tape',6);const tape=player.mats.tape;Pack.drop(player.pack.find(q=>q.id==='tape'));const gone=player.mats.tape;const third=get();
+      player.mats.tape=6;player.mats.metal=2;Pack.sync();const grown=[Loot.build('pack'),Pack.size()];
+      return {packed,first,left,kept,second,done,n,back:player.sacks.length===0&&tape>gone,third,grown};}""")
+    print('Backpack:', full)
+    assert full['packed'] == [40, 60, 0] and full['left'] > 0 and full['kept'] and full['done'] and full['n'] == full['left'] and full['back'] and full['grown'] == [True, 20], full
 
     # Silencer: a sleeper 15 m away stays asleep; without it wakes.
     wake = lambda made: run("""made=>{empty();player.made=made;player.weapon='rifle';player.mag=30;player.crouch=false;player.light=false;driving=false;Horde.state.timer=1e9;
       for(let k=0;k<4000;k++){const a=k*2.4,r=40+k*.05,x=Math.sin(a)*r,z=Math.cos(a)*r;if(county.valid(x,z,14)&&!county.roomAt(x,z)){Object.assign(player,{x,z,yaw:0,pace:0,vx:0,vz:0});break;}}
       county.up=null;const e=spawn(player.x-15,player.z,'shambler');player.cool=0;player.reload=0;fire();go(6);return e.alert;}""", made)
     assert wake([]) is True and wake(['silencer']) is False
-
-    # Screamer: thrown, rings, draws a sleeper towards it.
-    drawn = run("""()=>{empty();player.lure=1;const e=spawn(player.x-16,player.z+9,'shambler');window.e1=e;e.alert=false;Toss.throwAt({x:player.x-9,z:player.z+14,y:county.walkY(player.x-9,player.z+14)},'lure');
-      go(120);const a=Loot.sounds.length;const n=Loot.sounds[0],d=n?Math.hypot(e.x-n.x,e.z-n.z):0;go(300);return [a,n&&d-Math.hypot(e.x-n.x,e.z-n.z),e.alert];}""")
-    assert drawn[0] == 1 and drawn[1] > 1.5 and drawn[2], drawn
 
     # Buckshot tears limbs off, survivors without a leg crawl on; the switch turns it off.
     torn = run("""()=>{Limbs.on=true;Limbs.clear();let parts=0,crawl=0,arms=0;
@@ -108,4 +122,4 @@ with sync_playwright() as p:
     assert run("()=>{Limbs.on=false;empty();const e=spawn(player.x,player.z+3,'shambler');player.mag=8;player.cool=0;fire();const n=e.torn?.length||0;Limbs.on=true;return n===0&&e.hp<=0}")
     assert not errors, errors
     browser.close()
-print('Loot: spots, search, alarm, inventory, save, silencer, screamer and limbs passed.')
+print('Loot: spots, search, alarm, inventory, slots, sack, save, silencer and limbs passed.')

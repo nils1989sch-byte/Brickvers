@@ -23,7 +23,7 @@ for(const e of Roads.interchanges){
  }
 }
 assert(Roads.rise(...Object.values(Roads.pointAt(I,900)).slice(0,2))>1.9,'embankment');
-v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene:new T.Scene(),spray(){},paint(){},torch:new T.PointLight(),snow:{tiles:new Map(),data:[],tex:{},stamp(){}}};
+v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene:new T.Scene(),spray(){},paint(){},torch:new T.PointLight(),snow:{clear(){},stamp(){}}};
 county=new County(v.scene,false);reset();
 // 2. The jam: each lane is filled for most of its length.
 assert(county.jamCars>900,'jam '+county.jamCars);

@@ -21,7 +21,7 @@ globals.window=globals;
 const tests=`
 const scene=new T.Scene();
 county=new County(scene,false);
-v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene,spray(){},paint(){},torch:new T.PointLight(),snow:{tiles:new Map(),data:[],tex:{},stamp(){}}};
+v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene,spray(){},paint(){},torch:new T.PointLight(),snow:{clear(){},stamp(){}}};
 bind();homeStart=false; // street start, as before the house start
 const dt=1/120;
 const press=code=>events.keydown({code,preventDefault(){}}),lift=code=>events.keyup({code});

@@ -9,14 +9,13 @@ const Wheel=(()=>{
  const tossIcon=n=>'<svg class="small" viewBox="0 0 24 24">'+document.querySelector('#toss svg.'+n).innerHTML+'</svg>';
  const icon=d=>'<svg class="small" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+d+'</svg>';
  const SLOTS=[ // clockwise from the top
-  {id:'light',name:'Taschenlampe',wide:40,icon:()=>icon('<path d="M8 3h8l-1.6 5v12.5h-4.8V8zM8 3h8M12 11v2.5"/>'),info:()=>player.light?'An':'Aus',run:()=>toggleLight()},
-  {id:'shotgun',name:'Schrotflinte',key:'2',wide:76,icon:()=>gunIcon('shotgun'),info:()=>rounds('shotgun'),run:()=>swap('shotgun')},
+  {id:'light',name:'Taschenlampe',wide:48,icon:()=>icon('<path d="M8 3h8l-1.6 5v12.5h-4.8V8zM8 3h8M12 11v2.5"/>'),info:()=>player.light?'An':'Aus',run:()=>toggleLight()},
+  {id:'shotgun',name:'Schrotflinte',key:'2',wide:88,icon:()=>gunIcon('shotgun'),info:()=>rounds('shotgun'),run:()=>swap('shotgun')},
   {id:'frag',name:'Granate',key:'3',wide:36,icon:()=>tossIcon('frag'),info:()=>player.frag|0,run:()=>Toss.pick('frag')},
   {id:'reload',name:'Nachladen',wide:36,icon:()=>icon('<path d="M19 12a7 7 0 1 1-2.05-4.95M19.5 3.5v4.2h-4.2"/>'),info:()=>'R',run:()=>reload()},
   {id:'molotov',name:'Molotow',key:'4',wide:36,icon:()=>tossIcon('molotov'),info:()=>player.molotov|0,run:()=>Toss.pick('molotov')},
-  {id:'lure',name:'Lockwecker',key:'6',wide:36,icon:()=>tossIcon('lure'),info:()=>player.lure|0,run:()=>Toss.pick('lure')},
-  {id:'rifle',name:'Sturmgewehr',key:'1',wide:60,icon:()=>gunIcon('rifle'),info:()=>rounds('rifle'),run:()=>swap('rifle')},
-  {id:'axe',name:'Feuerwehraxt',key:'5',wide:40,icon:()=>gunIcon('axe'),info:()=>'',run:()=>swap('axe')}
+  {id:'rifle',name:'Sturmgewehr',key:'1',wide:68,icon:()=>gunIcon('rifle'),info:()=>rounds('rifle'),run:()=>swap('rifle')},
+  {id:'axe',name:'Feuerwehraxt',key:'5',wide:48,icon:()=>gunIcon('axe'),info:()=>'',run:()=>swap('axe')}
  ];
  const W={open:false,init,toggle,show,close,update,press,lift,point,pick:null,SLOTS};
  let v=null,box=null,mid=null,since=0;

@@ -1,14 +1,17 @@
 'use strict';
-// The inventory page: the survivor in 3D on the left, tiles on the right.
+// The inventory page: the survivor in 3D on the left, the backpack as a grid
+// of slots (pack.js) and beside it what can be built (loot.js PLANS).
 // While it is open the main canvas draws only this small stage, the world rests.
 // Every tile shows a real model, photographed once by the same renderer.
+// A slot: click, Enter or ✕ opens its menu (arm, move, put down); dragging moves.
 // Bag.show() / close() / key(event) / move(dx,dy)     page and walking the tiles
+// Bag.back()       ○: first closes the menu or stops moving, then the page
 // Bag.draw(dt)     from frame() in play.js while open
 // MODELS: own models replace the built ones: put a GLB through art/autos (gear)
 // under the tile's id, e.g. 'metal', 'tape', 'tech', 'chem', 'silencer', 'drum'.
 const Bag=(()=>{
- const T=THREE;let stage=null,open=false,direct=false,last=null,turn=.42,spin=0,now=0,tip=null;
- const B={show,close,key,move,draw,get open(){return open;},get stage(){return stage;}};
+ const T=THREE;let stage=null,open=false,direct=false,last=null,turn=.42,spin=0,now=0,held=null,menu=null,drag=null;
+ const B={show,close,key,move,back,draw,get open(){return open;},get stage(){return stage;}};
  const M=(c,r=.6,m=.15,more={})=>new T.MeshStandardMaterial({color:c,roughness:r,metalness:m,...more});
  const STEEL=M(0x8b9197,.38,.75),RUST=M(0x7c4a2c,.85,.3),DARK=M(0x3d4248,.5,.3),TAPE=M(0xa9adb0,.45,.25),CARD=M(0xb08a5a,.9,0),GREEN=M(0x1d5a34,.55,.1),GOLD=M(0xd0a03c,.35,.7),RED=M(0xa82a20,.5,.05);
  const mk=f=>()=>{const g=new T.Group(),add=(geo,m,x=0,y=0,z=0,rx=0,ry=0,rz=0)=>{const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.rotation.set(rx,ry,rz);g.add(o);return o;};f(add);return g;};
@@ -27,13 +30,10 @@ const Bag=(()=>{
   blade:()=>gun('axe'),
   vest:mk(add=>{add(box(.36,.4,.09),DARK,0,.22,0);for(const s of [-1,1]){add(box(.08,.17,.07),DARK,s*.13,.48,-.01,0,0,s*-.12);add(box(.1,.15,.05),M(0x3a4035,.9,0),s*.115,.12,.07);}add(box(.1,.15,.05),M(0x3a4035,.9,0),0,.12,.07);add(box(.26,.12,.02),M(0x3a4035,.9,0),0,.31,.05);}),
   ram:mk(add=>{for(const y of [.06,.26])add(rod(.032,.66).rotateZ(Math.PI/2),STEEL,0,y,.05);for(const x of [-.33,-.13,.13,.33])add(rod(.028,.36),STEEL,x,.17,.05);for(const x of [-.2,.2])add(box(.05,.1,.16),DARK,x,.14,-.05);}),
-  lure:()=>Toss.model('lure')};
+  pack:mk(add=>{const C=M(0x4d523c,.92,0),D=M(0x363a2b,.92,0);add(box(.34,.42,.17),C,0,.23,0);add(rod(.085,.34).rotateZ(Math.PI/2),C,0,.44,0);add(box(.24,.17,.07),D,0,.15,.11);add(box(.25,.05,.075),C,0,.24,.112);for(const a of [-1,1]){add(box(.06,.2,.12),D,a*.195,.16,.01);add(box(.03,.4,.012),D,a*.09,.27,.09);}add(box(.12,.03,.03),D,0,.54,0);})};
  function gun(n){return typeof Autos!=='undefined'&&Autos.on&&Autos.D[n]?Autos.solo(n):mk(add=>add(box(.08,.1,.7),DARK))();}
  const own=id=>typeof Autos!=='undefined'&&Autos.on&&Autos.D[id]?Autos.solo(id):null;
  const model=id=>own(id)||(MODELS[id]?MODELS[id]():['frag','molotov'].includes(id)?Toss.model(id):gun(id));
- // Where the camera looks for a tile of clothing: height, width of the view, turn.
- const CROP={hat:[1.625,.38,.5],face:[1.55,.34,.25],coat:[1.22,.72,-.35],legs:[.52,1.12,.35],pack:[1.2,.72,Math.PI+.5],band:[1.27,.5,-1.2]};
- const GUNS=[['rifle','Sturmgewehr'],['shotgun','Schrotflinte'],['axe','Feuerwehraxt']];
  function build(){
   if(stage)return;
   const scene=new T.Scene();scene.background=new T.Color(0x06090c);
@@ -45,7 +45,7 @@ const Bag=(()=>{
   scene.add(key,key.target,rim,fill);
   const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),gr=x.createRadialGradient(64,64,4,64,64,64);gr.addColorStop(0,'#fff');gr.addColorStop(.55,'#777');gr.addColorStop(1,'#000');x.fillStyle=gr;x.fillRect(0,0,128,128);
   const floor=new T.Mesh(new T.CircleGeometry(1.5,48).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:0x39434d,roughness:.95,alphaMap:new T.CanvasTexture(c),transparent:true}));floor.receiveShadow=true;scene.add(floor);
-  const figure=Actors.person(0);if(typeof Wear!=='undefined')Wear.dress(figure);scene.add(figure);
+  const figure=Wear.dress(Actors.person(0));scene.add(figure);
   // A second, empty studio for the small pictures.
   const studio=new T.Scene();studio.background=new T.Color(0x101519);const k2=new T.DirectionalLight(0xfff2e0,3);k2.position.set(-2,3.5,2.5);const r2=new T.DirectionalLight(0x9cc8ff,1.8);r2.position.set(2.5,1.5,-2);studio.add(k2,r2,new T.HemisphereLight(0xb8c8d8,0x3a342e,1.3));
   stage={scene,cam,figure,floor,studio,eye:new T.PerspectiveCamera(18,1.25,.05,30),shots:new Map()};
@@ -76,59 +76,108 @@ const Bag=(()=>{
   if(f.userData.flashlight)f.userData.flashlight.visible=false;
   f.userData.animate(0,0,0,0,{forward:1,side:0,time:now,pace:0,low:0,axe:player.weapon==='axe'?1:0,swing:null});
  }
- function wearShots(ids=Wear.SLOTS.map(s=>s.id)){
-  const f=stage.figure,y=f.rotation.y,e=stage.eye,gun=player.weapon;stage.floor.visible=false;pose(0);f.userData.weapon?.('');
-  for(const id of ids){const [h,w,a]=CROP[id];f.rotation.y=a;f.updateMatrixWorld(true);const d=w/(1.25*2*Math.tan(e.fov*Math.PI/360))*1.02;e.position.set(0,h+d*.06,d);e.lookAt(0,h,0);snap('wear-'+id,stage.scene,e);}
-  f.rotation.y=y;stage.floor.visible=true;pose(0);
- }
  // ── The page ──
- const list=()=>[...$('bag').querySelectorAll('button')];
- function tile(box,id,shot,click){
-  let b=box.querySelector('[data-tile="'+id+'"]');
-  if(!b){b=document.createElement('button');b.type='button';b.dataset.tile=id;b.append(shot,Object.assign(document.createElement('span')),Object.assign(document.createElement('b')));b.onclick=()=>click(b);b.addEventListener('pointerenter',()=>note(id));b.addEventListener('focus',()=>note(id));box.append(b);}
-  return b;
- }
- const set=(b,name,mark,state='')=>{b.children[1].textContent=name;b.children[2].textContent=mark;b.dataset.state=state;};
+ const q=n=>$('bag').querySelector('[data-box='+n+']');
+ const list=()=>menu?[...menu.querySelectorAll('button')]:[...$('bag').querySelectorAll('button')];
  const plan=id=>Loot.PLANS.find(p=>p.id===id);
- const can=p=>!(Loot.has(p.id)&&!p.many)&&Object.entries(p.cost).every(([k,n])=>player.mats[k]>=n);
- function flash(b){b.classList.remove('built');void b.offsetWidth;b.classList.add('built');}
- function fill(){
-  const q=s=>$('bag').querySelector('[data-box='+s+']'),guns=q('guns'),mats=q('mats'),plans=q('plans'),wear=q('wear');
-  for(const [id,name] of GUNS){const b=tile(guns,id,photo(id),()=>{if((player.weapon||'rifle')!==id){arm(id);flash(b);}fill();});set(b,name,(player.weapon||'rifle')===id?'In der Hand':'',(player.weapon||'rifle')===id?'on':'');}
-  for(const id of ['frag','molotov','lure']){const b=tile(guns,id,photo(id),()=>{if(player[id]){player.toss=id;sound.play('empty',0,.35);flash(b);}else sound.play('empty',0,.2);fill();});set(b,Toss.KINDS[id].name,String(player[id]|0),player[id]?player.toss===id?'on':'':'none');}
-  for(const id in Loot.MATS){const b=tile(mats,id,photo(id),()=>{});set(b,Loot.MATS[id].name,String(player.mats[id]),player.mats[id]?'':'none');}
-  for(const p of Loot.PLANS){
-   const b=tile(plans,'plan-'+p.id,photo(p.id==='lure'?'lure':p.id).cloneNode(),()=>{if(Loot.build(p.id)){if(p.id==='vest')Wear.apply();fill();flash(b);note('plan-'+p.id);}else sound.play('empty',0,.35);});
-   if(!b.dataset.plan){b.dataset.plan=p.id;b.firstChild.getContext('2d').drawImage(photo(p.id),0,0);}
-   const got=Loot.has(p.id)&&!p.many;set(b,p.name,got?'Gebaut':can(p)?'Bauen':'',got?'own':can(p)?'ready':'short');b.setAttribute('aria-disabled',String(!can(p)));
+ const can=p=>!Loot.has(p.id)&&Object.entries(p.cost).every(([k,n])=>player.mats[k]>=n);
+ const picture=id=>{const a=photo(id),c=document.createElement('canvas');c.setAttribute('aria-hidden','true');c.width=a.width;c.height=a.height;c.getContext('2d').drawImage(a,0,0);return c;};
+ function flash(b){if(!b)return;b.classList.remove('built');void b.offsetWidth;b.classList.add('built');}
+ const slot=c=>q('pack').querySelector('[data-slot="'+c+'"]')||q('pack').querySelector('[data-slot="'+(c-1)+'"]');
+ const used=o=>(player.weapon||'rifle')===o.id||player.toss===o.id;
+ function fill(focusOn){
+  const box=q('pack'),W=Pack.WIDE,keep=focusOn??(box.contains(document.activeElement)?+document.activeElement.dataset.slot:null);
+  box.textContent='';
+  for(let c=0;c<Pack.size();c++){
+   const o=Pack.on(c);if(o&&o.at!==c)continue;
+   const b=document.createElement('button'),K=o&&Pack.KINDS[o.id];b.type='button';b.dataset.slot=c;b.style.gridArea=floor(c/W)+1+' / '+(c%W+1)+' / auto / span '+(K?.wide||1);
+   if(o){
+    b.dataset.tile=o.id;b.append(picture(o.id),Object.assign(document.createElement('span'),{textContent:K.name}));
+    if(K.stack){const n=document.createElement('b');n.textContent=o.n;b.append(n);if(o.n===K.stack)b.dataset.full='';}
+    if(used(o))b.dataset.state='on';
+   }else b.setAttribute('aria-label','Freies Fach');
+   if(held&&held===o)b.classList.add('held');
+   b.addEventListener('focus',()=>note(b));b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!menu&&!drag)note(b);});
+   b.onclick=()=>{if(b.dataset.dragged){delete b.dataset.dragged;return;}press(c);};
+   b.addEventListener('pointerdown',e=>grab(e,b,o));
+   box.append(b);
   }
-  for(const s of Wear.SLOTS){const b=tile(wear,'wear-'+s.id,stage.shots.get('wear-'+s.id),()=>{if(Wear.owned(s.id).length<2){sound.play('empty',0,.3);return;}Wear.step(s.id);wearShots([s.id]);sound.play('floor',0,.4);fill();flash(b);note('wear-'+s.id);});const l=Wear.owned(s.id);set(b,s.name,(l.indexOf(Wear.worn(s.id))+1)+' / '+l.length);}
+  $('packUsed').textContent=Pack.used+' / '+Pack.size();
+  const plans=q('plans');
+  for(const p of Loot.PLANS){
+   let b=plans.querySelector('[data-plan='+p.id+']');
+   if(!b){b=document.createElement('button');b.type='button';b.dataset.plan=p.id;b.append(picture(p.id),document.createElement('span'),document.createElement('b'));
+    b.onclick=()=>{unmenu();held=null;if(Loot.build(p.id)){fill();flash(b);note(b);}else{sound.play('empty',0,.35);note(b);}};
+    b.addEventListener('focus',()=>note(b));b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!menu&&!drag)note(b);});plans.append(b);}
+   const got=Loot.has(p.id);b.children[1].textContent=p.name;b.children[2].textContent=got?'Gebaut':can(p)?'Bauen':'';b.dataset.state=got?'own':can(p)?'ready':'short';b.setAttribute('aria-disabled',String(!can(p)));
+  }
+  if(keep!=null&&!menu)slot(min(keep,Pack.size()-1))?.focus({preventScroll:true});
  }
+ // A press on slot c: put down what is being moved, or open the menu.
+ function press(c){
+  if(held){const o=held;held=null;if(o.at===c){fill(c);return;}shift(o,c);return;}
+  const o=Pack.on(c);unmenu();if(!o)return;
+  const K=Pack.KINDS[o.id],b=slot(c),act=[];
+  if(K.fixed&&!used(o))act.push(['In die Hand',()=>{arm(o.id);sound.play('reload',0,.3);fill(o.at);flash(slot(o.at));}]);
+  if((o.id==='frag'||o.id==='molotov')&&!used(o))act.push(['Bereithalten',()=>{player.toss=o.id;sound.play('empty',0,.35);fill(o.at);flash(slot(o.at));}]);
+  act.push(['Verschieben',()=>{held=o;fill(o.at);note(slot(o.at));}]);
+  if(!K.fixed)act.push(['Ablegen',()=>{if(Pack.drop(o)){sound.play('floor',0,.6);fill(c);}else{sound.play('empty',0,.4);fill(c);$('bagNote').querySelector('span').textContent='Geht nicht aus dem Fahrzeug heraus';}}]);
+  menu=document.createElement('div');menu.className='slot-menu';
+  for(const [name,run] of act){const m=document.createElement('button');m.type='button';m.textContent=name;m.onclick=e=>{e.stopPropagation();unmenu();run();};menu.append(m);}
+  $('bag').querySelector('section').append(menu);
+  const r=b.getBoundingClientRect(),w=menu.offsetWidth,h=menu.offsetHeight;
+  menu.style.left=clamp(r.left+r.width/2-w/2,8,innerWidth-w-8)+'px';menu.style.top=(r.bottom+h+6<innerHeight?r.bottom+4:max(8,r.top-h-4))+'px';
+  menu.dataset.slot=c;menu.firstChild.focus({preventScroll:true});sound.play('empty',0,.15);
+ }
+ function unmenu(){if(!menu)return false;const c=+menu.dataset.slot;menu.remove();menu=null;slot(c)?.focus({preventScroll:true});return true;}
+ function shift(o,c){const ok=Pack.move(o,c);sound.play(ok?'floor':'empty',0,.4);fill(c);if(ok)flash(slot(c));}
+ // Dragging with mouse or finger; a short press stays a click.
+ function grab(e,b,o){
+  if(!o||held||e.button)return;
+  drag={o,b,id:e.pointerId,x:e.clientX,y:e.clientY,ghost:null};
+ }
+ addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  if(!drag.ghost){
+   if(hypot(e.clientX-drag.x,e.clientY-drag.y)<9)return;
+   unmenu();const g=drag.ghost=picture(drag.o.id),r=drag.b.getBoundingClientRect();g.className='ghost';g.style.width=r.width+'px';g.style.height=r.height+'px';document.body.append(g);drag.b.classList.add('held');
+  }
+  drag.ghost.style.transform='translate('+(e.clientX-drag.ghost.offsetWidth/2)+'px,'+(e.clientY-drag.ghost.offsetHeight/2)+'px)';
+ });
+ for(const n of ['pointerup','pointercancel'])addEventListener(n,e=>{
+  if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=null;if(!d.ghost)return;
+  d.ghost.remove();d.b.dataset.dragged='1';setTimeout(()=>delete d.b.dataset.dragged,0);
+  if(n==='pointercancel'||!open){fill();return;}
+  const r=q('pack').getBoundingClientRect(),W=Pack.WIDE,wide=Pack.KINDS[d.o.id].wide===2?.5:0,x=(e.clientX-r.left)/r.width*W-wide,y=(e.clientY-r.top)/r.height*Pack.rows();
+  if(x>-.5&&x<W&&y>=0&&y<Pack.rows())shift(d.o,floor(y)*W+clamp(floor(x),0,W-1));else fill(d.o.at);
+ });
  // Weapons change at once here, the world stands still.
  function arm(id){const m=mode;mode='play';try{swap(id);}finally{mode=m;}}
- function note(id){
-  tip=id;const box=$('bagNote');let t='',n='',cost='';
-  if(id?.startsWith('plan-')){const p=plan(id.slice(5)),got=Loot.has(p.id)&&!p.many;t=p.name;n=p.text;cost=got?'<em>Gebaut</em>':Object.entries(p.cost).map(([k,c])=>'<i class="'+(player.mats[k]>=c?'ok':'')+'" title="'+Loot.MATS[k].name+'">'+Loot.MATS[k].icon+min(player.mats[k],999)+' / '+c+'</i>').join('');}
-  else if(id?.startsWith('wear-')){const s=Wear.SLOTS.find(q=>q.id===id.slice(5)),l=Wear.owned(s.id).length;t=Wear.worn(s.id).name;n=l<s.list.length?'Noch '+(s.list.length-l)+' zu finden: Kommoden, Betten und Autos':'Alles gefunden';}
-  else if(Loot.MATS[id]){t=Loot.MATS[id].name;n={metal:'Vor allem in Autos und Mülltonnen',tape:'Vor allem in Kommoden und Betten',tech:'Vor allem in Autos und Regalen',chem:'Vor allem in Bad und Küche'}[id];}
-  else if(GUNS.some(g=>g[0]===id)){t=GUNS.find(g=>g[0]===id)[1];n=id==='axe'?'Leise, trifft alles dicht vor dir':id==='rifle'?'Schnell und weit'+(Loot.has('silencer')?', mit Schalldämpfer':''):'Reißt aus der Nähe Glieder ab'+(Loot.has('dragon')?', setzt in Brand':'');}
-  else if(id){t=Toss.KINDS[id].name;n={frag:'Aus Munitionskisten',molotov:'Aus Munitionskisten',lure:'Klingelt und zieht Zombies weg'}[id];}
+ const TEXT={rifle:()=>'Schnell und weit'+(Loot.has('silencer')?', mit Schalldämpfer':''),shotgun:()=>'Reißt aus der Nähe Glieder ab'+(Loot.has('dragon')?', setzt in Brand':''),axe:()=>'Leise, trifft alles dicht vor dir',
+  frag:()=>'Aus Munitionskisten',molotov:()=>'Aus Munitionskisten',metal:()=>'Vor allem in Autos und Mülltonnen',tape:()=>'Vor allem in Kommoden und Betten',tech:()=>'Vor allem in Autos und Regalen',chem:()=>'Vor allem in Bad und Küche'};
+ function note(b){
+  const box=$('bagNote');let t='',n='',cost='';
+  if(held){t=Pack.KINDS[held.id].name+' verschieben';n='Ziel wählen, belegte Fächer werden getauscht';}
+  else if(b.dataset.plan){const p=plan(b.dataset.plan);t=p.name;n=p.text+(p.id==='pack'&&player.rows?' · '+player.rows+' von 2':'');cost=Loot.has(p.id)?'<em>Gebaut</em>':Object.entries(p.cost).map(([k,c])=>'<i class="'+(player.mats[k]>=c?'ok':'')+'" title="'+Loot.MATS[k].name+'">'+Loot.MATS[k].icon+player.mats[k]+' / '+c+'</i>').join('');}
+  else if(b.dataset.tile){const o=Pack.on(+b.dataset.slot),K=Pack.KINDS[b.dataset.tile];t=K.name;n=TEXT[b.dataset.tile]();if(K.stack&&o)cost='<em>'+o.n+' / '+K.stack+'</em>';}
+  else{t='Freies Fach';n='Was nicht passt, bleibt am Fundort liegen';}
   box.innerHTML='<strong>'+t+'</strong><span>'+n+'</span><p>'+cost+'</p>';
  }
  function show(){
   if(open||typeof Swarm!=='undefined'&&Swarm.on)return;
   if(mode==='play'||mode==='ready'){dialog('pause');direct=true;}else direct=false;
   if(mode!=='pause')return;
-  build();open=true;last=document.activeElement;padRow=0;turn=.42;spin=0;
-  Wear.apply();wearShots();fill();
+  build();open=true;last=document.activeElement;padRow=0;turn=.42;spin=0;held=menu=drag=null;
+  Wear.apply();Pack.sync();fill();
   if(v.gpu)v.gpu.canvas.hidden=true;
-  $('bag').hidden=false;document.body.classList.add('in-bag');$('bag').querySelector('.tiles').scrollTop=0;
-  const all=list(),box=$('bag').querySelector('.tiles'),b=box.scrollHeight<=box.clientHeight+2&&all.find(b=>b.dataset.state==='ready')||all[0];b.focus({preventScroll:true});note(b.dataset.tile);draw(0);
+  $('bag').hidden=false;document.body.classList.add('in-bag');
+  const b=slot(0);b.focus({preventScroll:true});note(b);draw(0);
  }
  function close(){
-  if(!open)return;open=false;padRow=0;$('bag').hidden=true;document.body.classList.remove('in-bag');save();redraw(0,true);
+  if(!open)return;unmenu();held=null;drag?.ghost?.remove();drag=null;open=false;padRow=0;$('bag').hidden=true;document.body.classList.remove('in-bag');save();redraw(0,true);
   if(direct)resume();else{sound.ui?.('back');last?.focus?.({preventScroll:true});}
  }
+ function back(){if(unmenu())return;if(held){const c=held.at;held=null;fill(c);return;}close();}
  // The next tile in a direction, by what the eye sees.
  function move(dx,dy){
   const all=list(),at=document.activeElement,a=all.includes(at)?at.getBoundingClientRect():null;if(!a){all[0].focus();return;}
@@ -139,7 +188,8 @@ const Bag=(()=>{
  function key(e){
   if(!open)return false;
   const go={ArrowDown:[0,1],ArrowUp:[0,-1],ArrowLeft:[-1,0],ArrowRight:[1,0],KeyS:[0,1],KeyW:[0,-1],KeyA:[-1,0],KeyD:[1,0]}[e.code];
-  if(['Escape','KeyP','KeyI','Tab'].includes(e.code)){e.preventDefault();close();}
+  if(e.code==='Escape'){e.preventDefault();back();}
+  else if(['KeyP','KeyI','Tab'].includes(e.code)){e.preventDefault();close();}
   else if(go){e.preventDefault();move(...go);}
   return true;
  }
@@ -150,7 +200,7 @@ const Bag=(()=>{
   const s=stage,r=v.renderer,W=innerWidth,H=innerHeight,a=$('bagFigure').getBoundingClientRect(),c=s.cam;
   s.figure.rotation.y=turn;pose(dt);
   // The whole figure fits the free space at the left, whatever the screen.
-  const tall=1.93,wide=1.2,span=max(tall*H/a.height,wide*H/a.width),d=span/(2*Math.tan(c.fov*Math.PI/360));
+  const tall=1.93,wide=1.2,span=max(tall*H/max(a.height,40),wide*H/max(a.width,40)),d=span/(2*Math.tan(c.fov*Math.PI/360));
   c.aspect=W/H;c.position.set(0,.93+d*.055,d);c.lookAt(0,.93,0);
   c.setViewOffset(W,H,W/2-(a.left+a.width/2),H/2-(a.top+a.height/2),W,H);
   r.render(s.scene,c);

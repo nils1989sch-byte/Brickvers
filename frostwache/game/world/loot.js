@@ -1,9 +1,8 @@
 'use strict';
 // Searching and building. Wrecks, cupboards, beds, shelves and bins hold four
 // materials; every search finds something. In the inventory they become
-// permanent upgrades: nothing wears out and nothing has to be managed.
-// Some wrecks have an alarm that draws the infected, and so does the
-// screamer (toss.js 'lure').
+// permanent upgrades. The backpack (pack.js) is small: what does not fit stays
+// where it was found. Some wrecks have an alarm that draws the infected.
 // Loot.init(county)  Loot.reset()        spots; sanitise the save
 // Loot.here()   what E would search now  Loot.begin(spot)  Loot.step(dt)
 // Loot.has(id)  is this upgrade built?   Loot.build(id)
@@ -17,7 +16,7 @@ const Loot=(()=>{
   tape:{name:'Klebeband',icon:svg('<ellipse cx="10.500" cy="12" rx="7" ry="8.200"/><ellipse cx="10.500" cy="12" rx="3" ry="3.600"/><path d="M10.500 20.200H21v-3.400h-5.400"/>')},
   tech:{name:'Elektronik',icon:svg('<rect x="6.500" y="6.500" width="11" height="11"/><path d="M10 10h4v4h-4zM9.500 6.500V3M14.500 6.500V3M9.500 21v-3.500M14.500 21v-3.500M6.500 9.500H3M6.500 14.500H3M21 9.500h-3.500M21 14.500h-3.500"/>')},
   chem:{name:'Chemikalien',icon:svg('<path d="M9.500 3h5M10.300 3v6.200L4.800 19a1.400 1.400 0 0 0 1.200 2h12a1.400 1.400 0 0 0 1.200-2l-5.500-9.800V3M7.300 15h9.400"/>')}};
- // What can be built. cost in materials; many: can be built again and again.
+ // What can be built. cost in materials; times: how often (else once).
  const PLANS=[
   {id:'silencer',name:'Schalldämpfer',text:'Gewehrschüsse hört nur, wer ganz nah steht',cost:{metal:5,tape:3}},
   {id:'drum',name:'Große Magazine',text:'Doppelt so viele Schuss in beiden Waffen',cost:{metal:8,tape:4,tech:1}},
@@ -26,7 +25,7 @@ const Loot=(()=>{
   {id:'blade',name:'Geschliffene Axt',text:'Härter, weiter und jeder Hieb trennt etwas ab',cost:{metal:5,chem:2}},
   {id:'vest',name:'Schutzweste',text:'Bisse tun nur noch halb so weh',cost:{metal:5,tape:6}},
   {id:'ram',name:'Rammbügel',text:'Dein Fahrzeug steckt viel mehr weg',cost:{metal:12,tech:2}},
-  {id:'lure',name:'3 Lockwecker',text:'Werfen, klingeln lassen, weglaufen',cost:{tape:1,tech:2},many:true}];
+  {id:'pack',name:'Größerer Rucksack',text:'Vier Fächer mehr, zweimal baubar',cost:{metal:2,tape:6},times:2}];
  // What a place holds: weights of the materials, how many pieces.
  const HOLDS={
   car:{metal:4,tape:2,tech:3,chem:2,n:[3,5]},kitchen:{metal:1,tape:2,tech:1,chem:4,n:[2,4]},
@@ -50,16 +49,16 @@ const Loot=(()=>{
   L.search=null;L.sounds.length=0;
   const m=player.mats&&typeof player.mats==='object'?player.mats:{};
   player.mats=Object.fromEntries(Object.keys(MATS).map(k=>[k,sane(m[k])]));
-  player.made=(Array.isArray(player.made)?player.made:[]).filter(id=>PLANS.some(p=>p.id===id&&!p.many));
+  player.made=(Array.isArray(player.made)?player.made:[]).filter(id=>PLANS.some(p=>p.id===id&&!p.times));
   const back=$('bagBack'),entry=$('pauseBag');
   if(back)back.onclick=L.close;if(entry){entry.onclick=L.show;entry.hidden=false;}
-  if(typeof Wear!=='undefined')Wear.reset();
+  Pack.reset();if(typeof Wear!=='undefined')Wear.apply();
   done=new Set((Array.isArray(player.looted)?player.looted:[]).filter(s=>typeof s==='string'));player.looted=[...done];
   for(const s of typeof Parked!=='undefined'?Parked.list:[])s.rang=false;
   if(lamps)lamps.visible=false;if(led)led.visible=false;
  }
  // drum and quick can also be found ready made (places.js gifts).
- function has(id){return !inHorde()&&!!(player?.made?.includes(id)||(id==='drum'||id==='quick')&&player?.gifts?.includes(id));}
+ function has(id){if(id==='pack')return (player?.rows|0)>=2;return !inHorde()&&!!(player?.made?.includes(id)||(id==='drum'||id==='quick')&&player?.gifts?.includes(id));}
  const bodyGap=s=>{const u=sin(s.yaw),w=cos(s.yaw),x=player.x-s.x,z=player.z-s.z,S=spec(s);return hypot(max(0,abs(x*u+z*w)-S.hl),max(0,abs(x*w-z*u)-S.hw));};
  function here(){
   if(driving||inHorde()||player.tower||player.hop||player.air||player.hp<=0)return null;
@@ -67,6 +66,10 @@ const Loot=(()=>{
   for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const o of cells.get(cell(player.x+i*10,player.z+j*10))||[]){
    if(done.has(o.id)||(o.home||null)!==room||o.prop?.down)continue;
    const g=hypot(max(0,abs(player.x-o.x)-o.w),max(0,abs(player.z-o.z)-o.d));if(g<gap){gap=g;best=o;}
+  }
+  for(const s of player.sacks){
+   if((s.home??null)!==Pack.place(room)||abs(county.standY(player.x,player.z)-s.y)>1.3)continue;
+   const g=dist(s,player)-.2;if(g<min(gap,.95)){gap=g;best={id:s.id,x:s.x,z:s.z,kind:'crate',name:'Beutel',sack:s};}
   }
   if(!room&&typeof Parked!=='undefined'&&(county.up==null||Climb.above()<2))for(const s of Parked.near(player.x,player.z,9)){
    if(s.blown||done.has(s.id)||hypot(s.vx,s.vz)>.3)continue;
@@ -96,8 +99,8 @@ const Loot=(()=>{
    if(n.car){n.x=n.car.x;n.z=n.car.z;if(n.car.blown)n.t=0;}
    if(n.t<=0){L.sounds.splice(i,1);continue;}
    if(n.beat<=0){
-    n.beat=n.car?.92:.62;const p=focus(),d=hypot(n.x-p.x,n.z-p.z),k=clamp(1.06-d/80);
-    if(k>0)sound.play(n.car?'alarm':'bell',clamp((n.x-p.x-n.z+p.z)/26,-.85,.85),(n.car?.55:.6)*k*k);
+    n.beat=.92;const p=focus(),d=hypot(n.x-p.x,n.z-p.z),k=clamp(1.06-d/80);
+    if(k>0)sound.play('alarm',clamp((n.x-p.x-n.z+p.z)/26,-.85,.85),.55*k*k);
    }
   }
  }
@@ -106,27 +109,31 @@ const Loot=(()=>{
   for(let i=0;i<n;i++){let r=random()*sum;for(const k of keys)if((r-=H[k])<0){out[k]=(out[k]||0)+1;break;}}
   return out;
  }
- const ready=p=>!(has(p.id)&&!p.many)&&Object.entries(p.cost).every(([k,n])=>player.mats[k]>=n);
+ const ready=p=>!has(p.id)&&Object.entries(p.cost).every(([k,n])=>player.mats[k]>=n);
  function finish(o){
   const H=HOLDS[o.kind]||HOLDS.crate,rich=o.car&&armed(o.car),before=PLANS.filter(ready).length;
-  const got=draws(o.kind,(H.n[0]+floor(random()*(H.n[1]-H.n[0]+1)))*(rich?2:1)),text=[];let news=false;
-  for(const [k,n] of Object.entries(got)){player.mats[k]=min(999,player.mats[k]+n);text.push('+'+n+' '+MATS[k].name);}
-  if(typeof Toss!=='undefined'&&random()<(rich?.6:.14)){const k=random()<.5?'frag':'molotov';if(player[k]<Toss.KINDS[k].max){Toss.give(k,1);text.push('+1 '+Toss.KINDS[k].name);}}
-  // Clothes lie in cupboards and beds, now and then in a car.
-  if(typeof Wear!=='undefined'&&random()<({cloth:.34,crate:.25}[o.kind]||(rich?.6:o.car?.09:0))){const w=Wear.find();if(w){text.unshift(w.name);news=true;}}
-  done.add(o.id);player.looted.push(o.id);
-  sound.play('pickup');pad.rumble?.(.25,70);
-  const fresh=PLANS.filter(ready);
-  say(text.join(' · ')+(fresh.length>before?' — '+fresh[fresh.length-1].name+' herstellbar ('+(pad.active?'R3':isPhone?.()?'Pause › Inventar':'I')+')':''),fresh.length>before||news?5:2.6);
+  // What was left behind last time, else something new.
+  const again=o.sack?.items||player.left[o.id],got=again||draws(o.kind,(H.n[0]+floor(random()*(H.n[1]-H.n[0]+1)))*(rich?2:1)),text=[],rest={};
+  if(!again&&random()<(rich?.6:.14))got[random()<.5?'frag':'molotov']=1;
+  for(const [k,n] of Object.entries(got)){const over=Pack.add(k,n);if(n>over)text.push('+'+(n-over)+' '+Pack.KINDS[k].name);if(over)rest[k]=over;}
+  const left=Object.values(rest).reduce((a,n)=>a+n,0);
+  if(o.sack){o.sack.items=rest;if(!left)player.sacks=player.sacks.filter(q=>q!==o.sack);}
+  else if(left)player.left[o.id]=rest;
+  else{delete player.left[o.id];done.add(o.id);player.looted.push(o.id);}
+  if(text.length){sound.play('pickup');pad.rumble?.(.25,70);}else sound.play('empty',0,.5);
+  const fresh=PLANS.filter(ready),key=pad.active?'R3':isPhone?.()?'Pause › Inventar':'I';
+  if(left)text.push('Rucksack voll, '+left+' '+(left===1?'bleibt':'bleiben')+' liegen ('+key+')');
+  const news=fresh.length>before&&!left;
+  say(text.join(' · ')+(news?' — '+fresh[fresh.length-1].name+' herstellbar ('+key+')':''),left||news?5:2.6);
   save();
  }
  function build(id){
   const p=PLANS.find(q=>q.id===id);if(!p||!ready(p))return false;
-  for(const [k,n] of Object.entries(p.cost))player.mats[k]-=n;
-  if(p.many)Toss.give('lure',3);
+  for(const [k,n] of Object.entries(p.cost))Pack.take(k,n);
+  if(id==='pack')player.rows=(player.rows|0)+1;
   else if(id==='drum'||id==='quick'){player.gifts.push(id);player.mag=magSize();player.spare=magSize(otherGun());player.reload=0;}
   else player.made.push(id);
-  sound.play('reload',0,.7);save();return true;
+  Wear.apply();sound.play('reload',0,.7);save();return true;
  }
  // ── Noise ──
  function ring(x,z,r,t,near=1.6,car=null){L.sounds.push({x,z,r,t,near,car,beat:0});}
@@ -146,7 +153,8 @@ const Loot=(()=>{
  }
  // Hazard lights of a screaming car, and the small red diode that gives an
  // armed one away from close by.
- function draw(dt){
+function draw(dt){
+  Pack.draw();
   if(!v?.scene||typeof Parked==='undefined')return;
   if(!lamps){
    const geo=new T.BoxGeometry(.2,.11,.07),mat=new T.MeshBasicMaterial({color:new T.Color(5,1.7,.12),toneMapped:false});

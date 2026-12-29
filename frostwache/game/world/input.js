@@ -99,7 +99,8 @@ function pollController(dt,now){
   return;
  }
  const tune=typeof Settings!=='undefined'&&Settings.open,bag=typeof Loot!=='undefined'&&Loot.open;
- if(bag&&(pad.hit(1)||pad.hit(9)||pad.hit(11))){Loot.close();return;}
+ if(bag&&pad.hit(1)){Bag.back();return;}
+ if(bag&&(pad.hit(9)||pad.hit(11))){Loot.close();return;}
  if(tune&&(pad.hit(1)||pad.hit(9))){Settings.close();return;}
  if(!tune&&mode!=='menu'&&(pad.hit(1)||pad.hit(9))||mode==='map'&&(pad.hit(17)||pad.hit(8))){resume();return;}
  if(mode==='map'){controllerMap(dt);return;}

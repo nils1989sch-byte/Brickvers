@@ -57,7 +57,7 @@ function grassMaterial(base,{elapsed,focusPos,autoPos,packMap,packOrigin}){
     float foot=1.-smoothstep(.21,.98,dp);
     float wheel=1.-smoothstep(.88,1.63,dt);
     vec2 uvMark=(p-packOrigin+.03125)/48.;
-    float laidDown=texture2D(packMap,uvMark).b*(1.-smoothstep(.405,.495,max(abs(uvMark.x-.5),abs(uvMark.y-.5))));
+    float laidDown=texture2D(packMap,(p+.03125)/48.).b*(1.-smoothstep(.405,.495,max(abs(uvMark.x-.5),abs(uvMark.y-.5))));
     float pressure=max(max(foot*.67,wheel),laidDown);
     vec2 force=push*(foot*.58/max(.15,dp))+truck*(wheel*.45/max(.31,dt));
     force+=vec2(.177,.112)*gust*(1.-pressure);
@@ -805,7 +805,7 @@ class County{
    seed=(Math.imul(cx/3,2371743)^Math.imul(cz/3,4712111))>>>0;
    const field=abs(cz)>58||abs(cx)>96;
    let density=field?(1.5+sin(cx*.26+cz*.17)*.72+sin(cz*.44)*.42):.36;
-   for(let k=0;k<density*(this.low?.86:1.55);k++){
+   for(let k=0;k<density*(this.low?typeof v!=='undefined'&&v?.lean?.45:.86:1.55);k++){
     const a=cx+range(0,3),b=cz+range(0,3);
     if(roadDist(a,b)<5.55||seaDist(a,b)<9||bank(a,b)<.06||!this.valid(a,b,.12))continue;
     if(this.roomAt(a,b)||this.porchAt(a,b))continue;

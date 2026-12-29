@@ -251,7 +251,7 @@ class GameAudio {
     const tau = Math.PI * 2, rand = () => Math.random() * 2 - 1;
     const seconds = {
       wind1: 6.7, wind2: 8.3, distant: 19.8,
-      shoot: 0.87, hush: 0.3, alarm: 0.9, bell: 0.58, shotgun: 1.25, empty: 0.13, reload: 1.4, step: 0.3, floor: 0.36, door: 0.94, growl: 1.24,
+      shoot: 0.87, hush: 0.3, alarm: 0.9, shotgun: 1.25, empty: 0.13, reload: 1.4, step: 0.3, floor: 0.36, door: 0.94, growl: 1.24,
       hit: 0.32, swing: 0.4, chop: 0.5, hurt: 0.6, dodge: 0.56, pickup: 0.39,
       glass: 0.7, ignite: 0.9, toss: 0.3, pin: 0.22, burn: 3.1, ice: 1.9, blast: 2.3, wave: 1.16, win: 1.65, loss: 2.4
     }[name];
@@ -486,10 +486,6 @@ class GameAudio {
         for (const [at, len] of [[0, 0.42]])
           for (const [f, p] of [[415, 0.17], [523, 0.15]])
             for (const [h, k] of [[1, 1], [2, 0.55], [3, 0.5], [4, 0.25], [5, 0.22]]) thump(at, len, f * h, f * h * 0.997, p * k, 0.5);
-        break;
-      case 'bell':
-        for (let i = 0; i < 9; i++)
-          for (const [f, p] of [[2230, 0.1], [2890, 0.08], [4120, 0.04]]) thump(i * 0.058, 0.09, f, f, p * (i % 2 ? 1 : 0.8), 3);
         break;
       case 'pin':
         thump(0, 0.05, 3400, 3300, 0.2);

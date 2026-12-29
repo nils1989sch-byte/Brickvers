@@ -11,7 +11,7 @@ for(const n of ['roads','terrain','actors','materials','flora','props','houses',
  vm.runInContext(fs.readFileSync(require.resolve('../game/world/'+n+'.js'),'utf8').replace(/boot\(\);\s*$/,''),context,{filename:n+'.js'});
 vm.runInContext(`
 const dt=1/60;
-v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene:new T.Scene(),spray(){},paint(){},torch:new T.PointLight(),snow:{tiles:new Map(),data:[],tex:{},stamp(){}}};
+v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene:new T.Scene(),spray(){},paint(){},torch:new T.PointLight(),snow:{clear(){},stamp(){}}};
 county=new County(v.scene,false);reset();
 for(const e of enemies)v.scene.remove(e.m);enemies=[];spawnTimer=1e9;mode='play';
 const place=(x,z,yaw=0)=>{Climb.off();Object.assign(player,{x,z,yaw,heading:yaw,vx:0,vz:0,tower:false,hp:100,inv:0,dash:0,rest:0});driving=false;};

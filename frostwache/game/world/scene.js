@@ -364,7 +364,7 @@ class Vista{
  }
  paint(p,car,dt,time,driving=false,snap=false,ready=null){
   const x=p.x,z=p.z,y=this.county.standY(x,z);
-  this.land.update(x,z,time);this.county.stream(x,z,this.land.uniforms);
+  this.land.update(x,z,time);this.frames=(this.frames||0)+1;if(!this.low||this.frames%2)this.snow.flush(this.renderer);this.county.stream(x,z,this.land.uniforms);
   this.county.reveal(x,z,driving);
   const room=this.county.openHouse;
   this.land.contacts.update(this.county,x,z);
@@ -393,6 +393,8 @@ class Vista{
   }
   // Keep the light 69 m out along the ray as before; the shadow camera spans 1..135 m.
   this.sun.position.copy(anchor).addScaledVector(dir,69.4);
+  // Phones take turns: the shadow map of the sky in one frame, a lamp's in the next.
+  if(this.low&&!snap)this.sun.shadow.autoUpdate=!this.sun.shadow.map||this.frames%2===0;else this.sun.shadow.autoUpdate=true;
   // Orthographic ISO: equal foreshortening on X, Y, Z. Only the scale can change.
   const c=this.camera,k=snap?1:1-Math.exp(-dt*11);
   const desired=(innerWidth<innerHeight?25.5:19.5)*this.zoom*(driving?1.19:room&&!room.hall?.69:room?.86:1)*(this.county.perch?1.75:this.county.up!=null&&!this.county.upRoom&&y-ground(x,z)>3?1.18:1);
@@ -426,7 +428,7 @@ class Vista{
   if(room){this.cutaway.set(room.x,room.floor,room.z,1).applyMatrix4(c.matrixWorldInverse);this.cutaway.w=roomCode(room);}
   else this.cutaway.w=0;
   this.fill.position.set(x,y+2.4,z+.62);this.fill.intensity=(driving?.12:room?.96:.59)*Math.max(Daycycle.exposure,.35);
-  this.localLights.update(x,z,this.hero,!!this.lampOn,dt,driving);
+  this.localLights.update(x,z,this.hero,!!this.lampOn,dt,driving,this.frames);
   Materials.frame(dt,time,this,x,z);
   // Warning lights of the staged scenes: phase 0 and .5 alternate, 2 stays on.
   for(const [m,p] of this.county.blinkers||[])m.visible=p>1||(time*1.7+p)%1<.5;

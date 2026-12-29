@@ -258,14 +258,15 @@ function district(x,z){
 // R = rut, G = raised rim, B = compression, A = polished ice.
 class Snowpack{
  constructor(){
-  this.tiles=new Map();this.data=new Uint8Array(768*768*4);
-  this.tex=new T.DataTexture(this.data,768,768,T.RGBAFormat);
+  this.tiles=new Map();this.slots=[];this.dirty=new Set();this.filled=new Set();this.turn=0;
+  this.tex=new T.DataTexture(new Uint8Array(768*768*4),768,768,T.RGBAFormat);this.tex.wrapS=this.tex.wrapT=T.RepeatWrapping;
   // Mip levels give the vertex shader a cheap wide footprint to slope the
   // walls of deep ruts (see packSoft in the terrain shader).
   this.tex.magFilter=T.LinearFilter;this.tex.minFilter=T.LinearMipmapLinearFilter;this.tex.generateMipmaps=true;
   this.origin=new T.Vector2(-24,-24);this.tex.needsUpdate=true;
-  this.time=0;this.next=0;
+  this.time=0;
  }
+ static blank=new Uint8Array(128*128*4);
  key(x,z){return (x+500)*4096+z+500}
  // Fresh powder fills exposed ruts faster than it covers packed, glazed bases.
  // Apply elapsed time when a tile comes back into range, including long drives.
@@ -286,21 +287,39 @@ class Snowpack{
   }
   return true;
  }
+ // The picture wraps around: a tile always lies at its number modulo six, so
+ // walking on replaces only the tiles that enter the 48 m window.
  follow(x,z,time){
   this.time=time;
   const u=floor((x+4)/8)-3,v=floor((z+4)/8)-3;
-  const moved=u*8!==this.origin.x||v*8!==this.origin.y;
-  if(!moved&&time<this.next)return;
-  this.next=time+.95;
-  if(moved){this.origin.set(u*8,v*8);this.data.fill(0);}
-  let dirty=moved;
-  for(let i=0;i<6;i++)for(let j=0;j<6;j++){
-   const tile=this.tiles.get(this.key(i+u,j+v));if(!tile)continue;
-   if(!this.drift(tile)&&!moved)continue;
-   for(let r=0;r<128;r++)this.data.set(tile.data.subarray(r*512,r*512+512),((128*j+r)*768+i*128)*4);
-   dirty=true;
+  if(u*8!==this.origin.x||v*8!==this.origin.y||!this.slots.length){
+   this.origin.set(u*8,v*8);
+   for(let i=0;i<6;i++)for(let j=0;j<6;j++){
+    const id=this.key(i+u,j+v),n=this.slot(i+u,j+v),had=this.slots[n],tile=this.tiles.get(id);
+    if(had===id)continue;
+    this.slots[n]=id;if(tile)this.drift(tile);
+    if(tile||this.filled.has(n))this.dirty.add(n);
+   }
   }
-  if(dirty)this.tex.needsUpdate=true;
+  // Fresh snow settles on one tile after the other.
+  this.turn=(this.turn+1)%36;
+  const tile=this.tiles.get(this.slots[this.turn]);
+  if(tile&&this.drift(tile))this.dirty.add(this.turn);
+ }
+ slot(u,v){return ((v%6)+6)%6*6+((u%6)+6)%6;}
+ clear(){this.tiles.clear();this.slots.length=0;this.time=0;for(const n of this.filled)this.dirty.add(n);}
+ // Sends changed tiles to the graphics card, 64 KB each, never the whole map:
+ // sending all 2.4 MB for every footprint brought phones to a standstill.
+ flush(renderer){
+  if(!this.dirty.size)return;
+  const tex=this.tex;if(!this.sent){renderer.initTexture(tex);this.sent=true;}
+  let left=this.dirty.size;
+  for(const n of this.dirty){
+   const tile=this.tiles.get(this.slots[n]);tile?this.filled.add(n):this.filled.delete(n);
+   tex.generateMipmaps=--left===0;
+   renderer.copyTextureToTexture({x:n%6*128,y:floor(n/6)*128},{isDataTexture:true,image:{width:128,height:128,data:tile?tile.data:Snowpack.blank}},tex);
+  }
+  tex.generateMipmaps=true;this.dirty.clear();
  }
  // Tile texel for a 1/16 m grid index, created on demand.
  cell(bx,bz){
@@ -312,24 +331,21 @@ class Snowpack{
   }
   return tile.data;
  }
- mirror(bx,bz,a,k){
-  const ax=bx-this.origin.x*16,az=bz-this.origin.y*16;
-  if(ax<0||az<0||ax>=768||az>=768)return false;
-  const t=(az*768+ax)*4;
-  this.data[t]=a[k];this.data[t+1]=a[k+1];this.data[t+2]=a[k+2];this.data[t+3]=a[k+3];
-  return true;
+ // Marks the tile of a changed texel when it is in the picture.
+ mark(bx,bz){
+  const u=bx>>7,v=bz>>7,n=this.slot(u,v);
+  if(this.slots[n]===this.key(u,v))this.dirty.add(n);
  }
  // Fire and explosions: a bowl melted into the snow, wet and packed.
  scorch(x,z,r){
   if(bridge(x,z)||seaDist(x,z)<13||bank(x,z)<.06)return;
-  const ix=Math.round(x*16),iz=Math.round(z*16),n=Math.ceil(r*16);let dirty=false;
+  const ix=Math.round(x*16),iz=Math.round(z*16),n=Math.ceil(r*16);
   for(let j=-n;j<=n;j++)for(let i=-n;i<=n;i++){
    const d=hypot(i,j)/n;if(d>1)continue;
    const bx=ix+i,bz=iz+j,a=this.cell(bx,bz),k=((bz&127)*128+(bx&127))*4,f=1-smooth(.45,1,d+.09*sin(bx*.9)*cos(bz*.7));
    a[k]=max(a[k],238*f);a[k+1]*=1-f;a[k+2]=max(a[k+2],225*f);a[k+3]=max(a[k+3],235*f);
-   if(this.mirror(bx,bz,a,k))dirty=true;
+   this.mark(bx,bz);
   }
-  if(dirty)this.tex.needsUpdate=true;
  }
  stamp(x,z,yaw,tire=false){
   if(bridge(x,z)||seaDist(x,z)<13||bank(x,z)<.06)return;
@@ -339,8 +355,7 @@ class Snowpack{
   const deep=smooth(.2,.6,this.cover(x,z));
   const c=cos(yaw),s=sin(yaw),w=tire?.17*(1+.5*deep):.104*(1+deep),h=tire?.215:.187*(1+1.5*deep);
   const ix=Math.round(x*16),iz=Math.round(z*16),size=Math.ceil(26*max(w,h));
-  let dirty=false;
-  if(tire)dirty=this.belly(x,z,yaw);
+  if(tire)this.belly(x,z,yaw);
   for(let j=-size;j<=size;j++)for(let i=-size;i<=size;i++){
    const lateral=(ix+i)/16-x,forward=(iz+j)/16-z;
    const u=(c*lateral-s*forward)/w,v=(s*lateral+c*forward)/h;
@@ -359,9 +374,8 @@ class Snowpack{
    a[k+1]=max(a[k+1],(tire?166:110)*edge*(1-comp))*(1-pressure);
    a[k+2]=min(255,max(a[k+2],pressure*(tire?183:131*(1-.45*deep)))+pressure*(tire?8:17));
    a[k+3]=min(255,a[k+3]+(tire?32:10)*pressure*smooth(.44,.9,comp));
-   if(this.mirror(bx,bz,a,k))dirty=true;
+   this.mark(bx,bz);
   }
-  if(dirty)this.tex.needsUpdate=true;
  }
  // The four wheels stamp in pairs across each axle. When two arrive with the
  // same yaw an axle width apart, the chassis scrapes drifts down to its
@@ -369,12 +383,11 @@ class Snowpack{
  belly(x,z,yaw){
   const last=this.lastTyre;
   this.lastTyre={x,z,yaw};
-  if(!last||last.yaw!==yaw||abs(hypot(x-last.x,z-last.z)-1.78)>.2)return false;
+  if(!last||last.yaw!==yaw||abs(hypot(x-last.x,z-last.z)-1.78)>.2)return;
   this.lastTyre=null;
   const cx=(x+last.x)/2,cz=(z+last.z)/2;
-  if(this.cover(cx,cz)<.27)return false;
+  if(this.cover(cx,cz)<.27)return;
   const c=cos(yaw),s=sin(yaw),ix=Math.round(cx*16),iz=Math.round(cz*16);
-  let dirty=false;
   for(let j=-18;j<=18;j++)for(let i=-18;i<=18;i++){
    const bx=ix+i,bz=iz+j,lateral=bx/16-cx,forward=bz/16-cz;
    const u=abs(c*lateral-s*forward),v=abs(s*lateral+c*forward);
@@ -385,9 +398,8 @@ class Snowpack{
    const want=min(255,excess/Snowpack.scale(excess+keep)*255*(1-smooth(.3,.42,v)*.5));
    if(want<=a[k])continue;
    a[k]=want;a[k+2]=max(a[k+2],70);
-   if(this.mirror(bx,bz,a,k))dirty=true;
+   this.mark(bx,bz);
   }
-  return dirty;
  }
  // Raw rut state at a point, nearest texel, 0..1 per channel.
  state(x,z){
@@ -493,6 +505,9 @@ class ContactField{
  update(county,x,z){
   const count=county.items.reduce((v,m)=>v+Number(m.collected),0);
   if(this.last===county.last&&count===this.collected)return;
+  // Phones: the field reaches well past the picture, half as often is enough.
+  if(county.low&&this.at&&count===this.collected&&county.last.w<this.at.w+1.5&&county.last.h<this.at.h+1.5&&hypot(x-this.at.x,z-this.at.z)<5.5)return;
+  this.at={x,z,w:county.last.w,h:county.last.h};
   this.last=county.last;this.collected=count;this.ready=true;
   this.bytes.fill(0);this.origin.set(Math.round(x)-40,Math.round(z)-40);
   for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
@@ -572,7 +587,7 @@ function makeTerrain(scene,snow,low){
 ${Roads.glsl}
  vec4 packState(vec2 p){
   vec2 q=(p-packOrigin+.03125)/48.;
-  return texture2D(packMap,q)*(1.-smoothstep(.405,.495,max(abs(q.x-.5),abs(q.y-.5))));
+  return texture2D(packMap,(p+.03125)/48.)*(1.-smoothstep(.405,.495,max(abs(q.x-.5),abs(q.y-.5))));
  }
   `;
  const snowGLSL=`
@@ -584,7 +599,7 @@ ${Roads.glsl}
  // Rut state averaged over ~25 cm (mip level 2).
  vec4 packSoft(vec2 p){
   vec2 q=(p-packOrigin+.03125)/48.;
-  return textureLod(packMap,q,2.)*(1.-smoothstep(.405,.495,max(abs(q.x-.5),abs(q.y-.5))));
+  return textureLod(packMap,(p+.03125)/48.,2.)*(1.-smoothstep(.405,.495,max(abs(q.x-.5),abs(q.y-.5))));
  }
  vec4 contactState(vec2 p){
   vec2 c=(p-contactOrigin)/80.;
@@ -942,13 +957,17 @@ ${Roads.glsl}
   }
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(indices);
-  // Triangles by tile, so view() can send only those near the picture.
-  const tile=size>40?8:size>12?4:2,m=Math.ceil(size*2/tile),bins=Array.from({length:m*m},()=>[]);
+  // Triangles sorted from the top of the picture to the bottom, so view() can
+  // draw one stretch of them. The index itself never changes: sending it again
+  // costs phones far more than the triangles it saves.
+  const rows=new Map();
   for(let k=0;k<indices.length;k+=3){
-   let a=0,b=0;for(let q=0;q<3;q++){a+=pos[indices[k+q]*3];b+=pos[indices[k+q]*3+2];}
-   bins[min(m-1,floor((a/3+size)/tile))+m*min(m-1,floor((b/3+size)/tile))].push(indices[k],indices[k+1],indices[k+2]);
+   let a=0;for(let q=0;q<3;q++)a+=pos[indices[k+q]*3]+pos[indices[k+q]*3+2];
+   const r=floor(a/3);if(!rows.has(r))rows.set(r,[]);rows.get(r).push(indices[k],indices[k+1],indices[k+2]);
   }
-  tiles.push({geo,bins:bins.flatMap((b,k)=>b.length?[{x:(k%m+.5)*tile-size,z:(floor(k/m)+.5)*tile-size,list:Uint32Array.from(b)}]:[]),r:tile*.75});
+  const order=[...rows.keys()].sort((a,b)=>a-b),sorted=new Uint32Array(indices.length),starts=[];let at=0;
+  for(const r of order){starts.push(at);sorted.set(rows.get(r),at);at+=rows.get(r).length;}
+  geo.setIndex(new T.BufferAttribute(sorted,1));tiles.push({geo,order,starts});
   const normals=new Float32Array(pos.length);for(let i=1;i<pos.length;i+=3)normals[i]=1;geo.setAttribute('normal',new T.BufferAttribute(normals,3));
   const snowNoise=new T.Mesh(geo,mat);snowNoise.receiveShadow=true;snowNoise.frustumCulled=false;snowNoise.renderOrder=1;/* drawn after what covers it: hidden ground is never shaded */scene.add(snowNoise);patches.push(snowNoise);
  }
@@ -958,19 +977,15 @@ ${Roads.glsl}
  // in their own coordinates the picture hardly moves: the index is rebuilt only
  // when the zoom or the offset of the camera changes. dx,dy,dz: middle of the
  // picture relative to the player's spot on the ground; w,h: half its size.
- let seen=null;
+
  function view(dx,dy,dz,w,h){
-  if(seen&&!view.all&&abs(dx-seen.dx)<2&&abs(dy-seen.dy)<2&&abs(dz-seen.dz)<2&&w<seen.w&&w>seen.w*.84&&h<seen.h&&h>seen.h*.84)return;
-  seen={dx,dy,dz,w:w*1.06,h:h*1.06};view.sent=0;
-  for(const {geo,bins,r} of tiles){
-   // 9 m: offset 3.5, slopes, step of the grid; tiles near the rim of the world count too.
-   const M=r+6,N=r+3.2,out=geo.index.array;let n=0;
-   for(const b of bins){
-    const a=b.x-dx,c=b.z-dz;
-    if(!view.all&&(abs(a-c)*.7071>seen.w+N||abs(a+c+2*dy)*.40825>seen.h+M))continue;
-    out.set(b.list,n);n+=b.list.length;
-   }
-   geo.setDrawRange(0,n);geo.index.needsUpdate=true;view.sent+=n/3;
+  // 8 m: offset 3.5, slopes and the step of the grid.
+  const mid=dx+dz-2*dy,far=(h*1.05+8)/.40825;view.sent=0;
+  for(const {geo,order,starts} of tiles){
+   let a=0,b=order.length;
+   if(!view.all){while(a<b&&order[a]<mid-far)a++;while(b>a&&order[b-1]>mid+far)b--;}
+   const from=starts[a]??0,to=b<order.length?starts[b]:geo.index.count;
+   geo.setDrawRange(from,max(0,to-from));view.sent+=max(0,to-from)/3;
   }
  }
  return {uniforms,contacts,view,update(x,z,clock){

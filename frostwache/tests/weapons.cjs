@@ -9,7 +9,7 @@ g.location={search:''};g.window=g;const context=vm.createContext(g);
 for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','fx','blaze','toss','parked','horde','gore','lake','climb','swarm','play'])
  vm.runInContext(fs.readFileSync(require.resolve('../game/world/'+n+'.js'),'utf8').replace(/boot\(\);\s*$/,''),context,{filename:n+'.js'});
 vm.runInContext(`
-v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene:new T.Scene(),spray(){},paint(){},torch:new T.PointLight(),snow:{tiles:new Map(),data:[],tex:{},stamp(){}}};
+v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene:new T.Scene(),spray(){},paint(){},torch:new T.PointLight(),snow:{clear(){},stamp(){}}};
 county=new County(v.scene,false);redraw=()=>{};reset();
 assert.equal(player.weapon,'rifle');mode='play';
 // Open ground: a spot with free lines in every direction.

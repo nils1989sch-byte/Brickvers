@@ -6,9 +6,8 @@
 const Toss=(()=>{
  const KINDS={
   frag:{name:'Granate',many:'Granaten',give:3,max:12,scale:2.5},
-  molotov:{name:'Molotow',many:'Molotows',give:2,max:12,scale:1.75},
-  lure:{name:'Lockwecker',many:'Lockwecker',give:3,max:12,scale:1}}; // built in the inventory (loot.js)
- const G=13.5,REACH=23,BACK=240;
+  molotov:{name:'Molotow',many:'Molotows',give:2,max:12,scale:1.75}};
+ let full=-9;const G=13.5,REACH=23,BACK=240;
  const S={KINDS,aiming:false,flying:[],caches:[],init,reset,press,lift,cancel,pick,step,draw,throwAt,goal,give,model};
  let boxes=[],arc=null,ring=null,since=0,models={};
  const other=k=>Object.keys(KINDS).find(q=>q!==k&&player[q]>0)||k;
@@ -39,17 +38,11 @@ const Toss=(()=>{
  function model(kind){
   if(typeof Autos!=='undefined'&&Autos.on&&Autos.D[kind])return Autos.solo(kind);
   const g=new T.Group();
-  if(kind==='lure'){
-   // Alarm clock with two bells on a taped battery.
-   piece(g,0,.1,0,.2,.2,.1,0xb8322a);piece(g,0,.1,.055,.15,.15,.01,0xf0ead8);piece(g,0,.1,.062,.012,.06,.006,0x1a1a1a);
-   for(const s of [-1,1])piece(g,s*.065,.235,0,.075,.06,.075,0xc9a54a);piece(g,0,.02,-.09,.17,.09,.08,0x2c3138);piece(g,0,.27,0,.02,.05,.02,0x3a3a3a);
-   return g;
-  }
   if(kind==='frag')piece(g,0,.05,0,.07,.1,.07,0x4c5a3a);else{piece(g,0,.1,0,.08,.2,.08,0x5a7a4a);piece(g,0,.24,0,.03,.1,.03,0xd8c8a0);}
   return g;
  }
- function give(kind,n=KINDS[kind].give){player[kind]=min(KINDS[kind].max,player[kind]+n);if(!player[player.toss])player.toss=kind;}
- function pick(kind){player.toss=kind;sound.play('empty',0,.3);say(player[kind]?KINDS[kind].name+' · '+(pad.active?'L2':'G')+' werfen':'Keine '+KINDS[kind].many+(kind==='lure'?' · Bau welche im Inventar':' · Such nach den Munitionskisten'));}
+ function give(kind,n=KINDS[kind].give){n=min(n,KINDS[kind].max-player[kind],typeof Pack!=='undefined'?Pack.room(kind):n);player[kind]+=max(0,n);if(typeof Pack!=='undefined')Pack.sync();if(!player[player.toss])player.toss=kind;}
+ function pick(kind){player.toss=kind;sound.play('empty',0,.3);say(player[kind]?KINDS[kind].name+' · '+(pad.active?'L2':'G')+' werfen':'Keine '+KINDS[kind].many+' · Such nach den Munitionskisten');}
  function press(){
   if(!ready()||S.aiming||player.dash>0||!begin())return;
   if(!player[player.toss]&&player[other(player.toss)])player.toss=other(player.toss);
@@ -90,8 +83,8 @@ const Toss=(()=>{
  }
  function throwAt(to,kind=player.toss){
   if(!player[kind])return null;
-  player[kind]--;action=played;const L=launch(to),obj=model(kind);obj.scale?.setScalar(1.55);v.scene.add(obj);
-  const f={kind,obj,x:L.x,y:L.y,z:L.z,vx:L.vx,vy:L.vy,vz:L.vz,age:0,fuse:kind==='frag'?max(1.35,L.t+.55):kind==='lure'?13:9,sx:0,sw:9,rest:false};
+  player[kind]--;if(typeof Pack!=='undefined')Pack.sync();action=played;const L=launch(to),obj=model(kind);obj.scale?.setScalar(1.55);v.scene.add(obj);
+  const f={kind,obj,x:L.x,y:L.y,z:L.z,vx:L.vx,vy:L.vy,vz:L.vz,age:0,fuse:kind==='frag'?max(1.35,L.t+.55):9,sx:0,sw:9,rest:false};
   S.flying.push(f);player.cool=max(player.cool,.28);sound.play('toss',0,.7);pad.rumble?.(.25,80);
   if(!player[kind]&&player[other(kind)])player.toss=other(kind);
   return f;
@@ -132,21 +125,17 @@ const Toss=(()=>{
     // The rag burns ahead of the bottle's tail.
     if(Math.random()<dt*46)Fx.emit('flame',f.x,f.y+.12,f.z,-f.vx*.06,.5,-f.vz*.06,.26,0,.28);
     if(Math.random()<dt*14)Fx.emit('ember',f.x,f.y+.1,f.z,0,.4,0,.05);
-   }else if(f.kind==='lure'){
-    if(f.rung==null&&f.vy===0&&f.y<=lieAt(f)+.05){f.rung=true;f.obj.rotation?.set(0,0,0);if(typeof Loot!=='undefined')Loot.ring(f.x,f.z,42,11);}
-    if(f.rung)f.obj.position?.set(f.x+sin(f.age*70)*.018,f.y,f.z);
-    if(f.age>f.fuse){Shards.burst(f.x,f.y+.1,f.z,0,0,6);v.scene.remove(f.obj);S.flying.splice(i,1);continue;}
    }else if(f.age>f.fuse){v.scene.remove(f.obj);S.flying.splice(i,1);Blaze.blast(f.x,f.y+.25,f.z);continue;}
-   if(f.age>9&&f.kind!=='lure'){v.scene.remove(f.obj);S.flying.splice(i,1);}
+   if(f.age>9){v.scene.remove(f.obj);S.flying.splice(i,1);}
   }
   if(driving||player.tower)return;
   for(const c of S.caches){
    if(c.back>played||abs(c.x-player.x)>1.5||abs(c.z-player.z)>1.5||c.home&&indoors()!==c.home||abs(county.standY(player.x,player.z)-c.y)>1.3||player[c.kind]>=KINDS[c.kind].max)continue;
+   if(typeof Pack!=='undefined'&&!Pack.room(c.kind)){if(clock-full>6)say('Rucksack voll',1.6);full=clock;continue;}
    c.back=played+BACK;give(c.kind);const K=KINDS[c.kind];
    say('+'+K.give+' '+K.many+' · '+(pad.active?'L2':isPhone?.()?'Wurfknopf':'G')+' halten zum Zielen',3);sound.play('pickup');pad.rumble?.(.3,80);save();
   }
  }
- const lieAt=f=>{const t=county.topAt?.(f.x,f.z);return max(t&&t.y<f.y+.55?t.y:-99,county.walkY(f.x,f.z))+.04;};
  function smash(f){
   v.scene.remove(f.obj);sound.play('glass',0,.9);Shards.burst(f.x,f.y+.2,f.z,f.vx*.2,f.vz*.2,9,'glass');
   Blaze.ignite(f.x,f.y,f.z);

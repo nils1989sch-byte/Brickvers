@@ -8,7 +8,7 @@
 // Limbs.fling(who,key,x,y,z,yaw,size,dx,dz,force)   a part alone (swarm.js)
 // Limbs.step(dt)  Limbs.pose(e)  Limbs.fade(e,k)  Limbs.clear()  Limbs.on
 const Limbs=(()=>{
- const T=THREE,MAX=36,LIFE=40;
+ const T=THREE,MAX=36,LIFE=12;
  // Bones of zombie.js; A is the side of -x. r: thickness of the stump.
  const PART={head:{b:[2],r:.068},armA:{b:[3,5],r:.066},armB:{b:[4,6],r:.066},foreA:{b:[5],r:.046},foreB:{b:[6],r:.046},
   legA:{b:[7,9],r:.092},legB:{b:[8,10],r:.092},shinA:{b:[9],r:.064},shinB:{b:[10],r:.064}};

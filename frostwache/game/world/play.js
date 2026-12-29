@@ -74,7 +74,7 @@ function reset(load=false){
  county.restorePosts();
  driving=false;target=null;clock=played=wheel=notice=flash=hit=stashTimer=radarTimer=gridTimer=action=0;spawnTimer=3;lastStop=-9;
  Horde.reset();if(typeof Lake!=='undefined')Lake.clear();
- if(!load){v.snow.tiles.clear();v.snow.data.fill(0);v.snow.time=v.snow.next=0;v.snow.tex.needsUpdate=true;}
+ if(!load){v.snow.clear();}
  for(let d of county.items)d.collected=false;
  if(load)try{
   const data=JSON.parse(localStorage.getItem('frostwache.maine.1'));
@@ -1637,11 +1637,11 @@ function bind(){
   if(code==='KeyR'&&(mode==='play'||mode==='ready')){if(begin())reload();return;}
   if(typeof Wheel!=='undefined'){
    if(code==='KeyX'&&(mode==='play'||mode==='ready')){Wheel.press();return;}
-   if(Wheel.open&&['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6'].includes(code))Wheel.close();
+   if(Wheel.open&&['Digit1','Digit2','Digit3','Digit4','Digit5'].includes(code))Wheel.close();
   }
    if(typeof Toss!=='undefined'){
    if(code==='KeyG'){if(mode==='play'||mode==='ready')Toss.press();return;}
-   {const kind={Digit3:'frag',Digit4:'molotov',Digit6:'lure'}[code];if(kind){if((mode==='play'||mode==='ready')&&begin())Toss.pick(kind);return;}}
+   {const kind={Digit3:'frag',Digit4:'molotov'}[code];if(kind){if((mode==='play'||mode==='ready')&&begin())Toss.pick(kind);return;}}
   }
   const slot={Digit1:'rifle',Digit2:'shotgun',Digit5:'axe',KeyX:undefined};
   if(code in slot&&(mode==='play'||mode==='ready')){if(begin())swap(slot[code]);return;}
@@ -1863,7 +1863,7 @@ async function rehearse(){
 // Keeps the game fluid: when frames stay slow the picture is drawn a little
 // coarser, and finer again (at most twice) after a long smooth stretch.
 const SHARP=[1,.86,.74,.63];let sharp=0,pulse=0,beats=0,calm=0,retries=2;
-function fixSharpness(k){v.fixed=k>0;sharp=0;calm=pulse=beats=0;retries=2;v.sharp=k||1;v.resize();}
+function fixSharpness(k){v.fixed=k>0;v.lean=k>0&&k<.7;sharp=0;calm=pulse=beats=0;retries=2;v.sharp=k||1;v.resize();}
 function steady(dt){
  if(v.soft||v.fixed||mode!=='play'||dt>.13)return;
  pulse+=dt;beats++;
@@ -1871,6 +1871,7 @@ function steady(dt){
  const fps=beats/pulse;pulse=beats=0;
  calm=fps>56?calm+1:0;
  if(fps<48&&sharp<SHARP.length-1)sharp++;
+ else if(fps<40&&!v.lean){v.lean=true;return;} // coarser alone was not enough: fewer shadow updates, less grass
  else if(calm>=14&&sharp&&retries){sharp--;retries--;calm=0;}
  else return;
  v.sharp=SHARP[sharp];v.resize();

@@ -55,7 +55,7 @@ for(const h of county.houses)assert(roadDist(h.x,h.z)>9,'house on the road at '+
 assert(county.items.every((d,i)=>d.id===i&&(d.roof||county.valid(d.x,d.z,.33))),'supplies free');
 const far=county.items.filter(d=>d.x<-600||abs(d.z)>600).length;assert(far>60,'supplies in the new land '+far);
 // 4. Pressure rises by the day and is capped.
-v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene,spray(){},paint(){},torch:new T.PointLight(),snow:{tiles:new Map(),data:[],tex:{},stamp(){}}};
+v={hero:Actors.person(),truck:Actors.truck(),settle(){},motes:[],scene,spray(){},paint(){},torch:new T.PointLight(),snow:{clear(){},stamp(){}}};
 reset();Daycycle.days=0;
 const p={x:-200,z:60},c=[0,1,2,3,10].map(d=>{Daycycle.days=d;return crowd(p);});
 console.log('Zombies around the player by day 1, 2, 3, 4, 11:',c.join(', '));
