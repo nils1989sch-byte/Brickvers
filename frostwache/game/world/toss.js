@@ -9,7 +9,7 @@ const Toss=(()=>{
   molotov:{name:'Molotow',many:'Molotows',give:2,max:12,scale:1.75},
   lure:{name:'Lockwecker',many:'Lockwecker',give:3,max:12,scale:1}}; // built in the inventory (loot.js)
  const G=13.5,REACH=23,BACK=240;
- const S={KINDS,aiming:false,flying:[],caches:[],init,reset,press,lift,cancel,pick,step,draw,throwAt,goal,give};
+ const S={KINDS,aiming:false,flying:[],caches:[],init,reset,press,lift,cancel,pick,step,draw,throwAt,goal,give,model};
  let boxes=[],arc=null,ring=null,since=0,models={};
  const other=k=>Object.keys(KINDS).find(q=>q!==k&&player[q]>0)||k;
  const ready=()=>!driving&&!player.tower&&!player.hop&&player.hp>0&&['play','ready'].includes(mode);

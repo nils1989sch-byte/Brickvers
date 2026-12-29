@@ -246,3 +246,11 @@ Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft
 | Occlusion Culling | lohnt nicht: von schräg oben verdeckt kaum etwas ganze Objekte, die Prüfung kostet mehr |
 | Billboards | lohnt nicht: keine Ferne, flache Bäume fielen sofort auf |
 | Baked Lighting | passt nicht zu Tageszeit, Taschenlampe und Feuer |
+
+## Version 28: Inventar mit Figur und Kacheln, Kleidung
+
+**Inventar** (`bag.js`). Links die Figur in 3D, rechts Kacheln für Waffen, Kleidung, Materialien und Baupläne. Solange die Seite offen ist, zeichnet der Haupt-Renderer nur diese kleine Bühne auf die Spielfläche und die Welt ruht. Es gibt also keinen zweiten WebGL-Kontext und keine doppelten Texturen. Jede Kachel zeigt ein echtes Modell, einmal vom selben Renderer fotografiert (`photo`, `snap`), bei Kleidung einen Ausschnitt der Figur. Pfeiltasten und Steuerkreuz springen zur optisch nächsten Kachel (`Bag.move`).
+
+**Eigene Modelle für Kacheln.** `Autos.D[id]` ersetzt das eingebaute Modell ohne weitere Änderung. Namen: `metal`, `tape`, `tech`, `chem`, `silencer`, `drum`, `quick`, `dragon`, `blade`, `vest`, `ram`, `lure`, dazu `helmet` und `goggles` an der Figur. Weg: GLB durch `art/autos/prep.py` und `pack.py`, die Namen dort eintragen.
+
+**Kleidung** (`wear.js`). Die Figur ist ein Modell mit einer Textur. Mütze, Jacke, Hose, Rucksack, Armbinde und Sturmhaube färbt der Shader ein: Er erkennt das Kleidungsstück an seiner Farbe und an der Höhe auf dem ruhenden Körper (`vRest`), Falten und Schnee bleiben. Die jeweils erste Wahl ist das unveränderte Original. Helm und Skibrille hängen am Kopfknochen, die Schutzweste ist die nach außen geschobene Brust des Modells und erscheint, sobald sie gebaut ist. Neue Farbe: ein Eintrag in `SLOTS`. Spielstand in `player.wear` und `player.closet`. Anders geschnittene Kleidung braucht ein ganzes Figurenmodell wie die jetzige Figur (`art/zombie/prep.py`).

@@ -230,7 +230,7 @@ class Vista{
   const snow=this.snow=new Snowpack();
   this.land=makeTerrain(scene,snow,low);this.county=new County(scene,low);
   this.county.camera=camera;this.revealActor();
-  this.truck=Actors.truck();this.hero=Actors.person(0);scene.add(this.truck,this.hero);
+  this.truck=Actors.truck();this.hero=Actors.person(0);if(typeof Wear!=='undefined')Wear.dress(this.hero);scene.add(this.truck,this.hero);
   this.settle(this.truck,1,1.6,Math.PI*.5,true);
   this.settle(this.hero,-2,3.55,2.15);
 

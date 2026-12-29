@@ -180,6 +180,11 @@ große Magazine, Schnelllader, Drachenatem für die Schrotflinte, eine
 geschliffene Axt, eine Schutzweste, einen Rammbügel und Lockwecker. Was
 gebaut ist, bleibt und nutzt sich nicht ab.
 
+Links im Inventar steht deine Figur, du kannst sie mit der Maus, dem Finger
+oder dem rechten Stick drehen. Ein Klick auf eine Waffe nimmt sie in die
+Hand, ein Klick auf ein Kleidungsstück wechselt durch alles, was du davon
+besitzt. Neue Kleidung liegt in Kommoden, Betten, Kisten und Autos.
+
 Einige Autos haben eine Alarmanlage. Aus der Nähe siehst du ein rotes
 Lämpchen blinken. Durchsuchst, rammst oder beschießt du so ein Auto, hupt
 es und lockt alle Infizierten im Umkreis an. Dafür liegt darin doppelt so

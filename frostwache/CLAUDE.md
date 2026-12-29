@@ -67,3 +67,4 @@ Sprich mit dem Nutzer auf Deutsch. Aktueller Stand ist Pinebrook v12. Lies für 
 - **Körperteile:** limbs.js (`Limbs.blow`, `.maim`, `.sever`), abgetrennte Glieder stehen in `e.torn` (nicht `e.lost`, das ist die verlorene Spur). Horde: `torn[i]` und `TORN` in swarm.js.
 - **Durchsuchen, Bauen, Lärm:** loot.js. Neuer Bauplan: Eintrag in `PLANS`, Wirkung über `built(id)` in play.js. Möbel werden durchsuchbar, wenn `block()` in interiors.js einen Namen bekommt. Keine Knappheit, nichts nutzt sich ab. Test: tests/loot_browser.py.
 - **Boden:** `land.view` in terrain.js blendet Kacheln außerhalb des Bildes aus. Wer Höhen im Shader ändert, muss den Rand `M`/`N` dort prüfen.
+- **Inventarseite und Kleidung:** bag.js (Figur und Kacheln, eigene Modelle über `Autos.D[id]`), wear.js (`SLOTS`, Umfärben im Shader, Helm, Brille, Weste). Materialfunde und Baupläne bleiben in loot.js. `Loot.show/close/key/open` reichen an `Bag` weiter.

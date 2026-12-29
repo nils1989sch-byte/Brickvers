@@ -105,6 +105,12 @@ function pollController(dt,now){
  if(mode==='map'){controllerMap(dt);return;}
  const choices=[...$(tune?'settings':bag?'bag':mode==='menu'?'menu':'overlay').querySelectorAll('button')].filter(b=>b.offsetWidth&&!b.disabled);
  if(!choices.length)return;
+ if(bag){
+  const x=pad.down(15)||pad.move.x>.53?1:pad.down(14)||pad.move.x<-.53?-1:0,y=x?0:pad.down(13)||pad.move.y>.53?1:pad.down(12)||pad.move.y<-.53?-1:0,way=x*2+y;
+  if(way&&(repeatDirection!==way||now>=padNext)){Bag.move(x,y);padNext=now+(repeatDirection===way?165:360);}
+  repeatDirection=way;if(pad.hit(0)&&choices.includes(document.activeElement))document.activeElement.click();
+  return;
+ }
  const dir=pad.down(13)||pad.move.y>.53?1:pad.down(12)||pad.move.y<-.53?-1:0;
  if(dir&&(repeatDirection!==dir||now>=padNext)){
   padRow+=dir;padNext=now+(repeatDirection===dir?165:360);

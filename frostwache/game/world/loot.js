@@ -9,7 +9,7 @@
 // Loot.has(id)  is this upgrade built?   Loot.build(id)
 // Loot.touch(s) a wreck was hit          Loot.ring(x,z,r,t,near) a noise
 // Loot.noise(e,d) the noise a zombie follows, or null
-// Loot.show() / close() / key(event)     the inventory page
+// Loot.show() / close() / key(event)     the inventory page (bag.js)
 const Loot=(()=>{
  const T=THREE,svg=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'+d+'</svg>';
  const MATS={
@@ -32,8 +32,8 @@ const Loot=(()=>{
   car:{metal:4,tape:2,tech:3,chem:2,n:[3,5]},kitchen:{metal:1,tape:2,tech:1,chem:4,n:[2,4]},
   cloth:{metal:1,tape:5,tech:1,chem:0,n:[2,4]},shelf:{metal:2,tape:2,tech:3,chem:2,n:[2,4]},
   bath:{metal:0,tape:2,tech:0,chem:5,n:[2,3]},bin:{metal:4,tape:2,tech:1,chem:1,n:[1,3]},crate:{metal:4,tape:3,tech:2,chem:2,n:[3,5]}};
- const L={MATS,PLANS,spots:[],search:null,sounds:[],init,reset,here,begin,step,has,build,touch,ring,noise,show,close,key,label,alarmed,armed,draw,get open(){return open;}};
- let c0=null,cells=new Map(),done=new Set(),open=false,direct=false,last=null,lamps=null,led=null,beat=0;
+ const L={MATS,PLANS,spots:[],search:null,sounds:[],init,reset,here,begin,step,has,build,touch,ring,noise,label,alarmed,armed,draw,show:()=>Bag.show(),close:()=>Bag.close(),key:e=>typeof Bag!=='undefined'&&Bag.key(e),get open(){return typeof Bag!=='undefined'&&Bag.open;}};
+ let c0=null,cells=new Map(),done=new Set(),lamps=null,led=null,beat=0;
  const cell=(x,z)=>(floor(x/10)+400)*1000+floor(z/10)+400;
  const inHorde=()=>typeof Swarm!=='undefined'&&Swarm.on;
  function spot(o){const k=cell(o.x,o.z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(o);L.spots.push(o);}
@@ -52,7 +52,8 @@ const Loot=(()=>{
   player.mats=Object.fromEntries(Object.keys(MATS).map(k=>[k,sane(m[k])]));
   player.made=(Array.isArray(player.made)?player.made:[]).filter(id=>PLANS.some(p=>p.id===id&&!p.many));
   const back=$('bagBack'),entry=$('pauseBag');
-  if(back)back.onclick=close;if(entry){entry.onclick=show;entry.hidden=false;}
+  if(back)back.onclick=L.close;if(entry){entry.onclick=L.show;entry.hidden=false;}
+  if(typeof Wear!=='undefined')Wear.reset();
   done=new Set((Array.isArray(player.looted)?player.looted:[]).filter(s=>typeof s==='string'));player.looted=[...done];
   for(const s of typeof Parked!=='undefined'?Parked.list:[])s.rang=false;
   if(lamps)lamps.visible=false;if(led)led.visible=false;
@@ -108,13 +109,15 @@ const Loot=(()=>{
  const ready=p=>!(has(p.id)&&!p.many)&&Object.entries(p.cost).every(([k,n])=>player.mats[k]>=n);
  function finish(o){
   const H=HOLDS[o.kind]||HOLDS.crate,rich=o.car&&armed(o.car),before=PLANS.filter(ready).length;
-  const got=draws(o.kind,(H.n[0]+floor(random()*(H.n[1]-H.n[0]+1)))*(rich?2:1)),text=[];
+  const got=draws(o.kind,(H.n[0]+floor(random()*(H.n[1]-H.n[0]+1)))*(rich?2:1)),text=[];let news=false;
   for(const [k,n] of Object.entries(got)){player.mats[k]=min(999,player.mats[k]+n);text.push('+'+n+' '+MATS[k].name);}
   if(typeof Toss!=='undefined'&&random()<(rich?.6:.14)){const k=random()<.5?'frag':'molotov';if(player[k]<Toss.KINDS[k].max){Toss.give(k,1);text.push('+1 '+Toss.KINDS[k].name);}}
+  // Clothes lie in cupboards and beds, now and then in a car.
+  if(typeof Wear!=='undefined'&&random()<({cloth:.34,crate:.25}[o.kind]||(rich?.6:o.car?.09:0))){const w=Wear.find();if(w){text.unshift(w.name);news=true;}}
   done.add(o.id);player.looted.push(o.id);
   sound.play('pickup');pad.rumble?.(.25,70);
   const fresh=PLANS.filter(ready);
-  say(text.join(' · ')+(fresh.length>before?' — '+fresh[fresh.length-1].name+' herstellbar ('+(pad.active?'R3':isPhone?.()?'Pause › Inventar':'I')+')':''),fresh.length>before?5:2.6);
+  say(text.join(' · ')+(fresh.length>before?' — '+fresh[fresh.length-1].name+' herstellbar ('+(pad.active?'R3':isPhone?.()?'Pause › Inventar':'I')+')':''),fresh.length>before||news?5:2.6);
   save();
  }
  function build(id){
@@ -165,41 +168,6 @@ const Loot=(()=>{
    at.x+=.3;at.y+=.3;at.z+=.3;led.setMatrixAt(k++,m.compose(at,q.identity(),one)); // towards the camera, clear of the glass
   }
   led.count=k;led.visible=k>0;if(k)led.instanceMatrix.needsUpdate=true;
- }
- // ── The page ──
- function fill(){
-  const page=$('bag');
-  page.querySelector('.mats').innerHTML=Object.entries(MATS).map(([k,m])=>'<span data-mat="'+k+'">'+m.icon+'<b>'+player.mats[k]+'</b><small>'+m.name+'</small></span>').join('');
-  const box=page.querySelector('.plans');
-  if(!box.children.length)for(const p of PLANS){
-   const b=document.createElement('button');b.type='button';b.dataset.plan=p.id;
-   b.onclick=()=>{if(build(p.id)){fill();b.classList.remove('built');void b.offsetWidth;b.classList.add('built');}else sound.play('empty',0,.35);};
-   box.append(b);
-  }
-  for(const b of box.children){
-   const p=PLANS.find(q=>q.id===b.dataset.plan),own=has(p.id)&&!p.many;
-   b.dataset.state=own?'own':ready(p)?'ready':'short';b.setAttribute('aria-disabled',String(!ready(p)));
-   b.innerHTML='<span>'+p.name+'</span><em>'+(own?'<b>Gebaut</b>':Object.entries(p.cost).map(([k,n])=>'<i class="'+(player.mats[k]>=n?'ok':'')+'" title="'+MATS[k].name+'">'+MATS[k].icon+n+'</i>').join(''))+'</em><small>'+p.text+(p.many&&player[p.id]?' · '+player[p.id]+' dabei':'')+'</small>';
-  }
- }
- function show(){
-  if(open||inHorde())return;
-  if(mode==='play'||mode==='ready'){dialog('pause');direct=true;}else direct=false;
-  if(mode!=='pause')return;
-  open=true;last=document.activeElement;padRow=0;fill();$('bag').hidden=false;document.body.classList.add('in-bag');
-  const all=buttons();(all.find(b=>b.dataset.state==='ready')||all[0]).focus({preventScroll:true});padRow=max(0,all.indexOf(document.activeElement));
- }
- const buttons=()=>[...$('bag').querySelectorAll('button')];
- function close(){
-  if(!open)return;open=false;padRow=0;$('bag').hidden=true;document.body.classList.remove('in-bag');
-  if(direct)resume();else{sound.ui?.('back');last?.focus?.({preventScroll:true});}
- }
- function key(e){
-  if(!open)return false;
-  const all=buttons(),i=all.indexOf(document.activeElement),go={ArrowDown:1,ArrowUp:-1,KeyS:1,KeyW:-1}[e.code];
-  if(['Escape','KeyP','KeyI','Tab'].includes(e.code)){e.preventDefault();close();}
-  else if(go){e.preventDefault();const b=all[(i+go+all.length)%all.length];b.focus({preventScroll:true});b.scrollIntoView({block:'nearest'});}
-  return true;
  }
  return L;
 })();

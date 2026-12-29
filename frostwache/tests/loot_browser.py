@@ -58,12 +58,22 @@ with sync_playwright() as p:
     # The page: real keys, one upgrade built, saved and loaded again.
     run("()=>{Object.assign(player.mats,{metal:9,tape:5,tech:2,chem:3})}")
     page.keyboard.press('i')
-    assert run("Loot.open&&mode==='pause'&&document.activeElement.dataset.plan==='silencer'"), run("document.activeElement.outerHTML")
+    assert run("Loot.open&&mode==='pause'&&document.querySelector('#bag').contains(document.activeElement)"), run("document.activeElement.outerHTML")
+    run("document.querySelector('[data-plan=silencer]').focus()")
     page.wait_for_timeout(300); shot('bag')
     page.keyboard.press('Enter')
     assert run("built('silencer')&&player.mats.metal===4&&player.mats.tape===2&&document.activeElement.dataset.state==='own'")
     page.keyboard.press('Enter')
     assert run("player.mats.metal===4")
+    # Tiles: arrows walk by sight, a weapon tile arms, clothes change and are kept.
+    page.keyboard.press('ArrowRight'); assert run("document.activeElement.dataset.plan==='drum'"), run("document.activeElement.outerHTML")
+    page.keyboard.press('ArrowUp'); assert run("!!Loot.MATS[document.activeElement.dataset.tile]"), run("document.activeElement.outerHTML")
+    page.locator('[data-tile=shotgun]').click(); assert run("player.weapon==='shotgun'&&mode==='pause'")
+    page.locator('[data-tile=rifle]').click(); assert run("player.weapon==='rifle'")
+    run("()=>{player.closet=[];player.wear={};Wear.reset();}")
+    page.locator('[data-tile=wear-coat]').click(); assert run("player.wear.coat==='coat-black'"), run("player.wear")
+    page.locator('[data-tile=wear-coat]').click(); assert run("player.wear.coat==='coat-blue'"), run("player.wear")
+    assert run("()=>{Wear.put('coat-red');const refused=player.wear.coat==='coat-blue';let n=0;while(Wear.find())n++;Wear.put('coat-red');return refused&&n===17&&player.wear.coat==='coat-red'&&!Wear.find();}"), run("player.closet")
     page.keyboard.press('Escape')
     assert run("!Loot.open&&mode==='play'"), run("mode")
     page.keyboard.press('p'); page.locator('#pauseBag').click()
@@ -71,7 +81,7 @@ with sync_playwright() as p:
     page.keyboard.press('Escape')
     assert run("!Loot.open&&mode==='pause'")
     page.keyboard.press('Escape')
-    run("()=>{save();const n=player.looted.length;player.made=[];player.looted=[];reset(true);window.okLoad=built('silencer')&&player.looted.length===n&&player.mats.metal===4;reset(false);window.okNew=!built('silencer')&&!player.looted.length&&player.mats.metal===0;mode='play';empty();}")
+    run("()=>{save();const n=player.looted.length;player.made=[];player.looted=[];reset(true);window.okLoad=built('silencer')&&player.wear.coat==='coat-red'&&player.looted.length===n&&player.mats.metal===4;reset(false);window.okNew=!built('silencer')&&player.wear.coat==='coat-blue'&&!player.closet.length&&!player.looted.length&&player.mats.metal===0;mode='play';empty();}")
     assert run("okLoad&&okNew")
 
     # Silencer: a sleeper 15 m away stays asleep; without it wakes.

@@ -1845,7 +1845,7 @@ function frame(now){
    const n=Math.ceil(dt*120);for(let i=0;i<n&&mode==='play';i++)tick(dt/n*scale);
   }else notice-=dt;
   redraw(dt);steady((now-before)/1000);if(typeof Settings!=='undefined')Settings.count(now);
- }
+ }else if(!document.hidden&&typeof Bag!=='undefined'&&Bag.open)Bag.draw(dt);
  requestAnimationFrame(frame);
 }
 // Shows every zombie model once behind the loading screen, also mid-hit: their
