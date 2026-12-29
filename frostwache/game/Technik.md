@@ -336,3 +336,12 @@ Tests: `tests/combat_browser.py`, `tests/trove_browser.py`.
 - **Fund** (`trove.js`): dasselbe Raster, flach über dem Auto oder Schrank: 3 × 2, 3 × 3, 4 × 3, 4 × 4 oder 6 × 4 Fächer, je nach Größe.
 - **Möbel** (`home-data.js`): 16 Modelle des Nutzers, mit `art/autos/prep.py` von zusammen 1,1 GB auf 2,9 MB verkleinert, gepackt mit `python3 pack.py <Ordner> home`. `Interiors.make` stellt in jedes Haus Sofa, Sessel, Stühle und Pflanzen; welche, hängt von der Nummer des Hauses ab. In der Mall setzt `Autos.set` Kassen, Einkaufswagen, Kartenautomaten, Sitzgruppen und Pflanzen als Instanzen.
 - **Behoben:** Das Lagerfeuer auf dem Dach der Mall schien durch die Decke in den Brunnen.
+
+## Version 36: Inventar und Fund neu gestaltet
+
+- **Szene** (`bag.js`, `build`, `sky`): Die Figur steht nachts im Schnee neben einer flackernden Laterne, dahinter Tannen im Nebel und fallende Flocken. Die Seite nutzt eigene Filmkurve (`film`, ACES); danach gilt wieder die Einstellung der Spielwelt.
+- **Fotos** (`snap`): Jedes Modell wird einmal vor Schwarz und einmal vor Weiß gerendert. Aus dem Unterschied entsteht ein freigestelltes Bild mit weichem Schatten, das seine Kachel ausfüllt. Eine kleine Umgebung aus Leuchtflächen (`PMREMGenerator`) gibt Metall und Lack Spiegelungen.
+- **Modelle:** Schrott, Klebeband, Elektronik, Chemikalien und alle Umbauten sind neu gebaut, mit gerundeten Kanten und gezeichneten Oberflächen (`sheet`).
+- **Betrachter** (`inspect`, `#bagLook`): Das Ausgewählte dreht sich rechts in 3D. Darunter stehen Name, Beschreibung, bei Waffen Schaden, Tempo, Reichweite und Lautstärke (`STATS`), bei Umbauten die Kosten. „Bauen“ ist immer sichtbar.
+- **Fund** (`trove.js`): dieselben Kacheln in einer Tafel über dem Auto oder Schrank. Funde erscheinen nacheinander und fliegen beim Nehmen zur Figur (`fly`).
+- `prefers-reduced-motion` schaltet Flocken, Drehung und Flug ab.

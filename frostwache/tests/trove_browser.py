@@ -61,9 +61,11 @@ with sync_playwright() as p:
       return {old,t,ok,kinds:new Set(player.pack.map(q=>q.id)).size};}""")
     print('Pack:', pack)
     assert pack['old'] and pack['ok'] and pack['kinds'] == 9, pack
-    page.keyboard.press('i'); page.wait_for_timeout(500); shot('bag35')
+    page.keyboard.press('i'); run("()=>{for(let i=0;i<40&&!Bag.ready;i++)Bag.draw(.01);}"); assert run('Bag.ready'); shot('bag36')
+    # The selected thing turns at the right, its photo is cut out.
+    assert run("()=>{const s=Bag.stage,c=document.querySelector('[data-tile=metal] canvas').getContext('2d'),w=c.canvas.width,h=c.canvas.height,a=c.getImageData(0,0,w,h).data;let n=0;for(let i=3;i<a.length;i+=4)if(a[i]>200)n++;const t=n/w/h;return s.shown?.name===document.activeElement.dataset.tile&&a[3]<10&&t>.12&&t<.8;}")
     # Guns at hand beside the figure: a press takes one up.
-    page.locator('#bag [data-gun=shotgun]').click(); assert run("player.weapon==='shotgun'&&document.querySelector('#bag [data-gun=shotgun]').dataset.state==='on'&&document.querySelectorAll('.locked').length===48")
+    page.locator('#bag [data-gun=shotgun]').click(); assert run("player.weapon==='shotgun'&&document.querySelector('#bag [data-gun=shotgun]').dataset.state==='on'&&document.querySelectorAll('.locked').length===1")
     page.locator('#bag [data-gun=rifle]').click(); assert run("player.weapon==='rifle'")
     page.locator('[data-tile=molotov]').first.click()
     page.locator('.slot-menu button', has_text='Verschieben').click()

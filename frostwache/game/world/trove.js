@@ -1,6 +1,7 @@
 'use strict';
-// What a search has found: a small grid above the car or cupboard, as fine
-// as the backpack's and as big as the place. The game goes on behind it. A click, E or ✕
+// What a search has found: the backpack's tiles in a small panel above the car or
+// cupboard, as big as the place. The things turn up one after the other and fly to
+// the player when taken. The game goes on behind it. A click, E or ✕
 // takes a thing, R or □ all; walking off, a click elsewhere, Esc or ○ closes it.
 // What stays there is kept in player.left (or in the sack) and found again.
 // Trove.fit(items,o)    only what the place has room for
@@ -36,21 +37,21 @@ const Trove=(()=>{
   now={o,...l,x:player.x,z:player.z,hp:player.hp,shots:player.shots,
    // Above the near half of it, as the hints are.
    at:s?[mix(player.x,s.x,.6),ground(s.x,s.z)+s.spec.h+.25,mix(player.z,s.z,.6)]:[o.x,(o.sack?.y??county.standY(player.x,player.z))+(o.sack?.4:1.15),o.z]};
-  pick=0;ends=0;cursor.held=false;build();sound.play('pickup',0,.35);pad.rumble?.(.15,40);
+  pick=0;ends=0;cursor.held=false;build(true);sound.play('pickup',0,.35);pad.rumble?.(.15,40);
  }
- function build(){
+ function build(fresh){
   if(!now)return;
   if(!box){
    box=document.createElement('div');box.id='trove';box.setAttribute?.('role','group');
-   box.innerHTML='<div class="tiles"></div><p></p>';$('hud').append(box);
+   box.innerHTML='<div class="tiles"></div><p></p><div class="stem"></div>';$('hud').append(box);
   }
   const grid=box.querySelector('.tiles');box.hidden=false;grid.textContent='';
   box.setAttribute?.('aria-label',now.o.name);
-  box.style.setProperty('--w',now.W);box.style.setProperty('--h',now.H);
+  box.classList.toggle('fresh',!!fresh);if(fresh){box.style.animation='none';void box.offsetWidth;box.style.animation='';}box.style.setProperty('--w',now.W);box.style.setProperty('--h',now.H);
   const taken=new Set(now.list.flatMap(q=>{const [w,h]=Pack.span(q.id,q.r),c=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++)c.push(q.at+y*now.W+x);return c;}));
   for(let c=0;c<now.W*now.H;c++)if(!taken.has(c)){const e=document.createElement('i');e.style.gridArea=(floor(c/now.W)+1)+' / '+(c%now.W+1);grid.append(e);}
   now.list.forEach((q,i)=>{
-   const [w,h]=Pack.span(q.id,q.r),b=document.createElement('button');b.type='button';b.tabIndex=-1;b.dataset.i=i;b.dataset.id=q.id;
+   const [w,h]=Pack.span(q.id,q.r),b=document.createElement('button');b.type='button';b.tabIndex=-1;b.dataset.i=i;b.dataset.id=q.id;b.style.setProperty('--tint',Bag.tint(q.id));b.style.setProperty('--i',i);
    b.style.gridArea=(floor(q.at/now.W)+1)+' / '+(q.at%now.W+1)+' / span '+h+' / span '+w;b.setAttribute('aria-label',Pack.KINDS[q.id].name+' '+q.n+' nehmen');
    b.append(Bag.picture(q.id,q.r));if(q.n>1)b.append(Object.assign(document.createElement('b'),{textContent:q.n}));
    b.onclick=e=>{e.preventDefault();take(i);};b.onpointerenter=e=>{if(e.pointerType==='mouse')aim(i);};
@@ -65,11 +66,18 @@ const Trove=(()=>{
   for(const b of box.querySelectorAll('button'))b.classList.toggle('on',+b.dataset.i===pick);
   const word=now.word?.until>clock?now.word.text:'',q=now.list[pick],kind=pad.active?'pad'+Glyph.xbox():touchInput?'touch':'keys',text=word+(q?q.id+q.n:'')+kind;if(text===hands)return;hands=text;
   const k=(s,t)=>'<kbd>'+(pad.active?Glyph.draw(s):t)+'</kbd>';
-  box.querySelector('p').innerHTML=word?'<b>'+word+'</b>':q?'<b>'+Pack.KINDS[q.id].name+'</b>'+(kind==='touch'?'':'<span>'+k('✕','E')+'Nehmen</span><span>'+k('□','R')+'Alles</span>'):'<b>Leer</b>';
+  box.querySelector('p').innerHTML=word?'<b>'+word+'</b>':q?'<b>'+Pack.KINDS[q.id].name+'</b>'+(q.n>1?' <em>×'+q.n+'</em>':'')+(kind==='touch'?'':'<br><span>'+k('✕','E')+'Nehmen</span><span>'+k('□','R')+'Alles</span>'):'<b>Leer</b>';
  }
  function store(){
   const items={...now.rest};for(const q of now.list)items[q.id]=(items[q.id]||0)+q.n;
   Loot.settle(now.o,items);
+ }
+ // The taken thing flies into the backpack.
+ function fly(i){
+  const c=box?.querySelector('[data-i="'+i+'"] canvas');if(!c?.animate||!v.camera||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const a=c.getBoundingClientRect(),g=document.createElement('canvas');g.width=c.width;g.height=c.height;g.getContext('2d').drawImage(c,0,0);g.className='loot-fly';g.style.cssText='left:'+a.left+'px;top:'+a.top+'px;width:'+a.width+'px;height:'+a.height+'px';document.body.append(g);
+  P.set(player.x,county.standY(player.x,player.z)+1.2,player.z).project(v.camera);const x=(P.x+1)*innerWidth/2-a.left-a.width/2,y=(1-P.y)*innerHeight/2-a.top-a.height/2;
+  g.animate([{transform:'none',opacity:1},{transform:'translate('+x*.35+'px,'+(y*.35-26)+'px) scale(.95)',opacity:1,offset:.4},{transform:'translate('+x+'px,'+y+'px) scale(.22)',opacity:.1}],{duration:380,delay:min(i,6)*22,fill:'backwards',easing:'cubic-bezier(.45,0,.7,.6)'}).onfinish=()=>g.remove();
  }
  function take(i,quiet){
   const q=now?.list[i];if(!q)return false;
@@ -78,7 +86,7 @@ const Trove=(()=>{
    const b=box.querySelector('[data-i="'+i+'"]');b?.classList.remove('no');void b?.offsetWidth;b?.classList.add('no');
    if(!quiet){sound.play('empty',0,.5);tell('Kein Platz im Rucksack');}return false;
   }
-  if(over)q.n=over;else now.list.splice(i,1);
+  fly(i);if(over)q.n=over;else now.list.splice(i,1);
   action=played;if(!quiet){sound.play('pickup');pad.rumble?.(.2,50);}
   store();
   const fresh=Loot.PLANS.filter(Loot.ready);if(fresh.length>before)tell(fresh[fresh.length-1].name+' herstellbar'+(isPhone()?'':' · '+(pad.active?'R3':'I')));
@@ -123,7 +131,7 @@ const Trove=(()=>{
  function draw(){
   if(!now||!v.camera)return;aim(pick);
   P.set(...now.at).project(v.camera);const w=max(box.offsetWidth,box.querySelector('p').offsetWidth)/2+10,h=box.offsetHeight;
-  box.style.left=clamp((P.x+1)*innerWidth/2,w,innerWidth-w).toFixed(1)+'px';box.style.top=clamp((1-P.y)*innerHeight/2,h+34,innerHeight-12).toFixed(1)+'px';
+  box.style.left=clamp((P.x+1)*innerWidth/2,w,innerWidth-w).toFixed(1)+'px';box.style.top=clamp((1-P.y)*innerHeight/2,h+40,innerHeight-12).toFixed(1)+'px';
  }
  return X;
 })();

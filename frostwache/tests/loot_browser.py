@@ -67,7 +67,7 @@ with sync_playwright() as p:
     page.keyboard.press('Enter')
     assert run("player.mats.metal===4")
     # Slots: the menu arms, moving swaps, putting down makes a sack.
-    page.keyboard.press('ArrowDown'); assert run("document.activeElement.dataset.plan==='drum'"), run("document.activeElement.outerHTML")
+    page.keyboard.press('ArrowRight'); assert run("document.activeElement.dataset.plan==='drum'"), run("document.activeElement.outerHTML")
     page.locator('[data-tile=shotgun]').click(); assert run("document.activeElement.textContent==='In die Hand'")
     page.keyboard.press('Enter'); assert run("player.weapon==='shotgun'&&mode==='pause'&&document.activeElement.dataset.tile==='shotgun'"), run("document.activeElement.outerHTML")
     page.locator('[data-tile=rifle]').click(); page.keyboard.press('Enter'); assert run("player.weapon==='rifle'")
