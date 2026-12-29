@@ -46,7 +46,7 @@ const Climb=(()=>{
    for(let k=.1;k<.95;k+=.1){const q=surface(x+u*(s+k),z+w*(s+k));if(q<0)break;if(q-y0<=REACH&&q>best+.12){best=q;at=s+k;}}
    if(best<0)continue;
    if(surface(x+u*(at+.15),z+w*(at+.15))>best-.15)at+=.15;
-   return {x:x+u*at,z:z+w*at,y:surface(x+u*at,z+w*at),h:max(0,best-y0),label:'Springen'};
+   return {x:x+u*at,z:z+w*at,y:surface(x+u*at,z+w*at),h:max(0,best-y0),gripAt:s+.045,gripY:y,label:'Springen'};
   }
   if(up){ // down to the ground ahead
    for(let s=.4;s<2.6;s+=.15){
@@ -56,12 +56,12 @@ const Climb=(()=>{
    return null;
   }
   // Over something low and thin.
-  let low=0;
+  let low=0,gripAt=0;
   for(let s=.1;s<2.7;s+=.1){
    const px=x+u*s,pz=z+w*s,k=wall(px,pz);
    if(k===Infinity||nearCar(px,pz)||!land(px,pz)||!low&&s>.75&&!k)return null;
-   if(k){low=max(low,k);continue;}
-   if(low&&free(px,pz)&&!county.roomAt(px,pz))return {x:px+u*.08,z:pz+w*.08,y:county.walkY(px,pz),ground:true,over:low,h:low,label:'Drüberklettern'};
+   if(k){if(!low)gripAt=s+.27;low=max(low,k);continue;}
+   if(low&&free(px,pz)&&!county.roomAt(px,pz))return {x:px+u*.08,z:pz+w*.08,y:county.walkY(px,pz),ground:true,over:low,h:low,gripAt,gripY:y0+low,label:'Drüberklettern'};
   }
   return null;
  }
@@ -161,7 +161,7 @@ const Climb=(()=>{
  const indoorsAt=()=>county.roomAt(player.x,player.z)&&county.valid(player.x,player.z,.3);
  function touch(s,a){
   const hard=s!=null||!!county.roomAt(player.x,player.z)||bridge(player.x,player.z)||roadDist(player.x,player.z)<4.4,drop=a.top-(s??ground(player.x,player.z));
-  player.air=null;county.up=s;county.upRoom=null;player.land=.16;
+  player.air=null;county.up=s;county.upRoom=null;player.land=.275;player.landDrop=drop;
   sound.play(hard?'floor':'step',0,min(1,.5+.12*drop));pad.rumble?.(min(.5,.1+.06*drop),70);
   if(s==null&&!hard){v.snow.stamp(player.x,player.z,player.yaw);v.spray(player.x,player.z,0,0,Math.ceil(5+4*drop));}
   if(drop>3.5)v.shake?.(.25);
@@ -183,6 +183,7 @@ const Climb=(()=>{
   if(k<1)return;
   player.hop=null;
   const hard=!h.ground;county.up=hard?h.y:null;
+  player.land=.275;player.landDrop=h.ladder?.04:Math.max(.18,h.y0-h.y+.33+(h.over||0));
   sound.play(hard?'floor':'step',0,.8);pad.rumble?.(.15,60);
   if(!hard&&!bridge(player.x,player.z)){v.snow.stamp(player.x,player.z,player.yaw);v.spray(player.x,player.z,0,0,6);}
  }

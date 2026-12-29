@@ -2,6 +2,7 @@
 // Pictures of controller buttons and mouse keys for hints, prompts and the HUD.
 // Glyph.key('△')      <kbd> with the drawn button, or the plain text for a key
 // Glyph.line('L …')   a sentence in which the button names become pictures
+// Glyph.draw('△',true) its picture, the second value forces PlayStation or Xbox
 // Glyph.badges()      small buttons beside the HUD elements while a pad is used
 // Names are those of the DualSense; an Xbox pad gets its own letters.
 const Glyph=(()=>{
@@ -22,8 +23,8 @@ const Glyph=(()=>{
   return '<path d="M11.300 2A6.300 6.300 0 0 0 5 8.300V10h6.300z" fill="'+hot('left')+'"/><path d="M12.700 2A6.300 6.300 0 0 1 19 8.300V10h-6.300z" fill="'+hot('right')+'"/><path d="M5 11.300h14V15a7 7 0 0 1-14 0z" fill="#fff"/><rect x="10.200" y="4" width="3.600" height="5.400" rx="1.800" fill="'+hot('wheel')+'" stroke="'+INK+'" stroke-width="1.100"/>';
  };
  const xbox=()=>/xbox|xinput|045e/i.test(pad._device?.id||'');
- function draw(k){
-  const X=xbox()?XBOX[k]:null;
+ function draw(k,x=xbox()){
+  const X=x?XBOX[k]:null;
   if(FACE[k])return X?svg(X[0],round(text(X[0],12,16.8,13.5,X[1]))):svg(k,round(FACE[k][1](FACE[k][0])));
   if(k==='L1'||k==='R1')return svg(X||k,shoulder(X||k),26);
   if(k==='L2'||k==='R2')return svg(X||k,trigger(X||k),26);
@@ -50,5 +51,5 @@ const Glyph=(()=>{
    if(pad.active)b.innerHTML=draw(k);
   }
  }
- return {key,row,line:sentence,badges,draw};
+ return {key,row,line:sentence,badges,draw,xbox};
 })();

@@ -20,6 +20,8 @@ const Swarm=(()=>{
  const WALK=0,PILE=1,DEAD=2,GONE=3;
  const F=()=>new Float32Array(MAX);
  const px=F(),py=F(),pz=F(),ox=F(),oy=F(),oz=F(),vx=F(),vy=F(),vz=F(),yaw=F(),pitch=F(),phase=F(),speed=F(),timer=F(),wait=F(),tum=F(),walkA=F(),reach=F(),size=F(),seed=F(),lit=F(),dirX=F(),dirZ=F();
+ // Secondary motion only. Interpolate the 30 Hz poses just like the positions.
+ const prevPhase=F(),actionPose=F(),prevPose=F();
  const torn=new Uint8Array(MAX),state=new Uint8Array(MAX),hp=new Int8Array(MAX),coat=new Uint8Array(MAX),below=new Int16Array(MAX),slot=new Int32Array(MAX);
  // Grid: height of the standable surface, walls, bodies per cell.
  const fixed=new Float32Array(CELLS),base=new Float32Array(CELLS),wallAt=new Uint8Array(CELLS),shut=new Uint8Array(CELLS);
@@ -118,7 +120,8 @@ const Swarm=(()=>{
   const kind=random(),big=MODEL?Zombie.giant(CREW[role(i)]):kind>.975,run=!big&&kind<.26;
   state[i]=WALK;hp[i]=big?10:run?1:2;size[i]=big?1.42:range(.93,1.07);
   speed[i]=big?1.7:run?range(2.9,4):range(1.2,2);
-  vx[i]=vy[i]=vz[i]=pitch[i]=torn[i]=wait[i]=tum[i]=walkA[i]=reach[i]=lit[i]=0;phase[i]=random()*TAU;seed[i]=random();
+  vx[i]=vy[i]=vz[i]=pitch[i]=torn[i]=wait[i]=tum[i]=walkA[i]=reach[i]=lit[i]=0;prevPhase[i]=phase[i]=random()*TAU;seed[i]=random();
+  prevPose[i]=actionPose[i]=0;
   coat[i]=random()*COATS.length|0;yaw[i]=Math.atan2(p.x-px[i],p.z-pz[i]);slot[i]=-1;timer[i]=0;dirX[i]=sin(yaw[i]);dirZ[i]=cos(yaw[i]);
  }
  function unstack(i){
@@ -174,6 +177,7 @@ const Swarm=(()=>{
   head.fill(-1);
   for(let i=0;i<N;i++){
    ox[i]=px[i];oy[i]=py[i];oz[i]=pz[i];
+   prevPhase[i]=phase[i];prevPose[i]=actionPose[i];
    if(state[i]!==WALK)continue;
    const c=cellOf(px[i],pz[i]);if(c>=0){next[i]=head[c];head[c]=i;}
   }
@@ -220,7 +224,7 @@ const Swarm=(()=>{
     const want=base[c]+k*LAYER;
     if(py[i]>want){vy[i]-=14*h;py[i]=max(want,py[i]+vy[i]*h);}else{vy[i]=0;py[i]=min(want,py[i]+2.2*h);}
     if(slot[i]!==c){unstack(i);state[i]=WALK;continue;}
-    phase[i]+=h*(3+3*seed[i]);reach[i]=min(1,reach[i]+h*3);walkA[i]=.25;
+    actionPose[i]*=.72;phase[i]+=h*(3+3*seed[i]);reach[i]=min(1,reach[i]+h*3);walkA[i]=.25;
     pitch[i]+=((k<stack[c]-1?.5+.5*seed[i]:.12)-pitch[i])*min(1,h*4);
     if(top[c]===i&&(timer[i]-=h)<=0){
      const n=downhill(c),drop=n>=0?height(n)-py[i]:9;
@@ -279,11 +283,24 @@ const Swarm=(()=>{
     }
    }else{wait[i]=max(0,wait[i]-h);reach[i]+=((py[i]<H-.08?1:0)-reach[i])*min(1,h*4);}
    const g=cellOf(px[i],pz[i]),f=g<0?py[i]:height(g);
+   // Actual height change distinguishes a climb from reaching up a blocked wall.
+   // Negative: pushing onto a ledge. Positive: compression on landing.
+   const rise=f-py[i],fall=-vy[i];
    if(py[i]>f+.02){vy[i]-=16*h;py[i]=max(f,py[i]+vy[i]*h);if(py[i]===f)vy[i]=0;}
    else if(vy[i]>0){py[i]+=vy[i]*h;vy[i]-=16*h;}
    else{vy[i]=0;py[i]=min(f,py[i]+1.5*h);}
    const pace=hypot(px[i]-ox[i],pz[i]-oz[i])/h;
-   phase[i]+=h*(1+pace*2.6/stepOf(seed[i]));walkA[i]+=(min(1,pace*.6)-walkA[i])*.25;
+   let pose=actionPose[i];
+   if(rise>.08&&vy[i]===0&&tum[i]<=0){
+    pose+=(-max(-pose,min(1,rise*2.8))-pose)*.40;
+   }else if(fall>2.6&&vy[i]===0&&rise<0){
+    pose=min(.86,fall*.145);
+   }else pose*=pose<0?.77:.71;
+   actionPose[i]=abs(pose)<.002?0:pose;
+   // Match the foot cycle to distance. Longer strides for actual runners.
+   const run=speed[i]>2.5;
+   phase[i]+=h*(pace*(run?3.62:5.12)/(size[i]*stepOf(seed[i]))+.8*max(0,1-pace*2));
+   walkA[i]+=(min(1,pace*(run?.40:.82))-walkA[i])*.25;
    if(pace>.3||d<4){const a=d<2.5?Math.atan2(dx,dz):Math.atan2(vx[i],vz[i]);yaw[i]+=wrap(a-yaw[i])*min(1,h*7);}
   }
   if(bitten&&player.inv<=0&&player.hp>0&&!driving){
@@ -475,33 +492,53 @@ const Swarm=(()=>{
  const HEADER=`
  ${MODEL?'attribute vec3 limb;varying vec3 vTone;':'attribute vec2 limb;'}attribute vec4 pose;attribute vec4 look;uniform vec4 uRig;uniform float uNeck; // knee, hip, elbow, shoulder
  vec3 turnX(vec3 p,vec3 o,float a){float c=cos(a),s=sin(a);p-=o;return vec3(p.x,p.y*c-p.z*s,p.y*s+p.z*c)+o;}
- // pose: phase, stride, reach (arms up), fallen;  look: coat colour, seed
+ // pose: phase, signed stride, reach, action. look: torn bits + sine/cosine
+ // (or fallback coat colour), individual seed. Both LODs and shadows share it.
  float gone=0.;
  vec3 limbOf(float id,vec3 p,bool dir){
   ${MODEL?TORN:''}
-  if(id>9.5){if(!dir)p.y+=.03*abs(sin(pose.x))*pose.y;return p;}
-  float up=pose.z,q=look.w;
-  // Everybody walks differently: length of step, a lame leg (longer on the
-  // good one, dipping on the bad one), stoop, sway, and what the arms do.
-  float len=.62+.62*fract(q*13.1),L=fract(q*5.3),lame=L<.24?1.:L>.76?-1.:0.,ph=pose.x+.55*lame*sin(pose.x);
-  float k=sin(ph),swing=k*pose.y*len,dip=.07*max(0.,k*lame)*pose.y;
+  float q=look.w,dead=step(.95,pose.w),climb=max(0.,-pose.w),land=pose.w*(1.-dead)*step(0.,pose.w);
+  float up=pose.z,run=step(.0001,-pose.y),move=abs(pose.y)*(1.-climb)*(1.-.7*land);
+  float len=.62+.62*fract(q*13.1),L=fract(q*5.3),lame=(L<.24?1.:L>.76?-1.:0.)*(1.-run);
+  ${MODEL?'float k=look.g,beat=look.b;':'float ph=pose.x+.47*lame*sin(pose.x),k=sin(ph),beat=cos(ph);'}
+  float swing=k*move*len,load=max(0.,k*lame)*move;
+  float drop=.072*load+.038*move*len*k*k+.35*climb+.21*land;
   vec3 z0=vec3(0.);
+  if(id>9.5){if(!dir)p.y-=drop;return p;}
   if(id>5.5){
-   float side=id<7.5?1.:-1.,sg=swing*side,x=.105*-side;
-   float bad=side==lame?.3:1.,bend=max(0.,cos(ph)*-side)*(.5+.55*len)*bad*pose.y+.35*up+.1*bad;sg*=.5+.5*bad;
+   float side=id<7.5?1.:-1.,lead=step(0.,side*(q-.5)),x=.105*-side;
+   // Fold on recovery. The injured leg drags and the other leg carries it.
+   float bad=side==lame?.31:1.,freeLeg=max(0.,beat*side),shuf=smoothstep(.62,1.08,len);
+   float lift=freeLeg*(.36+.56*shuf+.44*run)*bad*move;
+   float bend=.11*bad+lift+.28*up+.16*load;
+   float thigh=-swing*side*(.66+.16*run)*(.54+.46*bad)-.43*bend-.24*up*(2.*lead-1.);
+   // The front knee folds up against the chest, trailing toes push off.
+   bend=mix(bend,1.03+.77*lead,climb)+1.15*land;
+   thigh=mix(thigh,-.08-1.6*lead,climb)-(.51+.2*lead)*land;
    if(id==7.||id==9.)p=turnX(p,dir?z0:vec3(x,uRig.x,0.),bend);
-   p=turnX(p,dir?z0:vec3(x,uRig.y-.02,0.),-sg*.72-.3*up*(q>.5?side:-side)-.04);
+   p=turnX(p,dir?z0:vec3(x,uRig.y-.02,0.),thigh);
   }else if(id>1.5){
    float side=id<3.5?1.:-1.,sg=swing*side,x=.21*-side;
    float claw=sin(pose.x*1.3+side*1.7+q*9.);
    float M=fract(q*17.7),lo=fract(q*7.3+side*.21),rest=M<.3?1.1+.35*lo:M<.55?.05+.3*lo:M<.85?(side*(M-.7)>0.?1.35:.12+.2*lo):.45+.6*lo;
-   float lift=mix(rest+(M<.3?.08:.45)*sg,2.55+.42*claw,up)*(1.-.75*pose.w);
-   if(id==3.||id==5.)p=turnX(p,dir?z0:vec3(x,uRig.z,0.),-(.28+.3*q)*(1.-up)-.35*up*(.5+.5*claw));
+   float stride=mix(rest-(M<.3?.08:.48)*sg,.47-.94*sg,run*move);
+   float lift=mix(stride,2.55+.42*claw,up)*(1.-.75*dead);
+   float elbow=mix(.28+.3*q,1.19+.23*sg,run*move)*(1.-up)+.35*up*(.5+.5*claw);
+   // Arms reach on approach then straighten as the torso passes the edge.
+   lift=mix(lift,1.87-.71*up+.17*side,climb)+.28*land;
+   elbow=mix(elbow,.72-.45*up+.09*side,climb);
+   if(id==3.||id==5.)p=turnX(p,dir?z0:vec3(x,uRig.z,0.),-elbow);
    p=turnX(p,dir?z0:vec3(x,uRig.w,0.),-lift);
-  }else if(id>.5)p=turnX(p,dir?z0:vec3(0.,uNeck,0.),.16*sin(q*20.)-.5*fract(q*9.1)*fract(q*9.1)-.35*up);
-  // The trunk sways and hunches above the hips.
-  if(id<5.5){float st=fract(q*9.1);p=turnX(p,dir?z0:vec3(0.,uRig.y,0.),.06+.5*st*st-.1*up);if(!dir){p.x+=(p.y-uRig.y)*(.05+.17*fract(q*3.7))*sin(ph+q*6.)*max(.35,pose.y);p.y-=dip;}}
-  else if(!dir)p.y+=.03*abs(k)*pose.y;
+  }else if(id>.5){
+   float head=.16*sin(q*20.)-.5*fract(q*9.1)*fract(q*9.1)-.35*up;
+   p=turnX(p,dir?z0:vec3(0.,uNeck,0.),mix(head,-.66,climb)-.13*land+.13*load);
+  }
+  if(id<5.5){
+   float st=fract(q*9.1),hunch=mix(.06+.5*st*st,.32,run*move)-.1*up+.12*load;
+   p=turnX(p,dir?z0:vec3(0.,uRig.y,0.),mix(hunch,.95,climb)+.33*land);
+   if(!dir)p.x+=(p.y-uRig.y)*(.05+.17*fract(q*3.7))*(beat*(.21+.79*move)+.44*lame*load)*(1.-.7*climb);
+  }
+  if(!dir)p.y-=drop;
   return p;
  }
  vec3 posed(vec3 p,bool dir){return ${MODEL?'limb.z>.995?limbOf(limb.x,p,dir):mix(limbOf(limb.y,p,dir),limbOf(limb.x,p,dir),limb.z)':'limbOf(limb.x,p,dir)'};}
@@ -548,8 +585,16 @@ const Swarm=(()=>{
   M[o+8]=sa*cb*s;M[o+9]=-sb*s;M[o+10]=ca*cb*s;M[o+11]=0;
   M[o+12]=x;M[o+13]=y+(state[i]===DEAD?.13*min(1,timer[i]*4):0);M[o+14]=z;M[o+15]=1;
   const q=n*4,p=m.geometry.attributes.pose.array,l=m.geometry.attributes.look.array,c=COATS[coat[i]];
-  p[q]=phase[i];p[q+1]=walkA[i];p[q+2]=reach[i];p[q+3]=state[i]===DEAD?1:0;
-  l[q]=MODEL?torn[i]:c.r;l[q+1]=c.g;l[q+2]=c.b;l[q+3]=seed[i];
+  // Use the original two vec4 attributes. The textured model has two spare
+  // colour channels, so the common stride pair is evaluated once per body.
+  const wave=mix(prevPhase[i],phase[i],k);
+  p[q]=wave;p[q+1]=speed[i]>2.5?-walkA[i]:walkA[i];p[q+2]=reach[i];p[q+3]=state[i]===DEAD?1:mix(prevPose[i],actionPose[i],k);
+  l[q]=MODEL?torn[i]:c.r;l[q+3]=seed[i];
+  if(MODEL){
+   const L=seed[i]*5.3%1,lame=speed[i]>2.5?0:L<.24?1:L>.76?-1:0;
+   const ph=lame?wave+.47*lame*sin(wave):wave;
+   l[q+1]=sin(ph);l[q+2]=cos(ph);
+  }else{l[q+1]=c.g;l[q+2]=c.b;}
  }
  function draw(dt){
   if(!S.on||!near)return;

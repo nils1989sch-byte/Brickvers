@@ -43,12 +43,9 @@ with sync_playwright() as p:
     wait("typeof mode!=='undefined'&&typeof Swarm!=='undefined'&&mode==='pause'")
     assert page.is_visible('#toMenu')
     page.click('#pauseGuide')
-    assert page.is_visible('#guide') and not page.is_visible('#pauseMap')
+    assert page.is_visible('#controls') and len(page.inner_text('#controlsView')) > 100 and page.locator('#pauseMap').count() == 0
     page.keyboard.press('Escape')
-    page.click('#pauseMap')
-    assert page.evaluate("mode==='map'&&!Holo.open") and page.is_visible('#county')
-    page.keyboard.press('Escape'); page.keyboard.press('Escape')
-    assert page.evaluate("mode==='pause'") and not page.is_visible('#guide')
+    assert page.evaluate("mode==='pause'&&document.activeElement.id==='pauseGuide'") and not page.is_visible('#controls')
     page.click('#again')
     if page.evaluate('mode') == 'pause':
         page.click('#again')

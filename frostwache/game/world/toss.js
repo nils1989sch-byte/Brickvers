@@ -31,7 +31,7 @@ const Toss=(()=>{
  }
  function reset(){
   for(const c of S.caches)c.back=0;
-  for(const f of S.flying)v.scene.remove(f.obj);S.flying.length=0;cancel();Blaze.clear();
+  for(const f of S.flying)v.scene.remove(f.obj);S.flying.length=0;S.release=null;cancel();Blaze.clear();
   if(!KINDS[player.toss])player.toss='frag';
   for(const k in KINDS)if(!Number.isInteger(player[k])||player[k]<0)player[k]=1;
  }
@@ -47,12 +47,15 @@ const Toss=(()=>{
   if(!ready()||S.aiming||player.dash>0||!begin())return;
   if(!player[player.toss]&&player[other(player.toss)])player.toss=other(player.toss);
   if(!player[player.toss]){say('Nichts zu werfen · Such nach Munitionskisten');sound.play('empty',0,.5);return;}
-  S.aiming=true;since=clock;sound.play('pin',0,.5);
+  S.aiming=true;since=clock;S.heldAt=played;S.release=null;sound.play('pin',0,.5);
  }
  function cancel(){S.aiming=false;if(arc)arc.visible=ring.visible=false;}
  function lift(){
   if(!S.aiming)return;const to=goal();cancel();
-  if(ready())throwAt(to);
+  if(ready()){
+    const f=throwAt(to);
+    if(f)S.release={at:played,kind:f.kind,held:played-(S.heldAt??played),obj:f.obj};
+  }
  }
  // Where the throw goes: the cursor, or with a controller and touch the
  // nearest zombie ahead, else eleven metres in front.
@@ -164,7 +167,16 @@ const Toss=(()=>{
     ring.material.uniforms.time.value=clock;ring.position.set(to.x,to.y+.08,to.z);ring.scale.setScalar(frag?4.2:3.1);arc.visible=ring.visible=true;
    }
   }
-  for(const f of S.flying){f.obj.position.set(f.x,f.y,f.z);f.obj.rotation.set(f.sx,Math.atan2(f.vx,f.vz),0,'YXZ');}
+  for(const f of S.flying){
+    f.obj.position.set(f.x,f.y,f.z);
+    if(S.release?.obj===f.obj&&f.age<.11&&v.hero?.userData.castPoint&&!driving&&!player.hop){
+      const hand=v.hero.userData.castPoint.getWorldPosition(spot);
+      hand.y-=f.kind==='frag'?.09:.18;
+      f.obj.position.lerp(hand,1-smooth(.022,.11,f.age));
+    }
+    f.obj.rotation.set(f.sx,Math.atan2(f.vx,f.vz),0,'YXZ');
+  }
+  if(S.release&&played-S.release.at>.42)S.release=null;
   let i=0;const at=focus();
   for(const c of S.caches){
    if(c.back>played||abs(c.x-at.x)>30||abs(c.z-at.z)>30||c.home&&county.openHouse!==c.home)continue;

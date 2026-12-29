@@ -254,16 +254,19 @@ function district(x,z){
  if(x<-620)return 'West County';
  return 'Oak County';
 }
-// Sparse 8 m tiles, a texel every 6.25 cm. Only the local 48 m window is sampled.
+// Sparse 8 m tiles, a texel every 6.25 cm. Only the local window (96 m, phones
+// 64 m) is sampled. It moves on in steps of 8 m, so the shaders fade by the
+// distance to the player: fading at its edge made tracks in view pop out.
 // R = rut, G = raised rim, B = compression, A = polished ice.
 class Snowpack{
- constructor(){
+ constructor(side=12){
+  const n=this.side=side,size=n*128;
   this.tiles=new Map();this.slots=[];this.dirty=new Set();this.filled=new Set();this.turn=0;
-  this.tex=new T.DataTexture(new Uint8Array(768*768*4),768,768,T.RGBAFormat);this.tex.wrapS=this.tex.wrapT=T.RepeatWrapping;
+  this.tex=new T.DataTexture(new Uint8Array(size*size*4),size,size,T.RGBAFormat);this.tex.wrapS=this.tex.wrapT=T.RepeatWrapping;
   // Mip levels give the vertex shader a cheap wide footprint to slope the
   // walls of deep ruts (see packSoft in the terrain shader).
   this.tex.magFilter=T.LinearFilter;this.tex.minFilter=T.LinearMipmapLinearFilter;this.tex.generateMipmaps=true;
-  this.origin=new T.Vector2(-24,-24);this.tex.needsUpdate=true;
+  this.origin=new T.Vector2(-n*4,-n*4);this.tex.needsUpdate=true;
   this.time=0;
  }
  static blank=new Uint8Array(128*128*4);
@@ -287,26 +290,27 @@ class Snowpack{
   }
   return true;
  }
- // The picture wraps around: a tile always lies at its number modulo six, so
- // walking on replaces only the tiles that enter the 48 m window.
+ // The picture wraps around: a tile always lies at its number modulo the side, so
+ // walking on replaces only the tiles that enter the window.
  follow(x,z,time){
   this.time=time;
-  const u=floor((x+4)/8)-3,v=floor((z+4)/8)-3;
+  const m=this.side,u=floor((x+4)/8)-m/2,v=floor((z+4)/8)-m/2;
   if(u*8!==this.origin.x||v*8!==this.origin.y||!this.slots.length){
    this.origin.set(u*8,v*8);
-   for(let i=0;i<6;i++)for(let j=0;j<6;j++){
+   for(let i=0;i<m;i++)for(let j=0;j<m;j++){
     const id=this.key(i+u,j+v),n=this.slot(i+u,j+v),had=this.slots[n],tile=this.tiles.get(id);
     if(had===id)continue;
-    this.slots[n]=id;if(tile)this.drift(tile);
+    // Last seen goes last: only tiles long out of sight are given up in cell().
+    this.slots[n]=id;if(tile){this.drift(tile);this.tiles.delete(id);this.tiles.set(id,tile);}
     if(tile||this.filled.has(n))this.dirty.add(n);
    }
   }
   // Fresh snow settles on one tile after the other.
-  this.turn=(this.turn+1)%36;
+  this.turn=(this.turn+1)%(m*m);
   const tile=this.tiles.get(this.slots[this.turn]);
   if(tile&&this.drift(tile))this.dirty.add(this.turn);
  }
- slot(u,v){return ((v%6)+6)%6*6+((u%6)+6)%6;}
+ slot(u,v){const m=this.side;return ((v%m)+m)%m*m+((u%m)+m)%m;}
  clear(){this.tiles.clear();this.slots.length=0;this.time=0;for(const n of this.filled)this.dirty.add(n);}
  // Sends changed tiles to the graphics card, 64 KB each, never the whole map:
  // sending all 2.4 MB for every footprint brought phones to a standstill.
@@ -317,7 +321,7 @@ class Snowpack{
   for(const n of this.dirty){
    const tile=this.tiles.get(this.slots[n]);tile?this.filled.add(n):this.filled.delete(n);
    tex.generateMipmaps=--left===0;
-   renderer.copyTextureToTexture({x:n%6*128,y:floor(n/6)*128},{isDataTexture:true,image:{width:128,height:128,data:tile?tile.data:Snowpack.blank}},tex);
+   renderer.copyTextureToTexture({x:n%this.side*128,y:floor(n/this.side)*128},{isDataTexture:true,image:{width:128,height:128,data:tile?tile.data:Snowpack.blank}},tex);
   }
   tex.generateMipmaps=true;this.dirty.clear();
  }
@@ -570,13 +574,13 @@ function makeTerrain(scene,snow,low){
  const uniforms={...Roads.uniforms(T),
   contactMap:{value:contacts.tex},contactOrigin:{value:contacts.origin},
   coverMap:{value:coverMap},latticeMap:{value:latticeMap},bermMap:{value:bermMap},
-  packMap:{value:snow.tex},packOrigin:{value:snow.origin},elevation:{value:elevation},randMap:{value:noise},
+  packMap:{value:snow.tex},packSpan:{value:snow.side*8},elevation:{value:elevation},randMap:{value:noise},
   lightsPos:{value:Array.from({length:6},()=>new T.Vector3(-1200,0,-1200))},
   autoPos:{value:new T.Vector4()},focusPos:{value:new T.Vector2()},elapsed:{value:0},dayExposure:{value:1},freshSnow:freshUniform
  };
  const shared=`
  uniform sampler2D elevation,randMap,packMap;
- uniform vec2 packOrigin,focusPos;
+ uniform vec2 focusPos;uniform float packSpan;
  uniform vec4 autoPos;
  uniform vec3 lightsPos[6];
  uniform float elapsed,dayExposure;
@@ -586,8 +590,7 @@ function makeTerrain(scene,snow,low){
  float grain(vec2 p){return texture2D(randMap,p/256.).r;}
 ${Roads.glsl}
  vec4 packState(vec2 p){
-  vec2 q=(p-packOrigin+.03125)/48.;
-  return texture2D(packMap,(p+.03125)/48.)*(1.-smoothstep(.405,.495,max(abs(q.x-.5),abs(q.y-.5))));
+  return texture2D(packMap,(p+.03125)/packSpan)*(1.-smoothstep(packSpan*.5-14.,packSpan*.5-4.4,length(p-focusPos)));
  }
   `;
  const snowGLSL=`
@@ -598,8 +601,7 @@ ${Roads.glsl}
  vec4 lattice4(vec2 q){vec2 i=floor(q),f=q-i;f=f*f*(3.-2.*f);return texture2D(latticeMap,(i+f+.5)/256.);}
  // Rut state averaged over ~25 cm (mip level 2).
  vec4 packSoft(vec2 p){
-  vec2 q=(p-packOrigin+.03125)/48.;
-  return textureLod(packMap,(p+.03125)/48.,2.)*(1.-smoothstep(.405,.495,max(abs(q.x-.5),abs(q.y-.5))));
+  return textureLod(packMap,(p+.03125)/packSpan,2.)*(1.-smoothstep(packSpan*.5-14.,packSpan*.5-4.4,length(p-focusPos)));
  }
  vec4 contactState(vec2 p){
   vec2 c=(p-contactOrigin)/80.;

@@ -58,9 +58,9 @@ Autos wegschieben, Kompass und Karten
 Geparkte Autos, in die du nicht einsteigen kannst, lassen sich mit jedem
 Fahrzeug wegschieben. Schwere Wagen räumen schneller. Oben zeigt ein
 Kompass die Richtung, mit einer Raute für dein Ziel. Unten links steht
-ein kleines Modell der Umgebung. M öffnet die Hologramm-Karte. Die
-Karte im Pausenmenü zeigt den Weg zum Ziel, die Dauer, die Ankunftszeit
-und andere Strecken.
+ein kleines Modell der Umgebung. M öffnet die Hologramm-Karte. Stellst
+du in den Einstellungen "Karte mit M" auf "Flach", siehst du den Weg zum
+Ziel, die Dauer, die Ankunftszeit und andere Strecken.
 
 Weiter nach Westen
 
@@ -130,6 +130,9 @@ einem eigenen Browser-Tab, klicke ins Fenster und drücke kurz eine Taste
 am Controller. Bei Erkennung wechselt die Tastenhilfe. Der Browser muss
 das Standardlayout der Gamepad API unterstützen. Falls der Ton fehlt,
 drücke einmal eine Taste auf der Tastatur oder klicke auf das Tonsymbol.
+
+Einstellungen, Steuerung: Bild des PS5- oder Xbox-Controllers mit allen
+Knöpfen, zu Fuß und im Auto. Drückst du einen Knopf, leuchtet er auf.
 
 Linker Stick            Je weiter geneigt, desto schneller gehst du.
                         Bei vollem Ausschlag sprintest du.
@@ -225,7 +228,8 @@ Spielstand
 Das Spiel speichert deinen Fortschritt im Browser, sofern dieser lokalen
 Speicher für die Datei zulässt. Öffne zum Fortsetzen dieselbe Datei im
 selben Browserprofil. Im privaten Modus oder nach dem Verschieben der
-Datei kann der Spielstand fehlen.
+Datei kann der Spielstand fehlen. In den Einstellungen kannst du ihn als
+Datei sichern und auf einem anderen Gerät wieder laden.
 
 Lizenzen
 

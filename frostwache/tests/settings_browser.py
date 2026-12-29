@@ -21,7 +21,7 @@ with sync_playwright() as p:
     assert first['mute'] == 1 and first['shade'] and first['crowd'] == 1 and first['blood'] == 2 and first['laser'] and first['ring'] and not first['cross'] and not first['fps'], first
     small = page.evaluate("[...document.querySelectorAll('#settings button')].filter(b=>b.offsetHeight<44||b.offsetWidth<90).length")
     assert small == 0, 'finger-sized rows'
-    page.evaluate("document.querySelectorAll('#rows button').forEach(b=>b.click())")
+    page.evaluate("document.querySelectorAll('#rows [data-set]').forEach(b=>b.click())")
     second = page.evaluate(state)
     assert second['mute'] == 0 and second['fixed'] and not second['shade'] and second['crowd'] == 1.4, second
     assert second['blood'] == 3.5 and not second['laser'] and second['cross'] == 1 and not second['ring'] and second['still'] and second['quiet'] and second['hud'] == '1.25' and second['fps'], second
@@ -33,6 +33,13 @@ with sync_playwright() as p:
     page.evaluate('window.requestAnimationFrame=()=>0')  # frames only on demand: software rendering is slow
     assert page.evaluate(state) == {**second}, 'stored'
     page.click('#menuSettings')
+    # The controls page: controller, on foot and at the wheel, keyboard, touch.
+    page.click('#controlsOpen')
+    assert page.evaluate("$('controlsView').querySelectorAll('.call').length") == 13 and 'Nachladen' in page.text_content('#controlsView')
+    page.click('#controls [data-k=xbox]'); page.click('#controls [data-group=ride] [data-k="1"]')
+    assert 'Handbremse' in page.text_content('#controlsView') and 'Nachladen' not in page.text_content('#controlsView')
+    page.keyboard.press('Escape')
+    assert page.evaluate("!Controls.open&&Settings.open&&document.activeElement.id==='controlsOpen'")
     page.click('#settingsReset')
     assert page.evaluate(state)['mute'] == 1
     page.click('#settingsBack')
@@ -56,6 +63,7 @@ with sync_playwright() as p:
     assert seen[0] > 12 and abs(seen[1] - 7) < .1 and seen[2], seen
     page.keyboard.press('Escape')
     page.click('#pauseSettings')
+    page.keyboard.press('ArrowDown')
     page.keyboard.press('ArrowDown')
     page.keyboard.press('ArrowLeft')
     assert page.evaluate("Settings.values.quality") == .62 and page.evaluate("v.sharp") == .62

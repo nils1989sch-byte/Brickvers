@@ -227,7 +227,7 @@ class Vista{
   scene.add(this.sun,this.sun.target,this.sky);
   this.selfLit=new Set();this.selfLitScan=0;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
-  const snow=this.snow=new Snowpack();
+  const snow=this.snow=new Snowpack(low?8:12);
   this.land=makeTerrain(scene,snow,low);this.county=new County(scene,low);
   this.county.camera=camera;this.revealActor();
   this.truck=Actors.truck();this.hero=Actors.person(0);if(typeof Wear!=='undefined')Wear.dress(this.hero);scene.add(this.truck,this.hero);

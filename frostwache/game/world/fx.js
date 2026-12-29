@@ -36,7 +36,7 @@ var Fx=(()=>{
     void main(){q=position.xy;vS=state;vT=tint;
      vec4 m=viewMatrix*vec4(place.xyz,1.);float k=state.z,s=place.w;vec2 d=q;
      if(k<.5)d=vec2(q.x*.85,q.y*1.275+.935); // a flame stands on its root and leans with rot
-     else if(k<1.5)s=max(s,.0088/projectionMatrix[1][1]); // a spark never gets smaller than two pixels
+     else if(k<1.5)s=max(s,.0042/projectionMatrix[1][1]); // a spark stays just visible
      else if(k>5.5&&k<6.5)d=q*1.5;
      float c=cos(state.w),r=sin(state.w);d=vec2(d.x*c-d.y*r,d.x*r+d.y*c);
      m.xy+=d*s;m.z+=min(s,.8)*.6+.15;gl_Position=projectionMatrix*m;}`,
@@ -116,7 +116,7 @@ var Fx=(()=>{
   if(ready)return true;
   if(typeof v==='undefined'||!v?.scene||typeof T.InstancedBufferGeometry!=='function')return false;
   const low=!!v.low;
-  sys.smoke=sprites(low?260:560,3);sys.glow=sprites(low?300:620,4);sys.spark=ribbons(170);sys.shell=ribbons(90);scars=marks();
+  sys.smoke=sprites(low?260:560,3);sys.glow=sprites(low?300:620,4);sys.ember=sprites(low?320:760,4);sys.spark=ribbons(170);sys.shell=ribbons(90);scars=marks();
   for(const k in sys)v.scene.add(sys[k].mesh);v.scene.add(scars);
   ready=true;return true;
  }
@@ -124,8 +124,9 @@ var Fx=(()=>{
  function emit(kind,x,y,z,vx=0,vy=0,vz=0,size=0,heat=0,life=0){
   if(!ensure())return;
   const line=kind==='spark'||kind==='case',k=line?(kind==='case'?1:0):KIND[kind]??1;
-  const p=kind==='case'?sys.shell:line?sys.spark:k>=2&&k<=5?sys.smoke:sys.glow,j=p.next*STRIDE,s=p.s;
+  const p=kind==='case'?sys.shell:line?sys.spark:k===1?sys.ember:k>=2&&k<=5?sys.smoke:sys.glow,j=p.next*STRIDE,s=p.s;
   p.next=(p.next+1)%p.max;
+  if(k===1)size=Math.min(size||R(.01,.024),.028); // sparks of a camp fire, never glowing balls
   s[j]=x;s[j+1]=y;s[j+2]=z;s[j+3]=vx;s[j+4]=vy;s[j+5]=vz;s[j+6]=0;
   s[j+7]=life||(line?k?R(7,10):R(.25,.6):R(...LIFE[k]));s[j+8]=size>0?size:line?k?.022:R(.012,.022):R(...SIZE[k]);
   s[j+9]=k;s[j+10]=Math.random();s[j+11]=line?0:k===0?R(-.06,.06):k===6?R(-.35,.35):R(0,6.28);s[j+12]=heat;
@@ -146,9 +147,9 @@ var Fx=(()=>{
   // Small sparks: a steady swirl drawn up by the heat, and now and then a log
   // cracks and throws a handful. Many fires share one budget.
   fires++;const few=Math.min(1,5/(burning||1))*thin,k=Math.min(1.7,.5+size*.7);
-  for(let q=dt*38*k*few;q>0;q--)if(Math.random()<q)emit('ember',x+R(-.24,.24)*size,y+R(.15,.8)*size,z+R(-.24,.24)*size,R(-.5,.5)+.2,R(1.9,4.4)*(.7+.3*size),R(-.5,.5)+.05,R(.024,.044),0,R(.8,2.1));
-  if(Math.random()<dt*.85*few)for(let q=R(7,14);q>0;q--)emit('ember',x+R(-.1,.1)*size,y+.3*size,z+R(-.1,.1)*size,R(-1.7,1.7),R(1.8,4.6),R(-1.7,1.7),R(.028,.05),0,R(.5,1.3));
-  if(Math.random()<dt*5*size)emit('ember',x+R(-.3,.3)*size,y+.5*size,z+R(-.3,.3)*size,R(-.4,.4)+.3,R(1.4,2.9),R(-.4,.4),R(.035,.06));
+  for(let q=dt*38*k*few;q>0;q--)if(Math.random()<q)emit('ember',x+R(-.24,.24)*size,y+R(.15,.8)*size,z+R(-.24,.24)*size,R(-.5,.5)+.2,R(2.3,5.2)*(.7+.3*size),R(-.5,.5)+.05,0,0,R(1,2.8));
+  if(Math.random()<dt*.85*few)for(let q=R(7,14);q>0;q--)emit('ember',x+R(-.1,.1)*size,y+.3*size,z+R(-.1,.1)*size,R(-1.7,1.7),R(1.8,4.6),R(-1.7,1.7),0,0,R(.5,1.3));
+  if(Math.random()<dt*5*size)emit('ember',x+R(-.3,.3)*size,y+.5*size,z+R(-.3,.3)*size,R(-.4,.4)+.3,R(1.4,2.9),R(-.4,.4));
   if(smoke&&Math.random()<dt*4.5*size*smoke*thin)emit('soot',x+R(-.2,.2)*size,y+1.5*size,z+R(-.2,.2)*size,.3,R(1,1.6),.05,R(.42,.7)*size,1);
  }
  function sparks(x,y,z,nx,nz,speed){
@@ -216,7 +217,6 @@ var Fx=(()=>{
   scars.setMatrixAt(i,mm.m.compose(mm.p,mm.q,mm.s));scars.instanceMatrix.needsUpdate=true;
   scars.userData.age[i]=0;scars.geometry.attributes.scar.setXY(i,0,Math.random());scars.userData.busy=true;
  }
- const glow=[3.2,1.45,.26];
  function update(dt,vista){
   beat+=dt;burning=dt>0?fires:burning;fires=0;
   // Burning barrels and camp fires of the map (places.js).
@@ -227,7 +227,7 @@ var Fx=(()=>{
   if(!ready)return;
   const D=typeof Daycycle!=='undefined'?Daycycle:null,day=D?D.daylight:0;
   const wind=typeof Materials!=='undefined'?Materials.uniforms.fwWind.value:{x:.985,y:.6,z:.17};
-  for(const key of ['glow','smoke']){
+  for(const key of ['glow','smoke','ember']){
    const p=sys[key];
    if(p.live<=0){p.mesh.visible=false;continue;}
    p.live-=dt;p.mesh.visible=true;
@@ -240,12 +240,13 @@ var Fx=(()=>{
     const push=k===1?.35:k===0?.1:k===6?.2:k===7?0:heat===3?.35*wind.y:.6*wind.y,drag=k===6?2.6:k===4?4.2:k===0?.9:heat===3?2.4:.7;
     s[j+3]+=(wind.x*push-s[j+3]*drag)*dt;s[j+5]+=(wind.z*push-s[j+5]*drag)*dt;
     s[j+4]+=(k===1?-.5:k===0||k===7?0:heat===3?.5-s[j+4]*.9:k===4?-2.6:k===6?.6-s[j+4]*2.2:k===3?-.25*(s[j+4]-.7):.12)*dt;
-    if(k===1){s[j+3]+=Math.sin(age*9+i)*1.5*dt;s[j+5]+=Math.cos(age*7+i)*1.5*dt;}
+    if(k===1){const w=2.2+s[j+10]*2.4;s[j+3]+=Math.sin(age*(5+s[j+10]*7)+i)*w*dt;s[j+5]+=Math.cos(age*(4+s[j+10]*6)+i*1.7)*w*dt;}
     s[j]+=s[j+3]*dt;s[j+1]+=s[j+4]*dt;s[j+2]+=s[j+5]*dt;
     let r=1,g=1,b=1,a=1,size=s[j+8],rot=s[j+11];
     if(k===0){r=age;g=heat;b=s[j+10]*7%1>.5?1:0;a=Math.min(1,t*5)*Math.min(1,(1-t)*3.2);rot-=(s[j+3]-s[j+5])*.2;}
     else if(k===7){r=1.1;g=.36;b=.06;a=heat*Math.min(1,t*5)*(1-t);}
-    else if(k===1){r=glow[0];g=glow[1]*(1-.4*t);b=glow[2];a=Math.sqrt(1-t)*1.5*(.65+.35*Math.sin(age*25+i));}
+    else if(k===1){ // cools from yellow over orange to a dark red, flickers and goes out
+     const c=1-t;r=1.1+3.1*c;g=.1+2.2*c*c;b=.02+.62*c*c*c;a=Math.min(1,c*2.6)*2.3*(.62+.38*Math.sin(age*(17+s[j+10]*16)+i));size*=.55+.45*c;}
     else if(k===6)size*=1+.12*t;
     else{
      // Lit by the sky by day, a cold grey at night; soot is darker and still

@@ -354,10 +354,10 @@ var Materials=(()=>{
     // Dissolve: threshold world-anchored noise, keep a thin glowing rim.
     float fwEdge=0.;
     if(fwBurn>0.){
-     float dn=fwNoise(fwWorld.xz*9.+fwWorld.y*6.)*.6+fwNoise(fwWorld.xy*23.+fwWorld.z*11.)*.4;
+     float dn=fwNoise(fwWorld.xz*13.+fwWorld.y*9.)*.45+fwNoise(fwWorld.xy*47.+fwWorld.z*31.)*.33+fwNoise(fwWorld.zy*96.+fwWorld.x*61.)*.22;
      float cut=fwBurn*1.12-.06;
      if(dn<cut)discard;
-     fwEdge=1.-smoothstep(cut,cut+.08,dn);
+     fwEdge=1.-smoothstep(cut,cut+.045,dn);
     }`)
    .replace('#include <opaque_fragment>',`
     outgoingLight=mix(outgoingLight,vec3(1.35,1.3,1.22),fwHit*.8);
@@ -383,14 +383,18 @@ var Materials=(()=>{
   return a;
  }
  function hit(root,k=1){if(root)actor(root).u.fwHit.value=Math.max(actor(root).u.fwHit.value,k);}
+ const spot=new T.Vector3();
  function dissolve(root,k){
   if(!root)return;
   const a=actor(root);k=Math.max(0,Math.min(1,k));a.u.fwBurn.value=k;
   if(k>0&&a.cast){a.cast=false;root.traverse(m=>{if(m.isMesh)m.castShadow=false;});}
-  // A few embers and ash flakes rise from the burning rim.
-  if(k>.02&&k<.95&&typeof Fx!=='undefined'&&Math.random()<.5){
-   const p=root.position;
-   Fx.emit('ember',p.x+(Math.random()-.5)*.8,p.y+.2+Math.random()*.5,p.z+(Math.random()-.5)*.8,0,.6,0);
+  // Fine sparks rise from the limbs, wherever the body came to lie.
+  if(k>.02&&k<.95&&typeof Fx!=='undefined'){
+   const rig=root.userData.rig,list=a.bones??=rig?[rig.hip,rig.torso,rig.head,rig.upper,...[...(rig.legs||[]),...(rig.arms||[])].flatMap(o=>o?.isObject3D?[o]:Object.values(o||{}))].filter(o=>o?.isObject3D):[],r=n=>(Math.random()-.5)*n;
+   for(let n=(typeof v!=='undefined'&&v.low?1.1:2.4)*Math.sin(k*Math.PI)+.25;n>0;n--)if(Math.random()<n){
+    if(list.length)list[Math.random()*list.length|0].getWorldPosition(spot);else spot.copy(root.position);
+    Fx.emit('ember',spot.x+r(.3),Math.max(root.position.y,spot.y)+.05+Math.random()*.12,spot.z+r(.3),r(.7),.5+Math.random()*1.5,r(.7),0,0,.6+Math.random()*1.3);
+   }
   }
  }
  function release(root){

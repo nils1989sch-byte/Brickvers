@@ -264,3 +264,13 @@ Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft
 **Regel:** Nie `needsUpdate` auf einer großen Textur oder einem großen Puffer im Spielbetrieb. Nie mehr Arbeit, wenn das Bild langsamer wird.
 
 **Rucksack** (`pack.js`). Vier Spalten, vier bis sechs Reihen. Die Mengen stehen weiter in `player.frag`, `molotov` und `mats`, `player.pack` hält nur die Lage der Stapel, `Pack.sync` gleicht beides ab. Zugang nur über `Pack.add` und `Pack.take`. Reste am Fundort stehen in `player.left`, Abgelegtes in `player.sacks`. Lockwecker, Kleiderwahl und Kleiderfunde sind wieder entfernt (Stand davor: Commit 41b92ad), `wear.js` enthält nur noch die Schutzweste.
+
+## Version 30: Version des Nutzers als Grundlage, Funken, Spuren, Steuerungsseite
+
+**Grundlage** ist `Frostwache-Realismus.html` des Nutzers: neue Gangarten, Sprung, Rolle und Wurf (actors.js, climb.js, toss.js), Verhalten der Infizierten (`InfectedActs` in play.js, swarm.js), frei verschiebbare Touch-Tasten (`TouchLayout` in settings.js), Grafikprofile und Export/Import des Spielstands (`StoryFiles` in play.js).
+
+**Funken** (fx.js). Eigener Topf `sys.ember`, damit sie keine Flammen verdrängen. Größe in `emit` auf 2,8 cm begrenzt, im Shader mindestens rund 1,5 Pixel Radius (vorher über 3, dadurch wirkten alle gleich groß und wie Kugeln). Farbe kühlt von Gelb über Orange nach Dunkelrot ab. Beim Auflösen steigen sie von den Gliedmaßen auf (`Materials.dissolve`), das Muster ist feiner.
+
+**Schneespuren.** Das Fenster der Spurenkarte rückt in Schritten von 8 m nach. Die Shader blendeten an seinem Rand aus, also sprang die Kante beim Weiterrücken um 8 m und sichtbare Spuren verschwanden in einem Bild. Jetzt zählt der Abstand zum Spieler, und das Fenster ist größer: 96 m, am Handy 64 m (`new Snowpack(12|8)`, Uniform `packSpan`). `cell` gibt nur noch die am längsten nicht gesehene Kachel auf. Das Zuschneien selbst (`drift`) ist unverändert.
+
+**Steuerungsseite** (controls.js). Gezeichneter PS5- oder Xbox-Controller, Linien zu jeder Funktion, zu Fuß und im Auto, dazu Tastatur und Touch. Neue Tastenbelegung: `FOOT`, `RIDE` und `KEYS` dort anpassen. Mit Controller in der Hand leuchtet der gedrückte Knopf auf. Ersetzt die Liste im Pausemenü. Der Punkt „Karte“ im Pausemenü ist entfernt, M, ↑ und die Minikarte öffnen sie weiter.

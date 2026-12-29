@@ -70,3 +70,5 @@ Sprich mit dem Nutzer auf Deutsch. Aktueller Stand ist Pinebrook v12. Lies für 
 - **Inventar:** pack.js (Fächer, `Pack.add`/`take`/`room`, nie `player.mats` direkt ändern ohne `Pack.sync()`), bag.js (Seite, eigene Modelle über `Autos.D[id]`), loot.js (Fundorte, Baupläne). wear.js: nur die Schutzweste an der Figur.
 - **Leistung am Handy:** nie `needsUpdate` auf großen Texturen oder Puffern im Betrieb. Schneespuren gehen kachelweise über `Snowpack.flush`. Unter Last weniger tun, nicht mehr (`v.lean`).
 - **Hochladen auf Gratis-Hoster (InfinityFree):** `python3 web.py` baut `Upload/` und `StillHere-Upload.zip`, keine HTML/JS-Datei über 1 MB (der Hoster löscht größere). Beides wird nicht eingecheckt.
+- **Steuerung:** Ändert sich eine Taste oder ein Controller-Knopf (input.js), auch controls.js anpassen (`FOOT`, `RIDE`, `KEYS`).
+- **Funken** (`Fx.emit('ember')`) sind bewusst winzig, wie bei einem Lagerfeuer (Wunsch des Nutzers).

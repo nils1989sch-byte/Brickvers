@@ -56,16 +56,150 @@ function clockText(){
  return String(floor(h)).padStart(2,'0')+':'+String(m).padStart(2,'0');
 }
 const otherGun=()=>firearm()==='rifle'?WEAPONS.shotgun:WEAPONS.rifle;
+const StoryFiles=(()=>{
+ const key='frostwache.maine.1',undoKey=key+'.beforeImport';
+ let pending=null,undo=null,file=null,reading=0,volatile=false;
+ const read=name=>{try{return localStorage.getItem(name)}catch{return null}};
+ const snapshot=()=>!Swarm.on&&player?.hp>0?JSON.stringify(storySnapshot()):read(key);
+ function validate(raw){
+  const check=ok=>{if(!ok)throw Error('Ungültiger Spielstand')};
+  check(typeof raw==='string'&&raw.length<=3000000);
+  const doc=JSON.parse(raw,(k,v)=>{
+   check(!['__proto__','prototype','constructor'].includes(k));
+   if(typeof v==='number')check(Number.isFinite(v)&&Math.abs(v)<1e10);
+   return v;
+  });
+  const wrapped=Object.hasOwn(doc,'format');
+  check(!wrapped||(doc.format==='Frostwache'&&doc.version===1));
+  const d=wrapped?doc.world:doc;
+  const num=Number.isFinite,arr=(v,n)=>Array.isArray(v)&&v.length<=n;
+  const record=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+  const counts=v=>record(v)&&Object.entries(v).every(([k,n])=>['metal','tech','chem','tape','frag','molotov'].includes(k)&&Number.isInteger(n)&&n>=0&&n<=999);
+  const pos=o=>o&&num(o.x)&&num(o.z)&&Math.abs(o.x)<2000&&Math.abs(o.z)<2000;
+  const copy=(o,keys)=>Object.fromEntries(keys.split(' ').filter(k=>Object.hasOwn(o,k)).map(k=>[k,o[k]]));
+  const p=d.player;
+  check(pos(p)&&land(p.x,p.z)&&num(p.hp)&&p.hp>0&&p.hp<=100&&num(p.yaw)&&num(p.heading));
+  check(num(d.played)&&d.played>=0&&typeof d.driving==='boolean'&&typeof p.weapon==='string'&&Object.hasOwn(WEAPONS,p.weapon));
+  check(!d.target||pos(d.target));
+  check(arr(d.collected,50000)&&d.collected.every(i=>Number.isInteger(i)&&i>=0));
+  const out=copy(p,'x z yaw heading light hp kills found hordes shots phase weapon mag spare gifts seen tower high frag molotov toss last rows sackNo sacks pack looted left mats made');
+  for(const name of ['phase','high'])check(out[name]==null||num(out[name]));
+  for(const name of ['kills','found','hordes','shots','mag','spare','rows','sackNo','frag','molotov'])check(out[name]==null||Number.isInteger(out[name])&&out[name]>=0);
+  for(const name of ['tower','light'])check(out[name]==null||typeof out[name]==='boolean');
+  for(const name of ['seen','gifts','looted','made'])check(out[name]==null||arr(out[name],50000)&&out[name].every(t=>typeof t==='string'&&t.length<256));
+  check(!out.pack||arr(out.pack,32)&&out.pack.every(q=>q&&typeof q.id==='string'&&Number.isInteger(q.at)&&Number.isInteger(q.n)));
+  check(!out.sacks||arr(out.sacks,4096)&&out.sacks.every(q=>pos(q)&&num(q.y)&&typeof q.id==='string'&&
+   (q.home==null||typeof q.home==='string')&&counts(q.items)));
+  check(out.mats==null||counts(out.mats));
+  check(out.left==null||record(out.left)&&Object.values(out.left).every(counts));
+  if(!['rifle','shotgun'].includes(out.last))delete out.last;
+  if(!['frag','molotov'].includes(out.toss))out.toss='frag';
+  const carData=c=>{
+   check(pos(c)&&num(c.yaw)&&typeof c.id==='string'&&typeof c.kind==='string');
+   for(const name of ['snow','trip','rearTrip'])check(c[name]==null||num(c[name]));
+   check(c.damage==null||arr(c.damage,4)&&c.damage.length===4&&c.damage.every(num));
+   check(c.lights==null||arr(c.lights,2)&&c.lights.length===2&&c.lights.every(a=>typeof a==='boolean'));
+   check(c.dents==null||arr(c.dents,24)&&c.dents.every(a=>arr(a,6)&&a.length===6&&a.every(n=>num(n)&&Math.abs(n)<100)));
+   return slim(c);
+  };
+  const auto=carData(d.car);
+  check(land(auto.x,auto.z)&&fleet.some(s=>s.id===auto.id&&s.kind===auto.kind));
+  check(arr(d.fleet||[],1024)&&arr(d.moved||[],10000));
+  const moved=(d.moved||[]).filter(a=>arr(a,5)&&a.length===5&&a.every(num)&&Number.isInteger(a[0])&&a[0]>=0);
+  check(moved.length===(d.moved||[]).length);
+  check(!d.day||num(d.day.time)&&d.day.time>=0&&d.day.time<=24&&Number.isInteger(d.day.days)&&d.day.days>=0);
+  return {player:out,car:auto,driving:d.driving,target:d.target?copy(d.target,'x z'):null,played:d.played,
+   moved,collected:d.collected,active:auto.id,fleet:(d.fleet||[]).map(carData),day:d.day?copy(d.day,'time days'):null};
+ }
+ const info=d=>'Tag '+((d.day?.days??0)+1)+' · '+Math.floor(d.played/60)+' Min. · '+Math.ceil(d.player.hp)+' LP · '+(d.player.kills||0)+' Abschüsse';
+ function notice(s){$('saveNotice').textContent=s;}
+ function review(raw){
+  pending=null;
+  try{pending=validate(raw)}catch{notice('Kein lesbarer Frostwache-Spielstand. Dein Stand bleibt erhalten.');return}
+  $('saveMain').hidden=true;$('saveCheck').hidden=false;
+  $('saveBack').textContent='Abbrechen';$('saveSummary').textContent=info(pending);
+  notice('');$('saveBack').focus();
+ }
+ function main(){
+  ++reading;pending=null;volatile=false;notice('');
+  $('saveMain').hidden=false;$('saveCheck').hidden=true;$('saveBack').textContent='Zurück';
+  let data;
+  try{data=validate(snapshot())}catch{}
+  $('saveInfo').textContent=data?info(data):'Kein exportierbarer Spielstand verfügbar.';
+  if(Swarm.on)$('saveInfo').textContent+=' Zum Import zuerst ins Hauptmenü wechseln.';
+  $('savePick').disabled=Swarm.on;
+  $('saveUndo').hidden=Swarm.on||!(undo||read(undoKey));
+  file=null;
+  if(data){
+   const text=JSON.stringify({format:'Frostwache',version:1,world:data});
+   file=new File([text],'Frostwache-Tag-'+((data.day?.days??0)+1)+'.json',{type:'application/json'});
+  }
+  $('saveFile').disabled=!file;
+  $('saveShare').hidden=true;
+  try{if(file&&navigator.share&&navigator.canShare?.({files:[file]}))$('saveShare').hidden=false}catch{}
+ }
+ function accept(){
+  if(!pending||Swarm.on)return;
+  const prior=snapshot(),next=pending;
+  if(prior){
+   try{localStorage.setItem(undoKey,prior)}catch{
+    if(!volatile){volatile=true;notice('Gerätespeicher blockiert oder voll. Die Sicherung gilt nur bis zum Schließen. Zum Laden erneut bestätigen.');return}
+   }
+   undo=prior;
+  }
+  pending=null;
+  try{
+   $('transfer').close();Settings.close();Title.hide();
+   v.snow.clear();reset(true,next);
+   const saved=save();say(saved?'Spielstand geladen':'Geladen · zum Behalten bitte exportieren',4);
+  }catch(err){
+   console.warn('Spielstand konnte nicht geladen werden',err);
+   if(prior)reset(true,JSON.parse(prior));
+   say('Import abgebrochen. Bisheriger Spielstand wiederhergestellt.',4);
+  }
+ }
+ function init(){
+  const button=document.createElement('button');button.id='transferOpen';button.type='button';
+  button.innerHTML='<span>Spielstand</span><b>Import / Export ›</b>';
+  $('rows').append(button);
+  const box=$('transfer'),input=$('saveInput');
+  button.onclick=()=>{main();box.showModal()};
+  box.onclose=()=>{++reading;file=pending=null;if(Settings.open)button.focus({preventScroll:true})};
+  box.addEventListener('keydown',e=>e.stopPropagation());
+  $('saveFile').onclick=()=>{
+   if(!file)return;
+   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;
+   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+   notice('Export angefordert. Prüfe deinen Downloadordner.');
+  };
+  $('saveShare').onclick=async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')notice('Teilen ist hier nicht verfügbar. Verwende den Export.')}};
+  $('savePick').onclick=()=>{input.value='';input.click()};
+  input.onchange=async()=>{
+   const f=input.files[0],ticket=++reading;if(!f)return;
+   if(f.size>3000000){notice('Datei zu groß. Wähle eine Spielstanddatei im JSON-Format.');return}
+   try{const raw=await f.text();if(ticket===reading&&box.open)review(raw)}catch{notice('Datei konnte nicht gelesen werden.')}
+  };
+  $('saveUndo').onclick=()=>review(undo||read(undoKey));
+  $('saveBack').onclick=()=>{if(pending)main();else box.close()};
+  $('saveAccept').onclick=accept;
+ }
+ return {init,validate};
+})();
+
 function save(){
  if(typeof Swarm!=='undefined'&&Swarm.on)return; // the horde mode is never saved
  if(!player||player.hp<=0)return;
+ try{localStorage.setItem('frostwache.maine.1',JSON.stringify(storySnapshot()));return true}catch{return false}
+}
+function storySnapshot(){
  player.high=!driving&&county.up!=null&&!county.upRoom?county.up:undefined;
  // car is the vehicle driven last; fleet holds the others (older saves: car only, the pickup).
  const data={player,car,driving,target,played,moved:typeof Parked!=='undefined'?Parked.save():undefined,collected:county.items.filter(d=>d.collected).map(d=>d.id),
   active:car.id,fleet:fleet.filter(s=>s!==car).map(slim),day:daycycle()?{time:Daycycle.time,days:Daycycle.days}:undefined};
- try{localStorage.setItem('frostwache.maine.1',JSON.stringify(data));}catch{}
+ return data;
 }
-function reset(load=false){
+function reset(load=false,imported=null){
+ WinterContact.clear();
  player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,kills:0,found:0,hordes:0,shots:0,phase:0,run:0,cool:0,inv:0,dash:0,rest:0,calm:0,crouch:false,low:0,swing:null,weapon:'rifle',mag:WEAPONS.rifle.mag,spare:WEAPONS.shotgun.mag,reload:0,gifts:[],seen:[]};
  county.perch=null;fresh.clear();dawn=0;if(!load&&daycycle())Daycycle.days=0;
  let loaded=false;
@@ -77,7 +211,7 @@ function reset(load=false){
  if(!load){v.snow.clear();}
  for(let d of county.items)d.collected=false;
  if(load)try{
-  const data=JSON.parse(localStorage.getItem('frostwache.maine.1'));
+  const data=imported||JSON.parse(localStorage.getItem('frostwache.maine.1'));
   if(data&&land(data.player.x,data.player.z)&&land(data.car.x,data.car.z)){
    Object.assign(player,data.player,{cool:0,inv:1,dash:0,rest:0,calm:0,crouch:false,low:0,swing:null,run:0,vx:0,vz:0,pace:0});
    // Older saves carry stamina, reserve and backpack: dropped. The magazine
@@ -106,7 +240,8 @@ function reset(load=false){
    if(typeof Parked!=='undefined')Parked.load(data.moved);
    for(let id of data.collected)if(county.items[id])county.items[id].collected=true;
   }
- }catch{}
+ }catch(err){if(imported)throw err}
+ if(imported&&!loaded)throw Error('Stand konnte nicht geladen werden');
  if(!loaded&&homeStart)moveIn();
  // Saves from before the jam grew: the vehicle may now stand inside a wreck.
  if(loaded&&!county.valid(car.x,car.z,.6))for(let k=1;k<900;k++){
@@ -1172,6 +1307,13 @@ function shake(dx,dz,amount){
 const hush=()=>built('silencer')&&(player.weapon||'rifle')==='rifle';
 // What a shot along (u,w) meets first: a zombie (victim), an obstacle or nothing
 // within range. y is the height there. Used by fire() and the laser (aim.js).
+function threatY(e){
+ if(e.down){
+  const k=e.down.k;
+  return county.walkY(e.x,e.z)+(1.1-.83*smooth(0,.15,k)*(1-smooth(.34,.91,k)))*e.m.scale.x;
+ }
+ return e.over?e.over.y+.18*e.over.scale:county.walkY(e.x,e.z)+1.1;
+}
 function sight(u,w,range=0){
  const W=gun(),up=county.up!=null&&Climb.above()>.5,eye=county.standY(player.x,player.z)+gunY();
  if(typeof Swarm!=='undefined'&&Swarm.on)return Swarm.sight(player.x,eye,player.z,u,w,W.reach||62);
@@ -1181,8 +1323,8 @@ function sight(u,w,range=0){
   if(e.hp>0&&d>0&&d<range&&abs(x*w-z*u)<.52+d*.018){range=d;victim=e;}
  }
  // From the lookout the shot clears its own railing and the undergrowth.
- for(let d=player.tower?range:.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)&&!(up&&(d<9&&abs(Climb.surface(player.x+u*d,player.z+w*d)-county.up)<1.3||Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,county.walkY(victim.x,victim.z)+1.1,d/range):eye-.1*d)))){range=d;victim=null;break;}
- return {range,victim,y:county.walkY(player.x+u*range,player.z+w*range)+1};
+ for(let d=player.tower?range:.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)&&!(up&&d<9&&abs(Climb.surface(player.x+u*d,player.z+w*d)-county.up)<1.3||(up||victim?.over)&&Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,threatY(victim),d/range):eye-.1*d))){range=d;victim=null;break;}
+ return {range,victim,y:(victim?.over||victim?.down)?threatY(victim):county.walkY(player.x+u*range,player.z+w*range)+1};
 }
 // The axe: both hands swing it from alternating sides; the blade lands
 // after BITE seconds and hits everybody close in front (chop).
@@ -1224,27 +1366,27 @@ function fire(){
  const eye=county.standY(player.x,player.z)+gunY();
  if(typeof Swarm!=='undefined'&&Swarm.on)return tracer(new T.Vector3(player.x+u*.6,eye,player.z+w*.6),...[].concat(W.reach?Swarm.scatter(player.x,eye,player.z,u,w,W):Swarm.shot(player.x,eye,player.z,u,w,62)));
  if(W.reach)return scatter(W,u,w,eye);
- const {range,victim}=sight(u,w);
+ const {range,victim,y:targetY}=sight(u,w);
  if(victim){
   const heavy=Horde.TYPES[victim.kind]?.heavy||0;
   sound.play('hit');victim.stagger=heavy?.07:.17;wake(victim);Materials.hit(victim.m);
   const dead=--victim.hp<=0;
   if(dead){kill(victim);ragdoll(victim,{x:u*3.4,y:1.3,z:w*3.4});pad.rumble(.4,70);}
-  Gore.shot({x:victim.x,y:county.walkY(victim.x,victim.z)+1.25,z:victim.z,dx:u,dz:w,kill:dead,indoor:!!county.roomAt(victim.x,victim.z)});
+  Gore.shot({x:victim.x,y:targetY+.25,z:victim.z,dx:u,dz:w,kill:dead,indoor:!!county.roomAt(victim.x,victim.z)});
  }
  else strike(player.x+u*(range-.12),player.z+w*(range-.12),u,w,range<(W.reach||52));
  const muzzle=clamp(range-.19,.06,1);
- const to=new T.Vector3(player.x+u*range,0,player.z+w*range);to.y=county.walkY(to.x,to.z)+1;
+ const to=new T.Vector3(player.x+u*range,0,player.z+w*range);to.y=targetY;
  tracer(new T.Vector3(player.x+u*muzzle,county.standY(player.x,player.z)+gunY(),player.z+w*muzzle),to);
 }
 // A load of buckshot: everybody in the cone with a clear line to the muzzle,
 // nearest first, thrown back; full force up close, little at the far end.
 function scatter(W,u,w,eye){
  const from=new T.Vector3(player.x+u*.6,eye,player.z+w*.6),up=county.up!=null&&Climb.above()>.5,hits=[];
- const open=(a,b,range,ty)=>{
+ const open=(a,b,range,ty,raised=false)=>{
   for(let d=player.tower?range:.3;d<range;d+=.2){
    const x=player.x+a*d,z=player.z+b*d;
-   if(!county.valid(x,z,.04)&&!(up&&(d<9&&abs(Climb.surface(x,z)-county.up)<1.3||Climb.clears(x,z,mix(eye,ty,d/range)))))return d;
+   if(!county.valid(x,z,.04)&&!(up&&d<9&&abs(Climb.surface(x,z)-county.up)<1.3||(up||raised)&&Climb.clears(x,z,mix(eye,ty,d/range))))return d;
   }
   return range;
  };
@@ -1256,8 +1398,8 @@ function scatter(W,u,w,eye){
  const ends=[];
  for(const [d,e,x,z] of hits){
   if(ends.length>=W.most)break;
-  const a=x/(d||1),b=z/(d||1),ty=county.walkY(e.x,e.z)+1.1;
-  if(open(a,b,d,ty)<d)continue;
+  const a=x/(d||1),b=z/(d||1),ty=threatY(e);
+  if(open(a,b,d,ty,!!e.over)<d)continue;
   ends.push(new T.Vector3(e.x,ty,e.z));
   const heavy=Horde.TYPES[e.kind]?.heavy||0,force=clamp(1.15-d/W.reach);
   wake(e);Materials.hit(e.m);e.stagger=heavy?.14:.32;e.hp-=d<4.5?5:d<9?3:d<13?2:1;
@@ -1336,8 +1478,8 @@ function tracer(from,...ends){
 // A zombie that notices the player alerts its close neighbours too (one hop, from the grid).
 function wake(e){
  if(e.alert)return;
- e.alert=true;
- Horde.neighbours(e,5,o=>{o.alert=true;});
+ e.alert=true;InfectedActs.hear(e,focus());
+ Horde.neighbours(e,5,o=>{if(!o.alert)InfectedActs.hear(o,e);o.alert=true;});
 }
 // Walk towards the goal: the player (and into an open house through its door),
 // the zombie's place in a marching horde, or nowhere. Separation from the grid
@@ -1345,23 +1487,382 @@ function wake(e){
 // Stuck at a car, a barrier or a fence with the player beyond it: clamber over.
 // Straight on in the direction (gx,gz) to the first free spot; walls, trees and
 // anything taller than a van still stop them. e.over carries the climb.
+// Probe the actual crossing once. Keep the two edges and a short height
+// profile in the vault, so posing the body needs no more scene queries.
 function vault(e,gx,gz){
- let top=0,far=0;
- for(let d=.3;d<4.4;d+=.2){
-  const x=e.x+gx*d,z=e.z+gz*d,body=nearCar(x,z,null,SQUEEZE);
-  if(body===car&&driving||body&&spec(body).h>2.3)return false;
-  if(!body&&county.valid(x,z)){if(top){far=d+.15;break;}if(d>1)return false;continue;}
-  top=max(top,body?spec(body).h*.62:.4);
-  for(const o of county.bucket(x,z,false)?.solid||[])if(abs(x-o.x)<o.w+.32&&abs(z-o.z)<o.d+.32){
-   const h=o.ride?o.ride.spec.h*.62:o.low;if(!h||h>1.45)return false;top=max(top,h);}
+ let obstacle=false,first=Infinity,last=-Infinity,far=0,low=0,body=null;
+ const x0=e.x,z0=e.z;
+ for(let i=1;i<=44;i++){
+  const d=i*.1,x=x0+gx*d,z=z0+gz*d;
+  if(!land(x,z))return false;
+  let ride=nearCar(x,z,null,SQUEEZE),blocked=!!ride;
+  for(let a=floor((x-.32)/20);a<=floor((x+.32)/20);a++)for(let b=floor((z-.32)/20);b<=floor((z+.32)/20);b++){
+   for(const wall of county.bucket(a*20,b*20,false)?.solid||[]){
+    const dx=abs(x-wall.x)-wall.w,dz=abs(z-wall.z)-wall.d;
+    if(dx>=.32||dz>=.32)continue;
+    if(wall.ride){
+     if(!inside(wall.ride,x,z,SQUEEZE))continue;
+     if(ride&&ride!==wall.ride)return false;
+     ride=wall.ride;
+    }else{
+     if(!wall.low||wall.low>1.45)return false;
+     low=max(low,wall.low);
+     if(max(dx,dz)<=.035){first=min(first,d);last=d;}
+    }
+    blocked=true;
+   }
+  }
+  if(ride){
+   const S=spec(ride);
+   if(ride===car&&driving||S.h>2.3||hypot(ride.vx||0,ride.vz||0)>1.5||body&&ride!==body)return false;
+   body=ride;
+   const u=sin(ride.yaw),w=cos(ride.yaw),a=x-ride.x,b=z-ride.z;
+   if(abs(a*u+b*w)<S.hl&&abs(a*w-b*u)<S.hw){first=min(first,d);last=d;}
+  }
+  if(blocked)obstacle=true;
+  else if(obstacle){far=d+.14;break;}
+  else if(d>1)return false;
  }
- if(!far||!county.valid(e.x+gx*far,e.z+gz*far))return false;
- e.over={x:e.x,z:e.z,dx:gx*far,dz:gz*far,h:top,t:0,T:.5+far*.55};e.yaw=Math.atan2(gx,gz);return true;
+ if(!far||first>last||first>1.3)return false;
+ const endX=x0+gx*far,endZ=z0+gz*far;
+ if(!county.valid(endX,endZ,.34)||nearCar(endX,endZ,null,SQUEEZE))return false;
+ const startY=county.walkY(x0,z0),endY=county.walkY(endX,endZ);
+ const profile=[],left=max(.06,first-.05),right=last+.05,width=right-left;
+ const scale=e.m.scale.x;
+ for(let j=0;j<=10;j++){
+  const d=mix(left,right,.09+.082*j),x=x0+gx*d,z=z0+gz*d;
+  let y=ground(x,z)+low;
+  if(body){
+   const h=Climb.surface(x,z),g=ground(body.x,body.z);
+   // Thin trim and gaps in a scanned car should not make a hand drop.
+   y=max(y,h>g+.4?h:g+spec(body).h*.66);
+   if(y>g+2.35)return false;
+  }
+  profile.push(y);
+ }
+ const top=max(...profile);
+ if(!Number.isFinite(top)||top-startY>2.35||top-endY>2.55)return false;
+ const small=width<1.17,runner=e.kind==='runner',heavy=e.kind==='brute';
+ const duration=(.5+far*.55)*(runner?.8:heavy?1.18:1)*(small?.91:1);
+ const side=e.gait?.limp?Math.sign(e.gait.limp):e.id%2?1:-1;
+ e.over={x:x0,z:z0,gx,gz,far,startY,endY,scale,left,right,width,profile,small,runner,heavy,side,
+  yaw:e.yaw,turn:wrap(Math.atan2(gx,gz)-e.yaw),t:0,k:0,T:duration};
+ if(e.alert&&!small&&Math.random()<(runner?.11:heavy?.18:.26)){
+  e.over.retry=true;e.over.T+=.68;
+ }
+ if(body)Object.assign(e.over,{vehicle:body,bx:body.x,bz:body.z});
+ e.walk=0;e.lift=0;e.pose=0;
+ clamber(e,0);return true;
 }
+// Close encounters in the normal world. Timers use simulation time, so pauses
+// and slow motion stop the hands, hit events and recovery together.
+const InfectedActs=(()=>{
+ let nextDent=-1,lastTime=-1;
+ function hear(e,p){
+  if(e.hp<=0||e.crawl||e.down||e.over||e.bash)return;
+  e.listen={x:p.x,z:p.z,t:0,side:e.id%2?1:-1};
+ }
+ function fall(e){
+  if(e.hp<=0||e.down||e.crawl||e.over)return;
+  e.down={t:0,k:0,side:e.id%2?1:-1,T:range(2.15,3.05)+(e.kind==='brute'?.48:0)};
+  e.walk=0;e.bash=null;e.listen=null;e.acc=0;e.pose=0;
+  e.tripAfter=played+range(7,12);e.wayT=0;e.jam=0;
+ }
+ function stumble(e,d){
+  if(e.crawl||e.down||e.bash||e.over||d>23||!e.alert||e.walk<=.001||
+     e.stagger>0||played<(e.tripAfter||0)||e.cool>1)return;
+  e.tripAfter=played+.18;
+  let risk=0;
+  const u=sin(e.yaw),v=cos(e.yaw);
+  Horde.neighbours(e,.82,(other,dx,dz,d2)=>{
+   if(other.over||dx*u+dz*v>-.03)return;
+   if(other.crawl||other.down)risk=max(risk,.43);
+   else if(d2<.46&&e.speed>other.speed*.94)risk=max(risk,e.kind==='runner'?.19:.075);
+  });
+  if(risk){
+   if(random()<risk)fall(e);
+   else e.tripAfter=played+1.1;
+  }
+ }
+ // The body hesitates at the lip, loses a foothold, then pulls again.
+ function climb(o,dt){
+  o.t+=dt;
+  if(o.t>=o.T-1e-8){o.slip=0;return 1;}
+  const duration=o.T-(o.retry?.68:0),normal=o.t/duration;
+  if(!o.retry||normal<=.329)return clamp(normal);
+  const a=o.t-.329*duration;
+  if(a>=.68){o.slip=0;return clamp((o.t-.68)/duration);}
+  o.slip=smooth(0,.17,a)*(1-smooth(.26,.68,a));
+  return .329-.101*o.slip;
+ }
+ function dent(e,b){
+  if(played<lastTime)nextDent=-1;
+  lastTime=played;
+  if(played<nextDent)return;
+  nextDent=played+.16;
+  const heavy=e.kind==='brute',power=armorOf(car),z=b.zone;
+  const amount=(heavy?.029:.013)*power;
+  car.damage[z]=min(1,car.damage[z]+amount);
+  const glass=z>=2&&b.glass;
+  // Deform.crush crazes glass above 0.09. Record it for the regular save.
+  crushAt(car,b.x,b.y,b.z,b.dx,b.dz,(glass?.125:heavy?.091:.048)*min(1,power));
+  refreshWreck(true,car);
+  const u=sin(car.yaw),w=cos(car.yaw);
+  const x=car.x+w*b.x+u*b.z,y=ground(car.x,car.z)+b.y,z0=car.z-u*b.x+w*b.z;
+  if(glass&&power>.7){
+   Shards.burst(x,y,z0,-b.dx*w,b.dx*u,4,'glass');
+   sound.play('glass',0,.32);
+  }else sound.play('hurt',0,.29);
+  shake(0,0,.048);pad.rumble?.(.12,55);action=played;
+ }
+ function windowHit(e,dt,d){
+  if(!driving||!e.alert||e.over||e.down||e.stagger>0||e.crawl||d>7||abs(car.speed)>1.65){
+   e.bash=null;return;
+  }
+  const S=spec(car),u=sin(car.yaw),w=cos(car.yaw),rx=e.x-car.x,rz=e.z-car.z;
+  const x=rx*w-rz*u,z=rx*u+rz*w,ax=abs(x)-S.hw,az=abs(z)-S.hl;
+  if(max(ax,az)>.64||max(ax,az)<-.35){e.bash=null;return;}
+  const door=ax>=az,s=Math.sign(door?x:z)||1;
+  const zone=door?(s>0?2:3):(s>0?0:1);
+  const dx=door?-s:0,dz=door?0:-s;
+  if(!e.bash||e.bash.zone!==zone||e.bash.id!==car.id){
+   e.bash={id:car.id,t:0,T:range(1.05,1.56),zone,dx,dz,side:e.id%2?1:-1};
+  }
+  const b=e.bash;
+  b.glass=door&&abs(z)<S.hl*.64&&S.h>1.1&&S.h<2.6;
+  b.x=door?s*S.hw*(b.glass?.88:.98):clamp(x,-S.hw*.92,S.hw*.92);
+  b.z=door?clamp(z,-S.hl*.94,S.hl*.94):s*S.hl*.98;
+  b.y=clamp(S.h*(b.glass?.76:.51),.72,1.5*e.m.scale.x);
+  b.gap=clamp((door?abs(x-b.x):abs(z-b.z))/e.m.scale.x,.22,.71);
+  e.walk=0;
+  const turn=wrap(car.yaw+Math.atan2(dx,dz)-e.yaw);
+  e.yaw+=turn*min(1,dt*12);
+  b.age=(b.age||0)+dt;b.t+=dt;
+  if(b.t>=.455&&!b.hit){b.hit=true;if(abs(turn)<.58)dent(e,b);}
+  if(b.t>=b.T){b.t=0;b.hit=false;b.side*=-1;}
+ }
+ function tick(e,dt,d){
+  if(e.listen&&(e.listen.t+=dt)>1.16)e.listen=null;
+  if(e.down){
+   const f=e.down;
+   f.k=clamp((f.t+=dt)/f.T);
+   if(f.k>=1||e.crawl){e.down=null;e.walk=0;e.pose=0;}
+  }
+  windowHit(e,dt,d);
+  if(!e.down&&!e.bash)stumble(e,d);
+ }
+ function at(b,w,x,y,z){
+  const r=b.rotation;
+  r.set(mix(r.x,x,w),mix(r.y,y,w),mix(r.z,z,w));
+ }
+ function recovery(e,r){
+  const {k,side:s}=e.down,{hip,torso,head,arms,legs}=r;
+  const w=smooth(0,.15,k)*(1-smooth(.79,1,k));
+  const catchSelf=smooth(0,.102,k)*(1-smooth(.112,.214,k));
+  const plant=smooth(.29,.54,k),kneel=smooth(.36,.58,k),rise=smooth(.7,.961,k);
+  const h=.192+.091*plant+.283*kneel+.254*rise+.013*sin(34*k)*plant;
+  const pitch=1.443-.41*plant-.311*kneel-.326*rise;
+  hip.position.x=mix(hip.position.x,.083*s*sin(10*k),w);
+  hip.position.y=mix(hip.position.y,h,w);
+  hip.position.z=mix(hip.position.z,-.128+.13*kneel,w);
+  at(hip,w,0,0,.08*s*(1-kneel));
+  at(torso,w,pitch,.15*s*(plant-kneel),-.12*s*(1-plant));
+  at(head,w,-.16-.58*plant+.5*rise,.28*s*(1-plant),.11*s);
+  for(const a of arms){
+   const front=a.s===s;
+   const press=smooth(front?.315:.317,front?.54:.55,k);
+   at(a.sleeve,w,-2.37+1.65*press+.48*rise-.13*catchSelf,0,a.s*(.29+.23*catchSelf));
+   if(a.fore)at(a.fore,w,-.62+.19*press+.11*catchSelf,0,0);
+  }
+  for(const l of legs){
+   const front=l.s===s,pull=front?smooth(.43,.696,k):smooth(.318,.58,k);
+   const thigh=front?1.47-2.6*pull+.56*rise:1.48-1.32*pull-.46*rise;
+   at(l.thigh,w,thigh,0,l.s*(.17+.28*pull-.34*rise));
+   at(l.shin,w,front?.1+2.03*pull-1.36*rise:.06+1.28*pull-.38*rise,0,0);
+   l.shin.rotation.x+=.49*sin(Math.PI*w)*(1-rise);
+  }
+ }
+ function strike(e,r){
+  const b=e.bash,t=b.t,u=smooth(0,.14,b.age);
+  const hit=smooth(.286,.455,t)*(1-smooth(.485,.78,t));
+  const wind=smooth(0,.265,t)*(1-smooth(.277,.444,t));
+  const lean=.18-.14*wind+.22*hit;
+  const {hip,torso,head,arms}=r;
+  const drop=clamp((b.y/e.m.scale.x-1.34)*1.8,-.77,.41);
+  at(torso,u,lean,b.side*(.29*wind-.23*hit),-.09*b.side*wind);
+  at(head,u,-.74*lean,.14*b.side*hit,.085*b.side);
+  hip.position.z+=u*(clamp(b.gap-.62,-.13,.05)*hit-.034*wind);
+  for(const a of arms){
+   const active=a.s===b.side;
+   const bend=clamp(1.65-1.6*b.gap,.28,1.23);
+   const aim=-1.52-lean-drop+.54*bend,contact=active?1-wind:1;
+   let pitch=active?aim-.91*wind+.23*(1-hit):aim+.43,flex=active?-bend-.8*wind:-1.18;
+   // At impact solve the two arm segments to the window in the character's
+   // local vertical plane, accounting for the torso lean and shoulder swing.
+   if(contact&&a.fore){
+    const l=-a.fore.position.y,q=.35,up=r.upper.position.y;
+    const dy=b.y/e.m.scale.x-hip.position.y-up*cos(lean)+-.095*(1-hit)+(active?0:.058)*hit;
+    const dz=max(.1,b.gap-hip.position.z-up*sin(lean)-(active?.038:-.044)*hit-.13*(1-hit));
+    const angle=-Math.acos(clamp((dy*dy+dz*dz-l*l-q*q)/(2*l*q),-.73,.996));
+    pitch=mix(pitch,Math.atan2(-dz,-dy)-Math.atan2(q*sin(angle),l+q*cos(angle))-lean,contact);
+    flex=mix(flex,angle,contact);
+   }
+   at(a.sleeve,u,pitch,0,a.s*(.1+.36*wind*active));
+   if(a.fore)at(a.fore,u,flex,0,0);
+  }
+ }
+ function pose(e){
+  const r=e.m.userData.rig;
+  if(!r||e.hp<=0||e.crawl||e.over)return;
+  if(e.down){recovery(e,r);return;}
+  if(e.bash){strike(e,r);return;}
+  const {head,torso,arms}=r;
+  if(e.listen){
+   const n=e.listen,t=n.t,w=smooth(0,.108,t)*(1-smooth(.44,1.16,t));
+   const a=wrap(Math.atan2(n.x-e.x,n.z-e.z)-e.yaw);
+   head.rotation.y=mix(head.rotation.y,clamp(a,-1.13,1.13)-.55*torso.rotation.y,w);
+   head.rotation.x-=.21*w;head.rotation.z+=.14*n.side*w;
+  }
+  if(e.cool<.68||!e.biteStyle||e.stagger>0)return;
+  const a=e.biteStyle,t=1.4-e.cool,s=a.side;
+  const grab=smooth(0,.105,t)*(1-smooth(.31,.66,t));
+  const snap=smooth(.056,.178,t)*(1-smooth(.196,.41,t));
+  const pull=smooth(.194,.339,t)*(1-smooth(.35,.67,t));
+  const wide=a.kind===0,hook=a.kind===1;
+  torso.rotation.y+=s*((hook?.38:.164)*grab-.32*pull);
+  torso.rotation.x+=(wide?.16:.09)*snap-.17*pull;
+  head.rotation.x+=(hook?.34:.24)*snap-.21*pull;
+  head.rotation.z+=s*(wide?.17:.38)*grab;
+  head.rotation.y-=s*(hook?.42:.21)*snap;
+  for(const arm of arms){
+   const front=arm.s===s;
+   const w=grab*(front||wide?1:hook?.6:.36);
+   at(arm.sleeve,w,-1.55-torso.rotation.x+.46*pull,0,arm.s*((wide?.47:.27)*(1-snap)-.07*snap));
+   if(arm.fore)at(arm.fore,w,-.26-.84*pull,0,-arm.s*(.12+.31*snap));
+  }
+ }
+ return {hear,fall,climb,tick,pose};
+})();
+
+const VaultPose=(()=>{
+ // Contact keyframes in the reference space of a 1.90 m wide bonnet.
+ // Map onto the measured width, with separate take-off and landing margins.
+ const trunk=[[0,-1.42,.89,.29,-.13],[.085,-1.35,.76,.67,-.22],[.17,-1.30,.805,.89,-.40],
+ [.235,-1.25,.905,1.06,-.58],[.32,-1.08,1.19,1.26,-.81],
+ [.406,-.72,1.35,1.24,-.69],[.51,-.26,1.39,1.14,-.65],
+ [.605,.18,1.55,.76,-.28],[.68,.56,1.62,.52,-.09],
+ [.75,.93,1.55,.43,-.07],[.82,1.22,1.24,.36,-.03],
+ [.876,1.35,.86,.54,-.22],[.913,1.39,.62,.97,-.43],[1,1.52,.865,.43,-.32]];
+ const lead=[[0,-1.27,.14],[.17,-1.27,.17],[.25,-1.23,.35],[.33,-1.04,.92],[.39,-.81,1.14],[.46,-.34,1.16],[.52,-.13,1.165],[.57,-.13,1.12],[.64,.27,1.25],[.72,1.05,1.21],[.79,1.38,.88],[.876,1.56,.14],[.913,1.56,.18],[1,1.56,.16]];
+ const trail=[[0,-1.58,.166],[.22,-1.58,.176],[.32,-1.53,.54],[.41,-1.27,.96],[.48,-.89,1.17],[.56,-.27,1.18],[.64,.4,1.17],[.71,.48,1.15],[.78,.73,1.16],[.837,1.12,.96],[.92,1.19,.25],[.965,1.32,.18],[1,1.32,.17]];
+ const reach=[[0,-.8,1.12],[.083,-.59,1.17],[.145,-.57,.984],[.272,-.57,1.001],[.335,-.29,1.11],[.392,-.015,1.027],[.42,.02,1.031],[.48,.29,1.021],[.555,.33,1.01],[.645,.78,1.49],[.73,1.46,1.67],[.823,1.91,1.70],[.916,2.01,.92],[1,2.18,1.19]];
+ const push=[[0,-.97,.91],[.12,-.64,1.11],[.204,-.49,.946],[.30,-.49,.96],[.362,-.425,.968],[.427,-.05,1.05],[.522,.47,.97],[.59,.52,.97],[.67,.66,1.36],[.755,.88,1.66],[.82,1.54,1.18],[.913,1.85,.56],[1,1.95,.79]];
+ // Monotone cubic interpolation through the holds, with no foot overshoot.
+ function tangent(keys,i,j){
+  if(i<=0||i>=keys.length-1)return 0;
+  const l=keys[i-1],m=keys[i],r=keys[i+1],u=(m[j]-l[j])/(m[0]-l[0]),w=(r[j]-m[j])/(r[0]-m[0]);
+  return u*w<=0?0:2*u*w/(u+w);
+ }
+ function sample(keys,k,j){
+  let i=0;while(i<keys.length-2&&k>keys[i+1][0])i++;
+  const a=keys[i],b=keys[i+1],h=b[0]-a[0],x=clamp((k-a[0])/h);
+  return mix(a[j],b[j],x*x*(3-2*x))+h*x*(1-x)*((1-x)*tangent(keys,i,j)-x*tangent(keys,i+1,j));
+ }
+ function distance(o,z){
+  if(z<-.95)return o.left*(z+1.42)/.47;
+  if(z>.95)return o.right+(o.far-o.right)*(z-.95)/.57;
+  return o.left+o.width*(z+.95)/1.9;
+ }
+ function surface(o,z){
+  const u=clamp((z+.779)/1.558)*10,i=min(9,floor(u));
+  return mix(o.profile[i],o.profile[i+1],u-i);
+ }
+ function advance(e,o,k){
+  const s=o.scale,z=sample(trunk,k,1),y=sample(trunk,k,2);
+  // A narrow rail has no room for a crawling step. Keep the weight
+  // moving forward over it instead of pausing on top of it.
+  const d=o.small?mix(distance(o,z),o.far*smooth(.16,.88,k),.76):distance(o,z);
+  const a=smooth(.12,.40,k),b=smooth(.73,.88,k),w=a*(1-b);
+  const H=surface(o,z),rise=(H-o.startY)/s-.96;
+  // A tall roof takes a jump to catch the lip. For a low barrier the
+  // hips stay clear of the rail while the legs swing across together.
+  const catchUp=max(0,rise-.19)*smooth(.085,.245,k)*(1-a);
+  const style=(o.small?.12:0)+(o.runner?.055:0)-(o.heavy?.06:0);
+  // Bend back on approach if the previous step ended tight to the car.
+  o.setback=max(0,(o.small?.57:.48)*s-o.left)*smooth(0,.15,k)*(1-smooth(.2,.41,k));
+  o.k=k;o.refZ=z;o.d=d-o.setback;o.weight=smooth(0,.122,k)*(1-smooth(.92,1,k));
+  o.y=mix(mix(o.startY,o.endY,b),H-.96*s,w)+(y+catchUp+style*w)*s;
+  o.pitch=sample(trunk,k,3)+(o.heavy?.09:o.runner?-.07:0)*w-.4*clamp(rise,-.2,1)*smooth(.05,.16,k)*(1-a);
+  e.x=o.x+o.gx*d;e.z=o.z+o.gz*d;e.yaw=o.yaw+o.turn*smooth(0,.12,k);
+  e.lift=max(0,o.y-.9*s-mix(o.startY,o.endY,d/o.far));
+ }
+ const prev=new T.Quaternion(),joint=new T.Quaternion(),axis=new T.Vector3(),rot=new T.Euler();
+ function set(b,w,x,y,z,order='XYZ',extra=null){
+  prev.copy(b.quaternion);
+  b.quaternion.setFromEuler(rot.set(x,y,z,order));
+  if(extra)b.quaternion.premultiply(extra);
+  if(w<1)b.quaternion.slerp(prev,1-w);
+ }
+ function chain(a,b,l,r,dz,dy,sign,angle,roll,twist,w){
+  // Keep a small bend at full extension. Very close targets (notably
+  // the trailing boot on a high drop) must not reverse the knee.
+  const length=hypot(dy,dz),full=l+r;
+  const soften=max(0,.054-abs(full-length));
+  const d=clamp(min(length,full)-soften*soften/.216,sign===1?.26:.17,full-.002);
+  const flex=sign*Math.acos(clamp((d*d-l*l-r*r)/(2*l*r),-1,1));
+  const pitch=Math.atan2(-dz,-dy)-Math.atan2(r*sin(flex),l+r*cos(flex));
+  if(twist)joint.setFromAxisAngle(axis.set(0,dy*cos(angle)+dz*sin(angle),dz*cos(angle)-dy*sin(angle)).normalize(),twist);
+  set(a,w,sign===1?clamp(pitch,-2.36,.62):pitch-angle,0,roll,'XZY',twist?joint:null);
+  set(b,w,flex,0,0);
+ }
+ function apply(e){
+  const m=e.m,o=e.over,rig=m.userData.rig;
+  if(!rig){m.position.y+=e.lift;return;}
+  const {hip,torso,head,arms,legs,upper}=rig;
+  const {k,scale:s,weight:w,pitch:p}=o;
+  m.position.y=mix(m.position.y,o.y-.9*s,w);
+  m.rotation.x*=1-w;
+  hip.position.x*=1-w;hip.position.y=mix(hip.position.y,.9,w);hip.position.z=mix(hip.position.z,-o.setback/s,w);
+  set(hip,w,0,0,0);
+  set(torso,w,p,0,0);
+  set(head,w,sample(trunk,k,4),.07*sin(9*k)*o.side,-.14*o.side,'YXZ');
+  if(o.slip){
+   head.rotation.x+=.26*o.slip;head.rotation.z+=.14*o.side*o.slip;
+   hip.rotation.z-=.09*o.side*o.slip;
+  }
+  const end=mix(o.startY,o.endY,smooth(.74,.87,k));
+  for(const leg of legs){
+   const front=leg.s===o.side,keys=front?lead:trail;
+   const u=sample(keys,k,1),tuck=front?smooth(.22,.33,k)*(1-smooth(.73,.84,k)):smooth(.31,.43,k)*(1-smooth(.735,.88,k));
+   const groundY=mix(o.startY,o.endY,smooth(.55,.78,k));
+   const y=groundY+s*sample(keys,k,2)+tuck*(surface(o,u)-groundY-.96*s);
+   const roll=leg.s*(.03+(front?.52:.16)*smooth(.17,.34,k)*(1-smooth(.36,.66,k))+(o.small?.18:0)*tuck);
+   const along=(distance(o,u)-o.d)/s+(o.small?(front?.21:-.16)*tuck:0);
+   chain(leg.thigh,leg.shin,-leg.shin.position.y,.37,along,min(-.16,(y-o.y)/s),1,0,roll,0,w);
+  }
+  for(const arm of arms){
+   const first=arm.s!==o.side,keys=first?reach:push;
+   const u=sample(keys,k,1),v=sample(keys,k,2),contact=smooth(.025,.137,k)*(1-smooth(.54,.79,k));
+   const handY=mix(end+s*v,surface(o,u)+s*(v-.96),contact);
+   // Outside the hold, keep the free arm clear of the shoulder even
+   // when the landing margin is very short or the obstacle unusually thin.
+   const dy=(handY-o.y)/s-upper.position.y*cos(p);
+   const free=smooth(.55,.78,k),along=mix((distance(o,u)-o.d)/s,u-o.refZ,free);
+   const forward=along-upper.position.y*sin(p);
+   const dz=max(forward,.18-.8*abs(dy));
+   const twist=arm.s*(.18+1.12*smooth(.01,.14,k)*(1-smooth(.19,.36,k))+.18*smooth(.29,.38,k)*(1-smooth(.5,.71,k)));
+   chain(arm.sleeve,arm.fore,-arm.fore.position.y,.384,dz,dy,-1,p,0,twist,w);
+  }
+ }
+ return {advance,apply};
+})();
 function clamber(e,dt){
- const o=e.over,k=clamp((o.t+=dt)/o.T);
- e.x=o.x+o.dx*k;e.z=o.z+o.dz*k;e.lift=o.h*clamp(min(k*3.2,(1-k)*3.6));e.phase+=dt*4;e.walk=.01;
- if(k>=1){e.over=null;e.lift=0;e.stuck=0;e.wayT=0;}
+ const o=e.over,k=InfectedActs.climb(o,dt);
+ VaultPose.advance(e,o,k);
+ if(k>=1){
+  e.x=o.x+o.gx*o.far;e.z=o.z+o.gz*o.far;
+  e.over=null;e.lift=0;e.stuck=0;e.wayT=0;e.jam=0;e.best=undefined;e.pose=0;
+ }
 }
 function stride(e,dt,p,d){
  if(e.over){clamber(e,dt);return;}
@@ -1412,6 +1913,11 @@ function stride(e,dt,p,d){
  // and swaps it only after being stuck a while (a corner), so a crowd splits
  // around a house instead of piling up against its back wall.
  if(hypot(e.x-x,e.z-z)<step*.22){
+  if(!e.crawl&&e.alert&&goal===p&&d<21&&d>1.8&&(!driving||d>5)&&played>=(e.probeAt||0)){
+   e.probeAt=played+.7;
+   const a=Math.atan2(p.x-e.x,p.z-e.z);
+   if(abs(wrap(a-e.yaw))<.64&&(e.kind==='runner'||e.id%3!==0)&&vault(e,sin(a),cos(a)))return;
+  }
   e.side??=random()<.5?1:-1;
   county.move(e,e.side*step*cos(e.yaw),-e.side*step*sin(e.yaw));
   // Look for the nearest open direction, its own side first: this is how they
@@ -1433,7 +1939,9 @@ function stride(e,dt,p,d){
   }
  }
  if(e.crawl&&(e.smear=(e.smear||0)+hypot(e.x-x,e.z-z))>.4){e.smear=0;Gore.stain(e.x-.5*sin(e.yaw),e.z-.5*cos(e.yaw),sin(e.yaw),cos(e.yaw),.62,range(.16,.26),1,.1);}
- e.walk=hypot(e.x-x,e.z-z);e.phase+=e.walk*5.8*(g?g.rate:1);
+ e.walk=hypot(e.x-x,e.z-z);
+ if(g&&!e.crawl){g.progress=((g.progress??e.phase/TAU)+e.walk/g.stride)%1;}
+ e.phase+=e.walk*5.8*(g?g.rate:1);
  if(e.phase>TAU){e.phase-=TAU;if(d<40&&!e.crawl&&!county.roomAt(e.x,e.z))v.snow.stamp(e.x,e.z,e.yaw);}
 }
 // Per tick: spawning, senses and movement staggered by distance (near every
@@ -1470,7 +1978,7 @@ function hostiles(dt){
   const d=dist(e,p),K=Horde.TYPES[e.kind]||Horde.TYPES.shambler;
   if(flash>0&&d<(hush()?6.5:29))wake(e);
   // A noise nearby (car alarm, screamer) draws it away from the player.
-  if(typeof Loot!=='undefined'){const n=Loot.noise(e,d);if(n&&!e.alert&&!e.horde)e.alert=e.drawn=true;else if(!n&&e.drawn){e.drawn=false;if(d>heard*1.7)e.alert=false;}e.noise=n;}
+  if(typeof Loot!=='undefined'){const n=Loot.noise(e,d);if(n&&n!==e.noise)InfectedActs.hear(e,n);if(n&&!e.alert&&!e.horde)e.alert=e.drawn=true;else if(!n&&e.drawn){e.drawn=false;if(d>heard*1.7)e.alert=false;}e.noise=n;}
   const hides=!driving&&player.crouch&&player.low>.5&&flash<=0;
   if(e.think<=0){
    e.think=d<20?.15:d<45?.4:.8;
@@ -1479,7 +1987,8 @@ function hostiles(dt){
    else if(e.alert&&hides&&d>5&&(d>17||!county.clearPath(e,p))){if((e.lost=(e.lost||0)+e.think)>3){e.alert=false;e.lost=0;}}
    else e.lost=0;
   }
-  if(e.stagger>0)e.acc=0;
+  InfectedActs.tick(e,dt,d);
+  if(e.stagger>0||e.down||e.bash||e.listen?.t<.14)e.acc=0;
   else{
    e.acc+=dt;
    if(e.acc>=(d<24?0:d<45?1/30:1/12)){stride(e,e.acc,p,d);e.acc=0;}
@@ -1489,8 +1998,10 @@ function hostiles(dt){
     if(abs(car.speed)>3.2){runOver(e);continue;}
     const len=max(.01,d);county.move(e,(e.x-p.x)*dt*3/len,(e.z-p.z)*dt*3/len);
    }
-  }else if(d<(county.up!=null&&!player.air?1.75:1.38)&&!player.tower&&e.cool<0&&player.inv<=0&&(player.air?Climb.above()<.55&&county.clearPath(e,player):county.up!=null?Climb.above()<1.75:county.clearPath(e,player))){
+  }else if(!e.down&&!e.over&&e.stagger<=0&&d<(county.up!=null&&!player.air?1.75:1.38)&&!player.tower&&e.cool<0&&player.inv<=0&&(player.air?Climb.above()<.55&&county.clearPath(e,player):county.up!=null?Climb.above()<1.75:county.clearPath(e,player))){
    pad.rumble(.83,180);
+   const last=e.biteStyle;
+   e.biteStyle={kind:last?(last.kind+1)%3:e.id%3,side:last?-last.side:e.id%2?1:-1};
    e.cool=1.4;player.inv=.65;player.hp=max(0,player.hp-K.bite*(built('vest')?.5:1)*(e.crawl?.5:e.torn?.length?.7:1));if(typeof Voices!=='undefined')Voices.say(e,'bite');player.calm=0;hit=.39;action=played;sound.play('hurt');
    if(!player.hp){dialog('dead');sound.play('loss');return;}
   }
@@ -1585,7 +2096,7 @@ function dialog(type,flat=false){
  $('stats').textContent=typeof Swarm!=='undefined'&&Swarm.on?player.kills+' ERLEDIGT · '+Swarm.count+' AUF EINMAL':player.kills+' ERLEDIGT · '+(player.hordes|0)+' HORDEN · '+player.found+'/'+county.items.length+' KISTEN';
  controlHints();
  if(mode==='map'){Atlas.open();atlas();}
- if($('guide')){$('guide').hidden=true;$('overlay').querySelector?.('section')?.classList.remove('guiding');if($('pauseGuide'))$('pauseGuide').textContent='Steuerung';}if($('pauseMap'))$('pauseMap').hidden=mode==='dead';if($('pauseBag'))$('pauseBag').hidden=mode==='dead'||typeof Swarm!=='undefined'&&Swarm.on;
+ if($('pauseBag'))$('pauseBag').hidden=mode==='dead'||typeof Swarm!=='undefined'&&Swarm.on;
  if(!pad.active)$(mode==='dead'?'again':'resume').focus?.({preventScroll:true});
 }
 // Start screen: the game itself or the horde mode (?start=spiel|horde skips it).
@@ -1601,15 +2112,8 @@ function choose(what){
  const step=typeof Title!=='undefined'?Title.load:async()=>{};
  step().then(()=>{Swarm.start(hordeSize);$('loader').hidden=true;last=performance.now();});
 }
-// The controls are a page of their own inside the pause and end screens.
-function showGuide(on){
- $('guide').hidden=!on;document.querySelector('#overlay section').classList.toggle('guiding',on);
- $('outcome').textContent=on?'STEUERUNG':mode==='dead'?'ÜBERRANNT':'PAUSE';$('outcome').classList?.toggle('long',on||mode==='dead');
- $('pauseGuide').textContent=on?'Zurück':'Steuerung';$('pauseGuide').setAttribute('aria-expanded',String(on));padRow=0;$('pauseGuide').focus?.({preventScroll:true});
-}
 function resume(){
  if(mode==='menu'||mode==='dead'||mode==='loading'||mode==='play'||mode==='ready')return;
- if($('guide')&&!$('guide').hidden&&mode==='pause'){showGuide(false);return;}
  mode=before;clear();sound.pause(false);if(typeof Holo!=='undefined')Holo.close();$('overlay').hidden=true;$('hud').hidden=false;
  last=performance.now();save();redraw(.01,true);
 }
@@ -1622,6 +2126,7 @@ function bind(){
   if(e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
   pad.deactivate();
   const code=e.code;
+  if(typeof Controls!=='undefined'&&Controls.key(e))return;
   if(typeof Settings!=='undefined'&&Settings.key(e))return;
   if(typeof Loot!=='undefined'){if(Loot.key(e))return;if(code==='KeyI'&&(mode==='play'||mode==='ready')){Loot.show();return;}}
   if(typeof Title!=='undefined'&&Title.key(e))return;
@@ -1714,8 +2219,7 @@ function bind(){
  $('again').onclick=()=>{if(mode==='dead'||$('again').dataset.confirm==='yes'){delete $('again').dataset.confirm;reset();}
  else{$('again').dataset.confirm='yes';$('again').textContent='WIRKLICH NEU?';}};
  if($('toMenu'))$('toMenu').onclick=()=>{save();const u=location.href.replace(/([?&])start=[^&#]*/,'$1');if(u===location.href)location.reload();else location.href=u;};
- if($('pauseMap'))$('pauseMap').onclick=()=>{resume();dialog('map',true);};
- if($('pauseGuide'))$('pauseGuide').onclick=()=>showGuide($('guide').hidden);
+ if($('pauseGuide'))$('pauseGuide').onclick=()=>Controls.show();
  if($('playNew'))$('playNew').onclick=()=>{const b=$('playNew');if(b.dataset.confirm){delete b.dataset.confirm;reset();choose('spiel');}else{b.dataset.confirm='yes';b.textContent='Wirklich neu?';}};
  if($('playStory'))$('playStory').onclick=()=>choose('spiel');
  if($('playHorde'))$('playHorde').onclick=()=>choose('horde');
@@ -1731,6 +2235,7 @@ function bind(){
  window.addEventListener('pagehide',save);
 }
 function hud(force=false){
+ if(typeof TouchLayout!=='undefined')TouchLayout.tick(driving,player.rest,DODGE_COOL);
  // Tolerant of missing elements, so older and newer HUD markup both work.
  const p=focus(),txt=(id,value)=>{const el=$(id);if(el&&el.textContent!==String(value))el.textContent=value;};
  txt('district',district(p.x,p.z));txt('target',target?'◆ '+Math.round(dist(p,target))+' m':'');
@@ -1773,6 +2278,160 @@ function hud(force=false){
 // ones are posed every second or fourth frame, and only those within 25 m (18 m in a crowd of over 50)
 // cast shadows (each shadow map renders every caster again).
 const viewBox=new T.Frustum(),viewMatrix=new T.Matrix4(),viewSphere=new T.Sphere(new T.Vector3(),1.4);
+// Snow contact remains cosmetic. Use the actual cap geometry (including the
+// instanced wreck's pitch/roll) to project the hand onto the visible surface.
+const WinterContact=(()=>{
+ const marks=[],flakes=[],shape=new T.PlaneGeometry(.225,.285),ray=new T.Raycaster();
+ const point=new T.Vector3(),forward=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3();
+ const basis=new T.Matrix4(),dummy=new T.Object3D(),cap=new T.Mesh(undefined,new T.MeshBasicMaterial({side:T.DoubleSide}));
+ cap.matrixAutoUpdate=false;
+ let ink,clumps,lastHop,stampCount=0,world=null;
+ function texture(){
+  if(ink)return ink;
+  const c=document.createElement('canvas');c.width=128;c.height=160;
+  const g=c.getContext('2d');
+  // The ridge at the rim catches light. A soft blue hollow remains inside.
+  for(const [color,pad,dy] of [['#f5fbff',3,4],['#526a82',0,0],['#253e53',-2,0]]){
+   g.fillStyle=g.strokeStyle=color;g.lineCap='round';
+   g.beginPath();g.ellipse(66,102+dy,33+pad,37+pad,.08,0,Math.PI*2);g.fill();
+   for(const [x,y,a,b,w] of [[37,100,15,74,15],[43,81,35,28,12],[59,77,57,14,13],[75,78,79,20,12],[90,83,101,43,11]]){
+    g.beginPath();g.lineWidth=w+pad;g.moveTo(x,y+dy);g.lineTo(a,b+dy);g.stroke();
+   }
+  }
+  ink=new T.CanvasTexture(c);ink.colorSpace=T.SRGBColorSpace;return ink;
+ }
+ function snow(s){return s.wreck?(s.q.snow+freshSnow*1.4):s.snow||0}
+ function sheet(s){
+  if(!s||snow(s)<=(s.wreck?.12:.05))return null;
+  if(s.wreck){
+   const q=s.q;
+   dummy.position.set(q.x,q.y,q.z);dummy.rotation.set(q.pitch,q.yaw,q.roll,'YXZ');dummy.updateMatrix();
+   cap.geometry=Autos.cap(q.name,snow(s)>.75?.19:.07);
+   cap.matrixWorld.copy(dummy.matrix);return cap;
+  }
+  const m=garage.get(s.id)?.userData.snowSheet?.();
+  if(!m||!m.parent?.visible)return null;
+  m.updateWorldMatrix(true,false);return m;
+ }
+ function print(s,x,z,yaw,side){
+  const m=sheet(s);if(!m)return;
+  ray.ray.origin.set(x,ground(x,z)+4,z);ray.ray.direction.set(0,-1,0);
+  const hit=ray.intersectObject(m,false)[0];if(!hit)return;
+  up.copy(hit.face.normal).transformDirection(m.matrixWorld);
+  if(up.y<0)up.negate();if(up.y<.56)return;
+  forward.set(sin(yaw),0,cos(yaw));right.crossVectors(forward,up).normalize();
+  forward.crossVectors(up,right);basis.makeBasis(right,forward,up);
+  const mark=marks.length<24?new T.Mesh(shape,new T.MeshBasicMaterial({map:texture(),transparent:true,opacity:.81,
+   depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})):marks.shift();
+  mark.position.copy(hit.point).addScaledVector(up,.01);mark.quaternion.setFromRotationMatrix(basis);
+  mark.scale.set(side,1,1);mark.renderOrder=2;
+  mark.userData={s,x:s.x,z:s.z,a:s.yaw,t:played,load:snow(s)};
+  if(!mark.parent)v.scene.add(mark);
+  marks.push(mark);
+  powder(hit.point.x,hit.point.y,hit.point.z,0,0,7,false);
+ }
+ function powder(x,y,z,dx,dz,count,edge){
+  for(let i=0;i<count&&v.motes.length<300;i++){
+   const k=.48+Math.random();
+   v.motes.push({x,y,z,dx:k*dx+Math.random()-.5,dz:k*dz+Math.random()-.5,
+    dy:.3+Math.random()*(edge?1.18:.82),t:edge?.7:.32});
+  }
+  if(!edge)return;
+  if(!clumps){
+   clumps=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshLambertMaterial({color:0xe6f4ff}),36);
+   clumps.count=0;clumps.frustumCulled=false;clumps.receiveShadow=true;v.scene.add(clumps);
+  }
+  for(let j=0;j<6&&flakes.length<36;j++){
+   const u=Math.random()-.5;
+   flakes.push({x:x+dz*u*.4,y,z:z-dx*u*.4,vx:dx*(.6+Math.random())+u,vy:Math.random()*.96,vz:dz*(.6+Math.random())-u,
+    r:.034+.039*Math.random(),spin:Math.random()*5,t:0});
+  }
+ }
+ function spill(s,x,z,u,w){
+  if(!sheet(s))return;
+  const y=Climb.surface(x,z);
+  powder(x,y>0?y+.095:ground(x,z)+spec(s).h*.75,z,u,w,15,true);
+ }
+ function climb(e,o){
+  const s=o.vehicle;
+  if(!s||!snow(s)||abs(s.x-o.bx)+abs(s.z-o.bz)>.28)return;
+  const k=o.k;
+  // Cap the number of hand contacts even if the actor retries the ledge.
+  for(const arm of e.m.userData.rig?.arms||[]){
+   const first=arm.s!==o.side,bit=first?1:2;
+   if(k<(first?.165:.22)||k>.43||(o.traces&bit))continue;
+   o.traces=(o.traces||0)|bit;
+   point.set(0,-.335,0);arm.fore.localToWorld(point);
+   print(s,point.x,point.z,e.yaw+arm.s*.14,arm.s);
+  }
+  for(const step of [0,1]){
+   const bit=step?8:4;
+   if(k<(step?.733:.315)||(o.traces&bit))continue;
+   o.traces=(o.traces||0)|bit;
+   const d=step?o.right-.15:o.left+.15,n=step?1:-1;
+   spill(s,o.x+o.gx*d,o.z+o.gz*d,o.gx*n,o.gz*n);
+  }
+ }
+ function track(e,d){
+  if(d>21||e.hp<=0||e.down||Swarm.on)return;
+  if(e.over){climb(e,e.over);e.dragLast=null;return}
+  const bad=e.crawl||e.gait?.limp||e.hp<(Horde.TYPES[e.kind]?.hp||1);
+  if(!bad||e.walk<=.001||stampCount>=14)return;
+  const sign=Math.sign(e.gait?.limp||0)||(e.id%2?1:-1),u=sin(e.yaw),w=cos(e.yaw);
+  const side=e.crawl?0:sign*.135,back=e.crawl?.64:.29;
+  const x=e.x+side*w-back*u,z=e.z-side*u-back*w;
+  const prev=e.dragLast,ds=prev?hypot(x-prev.x,z-prev.z):0;
+  if(prev&&ds<.115)return;
+  e.dragLast={x,z};
+  if(!prev||ds>.94||county.roomAt(x,z)||county.porchAt(x,z)||bridge(x,z)||seaDist(x,z)<13||bank(x,z)<.06)return;
+  // Continuous compressed centre and a pair of softer banks on the same
+  // snow map as tyre tracks. Its normal snowfall pass fills them back in.
+  const n=Math.ceil(ds/.064),width=e.crawl?3.5:1.55;
+  for(let i=1;i<=n;i++){
+   const a=mix(prev.x,x,i/n)*16,b=mix(prev.z,z,i/n)*16,r=e.crawl?5:3;
+   for(let p=Math.round(a)-r;p<=a+r;p++)for(let q=Math.round(b)-r;q<=b+r;q++){
+    const t=((p-a)**2+(q-b)**2)/(width*width);if(t>2.25)continue;
+    const c=v.snow.cell(p,q),j=((q&127)*128+(p&127))*4,force=1-smooth(.2,1.35,t);
+    c[j]=max(c[j],force*(e.crawl?147:111));c[j+1]=max(c[j+1],71*(1-smooth(0,.82,abs(t-1.42))))*(1-force);
+    c[j+2]=max(c[j+2],force*166);v.snow.mark(p,q);
+   }
+  }
+  stampCount++;
+ }
+ function draw(dt){
+  stampCount=0;
+  const h=player.hop;
+  if(h&&h!==lastHop&&!h.ladder&&!h.ground&&h.gripAt&&h.t>=h.T*.17){
+   lastHop=h;
+   const a=Math.atan2(h.x-h.x0,h.z-h.z0),u=sin(a),w=cos(a),x=h.x0+u*(h.gripAt+.15),z=h.z0+w*(h.gripAt+.15);
+   const s=nearCar(x,z)||Parked.near(x,z,5).find(q=>inside(q,x,z,-.19));
+   if(s)spill(s,x,z,-u,-w);
+  }
+  for(let i=marks.length-1;i>=0;i--){
+   const m=marks[i],a=m.userData,s=a.s,age=played-a.t;
+   if(age>45||age<0||abs(s.x-a.x)+abs(s.z-a.z)>.06||abs(s.yaw-a.a)>.04||!snow(s)||s.blown){
+    v.scene.remove(m);m.material.dispose();marks.splice(i,1);continue;
+   }
+   m.visible=dist(focus(),m.position)<29;m.material.opacity=.83*(1-smooth(22,45,age));
+  }
+  if(!clumps)return;
+  let live=0;
+  for(const f of flakes){
+   f.t+=dt;f.vy-=9.81*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.z+=f.vz*dt;
+   if(f.t>1.3||f.y<=ground(f.x,f.z)+.03)continue;
+   dummy.position.set(f.x,f.y,f.z);dummy.scale.set(f.r,f.r*.58,f.r*.84);dummy.rotation.set(f.spin+f.t*7,f.t*4,0);dummy.updateMatrix();
+   clumps.setMatrixAt(live,dummy.matrix);flakes[live++]=f;
+  }
+  dummy.scale.setScalar(1);flakes.length=clumps.count=live;if(live)clumps.instanceMatrix.needsUpdate=true;
+ }
+ function clear(){
+  for(const m of marks){m.removeFromParent();m.material.dispose()}
+  marks.length=flakes.length=stampCount=0;lastHop=null;
+  if(clumps)clumps.count=0;
+ }
+ return {track,draw,clear};
+})();
+
 function crowdLOD(f){
  frameNo++;
  const cam=v.camera;
@@ -1781,7 +2440,7 @@ function crowdLOD(f){
   if(e.rag){if(e.m.userData.skin)e.m.userData.skin.frustumCulled=false;continue;} // its limbs leave the root
   const d=dist(e,f);
   if(cam){
-   viewSphere.center.set(e.x,county.walkY(e.x,e.z)+.9,e.z); // not m.position: that is stale while hidden
+   viewSphere.center.set(e.x,e.over?e.over.y:county.walkY(e.x,e.z)+.9,e.z); // not m.position: that is stale while hidden
    const seen=viewSphere.center.y===viewSphere.center.y&&viewBox.intersectsSphere(viewSphere);
    if(e.m.visible!==seen)e.m.visible=seen;
    if(!seen){e.pose=0;continue;}
@@ -1790,21 +2449,69 @@ function crowdLOD(f){
   const cast=d<(enemies.length>50?18:25);
   if(e.cast!==cast){e.cast=cast;e.m.traverse(o=>{if(o.isMesh)o.castShadow=cast;});}
   v.settle(e.m,e.x,e.z,e.yaw);
-  const every=e.hp<=0||d<18?1:d<32?2:4;
-  if(!e.pose||(frameNo+e.id)%every===0){e.go=mix(e.go??0,e.walk>.001?1:0,.22*every);e.m.userData.animate(e.phase,e.go,e.cool>1?1:0,0,clock);if(e.crawl)Limbs.pose(e);e.pose=1;}
-  e.m.rotation.x=e.hp<=0?min(1.48,e.dead*6):e.stagger>0?-.3:0;
+  const every=e.over||e.hp<=0||d<18?1:d<32?2:4;
+  if(!e.pose||(frameNo+e.id)%every===0){e.go=mix(e.go??0,e.walk>.001?1:0,.22*every);e.m.userData.animate(e.phase,e.go,e.cool>1?1:0,0,clock,e,d);if(e.crawl)Limbs.pose(e);else InfectedActs.pose(e);e.pose=1;}
+  e.m.rotation.x=e.hp<=0?min(1.48,e.dead*6):0;
   if(e.crawl){e.prone=min(1,e.prone+.05);const k=e.prone;e.m.rotation.x=1.44*k*k;e.m.position.y+=.17*k;e.m.position.x-=.85*k*sin(e.yaw);e.m.position.z-=.85*k*cos(e.yaw);}
   else if(e.hp<=0)e.m.position.y+=.17;
-  if(e.over&&e.hp>0){e.m.position.y+=e.lift;e.m.rotation.x=.75*min(1,e.lift*2);}
+  if(e.over&&e.hp>0)VaultPose.apply(e);
+  WinterContact.track(e,d);
  }
+}
+// The support plane is sampled just once per frame, in world space.
+const soleGrade={x:0,z:0};
+function bootGrade(dt,reset){
+  if(driving||player.tower||county.up!=null||county.roomAt(player.x,player.z)){
+    soleGrade.x=soleGrade.z=0;return null;
+  }
+  const {x,z}=player,r=.275;
+  const floor=(a,b)=>ground(a,b)+(v.snow?.floorAt?.(a,b)||0);
+  const k=reset?1:1-Math.exp(-dt*21);
+  soleGrade.x+=k*(clamp((floor(x+r,z)-floor(x-r,z))/(2*r),-.37,.37)-soleGrade.x);
+  soleGrade.z+=k*(clamp((floor(x,z+r)-floor(x,z-r))/(2*r),-.37,.37)-soleGrade.z);
+  return soleGrade;
+}
+function castGesture(){
+  if(typeof Toss==='undefined'||driving||player.hop)return null;
+  const f=Toss.release,held=Toss.aiming;
+  if(!held&&!f)return null;
+  const age=held?0:played-f.at,hold=held?played-Toss.heldAt:f.held;
+  const sweep=smooth(0,.089,age)*(1-smooth(.129,.403,age));
+  const wind=smooth(0,.214,hold+age*3.1)*(1-smooth(.005,.089,age));
+  return {held,kind:held?player.toss:f.kind,wind,sweep};
 }
 function redraw(dt,snap=false){
  v.settle(v.hero,player.x,player.z,player.yaw);
  const drift=player.heading-player.yaw;
- // Reload pose: the rifle dips and comes back up over the reload.
- const loading=player.reload>0?sin(Math.PI*clamp(1-player.reload/reloadTime())):typeof Loot!=='undefined'&&Loot.search?.75:0;
- v.hero.userData.animate(player.phase,player.run,flash>0?1:0,loading,
-  {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace,low:player.low||0,axe:gun().melee?1:0,swing:player.swing?{k:player.swing.t/SWING,side:player.swing.side}:null,climb:player.hop?.ladder?{k:.3+.12*sin(player.hop.t*9),pull:true}:player.hop?{k:player.hop.t/player.hop.T}:player.air?{k:.5*clamp(player.air.t/.16)*(player.air.vy<-2.5?.62:1)}:player.land>0?{k:.24*player.land/.16}:null});
+ const h=player.hop,air=player.air,l=h?.ladder,melee=gun().melee;
+ const age=activeShot?clock-activeShot.userData.at:Infinity,scatter=player.weapon==='shotgun';
+ const reloadK=player.reload>0?clamp(1-player.reload/reloadTime()):0;
+ const loading=reloadK?sin(Math.PI*reloadK):typeof Loot!=='undefined'&&Loot.search?.75:0;
+ const recoil=melee||age<0?0:(scatter?1.32:.76)*(1-smooth(.021,scatter?.32:.145,age));
+ const k=h?h.t/h.T:0,ladderBase=l?ground(l.x,l.z):0;
+ const dashAge=player.dodge?DODGE_COOL-player.rest:1;
+ const crouched=player.low||0;
+ const liveShot=age>=0&&age<(scatter?.36:.18);
+ const onTarget=liveShot||cursor.active||sticks.fire.id!=null||pressed.has('KeyF')||pad.active&&(pad.l2>.1||pad.r2>.1||pad.aim.x||pad.aim.y);
+ const climb=h?{k,rail:!!l,rise:h.y-h.y0,over:!!h.over,up:county.up-h.y0,
+  handY:(h.gripY??h.y)-county.up,handZ:(h.gripAt??.5)-hypot(player.x-h.x0,player.z-h.z0),
+  toward:wrap((l?l.yaw:Math.atan2(h.x-h.x0,h.z-h.z0))-player.yaw),
+  rungY:county.up-ladderBase,railH:l?l.y-ladderBase+.7:0,
+  onRail:l?1-smooth(1-.35/h.T,1,l&&h.ground?1-k:k):0}:null;
+ v.hero.userData.animate(player.phase,player.run,recoil,loading,
+  {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace,low:crouched,axe:melee?1:0,
+   yaw:player.yaw,reset:snap||driving||player.tower,dt,depth:player.deep||0,scatter,reloadK,
+   cold:!driving&&!indoors()&&player.hp>0,wind:typeof Climate!=='undefined'?Climate.now.gale:0,
+   grade:bootGrade(dt,snap),cast:castGesture(),
+   hit:hit>0?hit:0,hurt:1-smooth(15,55,player.hp),aiming:!!onTarget,firing:liveShot,
+   evade:!h&&!air&&dashAge>=0&&dashAge<.38?dashAge:0,
+   land:!air&&!h&&player.land>0?1-player.land/.275:0,drop:player.landDrop||0,
+   jump:air?{t:air.t,vy:air.vy}:null,climb,
+   swing:player.swing?{k:player.swing.t/SWING,side:player.swing.side}:null});
+ if(climb&&!liveShot&&!player.swing&&!loading){
+   const face=smooth(0,.15,k)*(1-smooth(.76,1,k));
+   v.hero.rotation.y+=climb.toward*face;
+ }
  v.hero.userData.weapon?.(player.weapon);
  if(v.hero.userData.silencer)v.hero.userData.silencer.visible=built('silencer');
  v.lampOn=player.light&&!driving;
@@ -1822,7 +2529,7 @@ function redraw(dt,snap=false){
   m.visible=near;
   if(near&&!s.placed){v.settle(m,s.x,s.z,s.yaw,true);m.userData.animate(s.trip||0,0,false,0,0,s.rearTrip??s.trip??0);s.placed=true;}
  }
- crowdLOD(f);if(typeof Swarm!=='undefined')Swarm.draw(dt);
+ crowdLOD(f);WinterContact.draw(dt);if(typeof Swarm!=='undefined')Swarm.draw(dt);
  Ragdoll.sync();Shards.sync();county.topple(dt);
  showSupplies();Gore.update(dt,focus());if(typeof Aim!=='undefined')Aim.update();
  if(typeof Parked!=='undefined')Parked.draw();if(typeof Toss!=='undefined'){Toss.draw();Blaze.glow();}
@@ -1835,6 +2542,7 @@ function redraw(dt,snap=false){
  v.paint(focus(),car,dt,clock,driving,snap,()=>{if(typeof Holo!=='undefined')Holo.update(dt);});if(typeof Wheel!=='undefined')Wheel.update();hud(snap);
 }
 function frame(now){
+ if(typeof Settings!=='undefined'&&Settings.values.profile===1&&now-last<32){requestAnimationFrame(frame);return;}
  const before=last,dt=clamp((now-last)/1000,0,.135);last=now;
  pollController(dt,now);
  if(!document.hidden&&(mode==='play'||mode==='ready'||mode==='map'&&typeof Holo!=='undefined'&&Holo.open)){
@@ -1887,7 +2595,7 @@ async function boot(){
   v.gpu=window.CinemaGPU?await CinemaGPU.create(display):null;
   if(!v.gpu)display.remove();else document.body.classList.add("with-gpu");
   await step();
-  county=v.county;Atlas.init(county);if(typeof Parked!=='undefined')Parked.init(county);if(typeof Loot!=='undefined')Loot.init(county);if(typeof Toss!=='undefined')Toss.init(county);Gore.init(v);Aim.init(v);Holo.init(v);Wheel.init(v);bind();reset(true);if(typeof Settings!=='undefined')Settings.init();
+  county=v.county;Atlas.init(county);if(typeof Parked!=='undefined')Parked.init(county);if(typeof Loot!=='undefined')Loot.init(county);if(typeof Toss!=='undefined')Toss.init(county);Gore.init(v);Aim.init(v);Holo.init(v);Wheel.init(v);bind();reset(true);if(typeof Settings!=='undefined')Settings.init();StoryFiles.init();
   await step();await rehearse();await step();
   $('loader').hidden=true;last=performance.now();
   const start=/[?&]start=(\w+)/.exec(location.search)?.[1];

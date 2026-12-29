@@ -35,13 +35,13 @@ function roadSign(name,second){
 }
 // Grass shares one instanced draw. Displace tips in world coordinates first,
 // then rotate the result back so neighbouring clumps bend in the same gust.
-function grassMaterial(base,{elapsed,focusPos,autoPos,packMap,packOrigin}){
+function grassMaterial(base,{elapsed,focusPos,autoPos,packMap,packSpan}){
  const material=base.clone();
  material.onBeforeCompile=shader=>{
-  Object.assign(shader.uniforms,{elapsed,focusPos,autoPos,packMap,packOrigin});
+  Object.assign(shader.uniforms,{elapsed,focusPos,autoPos,packMap,packSpan});
   shader.vertexShader=`
    uniform float elapsed;
-   uniform vec2 focusPos,packOrigin;
+   uniform vec2 focusPos;uniform float packSpan;
    uniform sampler2D packMap;
    uniform vec4 autoPos;
   `+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -56,8 +56,7 @@ function grassMaterial(base,{elapsed,focusPos,autoPos,packMap,packOrigin}){
     float dp=length(push),dt=length(truck);
     float foot=1.-smoothstep(.21,.98,dp);
     float wheel=1.-smoothstep(.88,1.63,dt);
-    vec2 uvMark=(p-packOrigin+.03125)/48.;
-    float laidDown=texture2D(packMap,(p+.03125)/48.).b*(1.-smoothstep(.405,.495,max(abs(uvMark.x-.5),abs(uvMark.y-.5))));
+    float laidDown=texture2D(packMap,(p+.03125)/packSpan).b*(1.-smoothstep(packSpan*.5-14.,packSpan*.5-4.4,length(p-focusPos)));
     float pressure=max(max(foot*.67,wheel),laidDown);
     vec2 force=push*(foot*.58/max(.15,dp))+truck*(wheel*.45/max(.31,dt));
     force+=vec2(.177,.112)*gust*(1.-pressure);

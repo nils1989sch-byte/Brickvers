@@ -42,7 +42,7 @@ with sync_playwright() as pw:
     page.evaluate('tapButton(10)')
     assert page.evaluate('player.crouch')
     page.evaluate('tapButton(10);tapButton(9)')
-    assert page.evaluate("mode==='pause'&&document.activeElement===$('resume')&&$('guide').innerText.includes('Zielen')")
+    assert page.evaluate("mode==='pause'&&document.activeElement===$('resume')")
     page.evaluate('tapButton(1);tapButton(11)')
     assert page.evaluate("Bag.open&&document.activeElement.dataset.tile!=null")
     # The d-pad walks the slots, ✕ opens a menu, ○ closes it, then the page.

@@ -80,7 +80,7 @@ def test_controls(browser, offline=False):
     page.evaluate('for(let i=0;i<24;i++)tick(1/120)')
     assert page.evaluate(f'player.x>{x+.1} && player.shots>{shots}')
     send('Cancel')
-    assert page.evaluate('sticks.move.id==null && sticks.fire.id==null')
+    page.wait_for_function('sticks.move.id==null && sticks.fire.id==null',timeout=5000,polling=50)
     page.touchscreen.tap(185,350)
     blur()
     visibility(True)

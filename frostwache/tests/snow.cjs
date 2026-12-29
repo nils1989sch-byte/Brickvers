@@ -36,7 +36,7 @@ snow.flush(gl);sent.length=0;snow.flush(gl);assert.equal(sent.length,0);
 snow.stamp(3,19,0);snow.flush(gl);assert.equal(sent.length,1);
 assert.deepEqual([sent[0][0],sent[0][1]],[0,256]);assert.equal(sent[0][2],snow.tiles.get(snow.key(0,2)).data);
 // Tiles that leave the window are replaced by the ones now in their place.
-sent.length=0;snow.follow(49,19,61);snow.flush(gl);assert(sent.length&&sent.every(s=>s[2]===Snowpack.blank));}
+sent.length=0;snow.follow(97,19,61);snow.flush(gl);assert(sent.length&&sent.every(s=>s[2]===Snowpack.blank));}
 snow.stamp(river(0),0,1,true);
 assert.equal(snow.depth(river(0),0),0);
 snow.stamp(east(25)-1,25,0,true);

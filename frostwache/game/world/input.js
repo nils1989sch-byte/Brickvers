@@ -15,12 +15,7 @@ function controlHints(){
  const act=$('enter').querySelector('kbd');act.textContent=pad.active?'✕':'E';
  if(typeof Glyph!=='undefined'){act.className=pad.active?'glyph':'';if(pad.active)act.innerHTML=Glyph.draw('✕');}
  $('controller').hidden=!pad.active;
- const phone=!pad.active&&isPhone();
- $('guide').classList.toggle('prose',phone);
- $('guide').innerHTML=phone?
-  'Links bewegen oder lenken, rechts zielen und feuern. Neben dem Feuerstick: springen, ducken, ausweichen, nachladen, werfen. Tippe auf die Waffe, um zu wechseln. Vor Türen, Fahrzeugen, Zäunen und Leitern erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht.':
-  (pad.active?[['L','Schleichen bis Sprinten'],['R','Zielen'],['R2','Feuern'],['L2','Granate / Molotow'],['R1','Waffe wechseln · halten: Rad'],['□','Nachladen'],['△','Springen'],['L3','Ducken und schleichen'],['○','Ausweichen'],['✕','Tür, Fahrzeug, Durchsuchen'],['R3','Inventar'],['L1','Taschenlampe'],['↑','Karte'],['↓','Zoom'],['Options','Pause'],['R2','Gas im Wagen'],['L2','Bremse']]:
-   [['WASD','Laufen'],['Umschalt','Sprinten'],['Linksklick','Feuern · Zuschlagen'],['G','Werfen · halten: zielen'],['3 / 4','Granate · Molotow'],['X','Waffenrad'],['1 / 2 / 5','Gewehr · Flinte · Axt'],['R','Nachladen'],['F','Zielhilfe'],['Leertaste','Springen'],['C','Ducken und schleichen'],['Q','Ausweichen'],['E','Tür, Fahrzeug, Durchsuchen'],['I','Inventar'],['T','Taschenlampe'],['M','Karte'],['Mausrad','Zoom'],['N','Uhrzeit'],['B','Wetter']]).map(row).join('');
+ if(typeof Controls!=='undefined')Controls.pad();
 }
 function toggleLight(){
  if(driving||!['play','ready'].includes(mode))return;
@@ -66,6 +61,7 @@ function controllerMap(dt){
  $('county').dataset.cursor='on';Atlas.cursor=mapCursor;Atlas.draw();
 }
 function pollController(dt,now){
+ if(typeof TouchLayout!=='undefined'&&TouchLayout.editing)return;
  const was=padUI;
  pad.poll();padUI=pad.active;
  if(padUI!==was){
@@ -75,6 +71,7 @@ function pollController(dt,now){
  }
  if(pad.justDisconnected&&was&&mode==='play'){dialog('pause');return;}
  if(!padUI||document.hidden)return;
+ if(typeof Controls!=='undefined'&&Controls.open){Controls.poll();return;}
  if(mode==='play'||mode==='ready'){
   if(pad.hit(9)){dialog('pause');return;}
   if(pad.hit(12)||pad.hit(17)||pad.hit(8)){dialog('map');return;}
@@ -95,6 +92,15 @@ function pollController(dt,now){
    if(typeof Wheel==='undefined'){if(pad.hit(5))swap();}
    else if(pad.down(5)){gunHold+=dt;if(gunHold>.2&&!Wheel.open&&gunHold<9){Wheel.show();gunHold=9;}if(Wheel.open)Wheel.point(pad.aim.x,pad.aim.y);}
    else if(gunHold){if(Wheel.open)Wheel.close(true);else if(gunHold<9)swap();gunHold=0;}
+  }
+  return;
+ }
+ if($('transfer')?.open){
+  if(pad.hit(1)||pad.hit(9))$('saveBack').click();
+  else if(pad.hit(0))document.activeElement?.click();
+  else if(pad.hit(12)||pad.hit(13)){
+   const list=[...$('transfer').querySelectorAll('button')].filter(q=>q.offsetWidth&&!q.disabled);
+   list[(list.indexOf(document.activeElement)+(pad.hit(12)?-1:1)+list.length)%list.length]?.focus();
   }
   return;
  }
