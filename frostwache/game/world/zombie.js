@@ -46,7 +46,8 @@ var Zombie=(()=>{
  const SHARE={walker:2,flannel:3,leather:2,prisoner:2,teen:3,heavy:1,tank:2,officer:1,infantry:2.5,camo:2.5};
  // Models left out of the data at the moment (art/zombie/prep.py OFF).
  const GIANT={hazmat:1,colossus:1};
- const MIX={shambler:{...SHARE},runner:{teen:4,tank:4,prisoner:1,leather:1},brute:{heavy:5,officer:1,tank:1}};
+ const MIX={shambler:{...SHARE},runner:{teen:4,tank:4,prisoner:1,leather:1},brute:{heavy:5,officer:1,tank:1},
+  leaper:{walker:2,flannel:2,leather:2,prisoner:2,teen:2,heavy:1,tank:2,officer:2,infantry:2,camo:2}};
  const deck=o=>Object.entries(o).flatMap(([n,k])=>Array(at(n)<0?0:Math.round(k*2)).fill(at(n)));
  const crew=deck(SHARE),decks=Object.fromEntries(Object.entries(MIX).map(([k,o])=>[k,deck(o)]));
  let last=-1;

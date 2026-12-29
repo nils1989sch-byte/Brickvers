@@ -84,6 +84,7 @@
       float phase=(1.-anisotropy*anisotropy)*inversesqrt(pow(max(.1,1.+anisotropy*anisotropy+2.*anisotropy*ray.z),3.));
       float density=sum*(.68+.37*phase)*intensity/.087;
       float amount=1.-exp(-density);
+      if(!(amount>0.))discard; // a grazing ray along the cone's edge can yield NaN: black specks
       gl_FragColor=vec4(tint,amount);
       #include <colorspace_fragment>
     }`;

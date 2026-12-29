@@ -20,6 +20,8 @@ var Horde=(()=>{
   shambler:{hp:3,speed:[.75,1.45],march:[1.35,1.9],scale:[.94,1.06],bite:13,hear:1,heavy:0,tint:null},
   // Quick and fragile, hears further. Pale, a little smaller.
   runner:{hp:2,speed:[2.7,3.5],march:[2.7,3.4],scale:[.9,.97],bite:9,hear:1.35,heavy:0,tint:0xc4d2de},
+  // Jumps at the player (leaper.js). Any model, but as pale as snow.
+  leaper:{hp:2,speed:[3.2,3.7],march:[2.7,3.3],scale:[.95,1.02],bite:9,hear:1.35,heavy:0,tint:0xc9e4f2,glow:2.3},
   // Big and slow (switched off, see BIG), takes many hits, bites hard, shoves vehicles.
   brute:{hp:12,speed:[.85,1.15],march:[1.3,1.6],scale:[1.3,1.42],bite:22,hear:.85,heavy:1,tint:0x9a8676}
  };
@@ -44,7 +46,7 @@ var Horde=(()=>{
   m.traverse(o=>{
    if(!o.isMesh||!o.material)return;
    const id=kind+':'+o.material.uuid;
-   if(!tinted.has(id)){const c=o.material.clone();c.color.setHex(t.tint);if(o.isSkinnedMesh)c.color.lerp(new THREE.Color(0xffffff),.6);tinted.set(id,c);}
+   if(!tinted.has(id)){const c=o.material.clone();c.color.setHex(t.tint);if(o.isSkinnedMesh)c.color.lerp(new THREE.Color(0xffffff),.6).multiplyScalar(t.glow||1);tinted.set(id,c);}
    o.material=tinted.get(id);
   });
   return m;
@@ -127,7 +129,7 @@ var Horde=(()=>{
   // Hordes grow with the days: a fifth more each, up to twice the size.
   const day=typeof dayCount==='function'?dayCount():0;
   const size=Math.min(typeof v!=='undefined'&&v?.low?60:96,Math.round(roll(SIZE[0],SIZE[1])*Math.min(2,1+.2*day)));
-  const members=[];
+  const members=[],leapers=day>1?3:2;
   for(let n=0,tries=0;n<size&&tries<size*6;tries++){
    // A loose blob, longer across the march than along it.
    const r=Math.sqrt(random())*8,t=random()*Math.PI*2;
@@ -135,7 +137,7 @@ var Horde=(()=>{
    const ca=Math.cos(best.a),sa=Math.sin(best.a);
    const x=best.x+ox*ca-oz*sa,z=best.z+ox*sa+oz*ca;
    if(typeof inSight==='function'&&inSight(x,z))continue;
-   const kind=random()<.16?'runner':random()<.1*BIG?'brute':'shambler';
+   const kind=n<leapers?'leaper':random()<.16?'runner':random()<.1*BIG?'brute':'shambler';
    const e=spawn(x,z,kind,true);
    if(!e)continue;
    e.horde=true;e.slot={x:x-best.x,z:z-best.z};members.push(e);n++;

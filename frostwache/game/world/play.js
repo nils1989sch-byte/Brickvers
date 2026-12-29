@@ -254,7 +254,7 @@ function reset(load=false,imported=null){
  sound.pause(false);flash=0;v.torch.intensity=0;v.motes.length=0;
  if(activeShot)activeShot.visible=false;
  for(let e of enemies){v.scene.remove(e.m);Materials.release(e.m);}
- enemies=[];Ragdoll.clear();
+ enemies=[];Ragdoll.clear();if(typeof Leaper!=='undefined')Leaper.clear();
  for(const d of debris)v.scene.remove(d.m);
  debris.length=0;for(const s of fleet)rebuildWreck(s);Shards.clear();Fx.clear();if(typeof Limbs!=='undefined')Limbs.clear();if(typeof Toss!=='undefined')Toss.reset();if(typeof Loot!=='undefined')Loot.reset();
  county.reveal(focus().x,focus().z,driving);
@@ -296,8 +296,10 @@ function changeDash(){
  $('light').setAttribute('aria-pressed',String(player.light));
  controlHints();
 }
+// On his back below a leaper: only pushing helps.
+const pinned=()=>typeof Leaper!=='undefined'&&!!Leaper.held;
 function enter(){
- if(!begin())return;
+ if(!begin()||pinned())return;
  if(driving){
   if(abs(car.speed)>2.6){say('Zum Aussteigen bremsen');return;}
   let spot;
@@ -1053,11 +1055,11 @@ const indoors=()=>county.up!=null&&!county.upRoom?undefined:county.roomAt(player
 // Crouched (C, L3, touch): slow and quiet. The infected notice the player far
 // later and give up once he is out of their sight (hostiles).
 function crouch(on=!player.crouch){
- if(!player||driving||player.hop||player.air||on===player.crouch)return;
+ if(!player||driving||pinned()||player.hop||player.air||on===player.crouch)return;
  player.crouch=on;$('crouch')?.setAttribute?.('aria-pressed',String(on));sound.play('dodge',0,.22);
 }
 function dodge(){
- if(driving||player.hop||player.air||player.dash>0||player.rest>0)return;
+ if(driving||pinned()||player.hop||player.air||player.dash>0||player.rest>0)return;
  const m=controls(),n=hypot(m.x,m.z);
  player.dodge=n<.2?{x:sin(player.yaw),z:cos(player.yaw)}:{x:m.x/n,z:m.z/n};
  crouch(false);player.dash=ROLL;player.inv=max(player.inv,ROLL-.04);player.rest=DODGE_COOL;player.swing=null;player.after=null;
@@ -1081,7 +1083,7 @@ function tumbled(k,dt){
  if(typeof Swarm!=='undefined'&&Swarm.on){if(Swarm.shove(x,z,u,w))shake(u,w,.06);return;}
  for(const e of enemies){
   const dx=e.x-x,dz=e.z-z;
-  if(e.hp<=0||e.down||e.over||e.crawl||dx*dx+dz*dz>.72||Horde.TYPES[e.kind]?.heavy||abs(county.walkY(e.x,e.z)-county.standY(x,z))>.7)continue;
+  if(e.hp<=0||e.down||e.over||e.crawl||e.leap||dx*dx+dz*dz>.72||Horde.TYPES[e.kind]?.heavy||abs(county.walkY(e.x,e.z)-county.standY(x,z))>.7)continue;
   InfectedActs.fall(e);if(!e.down)continue;
   const s=dx*w-dz*u<0?-1:1;county.move(e,(u*.6+w*s)*.28,(w*.6-u*s)*.28);
   sound.play('hurt',0,.4);pad.rumble?.(.4,70);shake(u,w,.1);
@@ -1171,7 +1173,7 @@ function walk(dt){
 // on an empty magazine. Takes reloadTime() seconds (counted down in tick); the
 // reserve never runs out. Sprinting and dodging do not interrupt it.
 function reload(){
- if(!player||gun().melee||player.reload>0||player.mag>=magSize()||!['play','ready'].includes(mode))return false;
+ if(!player||pinned()||gun().melee||player.reload>0||player.mag>=magSize()||!['play','ready'].includes(mode))return false;
  player.reload=reloadTime();action=played;
  sound.play('reload',0,.7);pad.rumble?.(.12,40);
  return true;
@@ -1179,7 +1181,7 @@ function reload(){
 // Change weapons: 1, 2, 5, X, L1 or a tap on the gun. Every gun keeps its
 // rounds; a reload in progress is dropped.
 function swap(name={rifle:'shotgun',shotgun:'axe',axe:'rifle'}[player.weapon]){
- if(!player||driving||!WEAPONS[name]||name===player.weapon||!['play','ready'].includes(mode))return false;
+ if(!player||driving||pinned()||!WEAPONS[name]||name===player.weapon||!['play','ready'].includes(mode))return false;
  const held=firearm();
  if(name==='axe')player.last=held;else if(name!==held)[player.mag,player.spare]=[player.spare,player.mag];
  player.swing=null;
@@ -1297,11 +1299,13 @@ function spawnHidden(p,kind,rmin=24,rmax=62){
 }
 function spawn(x,z,kind,marching=false,hall=null){
  if(!county.valid(x,z)||(county.roomAt(x,z)||null)!==hall||!land(x,z))return null;
- kind??=Horde.pick(isNight());
+ // Now and then a runner on his own is a leaper: at night, or from the second day on.
+ if(!kind&&(kind=Horde.pick(isNight()))==='runner'&&!hall&&(isNight()||dayCount()>0)&&random()<.2&&typeof Leaper!=='undefined')kind='leaper';
+ kind??='shambler';
  const K=Horde.TYPES[kind]||Horde.TYPES.shambler;
  const m=Horde.dress(Actors.person(1+floor(random()*4),typeof Zombie!=='undefined'&&Zombie.on?Zombie.pick(kind,random):undefined),kind);v.scene.add(m);
  const e={x,z,m,kind,yaw:Math.atan2(focus().x-x,focus().z-z),hp:K.hp,phase:range(0,TAU),speed:range(...(marching?K.march:K.speed)),
-  gait:m.userData.animate.gait?.(kind),cool:0,stagger:0,alert:false,walk:0,dead:0,think:random()*.3,acc:0,id:enemies.length+frameNo};
+  gait:m.userData.animate.gait?.(kind==='leaper'?'runner':kind),cool:0,stagger:0,alert:false,walk:0,dead:0,think:random()*.3,acc:0,id:enemies.length+frameNo};
  if(hall){e.hall=true;e.yaw=range(0,TAU);}
  enemies.push(e);
  return e;
@@ -1403,7 +1407,7 @@ function chop(){
 const gunY=()=>1.4-.33*(player.low||0);
 // Endless ammunition: the fire rate is the only limit.
 function fire(){
- if(driving||player.cool>0||player.reload>0)return;
+ if(driving||pinned()||player.cool>0||player.reload>0)return;
  if(rolling()<.86&&rolling()!=null){player.after='fire';return;} // as soon as he is up again
  if(gun().melee){swing();return;}
  if(player.mag<=0){player.cool=.3;sound.play('empty',0,.6);reload();return;}
@@ -2044,6 +2048,7 @@ function hostiles(dt){
    continue;
   }
   e.cool-=dt;e.stagger-=dt;e.think-=dt;
+  if(e.leap){if(driving&&e.leap.k!=='pin'&&abs(car.speed)>3.2&&inside(car,e.x,e.z))runOver(e);continue;}
   const d=dist(e,p),K=Horde.TYPES[e.kind]||Horde.TYPES.shambler;
   if(flash>0&&d<(hush()?6.5:29))wake(e);
   // A noise nearby (car alarm, screamer) draws it away from the player.
@@ -2136,13 +2141,14 @@ function tick(dt){
  if(driving){action=played;player.crouch=false;player.low=0;player.swing=null;}
 
  if(driving)drive(dt);
+ else if(pinned())action=played;
  else{
   walk(dt);
   if(player.after&&!(rolling()<.86&&rolling()!=null)){const what=player.after;player.after=null;if(what==='fire')fire();else Climb.press();}
   const canFire=aim();if(canFire&&(cursor.held||pad.down(7)||pressed.has('KeyF')||sticks.fire.id!=null))fire();collect();
  }
  hostiles(dt);
- Ragdoll.car(car.x,car.z,car.yaw,car.vx||0,car.vz||0,spec(car));Ragdoll.step(dt);Shards.step(dt);if(typeof Loot!=='undefined')Loot.step(dt);if(typeof Limbs!=='undefined')Limbs.step(dt);
+ Ragdoll.car(car.x,car.z,car.yaw,car.vx||0,car.vz||0,spec(car));Ragdoll.step(dt);Shards.step(dt);if(typeof Loot!=='undefined')Loot.step(dt);if(typeof Limbs!=='undefined')Limbs.step(dt);if(typeof Leaper!=='undefined')Leaper.step(dt);
  coast(dt);if(typeof Parked!=='undefined')Parked.step(dt);if(typeof Toss!=='undefined')Toss.step(dt);tumble(dt);if(typeof Lake!=='undefined')Lake.step(dt);
  if(target&&dist(focus(),target)<5){target=null;say('Ziel erreicht');}
  if(stashTimer>4){stashTimer=0;save();}
@@ -2213,6 +2219,8 @@ function bind(){
    return;
   }
   if(code==='KeyV'&&(mode==='play'||mode==='ready')){changeZoom();return;}
+  // Pinned by a leaper: the arrows aim the kick, every other key pushes.
+  if(pinned()&&mode==='play'&&!/^(Key[WASD]|Arrow|Shift|F\d)/.test(code)){e.preventDefault();Leaper.mash();return;}
   if(code==='KeyC'&&(mode==='play'||mode==='ready')){if(begin())crouch();return;}
   if(code==='KeyR'&&(mode==='play'||mode==='ready')){if(begin())reload();return;}
   if(typeof Wheel!=='undefined'){
@@ -2238,7 +2246,10 @@ function bind(){
  window.addEventListener('keyup',e=>{pressed.delete(e.code);if(e.code==='KeyX'&&typeof Wheel!=='undefined')Wheel.lift();if(e.code==='KeyG'&&typeof Toss!=='undefined')Toss.lift();});
  const field=$('field');
 
- window.addEventListener('pointerdown',e=>{pad.deactivate();touchInput=e.pointerType==='touch';},true);
+ window.addEventListener('pointerdown',e=>{
+  pad.deactivate();touchInput=e.pointerType==='touch';
+  if(pinned()&&mode==='play'&&!e.target?.closest?.('#move,#pause')){e.preventDefault();e.stopPropagation();Leaper.mash();}
+ },true);
  field.addEventListener('pointerdown',e=>{
   e.preventDefault();if(!begin())return;
   field.setPointerCapture(e.pointerId);
@@ -2540,6 +2551,7 @@ function crowdLOD(f){
  const cam=v.camera;
  if(cam){cam.updateMatrixWorld();viewBox.setFromProjectionMatrix(viewMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));}
  for(const e of enemies){
+  if(e.leap&&!e.rag)continue; // leaper.js poses him
   if(e.rag){if(e.m.userData.skin)e.m.userData.skin.frustumCulled=false;continue;} // its limbs leave the root
   const d=dist(e,f);
   if(cam){
@@ -2620,6 +2632,7 @@ function redraw(dt,snap=false){
    v.hero.rotation.y+=climb.toward*face;
  }
  v.hero.userData.weapon?.(player.weapon);
+ if(typeof Leaper!=='undefined')Leaper.pose(v.hero);
  if(v.hero.userData.silencer)v.hero.userData.silencer.visible=built('silencer');
  v.lampOn=player.light&&!driving;
  v.settle(v.truck,car.x,car.z,car.yaw,true);

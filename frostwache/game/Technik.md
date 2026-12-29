@@ -296,3 +296,17 @@ Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft
 **Leitplanken.** Sperren mit `gap` haben unten Luft: `beneath()` misst den Weg darunter, die Rolle geht hindurch.
 
 **Animation** (`somersault` in actors.js). Liegt über der normalen Bewegung: Hechtsprung, Rolle um eine schräge Achse über die Schulter, Aufstehen aus der Hocke. Die Hüfthöhe ergibt sich aus dem tiefsten Punkt des Körpers (`TOUCH`), deshalb sinkt nichts ein. `Snowpack.press` drückt eine flache Mulde.
+
+## Version 33: Springer
+
+**Wer springt.** Die Art `leaper` in `Horde.TYPES`: alle zehn Modelle (`MIX` in zombie.js), aschfahl eingefärbt (`tint`, `glow`). Zwei je Horde, ab dem dritten Tag drei. Einzeln nachts oder ab dem zweiten Tag, etwa jeder fünfte Läufer. Nicht im Horde-Modus mit 1500 Zombies.
+
+**Ablauf** (leaper.js). `hunt` wählt immer nur einen: Er sprintet, faucht (`Voices.say(e,'leap')`) und springt aus vollem Lauf aus 3,4 bis 5,5 m Entfernung auf den Punkt, an dem der Spieler beim Absprung steht. Die anderen Springer lauern außer Reichweite. Er springt nicht auf Fahrzeuge, in Häuser, auf Dächer oder über parkende Autos hinweg.
+
+**Zustand.** Er bleibt immer in `enemies`; solange `e.leap` gesetzt ist, führt ihn leaper.js, `hostiles` und `crowdLOD` lassen ihn aus. Schüsse, Granaten, Feuer und Radar treffen ihn deshalb wie jeden anderen. Stirbt er im Flug, behält die Ragdoll sein Tempo.
+
+**Daneben.** Der Sturz ist eine Ragdoll mit zufälligem Drehimpuls (`fall`) und angezogenen Gliedern (`muscles`), jedes Mal anders. `b.grip` und `b.snow` in physics.js lassen ihn auf dem Schnee rutschen. Danach steht er aus Bauch- oder Rückenlage auf (`rise`, `getUp`).
+
+**Festhalten.** Trifft er, liegt der Spieler unter ihm (`Leaper.held`) und hält ihn mit der Waffe auf Abstand, auch mit dem Axtstiel. Jeder Druck auf eine Aktionstaste, Maustaste, Controllertaste oder den Bildschirm füllt den Ring (`mash`, sechs bis acht schnelle Drücke), pro Sekunde kostet es 9 Leben, mit Weste die Hälfte. Der Tritt wirft ihn 3 bis 5 m weit, die Richtung bestimmt der Stick; wer dicht dabeisteht, fällt oder taumelt. Solange halten die anderen Abstand.
+
+Test: `tests/leaper_browser.py`.

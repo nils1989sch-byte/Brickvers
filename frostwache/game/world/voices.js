@@ -4,11 +4,11 @@
 // hunting; from about six on a crowd murmurs underneath.
 // Voices.init()          fetch the recordings
 // Voices.update(dt)       once per frame
-// Voices.say(e,mood)      'idle' | 'hunt' | 'bite' | 'die'
+// Voices.say(e,mood)      'idle' | 'hunt' | 'bite' | 'leap' | 'die'
 // Voices.level            0 off .. 1.6 loud (Settings)
 const Voices=(()=>{
  const DIR={moan:'assets/sounds/moan.mp3',groan:'assets/sounds/groan.mp3',snarl:'assets/sounds/snarl.mp3',bark:'assets/sounds/bark.mp3',wail:'assets/sounds/wail.mp3',crowd:'assets/sounds/crowd.mp3'};
- const MOOD={idle:['moan','moan','groan','wail'],hunt:['groan','wail','snarl','snarl','bark','moan'],bite:['bark','snarl'],die:['wail','moan','groan']};
+ const MOOD={idle:['moan','moan','groan','wail'],hunt:['groan','wail','snarl','snarl','bark','moan'],bite:['bark','snarl'],leap:['snarl','bark'],die:['wail','moan','groan']};
  const REACH=27,V={level:1,update,say,calls:0};
  let gap=0,count=0,look=0,near=0,side=0;
  const listen=()=>focus();
@@ -20,7 +20,7 @@ const Voices=(()=>{
   e.pitch??=range(.76,1.2)*(e.kind==='runner'?1.12:1);
   const list=MOOD[mood],near=(1-d/REACH)**1.4,room=!driving&&typeof indoors==='function'&&indoors();
   V.calls++;gap=.16;
-  return !!sound.voice(list[random()*list.length|0],{pan:pan(e.x,e.z),volume:V.level*near*{idle:.5,hunt:.75,bite:1.1,die:.8}[mood],rate:e.pitch*range(.94,1.06)*(mood==='die'?.86:1),
+  return !!sound.voice(list[random()*list.length|0],{pan:pan(e.x,e.z),volume:V.level*near*{idle:.5,hunt:.75,bite:1.1,leap:1.5,die:.8}[mood],rate:e.pitch*range(.94,1.06)*(mood==='die'?.86:mood==='leap'?1.3:1),
    bright:900+9000*near,close:room&&county.roomAt(e.x,e.z)===room});
  }
  function update(dt){

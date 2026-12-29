@@ -125,13 +125,14 @@ var Ragdoll=(()=>{
    }
    knees(p);
    for(let i=0;i<N;i++){
-    const j=i*3,floor=ground+RADIUS[i];
+    const j=i*3,floor=ground+RADIUS[i]+(b.snow?b.snow[i]:0);
     if(p[j+1]<floor){
      const fall=o[j+1]-p[j+1];
      if(it===0&&(i<2)&&fall>impact)impact=fall;
      p[j+1]=floor;
      // Snow friction: bleed horizontal speed and kill most of the bounce.
-     o[j]+=(p[j]-o[j])*.085;o[j+2]+=(p[j+2]-o[j+2])*.085;
+     // leaper.js: b.grip lets a tumbling body slide, b.snow holds the powder below each point.
+     const grip=b.grip??.085;o[j]+=(p[j]-o[j])*grip;o[j+2]+=(p[j+2]-o[j+2])*grip;
      if(o[j+1]<p[j+1]-.0001)o[j+1]=p[j+1]+(p[j+1]-o[j+1])*.18;
     }
     if(box.on)vehicle(p,o,j,ground);
