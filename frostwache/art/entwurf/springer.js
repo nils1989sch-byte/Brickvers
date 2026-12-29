@@ -1,4 +1,4 @@
-// Entwurf, noch nicht im Spiel: Bewegung des springenden Zombies (Modell walker).
+// Entwurf, noch nicht im Spiel: springender Zombie (Modell walker), rennt und springt aus dem Lauf.
 // Prototype of the leaping infected. Leaper.pose(rig,t,speed): poses the rig, returns {z,lift}:
 // the way covered since the start and the height of the jump. All limbs by IK in the sagittal plane.
 window.Leaper=(()=>{
@@ -6,22 +6,19 @@ window.Leaper=(()=>{
  // hz hy: hip; P: pelvis pitch; T: spine; N: gaze (world pitch); fl fr: feet z,y; hl hr: hands z,y; w: elbows and knees out; r: roll; y: twist
  const F=['hz','hy','P','T','N','flz','fly','frz','fry','hlz','hly','hrz','hry','w','r','y'];
  const K=[ // t, values
-  [0,   -.08,.50,.50,.68,-.05,  .16,.0,-.22,.0,  .62,.02,.36,.02, .30,0,0],
-  [.22, -.22,.40,.40,.86,-.12,  .10,.0,-.20,.0,  .52,.02,.40,.02, .42,.06,.10],
-  [.50, -.34,.31,.26,1.02,-.28, .06,.0,-.20,.0,  .42,.02,.33,.02, .55,-.03,-.06],
-  [.86, -.38,.28,.22,1.06,-.32, .06,.0,-.20,.0,  .40,.02,.31,.02, .58,.02,.03],
-  [.97, .06,.56,.62,.62,-.1,    .00,.0,-.22,.02, .98,.74,.84,.56, .32,0,0],
-  [1.05,.42,.86,.86,.28,.02,    -.12,.05,-.24,.08,1.47,1.18,1.38,1.00,.20,.03,.05],
-  [1.22,.40,.92,1.18,.10,.0,    -.42,.62,-.30,.72,1.48,1.14,1.42,.98,.30,.08,.12],
-  [1.40,.32,.90,1.22,.06,.12,   -.40,.74,-.22,.62,1.38,.90,1.32,.76, .38,.05,.05],
-  [1.56,.22,.74,.98,.42,.2,     -.16,.36,.0,.42,  1.14,.46,1.00,.34, .36,0,0],
-  [1.63,.10,.52,.86,.66,.1,     -.18,.06,.04,.12, .92,.02,.78,.02, .42,-.04,-.05],
-  [1.74,.06,.31,.62,.96,.25,    -.22,.0,.10,.0,   .72,.02,.56,.02, .60,-.10,-.16],
-  [1.98,-.10,.36,.46,.92,-.1,   -.24,.0,.08,.0,   .56,.02,.40,.02, .52,-.12,-.30],
-  [2.30,-.12,.45,.42,.80,-.05,  -.22,.0,.10,.0,   .48,.02,.36,.02, .42,.03,.28],
-  [2.60,-.06,.60,.34,.74,-.1,   -.16,.0,.12,.0,   .46,.20,.36,.12, .32,0,.1],
-  [3.00,.0,.80,.16,.62,-.05,    -.08,.0,.10,.0,   .40,.50,.30,.44, .22,0,0]];
- const UP=1.0,DOWN=1.62,END=3;
+  [0,   .00,.82,.14,.24,-.05,  .20,.0,-.28,.10, .30,.82,.05,.72, .20,0,0],
+  [.11, .04,.70,.24,.44,-.12,  .06,.0,-.30,.30, .06,.62,-.12,.60,.30,0,.10],
+  [.21, .30,.88,.46,.28,-.15,  -.22,.0,.52,.44, .78,1.36,.40,1.02,.24,.04,-.12],
+  [.42, .34,.93,.72,.18,-.10,  -.50,.40,.20,.52,1.18,1.26,1.10,1.10,.26,.04,.0],
+  [.68, .30,.90,.86,.14,.05,   -.40,.52,.0,.50, 1.28,1.00,1.20,.90, .30,.04,.0],
+  [.82, .22,.76,.86,.36,.15,   -.20,.34,.02,.40,1.14,.48,1.02,.36, .34,0,0],
+  [.90, .10,.54,.82,.68,.1,    -.18,.06,.04,.12, .92,.02,.78,.02, .42,-.04,-.05],
+  [1.01,.06,.32,.62,.96,.25,   -.22,.0,.10,.0,   .72,.02,.56,.02, .60,-.10,-.16],
+  [1.24,-.10,.37,.46,.92,-.1,  -.24,.0,.08,.0,   .56,.02,.40,.02, .52,-.12,-.30],
+  [1.50,-.12,.46,.42,.80,-.05, -.22,.0,.10,.0,   .48,.02,.36,.02, .42,.03,.28],
+  [1.75,-.05,.62,.32,.70,-.1,  -.18,.0,.14,.0,   .48,.24,.36,.16, .32,0,.1],
+  [2.10,.0,.82,.14,.36,-.05,   -.10,.0,.12,.0,   .38,.66,.26,.60, .22,0,0]];
+ const UP=.20,DOWN=.90,END=2.1,RUN=4.2;
  function key(t){
   t=cl(t,0,END);let i=0;while(i<K.length-2&&K[i+1][0]<=t)i++;
   const a=K[i],b=K[i+1],p=K[max(0,i-1)],n=K[min(K.length-1,i+2)],h=b[0]-a[0],u=(t-a[0])/h,u2=u*u,u3=u2*u,o={};
@@ -32,14 +29,6 @@ window.Leaper=(()=>{
    o[f]=(2*u3-3*u2+1)*a[j]+(u3-2*u2+u)*h*m0+(3*u2-2*u3)*b[j]+(u3-u2)*h*m1;});
   return o;
  }
- // The approach: a loping run on all fours, both hands, then both feet.
- function prowl(ph){
-  const o={hz:-.08,hy:.50+.045*cos(ph*2*PI+.6),P:.50+.13*sin(ph*2*PI),T:.68-.16*sin(ph*2*PI),N:-.05,w:.30,r:.05*sin(ph*2*PI),y:.07*cos(ph*2*PI)};
-  const foot=(q,c,reach,up)=>{q=((q%1)+1)%1;const st=.46;return q<st?[c+reach*(.5-q/st),0]:[c-reach*.5+reach*sm(0,1,(q-st)/(1-st)),up*sin(PI*(q-st)/(1-st))];};
-  [o.hlz,o.hly]=foot(ph,.52,.62,.20);[o.hrz,o.hry]=foot(ph+.13,.50,.62,.20);[o.flz,o.fly]=foot(ph+.5,-.05,.62,.20);[o.frz,o.fry]=foot(ph+.6,-.07,.62,.20);
-  o.hly+=.02;o.hry+=.02;return o;
- }
- const mixO=(a,b,k)=>{const o={};for(const f of F)o[f]=a[f]+(b[f]-a[f])*k;return o;};
  function apply(r,o,t){
   const {hip,torso,head,upper,legs,arms}=r;
   hip.position.set(0,o.hy,o.hz);hip.rotation.set(o.P,.35*o.y,o.r,'YXZ');
@@ -55,16 +44,29 @@ window.Leaper=(()=>{
    a.sleeve.rotation.set(p-Q,0,a.s*.75*o.w,'XYZ');a.fore.rotation.set(k,0,-a.s*.55*o.w,'XYZ');
   }
  }
- const RUN=.52; // seconds per bound
- function pose(r,t,speed=3.1,leap=5.4,skid=1.25){ // t<0: approach
-  let o=t<0?prowl(t/RUN):key(t);
-  if(t>=0&&t<.16)o=mixO(prowl(t/RUN),o,sm(0,.16,t));
-  if(t>.4&&t<.92){const q=sm(.4,.6,t)*(1-sm(.84,.92,t));o.hy+=.007*q*sin(t*71);o.r+=.018*q*sin(t*63);o.N+=.03*q*sin(t*47);} // it trembles with tension
-  if(t>1.95&&t<2.7){const q=sm(1.95,2.1,t)*(1-sm(2.45,2.7,t));o.r+=.16*q*sin((t-1.95)*21);o.y+=.28*q*sin((t-1.95)*21+.8);} // shakes the snow off
-  if(t>2.2){const q=sm(2.2,3,t);o.hy+=.01*q*sin(t*3);}
-  apply(r,o,t);
-  const u=cl((t-UP)/(DOWN-UP)),sl=cl((t-DOWN)/.52);
-  return {z:t<0?t*speed:speed*.10*(1-(1-cl(t/.2))**2)+leap*u+skid*(1-(1-sl)**3),lift:4*u*(1-u)*.62,ground:u<=0||u>=1,u,sl};
+ // In the air he claws and kicks: each hand reaches out high, rakes down and
+ // is torn back for the next grab, the legs keep running on nothing.
+ function flail(o,t){
+  const f=sm(.15,.28,t)*(1-sm(.70,.87,t));if(!f)return;
+  const c=(t-UP)*2*PI*2.9,b=(t-UP)*2*PI*2.4+.5,Q=o.P+o.T,sz=o.hz+sin(Q)*.485,sy=o.hy+cos(Q)*.485,mix=(k,x)=>{o[k]+=(x-o[k])*f;};
+  for(const [n,q] of [['l',0],['r',PI+.35]]){
+   mix('h'+n+'z',sz+.37+.23*cos(c+q));mix('h'+n+'y',sy+.06-.30*sin(c+q));
+   mix('f'+n+'z',o.hz-.36+.36*cos(b+q+PI));mix('f'+n+'y',o.hy-.56-.19*sin(b+q+PI));
+  }
+  o.y+=.34*f*cos(c);o.r+=.11*f*sin(c);o.N+=.06*f*sin(2*c);o.w+=.05*f*sin(c);
  }
- return {pose,UP,DOWN,END};
+ const from=new Map();
+ // t<0: the normal run, posed by the game itself (run(phase)); from 0 on the leap.
+ function pose(r,t,run,leap=4.5,skid=1.25){
+  const G=[r.hip,r.torso,r.head,...r.legs.flatMap(l=>[l.thigh,l.shin]),...r.arms.flatMap(a=>[a.sleeve,a.fore])];
+  if(t<.13){run(t*RUN);if(t<0)return {z:t*RUN,lift:0,ground:true,u:0,sl:0};}
+  const k=sm(0,.13,t),was=k<1?G.map(g=>g.quaternion.clone()):null,p=r.hip.position.clone();
+  const o=key(t);flail(o,t);
+  if(t>1.2&&t<1.85){const q=sm(1.2,1.32,t)*(1-sm(1.65,1.85,t));o.r+=.16*q*sin((t-1.2)*23);o.y+=.28*q*sin((t-1.2)*23+.8);}
+  apply(r,o,t);
+  if(was){G.forEach((g,i)=>g.quaternion.slerp(was[i],1-k));r.hip.position.lerp(p,1-k);}
+  const u=cl((t-UP)/(DOWN-UP)),sl=cl((t-DOWN)/.5);
+  return {z:RUN*min(t,UP)+leap*u+skid*(1-(1-sl)**3),lift:4*u*(1-u)*.62,ground:u<=0||u>=1,u,sl};
+ }
+ return {pose,UP,DOWN,END,RUN};
 })();
