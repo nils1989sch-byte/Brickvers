@@ -19,8 +19,9 @@ window.Leaper=(()=>{
   [1.75,-.05,.62,.32,.70,-.1,  -.18,.0,.14,.0,   .48,.24,.36,.16, .32,0,.1],
   [2.10,.0,.82,.14,.36,-.05,   -.10,.0,.12,.0,   .38,.66,.26,.60, .22,0,0]];
  const UP=.20,DOWN=.90,END=2.1,RUN=4.2;
- function key(t){
-  t=cl(t,0,END);let i=0;while(i<K.length-2&&K[i+1][0]<=t)i++;
+ const key=t=>row(K,cl(t,0,END));
+ function row(K,t){
+  let i=0;while(i<K.length-2&&K[i+1][0]<=t)i++;
   const a=K[i],b=K[i+1],p=K[max(0,i-1)],n=K[min(K.length-1,i+2)],h=b[0]-a[0],u=(t-a[0])/h,u2=u*u,u3=u2*u,o={};
   F.forEach((f,j)=>{j++;
    // Monotone tangents: no overshoot, no foot below the snow.
@@ -29,7 +30,7 @@ window.Leaper=(()=>{
    o[f]=(2*u3-3*u2+1)*a[j]+(u3-2*u2+u)*h*m0+(3*u2-2*u3)*b[j]+(u3-u2)*h*m1;});
   return o;
  }
- function apply(r,o,t){
+ function apply(r,o){
   const {hip,torso,head,upper,legs,arms}=r;
   hip.position.set(0,o.hy,o.hz);hip.rotation.set(o.P,.35*o.y,o.r,'YXZ');
   torso.rotation.set(o.T,.65*o.y,-.4*o.r,'YXZ');head.rotation.set(o.N-(o.P+o.T)*.92,-.8*o.y,-1.3*o.r,'YXZ');
@@ -68,5 +69,5 @@ window.Leaper=(()=>{
   const u=cl((t-UP)/(DOWN-UP)),sl=cl((t-DOWN)/.5);
   return {z:RUN*min(t,UP)+leap*u+skid*(1-(1-sl)**3),lift:4*u*(1-u)*.62,ground:u<=0||u>=1,u,sl};
  }
- return {pose,UP,DOWN,END,RUN};
+ return {pose,row,apply,UP,DOWN,END,RUN};
 })();
