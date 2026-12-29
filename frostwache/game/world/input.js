@@ -5,7 +5,7 @@ const pad=new DualPad();
 let gunHold=0,tossPull=false,padUI=false,padRow=0,padNext=0,repeatDirection=0,mapCursor=null;
 function controlHints(){
  if(typeof Title!=='undefined')Title.hints();
- const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['△','Springen'],['L3','Ducken'],['○','Ausweichen']]:
+ const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['△','Springen'],['L3','Ducken'],['○','Rolle']]:
   [['WASD','Laufen'],['Linksklick','Feuern'],['G','Werfen'],['X','Waffenrad'],['R','Nachladen'],['Leertaste','Springen'],['C','Ducken'],['I','Inventar'],['M','Karte']];
  const ride=pad.active?[['R2','Gas'],['L2','Bremse'],['L','Lenken'],['✕','Aussteigen'],['↑','Karte']]:
   [['W/S','Gas & Bremse'],['A/D','Lenken'],['Leertaste','Handbremse'],['E','Aussteigen'],['M','Karte']];

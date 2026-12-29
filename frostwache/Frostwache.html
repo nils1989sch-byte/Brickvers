@@ -738,7 +738,7 @@ body.in-bag #overlay>*,body.in-bag #glass{visibility:hidden}
   <button id="reload" class="fw-btn" aria-label="Nachladen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19.5 4v4h-4"/></svg></button>
  <button id="jump" class="fw-btn" aria-label="Springen und klettern"><svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" d="m6 12 6-6 6 6M12 6v12"/></svg></button>
  <button id="crouch" class="fw-btn" aria-label="Ducken" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="6.500" r="2.200"/><path d="M13 10.500 8.500 13l4.500 2.500-3 4.500M8.500 13 6 19.500M13.500 11l4 2.500"/></svg></button>
- <button id="evade" class="fw-btn" aria-label="Ausweichen"><svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" d="m5 6 6 6-6 6m7-12 6 6-6 6"/></svg></button>
+ <button id="evade" class="fw-btn" aria-label="Rolle"><svg viewBox="0 0 24 24"><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" d="m5 6 6 6-6 6m7-12 6 6-6 6"/></svg></button>
  </div>
 </div>
 
@@ -2570,11 +2570,11 @@ var Zombie=(()=>{
     const pose={yaw:0,dip:0,x:0,z:0,blend:0,lead:0,catch:0,dir:1,from:0,angle:0};
     return (m,moving,dt)=>{
       const yaw=m.yaw||0;
-      if(m.reset||m.yaw==null||anchor==null||m.climb||m.jump||m.evade||dt>.28){
+      if(m.reset||m.yaw==null||anchor==null||m.climb||m.jump||m.roll!=null||dt>.28){
         anchor=lastYaw=yaw;turn=t=rest=0;
       }
       const delta=wrapAngle(yaw-lastYaw);lastYaw=yaw;
-      const idle=m.yaw!=null&&!m.reset&&!m.climb&&!m.jump&&!m.evade&&moving<.15;
+      const idle=m.yaw!=null&&!m.reset&&!m.climb&&!m.jump&&m.roll==null&&moving<.15;
       rest=clamp(rest+(idle?dt*6:-dt*9),0,1);
       const blend=pose.blend=smooth(0,1,rest);
       if(!blend){
@@ -2639,7 +2639,7 @@ var Zombie=(()=>{
         motion.puff=.78+.44*exertion+.12*Math.sin(lung);
       }
       const yawDelta=(motion.yaw||0)-oldAim;oldAim=motion.yaw||0;
-      const relaxed=!moving&&!shoot&&!load&&!motion.climb&&!motion.jump&&!motion.swing&&!motion.evade&&
+      const relaxed=!moving&&!shoot&&!load&&!motion.climb&&!motion.jump&&!motion.swing&&motion.roll==null&&
         !motion.cast&&!motion.hit&&!motion.reset&&Math.cos(yawDelta)>.99939;
       still=relaxed?still+step:0;
       const idle=still%15.8;
@@ -2648,10 +2648,9 @@ var Zombie=(()=>{
       const check=cue(5.4,6.1,6.9,7.63),shift=cue(2.2,3.31,4.26,5.9)-cue(8.35,9.44,12.66,14.18);
 
       const turn=pivot(motion,moving,dt),deep=smooth(.065,.48,motion.depth||0)*moving;
-      const low=clamp(motion.low||0,0,1),dash=motion.evade||0;
+      const low=clamp(motion.low||0,0,1);
       turn.x+=.043*shift*turn.blend;
       turn.dip+=.016*Math.abs(shift)*turn.blend;
-      const evade=smooth(0,.06,dash)*(1-smooth(.18,.38,dash));
       const land=motion.land||0,impact=smooth(0,.26,land)*(1-smooth(.26,1,land))*(.48+.85*smooth(.1,2.4,motion.drop||0));
       const jump=motion.jump,flight=jump?smooth(0,.16,jump.t)*(1-.81*smooth(1.2,5.5,-jump.vy)):0;
       const climb=motion.climb,k=climb?.k||0,rail=climb?.rail;
@@ -2680,14 +2679,14 @@ var Zombie=(()=>{
       const twist=(.078+.046*jog)*drive*facing;
       const yaw=(heading-twist)*(1-turn.blend)*(1-effort)+turn.yaw;
       const c=Math.cos(yaw),s=Math.sin(yaw);
-      const sway=weight*(.038-.017*jog+.013*deep+.018*sprint)*(1-evade);
+      const sway=weight*(.038-.017*jog+.013*deep+.018*sprint);
       // In walking, the pelvis is highest at mid-stance. At running speed the
       // loaded leg compresses first, then both feet clear the ground.
       const walk=.88-.057*smooth(.17,.61,length)*(.5+.5*Math.cos(phase*2-.25));
       const run=.837+(.051+.024*sprint)*(-Math.cos(2*(phase-PI*support)));
       const rest=.891+.003*breath;
       let height=rest+moving*(walk+(run-walk)*jog-rest)-.018*load;
-      height-=turn.dip+.022*sprint+.035*deep+.043*limp+.043*flinch+.16*evade+.148*impact;
+      height-=turn.dip+.022*sprint+.035*deep+.043*limp+.043*flinch+.148*impact;
       height-=.15*ladder+.105*brace;
 
       hip.rotation.y=yaw;
@@ -2734,13 +2733,6 @@ var Zombie=(()=>{
           leg.toe+=(footYaw+.118*sign-leg.toe)*turn.blend;
           leg.kneeYaw=.7*footYaw*turn.blend;
         }
-        if(evade){
-          const lead=side<-.15?-1:1,split=sign*lead;
-          leg.x+=(split*.24*lateral-leg.x)*evade;
-          leg.z+=(split*.32*along-leg.z)*evade;
-          leg.y+=(.14+(split<0?.16:.052)*Math.sin(PI*clamp(dash/.31,0,1))-leg.y)*evade;
-          leg.pitch+=(split<0?.48:-.06)*evade;
-        }
         if(flight){
           const raised=sign===(Math.sin(phase)>=0?1:-1);
           leg.y+=flight*(raised?.235:.105);leg.z+=flight*(raised?.092:-.17);leg.pitch+=flight*.28;
@@ -2782,9 +2774,9 @@ var Zombie=(()=>{
       for(const leg of legs)plant(leg,leg.x,height-leg.y,leg.z,leg.pitch,leg.toe,leg.kneeYaw,leg.bank);
 
       const lean=.093+.125*jog*forward+.158*sprint*forward-.076*shoot+.057*load+.5*low*(1-effort)
-        +.108*deep+.16*impact+.18*evade*forward+.086*flight+.08*injury+.172*flinch+.42*brace+.144*ladder;
+        +.108*deep+.16*impact+.086*flight+.08*injury+.172*flinch+.42*brace+.144*ladder;
       const counter=(.053+.045*sprint)*drive*facing;
-      const roll=.032*shift-.037*weight-.087*side*jog-.44*turn.x-.171*side*evade+.082*limp+.145*hitSide*flinch;
+      const roll=.032*shift-.037*weight-.087*side*jog-.44*turn.x+.082*limp+.145*hitSide*flinch;
       torso.rotation.set(lean,counter-yaw,roll,'YXZ');
       head.rotation.set(-.86*lean+.15*load+.011*breath,-counter,-.72*roll+.016,'YXZ');
       // Both hands and the rifle share one parent. Stabilise aim while letting
@@ -3179,6 +3171,41 @@ var Zombie=(()=>{
         reachWithWeight(arms[1],palm,blend);
       }
     }
+    // The dodge: k runs from 0 to 1. A dive off both feet with the left arm ahead,
+    // over the shoulder with everything tucked in, the feet find the ground
+    // and he rises out of the crouch into whatever comes next. Every group is
+    // turned towards its target and the hip is set so that the lowest point of
+    // the body rests on the ground.
+    const Q=new T.Quaternion(),E=new T.Euler(),tilt=new T.Quaternion(),axisX=new T.Vector3(1,0,0),axisY=new T.Vector3(0,1,0),spot=new T.Vector3();
+    const TOUCH=[[head,0,.12,0,.13],[torso,0,.5,-.09,.17],[torso,0,.26,-.06,.17],[hip,0,0,-.05,.15],[a.fore,0,0,0,.05],[b.fore,0,0,0,.05]];
+    for(const o of limbs)TOUCH.push([o.shin,0,0,0,.065],[o.boot,0,-.119,.191,0],[o.boot,0,-.119,-.085,0]);
+    const turnTo=(g,w,x,y=0,z=0)=>g.quaternion.slerp(Q.setFromEuler(E.set(x,y,z,'YXZ')),w);
+    function somersault(k){
+      const w=smooth(0,.12,k)*(1-smooth(.78,1,k));if(w<=0)return;
+      const spin=2*PI*smooth(.02,.85,k),dive=smooth(0,.13,k)*(1-smooth(.2,.36,k)),tuck=smooth(.13,.36,k)*(1-smooth(.62,.83,k)),land=smooth(.6,.82,k);
+      const base=hip.position.y;
+      // The axis lies askew, so it goes over the right shoulder and the hip.
+      tilt.setFromAxisAngle(axisY,-.5*Math.sin(PI*smooth(.05,.85,k)));
+      Q.setFromAxisAngle(axisX,spin).premultiply(tilt).multiply(tilt.invert());
+      hip.quaternion.slerp(Q,w);
+      turnTo(torso,w,.16*dive+1.02*tuck+.52*land,.22*tuck,-.16*tuck);
+      turnTo(head,w,-.2*dive+.72*tuck-.3*land,0,.2*tuck);
+      for(const o of limbs){
+        const lead=o.s>0;
+        turnTo(o.thigh,w,(lead?.14:-.22)*dive-(lead?2.02:1.72)*tuck-(lead?1.42:.62)*land,0,o.s*(.1+.1*tuck));
+        turnTo(o.shin,w,(lead?.12:.34)*dive+(lead?2.05:1.8)*tuck+(lead?1.34:1.52)*land);
+        turnTo(o.boot,w,.62*dive+.5*tuck+(lead?-.42:.5)*land);
+      }
+      // The gun is drawn in across the chest.
+      turnTo(upper,w*(tuck+.75*dive+.35*land),.5*tuck,.95*tuck+.4*dive,.35*tuck);
+      upper.position.lerp(spot.set(0,.485,-.05),w);
+      palm.set(.17,.7,.3).sub(upper.position).applyQuaternion(invJoint.copy(upper.quaternion).invert());
+      reachWithWeight(b,palm,dive);
+      hip.position.x*=1-w;hip.position.z*=1-w;hip.position.y=0;hip.updateMatrixWorld(true);
+      const m=root.matrixWorld.elements;let low=9;
+      for(const [g,x,y,z,r] of TOUCH)low=Math.min(low,(g.localToWorld(spot.set(x,y,z)).y-m[13])/m[5]-r);
+      hip.position.y=base+(-low-base)*w;
+    }
     root.userData.guns=guns;
     // The home-made silencer (loot.js): a taped can on the rifle's muzzle.
     if(guns.rifle){
@@ -3201,6 +3228,7 @@ var Zombie=(()=>{
       move(phase,speed,shoot,reload,motion);
       hold?.(phase,speed,motion);
       supportHands(motion);kit(phase,speed,motion);
+      if(motion.roll!=null)somersault(motion.roll);
     };
     root.userData.animate(0,0);
     root.userData.rig={hip,torso,head,upper,legs:limbs,arms};
@@ -5936,6 +5964,18 @@ class Snowpack{
    this.mark(bx,bz);
   }
  }
+ // A body rolling over it: a shallow, soft-edged hollow of radius r, about a
+ // hand deep, with the snow a little packed.
+ press(x,z,r=.36){
+  if(bridge(x,z)||seaDist(x,z)<13||bank(x,z)<.06)return;
+  const ix=Math.round(x*16),iz=Math.round(z*16),n=Math.ceil(r*16);
+  for(let j=-n;j<=n;j++)for(let i=-n;i<=n;i++){
+   const bx=ix+i,bz=iz+j,d=hypot(i,j)/n+.09*sin(bx*.83+bz*.31)*cos(bz*.71-bx*.2);if(d>1)continue;
+   const a=this.cell(bx,bz),k=((bz&127)*128+(bx&127))*4,f=1-smooth(.35,1,d);
+   a[k]=max(a[k],66*f);a[k+1]*=1-.8*f;a[k+2]=max(a[k+2],120*f);
+   this.mark(bx,bz);
+  }
+ }
  stamp(x,z,yaw,tire=false){
   if(bridge(x,z)||seaDist(x,z)<13||bank(x,z)<.06)return;
   // In deep powder a boot ploughs a trench: wider and stretched along the
@@ -8481,7 +8521,7 @@ const hearths=[];
     if(Roads.at(a,b)?.road!==road||!this.valid(a,b,.9)||bank(a,b)<4)continue;
     const y=at(a,b,yaw);y.box(0,.62,0,.07,.3,4.05,0x9aa3a8);y.box(-s*.05,.62,0,.05,.08,4.05,0x6d767c);y.box(0,.8,0,.12,.06,4.05,snow);
     for(const k of [-1,1])y.box(s*.1,.36,k,.12,.74,.14,0x6d767c);
-    for(const o of block(this,a,b,yaw,4,.12))o.low=.8;
+    for(const o of block(this,a,b,yaw,4,.12)){o.low=.8;o.gap=true;}
    }
   },6);
   // One vehicle at the head of a queue. Returns its half length.
@@ -11847,7 +11887,7 @@ const pad=new DualPad();
 let gunHold=0,tossPull=false,padUI=false,padRow=0,padNext=0,repeatDirection=0,mapCursor=null;
 function controlHints(){
  if(typeof Title!=='undefined')Title.hints();
- const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['△','Springen'],['L3','Ducken'],['○','Ausweichen']]:
+ const foot=pad.active?[['L','Bewegen'],['R','Zielen'],['R2','Feuern'],['□','Nachladen'],['△','Springen'],['L3','Ducken'],['○','Rolle']]:
   [['WASD','Laufen'],['Linksklick','Feuern'],['G','Werfen'],['X','Waffenrad'],['R','Nachladen'],['Leertaste','Springen'],['C','Ducken'],['I','Inventar'],['M','Karte']];
  const ride=pad.active?[['R2','Gas'],['L2','Bremse'],['L','Lenken'],['✕','Aussteigen'],['↑','Karte']]:
   [['W/S','Gas & Bremse'],['A/D','Lenken'],['Leertaste','Handbremse'],['E','Aussteigen'],['M','Karte']];
@@ -14286,6 +14326,7 @@ const Climb=(()=>{
  function press(){
   if(driving||player.tower||player.hop)return;
   if(player.air){early=clock;return;}
+  if(typeof rolling==='function'&&rolling()<.86&&rolling()!=null){player.after='jump';return;}
   const o=find(wish());
   if(o&&(o.over||o.h>STEP)){start(o);return;}
   jump();
@@ -14371,7 +14412,7 @@ const Climb=(()=>{
   if(surface(player.x,player.z)<0){settle();return;}
   if(to>=0&&to-y<=STEP&&to-y>-.9){player.x+=dx;player.z+=dz;county.up=mix(y,to,min(1,.25+abs(to-y)));return;}
   if(to>=0&&to>y)return;
-  const o=hypot(dx,dz)>.012&&find(Math.atan2(dx,dz));
+  const o=!(player.dash>0)&&hypot(dx,dz)>.012&&find(Math.atan2(dx,dz));
   // Off a high roof only with a jump, never by accident.
   if(o&&o.h<=STEP&&y-o.y<2.7&&hypot(o.x-player.x,o.z-player.z)<2.1)start(o);
  }
@@ -14807,6 +14848,16 @@ const Swarm=(()=>{
   return ends;
  }
  // The axe: the nearest few bodies in front. Returns how many were hit.
+ // The player rolls through: the small ones next to him are knocked over.
+ function shove(x,z,ux,uz){
+  const y=county.standY(x,z);let n=0;
+  for(let i=0;i<N;i++){
+   if(state[i]!==WALK||tum[i]>0||size[i]>1.2||abs(py[i]-y)>.9)continue;
+   const dx=px[i]-x,dz=pz[i]-z,s=dx*uz-dz*ux<0?-1:1;if(dx*dx+dz*dz>.8)continue;
+   vx[i]=(ux*.8+uz*s)*2.4;vz[i]=(uz*.8-ux*s)*2.4;tum[i]=range(.5,.8);n++;
+  }
+  return n;
+ }
  function chop(x,y,z,ux,uz,W){
   const line=[];
   for(let i=0;i<N;i++){
@@ -15076,7 +15127,7 @@ const Swarm=(()=>{
  const banner=()=>'HORDE '+alive.toLocaleString('de-DE');
  // Tallest heap, for tests and curiosity.
  const tallest=()=>stack.reduce((a,b)=>max(a,b),0);
- Object.assign(S,{start,scorch,survey,step,draw,shot,scatter,chop,around,pickNear,sight,blast,place,banner,tallest,AT,kill,resize});
+ Object.assign(S,{start,scorch,survey,step,draw,shot,scatter,chop,around,pickNear,sight,blast,place,banner,tallest,AT,kill,resize,shove});
  return Object.defineProperties(S,Object.getOwnPropertyDescriptors({
   get tris(){return [near,far].map(m=>m?.[0].geometry.index.count/3);},get count(){return N;},get alive(){return alive;},get piled(){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE)n++;return n;},
   near(x,z,r){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE&&hypot(px[i]-x,pz[i]-z)<r)n++;return n;},
@@ -15147,7 +15198,7 @@ const Aim=(()=>{
  }
  function update(){
   if(!v)return;
-  const foot=!driving&&['play','ready'].includes(mode)&&player.hp>0,on=foot&&A.laser&&!player.hop&&!gun().melee&&!(typeof Toss!=='undefined'&&Toss.aiming);
+  const foot=!driving&&['play','ready'].includes(mode)&&player.hp>0,on=foot&&A.laser&&rolling()==null&&!player.hop&&!gun().melee&&!(typeof Toss!=='undefined'&&Toss.aiming);
   ring.visible=foot&&A.ring&&A.power>0;beam.visible=dot.visible=on;
   if(ring.visible){
    const U=ring.material.uniforms,s=typeof Loot!=='undefined'&&Loot.search,k=player.reload>0?clamp(1-player.reload/reloadTime()):s?clamp(s.t/s.T):0;
@@ -15582,11 +15633,11 @@ const Controls=(()=>{
  const STORE='frostwache.controls';
  // Glyph name, text, small second line. Left out: the button does nothing there.
  const FOOT={L2:['Werfen','Halten: zielen'],L1:['Waffe wechseln','Halten: Waffenrad'],'↑':['Karte'],'↓':['Zoom'],L:['Laufen'],L3:['Ducken'],Touch:['Karte'],Options:['Pause'],
-  R2:['Feuern'],R1:['Taschenlampe'],'△':['Springen, klettern'],'○':['Ausweichen'],'✕':['Tür, Auto, Durchsuchen'],'□':['Nachladen'],R:['Zielen'],R3:['Inventar']};
+  R2:['Feuern'],R1:['Taschenlampe'],'△':['Springen, klettern'],'○':['Rolle'],'✕':['Tür, Auto, Durchsuchen'],'□':['Nachladen'],R:['Zielen'],R3:['Inventar']};
  const RIDE={L2:['Bremse, rückwärts'],'↑':['Karte'],'↓':['Zoom'],L:['Lenken'],Touch:['Karte'],Options:['Pause'],R2:['Gas'],'○':['Handbremse'],'✕':['Aussteigen'],R3:['Inventar']};
  const KEYS=[['WASD','Laufen, lenken'],['Umschalt','Sprinten'],['Linksklick','Feuern, zuschlagen'],['G','Werfen, halten: zielen'],['3 / 4','Granate, Molotow'],['1 / 2 / 5','Gewehr, Flinte, Axt'],['X','Waffenrad'],['R','Nachladen'],['F','Zielhilfe'],
-  ['Leertaste','Springen, Handbremse'],['C','Ducken und schleichen'],['Q','Ausweichen'],['E','Tür, Auto, Durchsuchen'],['I','Inventar'],['T','Taschenlampe'],['M','Karte'],['Mausrad','Zoom'],['N','Uhrzeit'],['B','Wetter']];
- const TOUCH='Links bewegen oder lenken, rechts zielen und feuern. Neben dem Feuerstick: springen, ducken, ausweichen, nachladen, werfen. Tippe auf die Waffe, um zu wechseln. Vor Türen, Fahrzeugen, Zäunen und Leitern erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht. Unter Einstellungen kannst du die Tasten verschieben.';
+  ['Leertaste','Springen, Handbremse'],['C','Ducken und schleichen'],['Q','Rolle'],['E','Tür, Auto, Durchsuchen'],['I','Inventar'],['T','Taschenlampe'],['M','Karte'],['Mausrad','Zoom'],['N','Uhrzeit'],['B','Wetter']];
+ const TOUCH='Links bewegen oder lenken, rechts zielen und feuern. Neben dem Feuerstick: springen, ducken, rollen, nachladen, werfen. Tippe auf die Waffe, um zu wechseln. Vor Türen, Fahrzeugen, Zäunen und Leitern erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht. Unter Einstellungen kannst du die Tasten verschieben.';
  const BUTTON={0:'✕',1:'○',2:'□',3:'△',4:'L1',5:'R1',6:'L2',7:'R2',8:'Touch',9:'Options',10:'L3',11:'R3',12:'↑',13:'↓',14:'←',15:'→',17:'Touch'};
  // Where things sit in the picture (1000 x 430). call: the line from a button to
  // its row; every row ends at x 282 or 718, all slants are 45 degrees.
@@ -16682,7 +16733,7 @@ const isPhone=()=>getComputedStyle($('touch')).display!=='none';
 // Supply crates heal; no fuel, food or stamina to manage. Both guns have an
 // endless reserve: mag rounds, reload seconds, rate seconds between shots.
 // The shotgun hits everything in a cone (reach, spread) and hurts more up close.
-const HEAL=35,REGEN={wait:4,rate:12},DODGE_COOL=.6;
+const HEAL=35,REGEN={wait:4,rate:12},ROLL=.66,DODGE_COOL=.88; // the roll itself, and from one roll to the next
 const WEAPONS={
  rifle:{name:'Sturmgewehr',mag:30,reload:1.6,rate:.112,sound:'shoot',low:8},
  shotgun:{name:'Schrotflinte',mag:8,reload:2.1,rate:.72,sound:'shotgun',low:2,reach:17,spread:.17,most:7},
@@ -16985,7 +17036,7 @@ function enter(){
   Object.assign(car,{speed:0,vx:0,vz:0,spin:0,ax:0,ay:0,slip:0});driving=false;
   car.pitchV-=.35;sound.play('door',0,.5);pad.rumble(.12,50);
  }else{
-  if(player.hop||player.air)return;
+  if(player.hop||player.air||rolling()!=null)return;
   if(county.up==null&&climb())return;
   if((Climb.ladder()||county.up!=null&&Climb.above()>2.6)&&Climb.go())return;
   const door=county.up==null&&county.doorAt(player.x,player.z);
@@ -17733,21 +17784,59 @@ function dodge(){
  if(driving||player.hop||player.air||player.dash>0||player.rest>0)return;
  const m=controls(),n=hypot(m.x,m.z);
  player.dodge=n<.2?{x:sin(player.yaw),z:cos(player.yaw)}:{x:m.x/n,z:m.z/n};
- crouch(false);player.dash=.215;player.inv=.42;player.rest=DODGE_COOL;sound.play('dodge');
+ crouch(false);player.dash=ROLL;player.inv=max(player.inv,ROLL-.04);player.rest=DODGE_COOL;player.swing=null;player.after=null;
+ action=played;sound.play('dodge');
+}
+// The dodge is a roll over the shoulder: 0 to 1 while it lasts, else null
+// (the pose is somersault() in actors.js).
+const rolling=()=>player.dash>0&&!player.hop&&!player.air&&!driving?1-player.dash/ROLL:null;
+// Each tick of the roll: the thump, snow flying up, a broad furrow behind, and
+// whoever stands in the way goes down, except the big ones.
+function tumbled(k,dt){
+ const {x:u,z:w}=player.dodge,x=player.x,z=player.z,was=k-dt/ROLL,at=q=>was<q&&k>=q;
+ player.low=mix(player.low,.85*smooth(.6,.85,k),1-Math.exp(-dt*24)); // comes up crouched
+ const hard=player.tower||county.up!=null||county.roomAt(x,z)||county.porchAt(x,z)||bridge(x,z);
+ if(at(.3)||at(.74)){sound.play(hard?'floor':'step',0,at(.3)?.85:.55);pad.rumble?.(.22,60);}
+ if(!hard&&k>.2&&k<.8){
+  if(floor(k*18)!==floor(was*18))v.snow.press?.(x,z);
+  if(seaDist(x,z)>12&&floor(k*14)!==floor(was*14))v.spray(x-u*.2,z-w*.2,u*1.6,w*1.6,at(.3)||k<.36?9:4);
+ }
+ if(k<.12||k>.8)return;
+ if(typeof Swarm!=='undefined'&&Swarm.on){if(Swarm.shove(x,z,u,w))shake(u,w,.06);return;}
+ for(const e of enemies){
+  const dx=e.x-x,dz=e.z-z;
+  if(e.hp<=0||e.down||e.over||e.crawl||dx*dx+dz*dz>.72||Horde.TYPES[e.kind]?.heavy||abs(county.walkY(e.x,e.z)-county.standY(x,z))>.7)continue;
+  InfectedActs.fall(e);if(!e.down)continue;
+  const s=dx*w-dz*u<0?-1:1;county.move(e,(u*.6+w*s)*.28,(w*.6-u*s)*.28);
+  sound.play('hurt',0,.4);pad.rumble?.(.4,70);shake(u,w,.1);
+ }
+}
+// A guard rail right ahead has room underneath: how far to its other side.
+function beneath(u,w){
+ let rail=false;
+ for(let s=.1;s<1.7;s+=.1){
+  const x=player.x+u*s,z=player.z+w*s;let hit=null;
+  if(!land(x,z)||nearCar(x,z))return 0;
+  for(let i=floor((x-.34)/20);i<=floor((x+.34)/20);i++)for(let j=floor((z-.34)/20);j<=floor((z+.34)/20);j++)
+   for(const o of county.bucket(i*20,j*20,false)?.solid||[])if(abs(x-o.x)<o.w+.34&&abs(z-o.z)<o.d+.34){if(!o.gap)return 0;hit=o;}
+  if(hit)rail=true;else if(rail)return s+.05;
+ }
+ return 0;
 }
 function walk(dt){
  if(player.hop){Climb.fly(dt);return;}
  const air=!!player.air,up=county.up!=null;player.land=max(0,(player.land||0)-dt);
- const dash=player.dash>0,m=dash?player.dodge:controls(),power=clamp(hypot(m.x,m.z));
+ const k=rolling(),dash=k!=null,m=dash?player.dodge:controls(),power=clamp(hypot(m.x,m.z));
  const onFloor=indoors();
  let sprint=m.analog?smooth(.72,1,power):Number(pressed.has('ShiftLeft'));
  if(sprint&&!m.analog&&power)crouch(false); // Shift gets up and runs
  player.low=mix(player.low||0,player.crouch&&!air&&!dash?1:0,1-Math.exp(-dt*11));
+ if(dash)tumbled(k,dt);
  if(onFloor)sprint=0; // no stamina: sprint as long as you like
  // Deep powder slows the next step (measured ahead, so trodden furrows are quick again).
  const ahead=Math.atan2(m.x,m.z),deep=onFloor||up||!power?0:v.snow.depthAt?.(player.x+sin(ahead)*.5,player.z+cos(ahead)*.5)||0;
  player.deep=mix(player.deep||0,deep,1-Math.exp(-dt*6));
- const rate=(dash?12:player.crouch&&!air?2.1:onFloor?3.5:up&&!air?mix(3.5,5.6,sprint):mix(4.15,6.5,sprint))*(1-.55*smooth(.05,.6,player.deep));
+ const rate=(dash?mix(onFloor?5.6:7.6,onFloor?3.4:4.3,smooth(.4,1,k)):player.crouch&&!air?2.1:onFloor?3.5:up&&!air?mix(3.5,5.6,sprint):mix(4.15,6.5,sprint))*(1-(dash?.25:.55)*smooth(.05,.6,player.deep));
  const blend=dash?1:air?1-Math.exp(-dt*(power>0?2.6:.4)):1-Math.exp(-dt*(power>0?16:23));
  player.vx=mix(player.vx,m.x*rate,blend);
  player.vz=mix(player.vz,m.z*rate,blend);
@@ -17759,7 +17848,13 @@ function walk(dt){
   player.x=clamp(player.x+player.vx*dt,q.x-q.r,q.x+q.r);player.z=clamp(player.z+player.vz*dt,q.z-q.r,q.z+q.r);
  }else if(air)Climb.glide(player.vx*dt,player.vz*dt,dt);
  else if(up)Climb.walk(player.vx*dt,player.vz*dt);
- else county.move(player,player.vx*dt,player.vz*dt);
+ else{
+  if(dash&&!player.under&&k<.7&&!county.valid(player.x+m.x*.12,player.z+m.z*.12,.33))player.under=beneath(m.x,m.z);
+  if(player.under>0){ // flat below the rail
+   const go=min(player.under,rate*dt);player.x+=m.x*go;player.z+=m.z*go;player.under-=go;
+   if(player.under<.02)player.under=0;else player.dash=max(player.dash,ROLL*.3);
+  }else county.move(player,player.vx*dt,player.vz*dt);
+ }
  if(!player.tower&&!up&&nearCar(player.x,player.z,null,SQUEEZE)){
   if(!nearCar(ox,player.z,null,SQUEEZE))player.x=ox;
   else if(!nearCar(player.x,oz,null,SQUEEZE))player.z=oz;
@@ -17767,6 +17862,7 @@ function walk(dt){
  }
  if(player.hop)return;
  const dx=player.x-ox,dz=player.z-oz,ds=hypot(dx,dz),pace=min(6.5,ds/dt);
+ if(dash)player.heading=Math.atan2(m.x,m.z);
  if(dx===0)player.vx=0;
  if(dz===0)player.vz=0;
  player.pace=pace;
@@ -17779,7 +17875,7 @@ function walk(dt){
   const old=player.phase;
   player.phase+=Math.PI*ds/Actors.stepLength(pace);
   const step=floor(player.phase/Math.PI);
-  if(floor(old/Math.PI)!==step&&!player.air){
+  if(floor(old/Math.PI)!==step&&!player.air&&!dash){
    const lead=Actors.footLead(pace),offset=step%2?-.11:.11;
    const facing=cos(angle-player.yaw)<0?angle+Math.PI:angle;
    const fx=player.x+offset*cos(facing)+lead*sin(angle),fz=player.z-offset*sin(facing)+lead*cos(angle);
@@ -18032,6 +18128,7 @@ const gunY=()=>1.4-.33*(player.low||0);
 // Endless ammunition: the fire rate is the only limit.
 function fire(){
  if(driving||player.cool>0||player.reload>0)return;
+ if(rolling()<.86&&rolling()!=null){player.after='fire';return;} // as soon as he is up again
  if(gun().melee){swing();return;}
  if(player.mag<=0){player.cool=.3;sound.play('empty',0,.6);reload();return;}
  const W=gun();player.shots++;player.mag--;player.cool=W.rate;action=played;pad.rumble(W.reach?.7:.28,W.reach?130:65);sound.play(hush()?'hush':W.sound);
@@ -18764,7 +18861,9 @@ function tick(dt){
 
  if(driving)drive(dt);
  else{
-  walk(dt);const canFire=aim();if(canFire&&(cursor.held||pad.down(7)||pressed.has('KeyF')||sticks.fire.id!=null))fire();collect();
+  walk(dt);
+  if(player.after&&!(rolling()<.86&&rolling()!=null)){const what=player.after;player.after=null;if(what==='fire')fire();else Climb.press();}
+  const canFire=aim();if(canFire&&(cursor.held||pad.down(7)||pressed.has('KeyF')||sticks.fire.id!=null))fire();collect();
  }
  hostiles(dt);
  Ragdoll.car(car.x,car.z,car.yaw,car.vx||0,car.vz||0,spec(car));Ragdoll.step(dt);Shards.step(dt);if(typeof Loot!=='undefined')Loot.step(dt);if(typeof Limbs!=='undefined')Limbs.step(dt);
@@ -19209,18 +19308,22 @@ function castGesture(){
   return {held,kind:held?player.toss:f.kind,wind,sweep};
 }
 function redraw(dt,snap=false){
- v.settle(v.hero,player.x,player.z,player.yaw);
- const drift=player.heading-player.yaw;
+ // In a roll the body turns to where it goes and back to the aim at the end.
+ const roll=rolling(),face=roll==null?player.yaw:player.yaw+wrap(Math.atan2(player.dodge.x,player.dodge.z)-player.yaw)*smooth(0,.24,roll)*(1-smooth(.78,1,roll));
+ v.settle(v.hero,player.x,player.z,face);
+ // He rolls over deep snow, he does not wade through it.
+ if(roll!=null&&v.snow.surfaceAt&&!player.tower&&county.up==null&&!county.roomAt(player.x,player.z)&&!county.porchAt(player.x,player.z))
+  v.hero.position.y+=max(0,v.snow.surfaceAt(player.x,player.z)-v.snow.floorAt(player.x,player.z)-.03)*smooth(.1,.32,roll)*(1-smooth(.6,.86,roll));
+ const drift=player.heading-face;
  const h=player.hop,air=player.air,l=h?.ladder,melee=gun().melee;
  const age=activeShot?clock-activeShot.userData.at:Infinity,scatter=player.weapon==='shotgun';
  const reloadK=player.reload>0?clamp(1-player.reload/reloadTime()):0;
- const loading=reloadK?sin(Math.PI*reloadK):typeof Loot!=='undefined'&&Loot.search?.75:0;
+ const loading=roll!=null?0:reloadK?sin(Math.PI*reloadK):typeof Loot!=='undefined'&&Loot.search?.75:0;
  const recoil=melee||age<0?0:(scatter?1.32:.76)*(1-smooth(.021,scatter?.32:.145,age));
  const k=h?h.t/h.T:0,ladderBase=l?ground(l.x,l.z):0;
- const dashAge=player.dodge?DODGE_COOL-player.rest:1;
  const crouched=player.low||0;
- const liveShot=age>=0&&age<(scatter?.36:.18);
- const onTarget=liveShot||cursor.active||sticks.fire.id!=null||pressed.has('KeyF')||pad.active&&(pad.l2>.1||pad.r2>.1||pad.aim.x||pad.aim.y);
+ const liveShot=roll==null&&age>=0&&age<(scatter?.36:.18);
+ const onTarget=roll==null&&(liveShot||cursor.active||sticks.fire.id!=null||pressed.has('KeyF')||pad.active&&(pad.l2>.1||pad.r2>.1||pad.aim.x||pad.aim.y));
  const climb=h?{k,rail:!!l,rise:h.y-h.y0,over:!!h.over,up:county.up-h.y0,
   handY:(h.gripY??h.y)-county.up,handZ:(h.gripAt??.5)-hypot(player.x-h.x0,player.z-h.z0),
   toward:wrap((l?l.yaw:Math.atan2(h.x-h.x0,h.z-h.z0))-player.yaw),
@@ -19228,11 +19331,11 @@ function redraw(dt,snap=false){
   onRail:l?1-smooth(1-.35/h.T,1,l&&h.ground?1-k:k):0}:null;
  v.hero.userData.animate(player.phase,player.run,recoil,loading,
   {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace,low:crouched,axe:melee?1:0,
-   yaw:player.yaw,reset:snap||driving||player.tower,dt,depth:player.deep||0,scatter,reloadK,
+   yaw:face,reset:snap||driving||player.tower,dt,depth:player.deep||0,scatter,reloadK:roll==null?reloadK:0,
    cold:!driving&&!indoors()&&player.hp>0,wind:typeof Climate!=='undefined'?Climate.now.gale:0,
-   grade:bootGrade(dt,snap),cast:castGesture(),
+   grade:bootGrade(dt,snap),cast:roll==null?castGesture():null,
    hit:hit>0?hit:0,hurt:1-smooth(15,55,player.hp),aiming:!!onTarget,firing:liveShot,
-   evade:!h&&!air&&dashAge>=0&&dashAge<.38?dashAge:0,
+   roll,
    land:!air&&!h&&player.land>0?1-player.land/.275:0,drop:player.landDrop||0,
    jump:air?{t:air.t,vy:air.vy}:null,climb,
    swing:player.swing?{k:player.swing.t/SWING,side:player.swing.side}:null});

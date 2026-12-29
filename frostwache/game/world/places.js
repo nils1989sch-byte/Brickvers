@@ -651,7 +651,7 @@ const hearths=[];
     if(Roads.at(a,b)?.road!==road||!this.valid(a,b,.9)||bank(a,b)<4)continue;
     const y=at(a,b,yaw);y.box(0,.62,0,.07,.3,4.05,0x9aa3a8);y.box(-s*.05,.62,0,.05,.08,4.05,0x6d767c);y.box(0,.8,0,.12,.06,4.05,snow);
     for(const k of [-1,1])y.box(s*.1,.36,k,.12,.74,.14,0x6d767c);
-    for(const o of block(this,a,b,yaw,4,.12))o.low=.8;
+    for(const o of block(this,a,b,yaw,4,.12)){o.low=.8;o.gap=true;}
    }
   },6);
   // One vehicle at the head of a queue. Returns its half length.

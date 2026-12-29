@@ -68,7 +68,7 @@ assert(open);
   run(30,to,rnd()<.6,i=>{player.dash-=dt;player.rest-=dt;if(i===5&&rnd()<.5)Climb.press();if(i===15&&rnd()<.1)dodge();});
   if(county.up!=null)up++;else if(rnd()<.12)up2(L[floor(rnd()*L.length)]);
   assert(Number.isFinite(player.x+player.z)&&land(player.x,player.z));
-  if(!player.hop&&!player.air){if(county.up==null)assert(county.valid(player.x,player.z,.28)&&!nearCar(player.x,player.z),'stuck at '+[player.x,player.z,k]);else assert(abs(Climb.surface(player.x,player.z)-county.up)<1.2,'height '+[player.x,player.z,county.up,Climb.surface(player.x,player.z)]);}
+  if(!player.hop&&!player.air){if(county.up==null)assert(county.valid(player.x,player.z,.28)&&!nearCar(player.x,player.z,null,SQUEEZE),'stuck at '+[player.x,player.z,k]);else assert(abs(Climb.surface(player.x,player.z)-county.up)<1.2,'height '+[player.x,player.z,county.up,Climb.surface(player.x,player.z)]);}
  }
  console.log('Parkour: up for',up,'of 500');assert(up>120);
 }

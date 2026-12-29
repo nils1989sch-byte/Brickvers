@@ -9,7 +9,7 @@ const isPhone=()=>getComputedStyle($('touch')).display!=='none';
 // Supply crates heal; no fuel, food or stamina to manage. Both guns have an
 // endless reserve: mag rounds, reload seconds, rate seconds between shots.
 // The shotgun hits everything in a cone (reach, spread) and hurts more up close.
-const HEAL=35,REGEN={wait:4,rate:12},DODGE_COOL=.6;
+const HEAL=35,REGEN={wait:4,rate:12},ROLL=.66,DODGE_COOL=.88; // the roll itself, and from one roll to the next
 const WEAPONS={
  rifle:{name:'Sturmgewehr',mag:30,reload:1.6,rate:.112,sound:'shoot',low:8},
  shotgun:{name:'Schrotflinte',mag:8,reload:2.1,rate:.72,sound:'shotgun',low:2,reach:17,spread:.17,most:7},
@@ -312,7 +312,7 @@ function enter(){
   Object.assign(car,{speed:0,vx:0,vz:0,spin:0,ax:0,ay:0,slip:0});driving=false;
   car.pitchV-=.35;sound.play('door',0,.5);pad.rumble(.12,50);
  }else{
-  if(player.hop||player.air)return;
+  if(player.hop||player.air||rolling()!=null)return;
   if(county.up==null&&climb())return;
   if((Climb.ladder()||county.up!=null&&Climb.above()>2.6)&&Climb.go())return;
   const door=county.up==null&&county.doorAt(player.x,player.z);
@@ -1060,21 +1060,59 @@ function dodge(){
  if(driving||player.hop||player.air||player.dash>0||player.rest>0)return;
  const m=controls(),n=hypot(m.x,m.z);
  player.dodge=n<.2?{x:sin(player.yaw),z:cos(player.yaw)}:{x:m.x/n,z:m.z/n};
- crouch(false);player.dash=.215;player.inv=.42;player.rest=DODGE_COOL;sound.play('dodge');
+ crouch(false);player.dash=ROLL;player.inv=max(player.inv,ROLL-.04);player.rest=DODGE_COOL;player.swing=null;player.after=null;
+ action=played;sound.play('dodge');
+}
+// The dodge is a roll over the shoulder: 0 to 1 while it lasts, else null
+// (the pose is somersault() in actors.js).
+const rolling=()=>player.dash>0&&!player.hop&&!player.air&&!driving?1-player.dash/ROLL:null;
+// Each tick of the roll: the thump, snow flying up, a broad furrow behind, and
+// whoever stands in the way goes down, except the big ones.
+function tumbled(k,dt){
+ const {x:u,z:w}=player.dodge,x=player.x,z=player.z,was=k-dt/ROLL,at=q=>was<q&&k>=q;
+ player.low=mix(player.low,.85*smooth(.6,.85,k),1-Math.exp(-dt*24)); // comes up crouched
+ const hard=player.tower||county.up!=null||county.roomAt(x,z)||county.porchAt(x,z)||bridge(x,z);
+ if(at(.3)||at(.74)){sound.play(hard?'floor':'step',0,at(.3)?.85:.55);pad.rumble?.(.22,60);}
+ if(!hard&&k>.2&&k<.8){
+  if(floor(k*18)!==floor(was*18))v.snow.press?.(x,z);
+  if(seaDist(x,z)>12&&floor(k*14)!==floor(was*14))v.spray(x-u*.2,z-w*.2,u*1.6,w*1.6,at(.3)||k<.36?9:4);
+ }
+ if(k<.12||k>.8)return;
+ if(typeof Swarm!=='undefined'&&Swarm.on){if(Swarm.shove(x,z,u,w))shake(u,w,.06);return;}
+ for(const e of enemies){
+  const dx=e.x-x,dz=e.z-z;
+  if(e.hp<=0||e.down||e.over||e.crawl||dx*dx+dz*dz>.72||Horde.TYPES[e.kind]?.heavy||abs(county.walkY(e.x,e.z)-county.standY(x,z))>.7)continue;
+  InfectedActs.fall(e);if(!e.down)continue;
+  const s=dx*w-dz*u<0?-1:1;county.move(e,(u*.6+w*s)*.28,(w*.6-u*s)*.28);
+  sound.play('hurt',0,.4);pad.rumble?.(.4,70);shake(u,w,.1);
+ }
+}
+// A guard rail right ahead has room underneath: how far to its other side.
+function beneath(u,w){
+ let rail=false;
+ for(let s=.1;s<1.7;s+=.1){
+  const x=player.x+u*s,z=player.z+w*s;let hit=null;
+  if(!land(x,z)||nearCar(x,z))return 0;
+  for(let i=floor((x-.34)/20);i<=floor((x+.34)/20);i++)for(let j=floor((z-.34)/20);j<=floor((z+.34)/20);j++)
+   for(const o of county.bucket(i*20,j*20,false)?.solid||[])if(abs(x-o.x)<o.w+.34&&abs(z-o.z)<o.d+.34){if(!o.gap)return 0;hit=o;}
+  if(hit)rail=true;else if(rail)return s+.05;
+ }
+ return 0;
 }
 function walk(dt){
  if(player.hop){Climb.fly(dt);return;}
  const air=!!player.air,up=county.up!=null;player.land=max(0,(player.land||0)-dt);
- const dash=player.dash>0,m=dash?player.dodge:controls(),power=clamp(hypot(m.x,m.z));
+ const k=rolling(),dash=k!=null,m=dash?player.dodge:controls(),power=clamp(hypot(m.x,m.z));
  const onFloor=indoors();
  let sprint=m.analog?smooth(.72,1,power):Number(pressed.has('ShiftLeft'));
  if(sprint&&!m.analog&&power)crouch(false); // Shift gets up and runs
  player.low=mix(player.low||0,player.crouch&&!air&&!dash?1:0,1-Math.exp(-dt*11));
+ if(dash)tumbled(k,dt);
  if(onFloor)sprint=0; // no stamina: sprint as long as you like
  // Deep powder slows the next step (measured ahead, so trodden furrows are quick again).
  const ahead=Math.atan2(m.x,m.z),deep=onFloor||up||!power?0:v.snow.depthAt?.(player.x+sin(ahead)*.5,player.z+cos(ahead)*.5)||0;
  player.deep=mix(player.deep||0,deep,1-Math.exp(-dt*6));
- const rate=(dash?12:player.crouch&&!air?2.1:onFloor?3.5:up&&!air?mix(3.5,5.6,sprint):mix(4.15,6.5,sprint))*(1-.55*smooth(.05,.6,player.deep));
+ const rate=(dash?mix(onFloor?5.6:7.6,onFloor?3.4:4.3,smooth(.4,1,k)):player.crouch&&!air?2.1:onFloor?3.5:up&&!air?mix(3.5,5.6,sprint):mix(4.15,6.5,sprint))*(1-(dash?.25:.55)*smooth(.05,.6,player.deep));
  const blend=dash?1:air?1-Math.exp(-dt*(power>0?2.6:.4)):1-Math.exp(-dt*(power>0?16:23));
  player.vx=mix(player.vx,m.x*rate,blend);
  player.vz=mix(player.vz,m.z*rate,blend);
@@ -1086,7 +1124,13 @@ function walk(dt){
   player.x=clamp(player.x+player.vx*dt,q.x-q.r,q.x+q.r);player.z=clamp(player.z+player.vz*dt,q.z-q.r,q.z+q.r);
  }else if(air)Climb.glide(player.vx*dt,player.vz*dt,dt);
  else if(up)Climb.walk(player.vx*dt,player.vz*dt);
- else county.move(player,player.vx*dt,player.vz*dt);
+ else{
+  if(dash&&!player.under&&k<.7&&!county.valid(player.x+m.x*.12,player.z+m.z*.12,.33))player.under=beneath(m.x,m.z);
+  if(player.under>0){ // flat below the rail
+   const go=min(player.under,rate*dt);player.x+=m.x*go;player.z+=m.z*go;player.under-=go;
+   if(player.under<.02)player.under=0;else player.dash=max(player.dash,ROLL*.3);
+  }else county.move(player,player.vx*dt,player.vz*dt);
+ }
  if(!player.tower&&!up&&nearCar(player.x,player.z,null,SQUEEZE)){
   if(!nearCar(ox,player.z,null,SQUEEZE))player.x=ox;
   else if(!nearCar(player.x,oz,null,SQUEEZE))player.z=oz;
@@ -1094,6 +1138,7 @@ function walk(dt){
  }
  if(player.hop)return;
  const dx=player.x-ox,dz=player.z-oz,ds=hypot(dx,dz),pace=min(6.5,ds/dt);
+ if(dash)player.heading=Math.atan2(m.x,m.z);
  if(dx===0)player.vx=0;
  if(dz===0)player.vz=0;
  player.pace=pace;
@@ -1106,7 +1151,7 @@ function walk(dt){
   const old=player.phase;
   player.phase+=Math.PI*ds/Actors.stepLength(pace);
   const step=floor(player.phase/Math.PI);
-  if(floor(old/Math.PI)!==step&&!player.air){
+  if(floor(old/Math.PI)!==step&&!player.air&&!dash){
    const lead=Actors.footLead(pace),offset=step%2?-.11:.11;
    const facing=cos(angle-player.yaw)<0?angle+Math.PI:angle;
    const fx=player.x+offset*cos(facing)+lead*sin(angle),fz=player.z-offset*sin(facing)+lead*cos(angle);
@@ -1359,6 +1404,7 @@ const gunY=()=>1.4-.33*(player.low||0);
 // Endless ammunition: the fire rate is the only limit.
 function fire(){
  if(driving||player.cool>0||player.reload>0)return;
+ if(rolling()<.86&&rolling()!=null){player.after='fire';return;} // as soon as he is up again
  if(gun().melee){swing();return;}
  if(player.mag<=0){player.cool=.3;sound.play('empty',0,.6);reload();return;}
  const W=gun();player.shots++;player.mag--;player.cool=W.rate;action=played;pad.rumble(W.reach?.7:.28,W.reach?130:65);sound.play(hush()?'hush':W.sound);
@@ -2091,7 +2137,9 @@ function tick(dt){
 
  if(driving)drive(dt);
  else{
-  walk(dt);const canFire=aim();if(canFire&&(cursor.held||pad.down(7)||pressed.has('KeyF')||sticks.fire.id!=null))fire();collect();
+  walk(dt);
+  if(player.after&&!(rolling()<.86&&rolling()!=null)){const what=player.after;player.after=null;if(what==='fire')fire();else Climb.press();}
+  const canFire=aim();if(canFire&&(cursor.held||pad.down(7)||pressed.has('KeyF')||sticks.fire.id!=null))fire();collect();
  }
  hostiles(dt);
  Ragdoll.car(car.x,car.z,car.yaw,car.vx||0,car.vz||0,spec(car));Ragdoll.step(dt);Shards.step(dt);if(typeof Loot!=='undefined')Loot.step(dt);if(typeof Limbs!=='undefined')Limbs.step(dt);
@@ -2536,18 +2584,22 @@ function castGesture(){
   return {held,kind:held?player.toss:f.kind,wind,sweep};
 }
 function redraw(dt,snap=false){
- v.settle(v.hero,player.x,player.z,player.yaw);
- const drift=player.heading-player.yaw;
+ // In a roll the body turns to where it goes and back to the aim at the end.
+ const roll=rolling(),face=roll==null?player.yaw:player.yaw+wrap(Math.atan2(player.dodge.x,player.dodge.z)-player.yaw)*smooth(0,.24,roll)*(1-smooth(.78,1,roll));
+ v.settle(v.hero,player.x,player.z,face);
+ // He rolls over deep snow, he does not wade through it.
+ if(roll!=null&&v.snow.surfaceAt&&!player.tower&&county.up==null&&!county.roomAt(player.x,player.z)&&!county.porchAt(player.x,player.z))
+  v.hero.position.y+=max(0,v.snow.surfaceAt(player.x,player.z)-v.snow.floorAt(player.x,player.z)-.03)*smooth(.1,.32,roll)*(1-smooth(.6,.86,roll));
+ const drift=player.heading-face;
  const h=player.hop,air=player.air,l=h?.ladder,melee=gun().melee;
  const age=activeShot?clock-activeShot.userData.at:Infinity,scatter=player.weapon==='shotgun';
  const reloadK=player.reload>0?clamp(1-player.reload/reloadTime()):0;
- const loading=reloadK?sin(Math.PI*reloadK):typeof Loot!=='undefined'&&Loot.search?.75:0;
+ const loading=roll!=null?0:reloadK?sin(Math.PI*reloadK):typeof Loot!=='undefined'&&Loot.search?.75:0;
  const recoil=melee||age<0?0:(scatter?1.32:.76)*(1-smooth(.021,scatter?.32:.145,age));
  const k=h?h.t/h.T:0,ladderBase=l?ground(l.x,l.z):0;
- const dashAge=player.dodge?DODGE_COOL-player.rest:1;
  const crouched=player.low||0;
- const liveShot=age>=0&&age<(scatter?.36:.18);
- const onTarget=liveShot||cursor.active||sticks.fire.id!=null||pressed.has('KeyF')||pad.active&&(pad.l2>.1||pad.r2>.1||pad.aim.x||pad.aim.y);
+ const liveShot=roll==null&&age>=0&&age<(scatter?.36:.18);
+ const onTarget=roll==null&&(liveShot||cursor.active||sticks.fire.id!=null||pressed.has('KeyF')||pad.active&&(pad.l2>.1||pad.r2>.1||pad.aim.x||pad.aim.y));
  const climb=h?{k,rail:!!l,rise:h.y-h.y0,over:!!h.over,up:county.up-h.y0,
   handY:(h.gripY??h.y)-county.up,handZ:(h.gripAt??.5)-hypot(player.x-h.x0,player.z-h.z0),
   toward:wrap((l?l.yaw:Math.atan2(h.x-h.x0,h.z-h.z0))-player.yaw),
@@ -2555,11 +2607,11 @@ function redraw(dt,snap=false){
   onRail:l?1-smooth(1-.35/h.T,1,l&&h.ground?1-k:k):0}:null;
  v.hero.userData.animate(player.phase,player.run,recoil,loading,
   {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace,low:crouched,axe:melee?1:0,
-   yaw:player.yaw,reset:snap||driving||player.tower,dt,depth:player.deep||0,scatter,reloadK,
+   yaw:face,reset:snap||driving||player.tower,dt,depth:player.deep||0,scatter,reloadK:roll==null?reloadK:0,
    cold:!driving&&!indoors()&&player.hp>0,wind:typeof Climate!=='undefined'?Climate.now.gale:0,
-   grade:bootGrade(dt,snap),cast:castGesture(),
+   grade:bootGrade(dt,snap),cast:roll==null?castGesture():null,
    hit:hit>0?hit:0,hurt:1-smooth(15,55,player.hp),aiming:!!onTarget,firing:liveShot,
-   evade:!h&&!air&&dashAge>=0&&dashAge<.38?dashAge:0,
+   roll,
    land:!air&&!h&&player.land>0?1-player.land/.275:0,drop:player.landDrop||0,
    jump:air?{t:air.t,vy:air.vy}:null,climb,
    swing:player.swing?{k:player.swing.t/SWING,side:player.swing.side}:null});

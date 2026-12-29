@@ -109,6 +109,7 @@ const Climb=(()=>{
  function press(){
   if(driving||player.tower||player.hop)return;
   if(player.air){early=clock;return;}
+  if(typeof rolling==='function'&&rolling()<.86&&rolling()!=null){player.after='jump';return;}
   const o=find(wish());
   if(o&&(o.over||o.h>STEP)){start(o);return;}
   jump();
@@ -194,7 +195,7 @@ const Climb=(()=>{
   if(surface(player.x,player.z)<0){settle();return;}
   if(to>=0&&to-y<=STEP&&to-y>-.9){player.x+=dx;player.z+=dz;county.up=mix(y,to,min(1,.25+abs(to-y)));return;}
   if(to>=0&&to>y)return;
-  const o=hypot(dx,dz)>.012&&find(Math.atan2(dx,dz));
+  const o=!(player.dash>0)&&hypot(dx,dz)>.012&&find(Math.atan2(dx,dz));
   // Off a high roof only with a jump, never by accident.
   if(o&&o.h<=STEP&&y-o.y<2.7&&hypot(o.x-player.x,o.z-player.z)<2.1)start(o);
  }

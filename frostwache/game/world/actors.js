@@ -172,11 +172,11 @@
     const pose={yaw:0,dip:0,x:0,z:0,blend:0,lead:0,catch:0,dir:1,from:0,angle:0};
     return (m,moving,dt)=>{
       const yaw=m.yaw||0;
-      if(m.reset||m.yaw==null||anchor==null||m.climb||m.jump||m.evade||dt>.28){
+      if(m.reset||m.yaw==null||anchor==null||m.climb||m.jump||m.roll!=null||dt>.28){
         anchor=lastYaw=yaw;turn=t=rest=0;
       }
       const delta=wrapAngle(yaw-lastYaw);lastYaw=yaw;
-      const idle=m.yaw!=null&&!m.reset&&!m.climb&&!m.jump&&!m.evade&&moving<.15;
+      const idle=m.yaw!=null&&!m.reset&&!m.climb&&!m.jump&&m.roll==null&&moving<.15;
       rest=clamp(rest+(idle?dt*6:-dt*9),0,1);
       const blend=pose.blend=smooth(0,1,rest);
       if(!blend){
@@ -241,7 +241,7 @@
         motion.puff=.78+.44*exertion+.12*Math.sin(lung);
       }
       const yawDelta=(motion.yaw||0)-oldAim;oldAim=motion.yaw||0;
-      const relaxed=!moving&&!shoot&&!load&&!motion.climb&&!motion.jump&&!motion.swing&&!motion.evade&&
+      const relaxed=!moving&&!shoot&&!load&&!motion.climb&&!motion.jump&&!motion.swing&&motion.roll==null&&
         !motion.cast&&!motion.hit&&!motion.reset&&Math.cos(yawDelta)>.99939;
       still=relaxed?still+step:0;
       const idle=still%15.8;
@@ -250,10 +250,9 @@
       const check=cue(5.4,6.1,6.9,7.63),shift=cue(2.2,3.31,4.26,5.9)-cue(8.35,9.44,12.66,14.18);
 
       const turn=pivot(motion,moving,dt),deep=smooth(.065,.48,motion.depth||0)*moving;
-      const low=clamp(motion.low||0,0,1),dash=motion.evade||0;
+      const low=clamp(motion.low||0,0,1);
       turn.x+=.043*shift*turn.blend;
       turn.dip+=.016*Math.abs(shift)*turn.blend;
-      const evade=smooth(0,.06,dash)*(1-smooth(.18,.38,dash));
       const land=motion.land||0,impact=smooth(0,.26,land)*(1-smooth(.26,1,land))*(.48+.85*smooth(.1,2.4,motion.drop||0));
       const jump=motion.jump,flight=jump?smooth(0,.16,jump.t)*(1-.81*smooth(1.2,5.5,-jump.vy)):0;
       const climb=motion.climb,k=climb?.k||0,rail=climb?.rail;
@@ -282,14 +281,14 @@
       const twist=(.078+.046*jog)*drive*facing;
       const yaw=(heading-twist)*(1-turn.blend)*(1-effort)+turn.yaw;
       const c=Math.cos(yaw),s=Math.sin(yaw);
-      const sway=weight*(.038-.017*jog+.013*deep+.018*sprint)*(1-evade);
+      const sway=weight*(.038-.017*jog+.013*deep+.018*sprint);
       // In walking, the pelvis is highest at mid-stance. At running speed the
       // loaded leg compresses first, then both feet clear the ground.
       const walk=.88-.057*smooth(.17,.61,length)*(.5+.5*Math.cos(phase*2-.25));
       const run=.837+(.051+.024*sprint)*(-Math.cos(2*(phase-PI*support)));
       const rest=.891+.003*breath;
       let height=rest+moving*(walk+(run-walk)*jog-rest)-.018*load;
-      height-=turn.dip+.022*sprint+.035*deep+.043*limp+.043*flinch+.16*evade+.148*impact;
+      height-=turn.dip+.022*sprint+.035*deep+.043*limp+.043*flinch+.148*impact;
       height-=.15*ladder+.105*brace;
 
       hip.rotation.y=yaw;
@@ -336,13 +335,6 @@
           leg.toe+=(footYaw+.118*sign-leg.toe)*turn.blend;
           leg.kneeYaw=.7*footYaw*turn.blend;
         }
-        if(evade){
-          const lead=side<-.15?-1:1,split=sign*lead;
-          leg.x+=(split*.24*lateral-leg.x)*evade;
-          leg.z+=(split*.32*along-leg.z)*evade;
-          leg.y+=(.14+(split<0?.16:.052)*Math.sin(PI*clamp(dash/.31,0,1))-leg.y)*evade;
-          leg.pitch+=(split<0?.48:-.06)*evade;
-        }
         if(flight){
           const raised=sign===(Math.sin(phase)>=0?1:-1);
           leg.y+=flight*(raised?.235:.105);leg.z+=flight*(raised?.092:-.17);leg.pitch+=flight*.28;
@@ -384,9 +376,9 @@
       for(const leg of legs)plant(leg,leg.x,height-leg.y,leg.z,leg.pitch,leg.toe,leg.kneeYaw,leg.bank);
 
       const lean=.093+.125*jog*forward+.158*sprint*forward-.076*shoot+.057*load+.5*low*(1-effort)
-        +.108*deep+.16*impact+.18*evade*forward+.086*flight+.08*injury+.172*flinch+.42*brace+.144*ladder;
+        +.108*deep+.16*impact+.086*flight+.08*injury+.172*flinch+.42*brace+.144*ladder;
       const counter=(.053+.045*sprint)*drive*facing;
-      const roll=.032*shift-.037*weight-.087*side*jog-.44*turn.x-.171*side*evade+.082*limp+.145*hitSide*flinch;
+      const roll=.032*shift-.037*weight-.087*side*jog-.44*turn.x+.082*limp+.145*hitSide*flinch;
       torso.rotation.set(lean,counter-yaw,roll,'YXZ');
       head.rotation.set(-.86*lean+.15*load+.011*breath,-counter,-.72*roll+.016,'YXZ');
       // Both hands and the rifle share one parent. Stabilise aim while letting
@@ -781,6 +773,41 @@
         reachWithWeight(arms[1],palm,blend);
       }
     }
+    // The dodge: k runs from 0 to 1. A dive off both feet with the left arm ahead,
+    // over the shoulder with everything tucked in, the feet find the ground
+    // and he rises out of the crouch into whatever comes next. Every group is
+    // turned towards its target and the hip is set so that the lowest point of
+    // the body rests on the ground.
+    const Q=new T.Quaternion(),E=new T.Euler(),tilt=new T.Quaternion(),axisX=new T.Vector3(1,0,0),axisY=new T.Vector3(0,1,0),spot=new T.Vector3();
+    const TOUCH=[[head,0,.12,0,.13],[torso,0,.5,-.09,.17],[torso,0,.26,-.06,.17],[hip,0,0,-.05,.15],[a.fore,0,0,0,.05],[b.fore,0,0,0,.05]];
+    for(const o of limbs)TOUCH.push([o.shin,0,0,0,.065],[o.boot,0,-.119,.191,0],[o.boot,0,-.119,-.085,0]);
+    const turnTo=(g,w,x,y=0,z=0)=>g.quaternion.slerp(Q.setFromEuler(E.set(x,y,z,'YXZ')),w);
+    function somersault(k){
+      const w=smooth(0,.12,k)*(1-smooth(.78,1,k));if(w<=0)return;
+      const spin=2*PI*smooth(.02,.85,k),dive=smooth(0,.13,k)*(1-smooth(.2,.36,k)),tuck=smooth(.13,.36,k)*(1-smooth(.62,.83,k)),land=smooth(.6,.82,k);
+      const base=hip.position.y;
+      // The axis lies askew, so it goes over the right shoulder and the hip.
+      tilt.setFromAxisAngle(axisY,-.5*Math.sin(PI*smooth(.05,.85,k)));
+      Q.setFromAxisAngle(axisX,spin).premultiply(tilt).multiply(tilt.invert());
+      hip.quaternion.slerp(Q,w);
+      turnTo(torso,w,.16*dive+1.02*tuck+.52*land,.22*tuck,-.16*tuck);
+      turnTo(head,w,-.2*dive+.72*tuck-.3*land,0,.2*tuck);
+      for(const o of limbs){
+        const lead=o.s>0;
+        turnTo(o.thigh,w,(lead?.14:-.22)*dive-(lead?2.02:1.72)*tuck-(lead?1.42:.62)*land,0,o.s*(.1+.1*tuck));
+        turnTo(o.shin,w,(lead?.12:.34)*dive+(lead?2.05:1.8)*tuck+(lead?1.34:1.52)*land);
+        turnTo(o.boot,w,.62*dive+.5*tuck+(lead?-.42:.5)*land);
+      }
+      // The gun is drawn in across the chest.
+      turnTo(upper,w*(tuck+.75*dive+.35*land),.5*tuck,.95*tuck+.4*dive,.35*tuck);
+      upper.position.lerp(spot.set(0,.485,-.05),w);
+      palm.set(.17,.7,.3).sub(upper.position).applyQuaternion(invJoint.copy(upper.quaternion).invert());
+      reachWithWeight(b,palm,dive);
+      hip.position.x*=1-w;hip.position.z*=1-w;hip.position.y=0;hip.updateMatrixWorld(true);
+      const m=root.matrixWorld.elements;let low=9;
+      for(const [g,x,y,z,r] of TOUCH)low=Math.min(low,(g.localToWorld(spot.set(x,y,z)).y-m[13])/m[5]-r);
+      hip.position.y=base+(-low-base)*w;
+    }
     root.userData.guns=guns;
     // The home-made silencer (loot.js): a taped can on the rifle's muzzle.
     if(guns.rifle){
@@ -803,6 +830,7 @@
       move(phase,speed,shoot,reload,motion);
       hold?.(phase,speed,motion);
       supportHands(motion);kit(phase,speed,motion);
+      if(motion.roll!=null)somersault(motion.roll);
     };
     root.userData.animate(0,0);
     root.userData.rig={hip,torso,head,upper,legs:limbs,arms};

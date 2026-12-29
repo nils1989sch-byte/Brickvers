@@ -154,7 +154,7 @@ function scenarios(){
  run(1.2);for(let i=0;i<20;i++){player.cool=0;fire();}
  assert.equal(player.shots,WEAPONS.rifle.mag,'no shots while reloading');assert.equal(player.mag,0);
  run(.5);assert.equal(player.mag,WEAPONS.rifle.mag,'full after 1.6 s');assert.equal(player.reload,0);
- dodge();run(.1);player.cool=0;fire();assert.equal(player.mag,WEAPONS.rifle.mag-1);
+ dodge();run(.1);player.cool=0;fire();assert.equal(player.mag,WEAPONS.rifle.mag,'a shot waits for the end of the roll');run(.6);assert.equal(player.mag,WEAPONS.rifle.mag-1);
  reload();assert.ok(player.reload>0,'manual reload of a part-spent magazine');
  dodge();run(1);assert.ok(player.reload>0,'a dodge does not cancel the reload');
  run(.7);assert.equal(player.mag,WEAPONS.rifle.mag);
@@ -169,7 +169,7 @@ function scenarios(){
  for(let i=0;i<10;i++){player.x=-2.7;player.z=2.55;run(1);assert.ok(player.pace>6,'sprint holds');}
  pressed.clear();
  dodge();assert.ok(player.dash>0);const second=player.dash;player.dash=0;dodge();assert.equal(player.dash,0,'dodge cooldown');
- run(.7);dodge();assert.ok(player.dash>0,'dodge again after the cooldown');
+ run(.95);dodge();assert.ok(player.dash>0,'dodge again after the cooldown');
 
  // 8. Saves: an old one with stamina, ammunition, backpack and fuel; a new one round trip.
  reset();

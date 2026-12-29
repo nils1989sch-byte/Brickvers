@@ -351,6 +351,18 @@ class Snowpack{
    this.mark(bx,bz);
   }
  }
+ // A body rolling over it: a shallow, soft-edged hollow of radius r, about a
+ // hand deep, with the snow a little packed.
+ press(x,z,r=.36){
+  if(bridge(x,z)||seaDist(x,z)<13||bank(x,z)<.06)return;
+  const ix=Math.round(x*16),iz=Math.round(z*16),n=Math.ceil(r*16);
+  for(let j=-n;j<=n;j++)for(let i=-n;i<=n;i++){
+   const bx=ix+i,bz=iz+j,d=hypot(i,j)/n+.09*sin(bx*.83+bz*.31)*cos(bz*.71-bx*.2);if(d>1)continue;
+   const a=this.cell(bx,bz),k=((bz&127)*128+(bx&127))*4,f=1-smooth(.35,1,d);
+   a[k]=max(a[k],66*f);a[k+1]*=1-.8*f;a[k+2]=max(a[k+2],120*f);
+   this.mark(bx,bz);
+  }
+ }
  stamp(x,z,yaw,tire=false){
   if(bridge(x,z)||seaDist(x,z)<13||bank(x,z)<.06)return;
   // In deep powder a boot ploughs a trench: wider and stretched along the

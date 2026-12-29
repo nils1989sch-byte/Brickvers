@@ -100,7 +100,7 @@ X                       Waffenrad um die Figur, die Zeit läuft fast nicht weite
 R                       Nachladen (leer: automatisch)
 Leertaste               Springen, über Zäune und auf Autos
 C                       Ducken und schleichen (Umschalt steht wieder auf)
-Q                       Ausweichen
+Q                       Rolle (weicht aus, stößt Zombies um)
 E                       Haustür, Fahrzeug, Leiter oder Zaun benutzen,
                         Autos, Schränke, Regale und Mülltonnen durchsuchen
 I                       Inventar: aus Materialien Ausrüstung bauen
@@ -142,7 +142,7 @@ R2                      Feuern
 L1                      Waffe wechseln, halten: Waffenrad (rechter Stick wählt)
 R1                      Taschenlampe
 Kreuz                   Haustür oder Pickup benutzen, im Menü bestätigen
-Kreis                   Ausweichen, im Menü zurück
+Kreis                   Rolle, im Menü zurück
 Dreieck                 Springen
 L3 (Stick drücken)      Ducken und schleichen
 Quadrat                 Nachladen

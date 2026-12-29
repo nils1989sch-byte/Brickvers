@@ -288,3 +288,11 @@ Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft
 **Werfen.** Weiße Punkte und ein dünner Kreis wie um die Figur; der Laser ruht beim Zielen.
 
 **Steuerungsseite.** Controller nur aus Linien, je Knopf eine Zeile mit Symbol. L1 wechselt die Waffe und öffnet gehalten das Waffenrad, R1 schaltet die Taschenlampe.
+
+## Version 32: Rolle statt Ausweichschritt
+
+**Ablauf** (`dodge`, `rolling`, `tumbled` in play.js). 0,66 s, rund 3,5 m, danach kurze Pause (`DODGE_COOL` ab Beginn). Fast über die ganze Dauer unverwundbar. Schuss und Sprung während der Rolle warten in `player.after` bis zum Aufstehen. Kleine Infizierte im Weg fallen (`InfectedActs.fall`, im Horde-Modus `Swarm.shove`), Brocken bleiben stehen.
+
+**Leitplanken.** Sperren mit `gap` haben unten Luft: `beneath()` misst den Weg darunter, die Rolle geht hindurch.
+
+**Animation** (`somersault` in actors.js). Liegt über der normalen Bewegung: Hechtsprung, Rolle um eine schräge Achse über die Schulter, Aufstehen aus der Hocke. Die Hüfthöhe ergibt sich aus dem tiefsten Punkt des Körpers (`TOUCH`), deshalb sinkt nichts ein. `Snowpack.press` drückt eine flache Mulde.

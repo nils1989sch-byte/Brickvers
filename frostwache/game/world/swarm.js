@@ -390,6 +390,16 @@ const Swarm=(()=>{
   return ends;
  }
  // The axe: the nearest few bodies in front. Returns how many were hit.
+ // The player rolls through: the small ones next to him are knocked over.
+ function shove(x,z,ux,uz){
+  const y=county.standY(x,z);let n=0;
+  for(let i=0;i<N;i++){
+   if(state[i]!==WALK||tum[i]>0||size[i]>1.2||abs(py[i]-y)>.9)continue;
+   const dx=px[i]-x,dz=pz[i]-z,s=dx*uz-dz*ux<0?-1:1;if(dx*dx+dz*dz>.8)continue;
+   vx[i]=(ux*.8+uz*s)*2.4;vz[i]=(uz*.8-ux*s)*2.4;tum[i]=range(.5,.8);n++;
+  }
+  return n;
+ }
  function chop(x,y,z,ux,uz,W){
   const line=[];
   for(let i=0;i<N;i++){
@@ -659,7 +669,7 @@ const Swarm=(()=>{
  const banner=()=>'HORDE '+alive.toLocaleString('de-DE');
  // Tallest heap, for tests and curiosity.
  const tallest=()=>stack.reduce((a,b)=>max(a,b),0);
- Object.assign(S,{start,scorch,survey,step,draw,shot,scatter,chop,around,pickNear,sight,blast,place,banner,tallest,AT,kill,resize});
+ Object.assign(S,{start,scorch,survey,step,draw,shot,scatter,chop,around,pickNear,sight,blast,place,banner,tallest,AT,kill,resize,shove});
  return Object.defineProperties(S,Object.getOwnPropertyDescriptors({
   get tris(){return [near,far].map(m=>m?.[0].geometry.index.count/3);},get count(){return N;},get alive(){return alive;},get piled(){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE)n++;return n;},
   near(x,z,r){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE&&hypot(px[i]-x,pz[i]-z)<r)n++;return n;},
