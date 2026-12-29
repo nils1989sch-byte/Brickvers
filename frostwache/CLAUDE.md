@@ -69,3 +69,4 @@ Sprich mit dem Nutzer auf Deutsch. Aktueller Stand ist Pinebrook v12. Lies für 
 - **Boden:** `land.view` in terrain.js zeichnet nur den Abschnitt des festen Index, der im Bild liegt. Wer Höhen im Shader ändert, muss den Rand dort prüfen.
 - **Inventar:** pack.js (Fächer, `Pack.add`/`take`/`room`, nie `player.mats` direkt ändern ohne `Pack.sync()`), bag.js (Seite, eigene Modelle über `Autos.D[id]`), loot.js (Fundorte, Baupläne). wear.js: nur die Schutzweste an der Figur.
 - **Leistung am Handy:** nie `needsUpdate` auf großen Texturen oder Puffern im Betrieb. Schneespuren gehen kachelweise über `Snowpack.flush`. Unter Last weniger tun, nicht mehr (`v.lean`).
+- **Hochladen auf Gratis-Hoster (InfinityFree):** `python3 web.py` baut `Upload/` und `StillHere-Upload.zip`, keine HTML/JS-Datei über 1 MB (der Hoster löscht größere). Beides wird nicht eingecheckt.
