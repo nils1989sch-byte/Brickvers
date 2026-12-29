@@ -45,8 +45,9 @@ with sync_playwright() as p:
     assert run("Loot.alarmed(s1)")
     run("()=>{const n=Object.values(player.mats).reduce((a,b)=>a+b);window.n0=n;go(75);}")
     assert run("player.looted.includes(s1.id)&&Object.values(player.mats).reduce((a,b)=>a+b)>=n0+6")
+    # The player is out of sight: whoever sees them would hunt them instead.
     run("""()=>{const L=enemies.filter(e=>e.d0);const s=Math.sin(s1.yaw),c=Math.cos(s1.yaw);
-      for(let k=0;k<600;k++){const a=k*2.4,r=26+k*.02,x=s1.x+Math.sin(a)*r,z=s1.z+Math.cos(a)*r;if(county.valid(x,z,.5)){Object.assign(player,{x,z});break;}}
+      for(let k=0;k<600;k++){const a=k*2.4,r=44+k*.02,x=s1.x+Math.sin(a)*r,z=s1.z+Math.cos(a)*r;if(county.valid(x,z,.5)){Object.assign(player,{x,z});break;}}
       player.light=false;go(60*9);window.L=L;for(let i=0;i<3;i++)redraw(.1,true);}""")
     closer = run("L.map(e=>[e.d0,Math.hypot(e.x-s1.x,e.z-s1.z)])")
     print('Alarm, distance before and after:', [[round(a), round(b)] for a, b in closer])

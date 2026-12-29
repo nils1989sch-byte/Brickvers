@@ -1131,7 +1131,7 @@ function reload(){
  sound.play('reload',0,.7);pad.rumble?.(.12,40);
  return true;
 }
-// Change weapons: 1, 2, 5, X, R1 or a tap on the gun. Every gun keeps its
+// Change weapons: 1, 2, 5, X, L1 or a tap on the gun. Every gun keeps its
 // rounds; a reload in progress is dropped.
 function swap(name={rifle:'shotgun',shotgun:'axe',axe:'rifle'}[player.weapon]){
  if(!player||driving||!WEAPONS[name]||name===player.weapon||!['play','ready'].includes(mode))return false;
@@ -1864,10 +1864,31 @@ function clamber(e,dt){
   e.over=null;e.lift=0;e.stuck=0;e.wayT=0;e.jam=0;e.best=undefined;e.pose=0;
  }
 }
+// Nobody in sight: it wanders about without aim, stops, looks around and
+// shuffles on, never far from where it started and never through a wall.
+function roam(e,dt){
+ if(e.roam){
+  if((e.roam.t-=dt)>0&&hypot(e.roam.x-e.x,e.roam.z-e.z)>.5)return e.roam;
+  e.roam=null;e.rest=random()<.3?0:range(.5,4.5);
+ }
+ e.rest??=range(0,3);e.home??={x:e.x,z:e.z};
+ if((e.rest-=dt)>0){
+  e.walk=0;if(e.look==null||random()<dt*.5)e.look=e.yaw+range(-1.3,1.3);
+  e.yaw+=wrap(e.look-e.yaw)*min(1,dt*1.4);return null;
+ }
+ e.look=null;const room=county.roomAt(e.x,e.z)||null;
+ for(let k=0;k<4;k++){
+  // Mostly onwards, now and then back; home pulls once it has strayed.
+  const far=hypot(e.x-e.home.x,e.z-e.home.z)>18,a=far?Math.atan2(e.home.x-e.x,e.home.z-e.z)+range(-.8,.8):e.yaw+range(-1.9,1.9),r=range(2.5,room?6:12),t={x:e.x+sin(a)*r,z:e.z+cos(a)*r,t:r/(e.speed*.58)+2};
+  if(county.valid(t.x,t.z)&&land(t.x,t.z)&&(county.roomAt(t.x,t.z)||null)===room&&county.clearPath(e,t))return e.roam=t;
+ }
+ e.walk=0;e.rest=range(.4,1.5);e.yaw+=range(-.6,.6);return null;
+}
 function stride(e,dt,p,d){
  if(e.over){clamber(e,dt);return;}
  let goal=null;
  if(e.alert){
+  e.roam=e.home=null;
   if(d<=1.06){e.walk=0;return;}
   goal=p;
   const house=county.openHouse,n=e.noise;
@@ -1892,6 +1913,7 @@ function stride(e,dt,p,d){
    else goal={x:house.x,z:house.z+house.sign*3.51};
   }
  }else if(e.horde&&e.slot)goal=Horde.slot(e);
+ else if(!(goal=roam(e,dt)))return;
  if(!goal){e.walk=0;return;}
  let gx=goal.x-e.x,gz=goal.z-e.z;
  const gl=hypot(gx,gz);
@@ -1903,7 +1925,7 @@ function stride(e,dt,p,d){
  gx+=push.x*1.4;gz+=push.z*1.4;
  e.yaw+=wrap(Math.atan2(gx,gz)-e.yaw)*min(1,dt*10);
  // Stragglers hurry to their place in the horde.
- const hurry=!e.alert&&e.horde&&gl>4?1.35:1;
+ const hurry=e.alert?1:e.horde?gl>4?1.35:1:.58;
  // A limp and a lurch show in the pace and the line as well.
  const g=e.gait,x=e.x,z=e.z,step=e.speed*hurry*dt*(g?1+g.surge*sin(e.phase*(g.limp?1:2)):1);
  if(g?.weave&&gl>2.5)e.yaw+=g.weave*sin(clock*1.3+g.o)*dt;
@@ -1913,6 +1935,7 @@ function stride(e,dt,p,d){
  // and swaps it only after being stuck a while (a corner), so a crowd splits
  // around a house instead of piling up against its back wall.
  if(hypot(e.x-x,e.z-z)<step*.22){
+  if(goal===e.roam)e.roam=null; // something in the way: somewhere else then
   if(!e.crawl&&e.alert&&goal===p&&d<21&&d>1.8&&(!driving||d>5)&&played>=(e.probeAt||0)){
    e.probeAt=played+.7;
    const a=Math.atan2(p.x-e.x,p.z-e.z);
@@ -1942,7 +1965,7 @@ function stride(e,dt,p,d){
  e.walk=hypot(e.x-x,e.z-z);
  if(g&&!e.crawl){g.progress=((g.progress??e.phase/TAU)+e.walk/g.stride)%1;}
  e.phase+=e.walk*5.8*(g?g.rate:1);
- if(e.phase>TAU){e.phase-=TAU;if(d<40&&!e.crawl&&!county.roomAt(e.x,e.z))v.snow.stamp(e.x,e.z,e.yaw);}
+ if(e.phase>TAU){e.phase-=TAU;if(d<(v.low&&!e.alert?22:40)&&!e.crawl&&!county.roomAt(e.x,e.z))v.snow.stamp(e.x,e.z,e.yaw);}
 }
 // Per tick: spawning, senses and movement staggered by distance (near every
 // tick, mid at 30 Hz, far at 12 Hz), contact with the vehicle and bites every tick.
@@ -1978,7 +2001,11 @@ function hostiles(dt){
   const d=dist(e,p),K=Horde.TYPES[e.kind]||Horde.TYPES.shambler;
   if(flash>0&&d<(hush()?6.5:29))wake(e);
   // A noise nearby (car alarm, screamer) draws it away from the player.
-  if(typeof Loot!=='undefined'){const n=Loot.noise(e,d);if(n&&n!==e.noise)InfectedActs.hear(e,n);if(n&&!e.alert&&!e.horde)e.alert=e.drawn=true;else if(!n&&e.drawn){e.drawn=false;if(d>heard*1.7)e.alert=false;}e.noise=n;}
+  // Noise draws it, but whoever sees the player hunts the player: checked with
+  // every thought and kept for a few seconds after it lost sight.
+  if(typeof Loot!=='undefined'){
+   if(Loot.sounds.length&&e.think<=0&&d<(!driving&&player.crouch&&player.low>.5?6:22*veil)&&(d<6||sin(e.yaw)*(p.x-e.x)+cos(e.yaw)*(p.z-e.z)>-.25*d)&&county.clearPath(e,p))e.eye=played+4;
+   const n=e.eye>played?null:Loot.noise(e,d);if(n&&n!==e.noise)InfectedActs.hear(e,n);if(n&&!e.alert&&!e.horde)e.alert=e.drawn=true;else if(!n&&e.drawn){e.drawn=false;if(d>heard*1.7&&!(e.eye>played))e.alert=false;}e.noise=n;}
   const hides=!driving&&player.crouch&&player.low>.5&&flash<=0;
   if(e.think<=0){
    e.think=d<20?.15:d<45?.4:.8;
@@ -2234,6 +2261,29 @@ function bind(){
  });
  window.addEventListener('pagehide',save);
 }
+// What E would do now, in one word, and the spot in the world where it hangs:
+// small, at the thing itself and only from close by. null: nothing to do.
+const hintAt=new T.Vector3();
+function hint(){
+ const label=caseLabel();if(!label||typeof Toss!=='undefined'&&Toss.aiming||mode!=='play'&&mode!=='ready')return null;
+ const y=driving?0:county.standY(player.x,player.z),at=(text,x,z,up)=>({text,x,y:y+up,z});
+ // Over the near half of a vehicle, just above its roof.
+ const over=(s,S,text)=>({text,x:mix(player.x,s.x,.6),y:ground(s.x,s.z)+S.h+.35,z:mix(player.z,s.z,.6)});
+ if(driving)return abs(car.speed)>1?null:{text:label,x:car.x,y:ground(car.x,car.z)+spec(car).h+.5,z:car.z};
+ if(player.tower)return at('Runter',player.x,player.z,2.5);
+ if(county.up==null&&tower())return at('Besteigen',player.x,player.z,2.5);
+ const l=Climb.ladder();if(l)return at(/hinauf/.test(label)?'Hinauf':'Runter',player.x,player.z,2.5);
+ const door=county.up==null&&county.doorAt(player.x,player.z);
+ if(door)return at(indoors()?'Verlassen':'Betreten',door.x,door.z,2.5);
+ const o=typeof Loot!=='undefined'&&Loot.here();
+ if(o&&label===Loot.label(o))return o.car?over(o.car,o.car.spec,'Durchsuchen'):at(o.sack?'Aufheben':'Durchsuchen',o.x,o.z,o.sack?.7:1.35);
+ const s=county.up!=null&&Climb.above()>2.6?null:reachable();
+ if(s){
+  const u=sin(s.yaw),w=cos(s.yaw),x=player.x-s.x,z=player.z-s.z,S=spec(s);
+  return hypot(max(0,abs(x*u+z*w)-S.hl),max(0,abs(x*w-z*u)-S.hw))<1.5?over(s,S,'Einsteigen'):null;
+ }
+ return at({Hinunterspringen:'Runter',Drüberklettern:'Klettern'}[label]||label,player.x+sin(player.yaw)*.5,player.z+cos(player.yaw)*.5,2.35);
+}
 function hud(force=false){
  if(typeof TouchLayout!=='undefined')TouchLayout.tick(driving,player.rest,DODGE_COOL);
  // Tolerant of missing elements, so older and newer HUD markup both work.
@@ -2250,9 +2300,14 @@ function hud(force=false){
  if($('toast'))$('toast').style.opacity=notice>0?'1':'0';
  // Key hints: with a controller always, otherwise for the first seconds (Settings 'keys').
  if($('help')){const k=document.body?.dataset?.keys;$('help').style.opacity=k==='2'||k!=='1'&&(pad.active||played<9)?'1':'0';}
- const label=caseLabel();$('enter').hidden=!label||driving&&abs(car.speed)>2.6;
- if($('enter').dataset)$('enter').dataset.climb=!driving&&label&&label===Climb.prompt()?'1':'';
- const prompt=$('enter').querySelector('span');if(prompt.textContent!==label)prompt.textContent=label;
+ const h=hint(),act=$('enter'),line=act.querySelector('span');act.hidden=!h;
+ if(h){
+  if(line.textContent!==h.text)line.textContent=h.text;
+  if(v.camera){
+   hintAt.set(h.x,h.y,h.z).project(v.camera);
+   act.style.setProperty('--x',clamp((hintAt.x+1)*innerWidth/2,70,innerWidth-70).toFixed(1)+'px');act.style.setProperty('--y',clamp((1-hintAt.y)*innerHeight/2,50,innerHeight-50).toFixed(1)+'px');
+  }
+ }
  txt('region',((player.tower?'AUF DEM TURM':county.roomAt(p.x,p.z)?.name||(county.roomAt(p.x,p.z)?'IM HAUS':innerWidth<600?'':'MAINE · USA'))+' · TAG '+(dayCount()+1)+' · '+clockText()+(climate()?' · '+Climate.label:'')).replace(/^ · /,''));
  if(climate()){sound.setWind?.(Climate.now.gale);if(Climate.state!==sky){sky=Climate.state;if(notice<=0)say(Climate.note(),2.8);}}
  if($('glass'))$('glass').style.boxShadow=hit>0?'inset 0 0 90px rgba(255,32,12,'+hit*1.6+')':'none';

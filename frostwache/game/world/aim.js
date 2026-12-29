@@ -60,7 +60,7 @@ const Aim=(()=>{
  }
  function update(){
   if(!v)return;
-  const foot=!driving&&['play','ready'].includes(mode)&&player.hp>0,on=foot&&A.laser&&!player.hop&&!gun().melee;
+  const foot=!driving&&['play','ready'].includes(mode)&&player.hp>0,on=foot&&A.laser&&!player.hop&&!gun().melee&&!(typeof Toss!=='undefined'&&Toss.aiming);
   ring.visible=foot&&A.ring&&A.power>0;beam.visible=dot.visible=on;
   if(ring.visible){
    const U=ring.material.uniforms,s=typeof Loot!=='undefined'&&Loot.search,k=player.reload>0?clamp(1-player.reload/reloadTime()):s?clamp(s.t/s.T):0;

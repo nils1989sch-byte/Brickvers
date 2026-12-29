@@ -37,7 +37,7 @@ with sync_playwright() as pw:
     assert page.evaluate("player.reload>0&&$('keys').innerText.includes('Nachladen')")
     page.evaluate('for(let i=0;i<200;i++)tick(1/120);redraw(.01,true)')
     assert page.evaluate("player.mag===30&&player.reload===0")
-    page.evaluate('deviceSim.axes.fill(0);readStick();tapButton(4)')
+    page.evaluate('deviceSim.axes.fill(0);readStick();tapButton(5)')
     assert page.evaluate("!player.light&&$('light').getAttribute('aria-pressed')==='false'")
     page.evaluate('tapButton(10)')
     assert page.evaluate('player.crouch')

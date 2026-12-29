@@ -144,15 +144,16 @@ const Toss=(()=>{
   Blaze.ignite(f.x,f.y,f.z);
  }
  function aimArt(){
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(66*3),3));g.setAttribute('k',new T.BufferAttribute(new Float32Array(66).map((_,i)=>i/65),1));
-  const uniforms={tone:{value:new T.Color(1,.62,.25)},scale:{value:30}};
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(34*3),3));g.setAttribute('k',new T.BufferAttribute(new Float32Array(34).map((_,i)=>i/33),1));
+  const uniforms={scale:{value:30}};
   arc=new T.Points(g,new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,depthTest:false,toneMapped:false,
-   vertexShader:'attribute float k;uniform float scale;varying float a;void main(){a=smoothstep(0.,.12,k);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=scale*mix(.07,.13,k);}',
-   fragmentShader:'uniform vec3 tone;varying float a;void main(){float r=length(gl_PointCoord*2.-1.);gl_FragColor=vec4(mix(vec3(1.),tone,.35)*1.3,a*.9*(1.-smoothstep(.55,1.,r)));}'}));
+   vertexShader:'attribute float k;uniform float scale;varying float a;void main(){a=smoothstep(.04,.3,k)*(1.-.5*smoothstep(.8,1.,k));gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=max(2.,scale*.05);}',
+   fragmentShader:'varying float a;void main(){float r=length(gl_PointCoord*2.-1.);gl_FragColor=vec4(vec3(.95,.98,1.),a*.5*(1.-smoothstep(.5,1.,r)));}'}));
   const p=new T.PlaneGeometry(2,2);p.rotateX(-Math.PI/2);
-  ring=new T.Mesh(p,new T.ShaderMaterial({uniforms:{...uniforms,time:{value:0}},transparent:true,depthWrite:false,toneMapped:false,
+  // The same line as the ring around the player (aim.js): white, dark hem.
+  ring=new T.Mesh(p,new T.ShaderMaterial({uniforms:{size:{value:1}},transparent:true,depthWrite:false,toneMapped:false,
    vertexShader:'varying vec2 q;void main(){q=position.xz;vec4 m=modelViewMatrix*vec4(position,1.);m.z+=.8;gl_Position=projectionMatrix*m;}',
-   fragmentShader:'uniform vec3 tone;uniform float time;varying vec2 q;void main(){float r=length(q),w=fwidth(r)*1.4,a=atan(q.y,q.x)+time*.6;float line=1.-smoothstep(w,2.2*w,abs(r-.94));line*=step(.22,fract(a*1.9099));float dot_=1.-smoothstep(.05,.05+w,r);gl_FragColor=vec4(tone*1.5,max(max(line,dot_),(1.-smoothstep(.2,.94,r))*.0+smoothstep(.3,.94,r)*step(r,.94)*.16));if(gl_FragColor.a<.01)discard;}'}));
+   fragmentShader:'uniform float size;varying vec2 q;void main(){float r=length(q)*size,w=max(fwidth(r),.004),c=abs(r-size*.97),line=1.-smoothstep(.014,.014+w,c),rim=(1.-smoothstep(.03,.04+w,c))*.4;float a=max(line*.7,rim);if(a<.01)discard;gl_FragColor=vec4(mix(vec3(.02,.04,.07),vec3(.95,.98,1.),line),a);}'}));
   arc.frustumCulled=ring.frustumCulled=false;arc.renderOrder=6;ring.renderOrder=2;v.scene.add(arc,ring);
  }
  function draw(){
@@ -161,10 +162,10 @@ const Toss=(()=>{
    else{
     if(!arc)aimArt();
     const to=goal(),L=launch(to),p=arc.geometry.attributes.position,frag=player.toss==='frag';
-    for(let i=0;i<66;i++){const t=L.t*i/65;p.setXYZ(i,L.x+L.vx*t,L.y+L.vy*t-G*t*t/2,L.z+L.vz*t);}
-    p.needsUpdate=true;const U=arc.material.uniforms;U.tone.value.setRGB(1,frag?.36:.6,frag?.24:.18);
+    for(let i=0;i<34;i++){const t=L.t*i/33;p.setXYZ(i,L.x+L.vx*t,L.y+L.vy*t-G*t*t/2,L.z+L.vz*t);}
+    p.needsUpdate=true;const U=arc.material.uniforms,size=frag?4.2:3.1;
     const cam=v.camera||{top:12,bottom:-12};U.scale.value=(v.renderer?v.renderer.getContext().drawingBufferHeight:900)/((cam.top-cam.bottom)/(cam.zoom||1));
-    ring.material.uniforms.time.value=clock;ring.position.set(to.x,to.y+.08,to.z);ring.scale.setScalar(frag?4.2:3.1);arc.visible=ring.visible=true;
+    ring.material.uniforms.size.value=size;ring.position.set(to.x,to.y+.08,to.z);ring.scale.setScalar(size);arc.visible=ring.visible=true;
    }
   }
   for(const f of S.flying){

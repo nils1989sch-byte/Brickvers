@@ -51,7 +51,7 @@ function scenarios(){
  bind();
  homeStart=false; // street start by the pickup; the house start is checked separately
 
- const cross=0,circle=1,square=2,triangle=3,L1=4,L2=6,R2=7,options=9,up=12,down=13;
+ const cross=0,circle=1,square=2,triangle=3,R1=5,L2=6,R2=7,options=9,up=12,down=13;
  function frames(n=1){for(let i=0;i<n;i++)frame(sim.now+=1000/60)}
  function button(i,value=1){device.buttons[i]={pressed:value>=.5,value}}
  function tap(i){button(i);frames();button(i,0);frames()}
@@ -91,10 +91,10 @@ function scenarios(){
 
  start();
  assert.ok(v.lampOn);
- button(L1);frames(10);
+ button(R1);frames(10);
  assert.equal(player.light,false);assert.equal(v.lampOn,false);
  assert.equal($('light')['aria-pressed'],'false');
- button(L1,0);frames();tap(L1);assert.ok(v.lampOn);
+ button(R1,0);frames();tap(R1);assert.ok(v.lampOn);
  device.axes[2]=1;button(R2,.15);frames(4);
  assert.equal(player.shots,0,'light trigger pressure');
  button(R2);frames();assert.equal(player.shots,1);assert.ok(activeShot.visible);

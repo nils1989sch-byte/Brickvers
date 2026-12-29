@@ -77,10 +77,10 @@ function pollController(dt,now){
   if(pad.hit(12)||pad.hit(17)||pad.hit(8)){dialog('map');return;}
   if(pad.hit(13))changeZoom();
   if(pad.hit(11)&&typeof Loot!=='undefined'){Loot.show();return;}
-  if(pad.hit(4))toggleLight();
+  if(pad.hit(5))toggleLight();
   if(pad.hit(0)){enter();return;}
   const moving=pad.move.x||pad.move.y||pad.aim.x||pad.aim.y;
-  if(mode==='ready'&&(moving||pad.r2||pad.l2||pad.hit(2)||pad.hit(1)||pad.hit(5)))begin();
+  if(mode==='ready'&&(moving||pad.r2||pad.l2||pad.hit(2)||pad.hit(1)||pad.hit(4)))begin();
   if(!driving&&mode==='play'){
    if(pad.hit(1))dodge();
    if(pad.hit(10))crouch();
@@ -88,9 +88,9 @@ function pollController(dt,now){
    if(pad.hit(2))reload();
    // L2: hold to aim a throw, let go to throw.
    if(typeof Toss!=='undefined'){const pull=(pad.l2||0)>.3;if(pull&&!tossPull)Toss.press();else if(!pull&&tossPull)Toss.lift();tossPull=pull;}
-   // R1: a tap changes guns, held it opens the wheel for the right stick.
-   if(typeof Wheel==='undefined'){if(pad.hit(5))swap();}
-   else if(pad.down(5)){gunHold+=dt;if(gunHold>.2&&!Wheel.open&&gunHold<9){Wheel.show();gunHold=9;}if(Wheel.open)Wheel.point(pad.aim.x,pad.aim.y);}
+   // L1: a tap changes guns, held it opens the wheel for the right stick.
+   if(typeof Wheel==='undefined'){if(pad.hit(4))swap();}
+   else if(pad.down(4)){gunHold+=dt;if(gunHold>.2&&!Wheel.open&&gunHold<9){Wheel.show();gunHold=9;}if(Wheel.open)Wheel.point(pad.aim.x,pad.aim.y);}
    else if(gunHold){if(Wheel.open)Wheel.close(true);else if(gunHold<9)swap();gunHold=0;}
   }
   return;

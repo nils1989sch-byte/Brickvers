@@ -35,7 +35,7 @@ with sync_playwright() as p:
     page.click('#menuSettings')
     # The controls page: controller, on foot and at the wheel, keyboard, touch.
     page.click('#controlsOpen')
-    assert page.evaluate("$('controlsView').querySelectorAll('.call').length") == 13 and 'Nachladen' in page.text_content('#controlsView')
+    assert page.evaluate("$('controlsView').querySelectorAll('.call').length") == 16 and 'Nachladen' in page.text_content('#controlsView')
     page.click('#controls [data-k=xbox]'); page.click('#controls [data-group=ride] [data-k="1"]')
     assert 'Handbremse' in page.text_content('#controlsView') and 'Nachladen' not in page.text_content('#controlsView')
     page.keyboard.press('Escape')

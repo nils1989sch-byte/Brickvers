@@ -1,5 +1,5 @@
 'use strict';
-// Weapon wheel around the player: X (tap or hold), R1 held, or a tap on the gun.
+// Weapon wheel around the player: X (tap or hold), L1 held, or a tap on the gun.
 // Time crawls while it is open (play.js frame). Point at a field and click, let
 // go of the key, or press the number. SLOTS is all there is to extend.
 // Wheel.init(vista)  Wheel.open  Wheel.toggle()  Wheel.close(take)  Wheel.update()

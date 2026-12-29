@@ -252,7 +252,7 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
 /* Gezeichnete Tasten (glyphs.js): Controller und Maus */
 #hud kbd.glyph,#overlay kbd.glyph,.fw-hints kbd.glyph,kbd.glyph{display:inline-grid;place-items:center;min-width:0;padding:0;margin:0;border:0;background:none;vertical-align:middle}
 kbd.glyph svg,.pad-key svg{display:block;height:1.75em;width:auto;overflow:visible;font-family:Barlow,'Arial Narrow',sans-serif;font-weight:800;letter-spacing:0}
-#enter kbd.glyph svg{height:1.9em}#menu .fw-hints kbd.glyph,#settings .fw-hints kbd.glyph,#overlay .fw-hints kbd.glyph{margin-right:9px}.fw-hints kbd.glyph svg{height:26px}
+#menu .fw-hints kbd.glyph,#settings .fw-hints kbd.glyph,#overlay .fw-hints kbd.glyph{margin-right:9px}.fw-hints kbd.glyph svg{height:26px}
 .pad-key{display:none;position:absolute;pointer-events:none;font-style:normal}
 .pad .pad-key{display:block}
 .pad-key svg{height:1.45em}
@@ -262,14 +262,13 @@ kbd.glyph svg,.pad-key svg{display:block;height:1.75em;width:auto;overflow:visib
 #toss .pad-key{right:calc(100% + .7em);top:.3em}#toss .pad-key svg{width:auto;height:1.6em}
 .driving .fw-tools #light .pad-key{display:none}
 
-/* Kontext-Aktion (Tür, Fahrzeug) */
-#enter{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);display:flex;align-items:center;gap:.7em;min-height:44px;
- padding:.45em 1.1em .45em .5em;border-radius:6px;font-size:1.1em;letter-spacing:.08em;text-transform:uppercase;
- background:var(--veil);border:1px solid var(--hair);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:var(--snow);text-shadow:none}
-#enter kbd{color:var(--ember);border-color:rgba(255,182,92,.6)}
-#enter:hover{background:rgba(20,32,46,.72)}
-#enter:active{transform:translateX(-50%) scale(.96)}
-
+/* Kontext-Aktion: kleine weiße Taste und ein Wort, direkt am Gegenstand (play.js hint) */
+#enter{position:absolute;left:var(--x,50%);top:var(--y,50%);transform:translate(-50%,-100%);display:flex;align-items:center;gap:7px;padding:4px;margin:0;
+ border:0;background:none;color:#fff;font:600 15px/1 Barlow,'Arial Narrow',sans-serif;letter-spacing:.02em;white-space:nowrap;text-shadow:0 0 3px rgba(0,8,16,.9),0 1px 6px rgba(0,8,16,.8);animation:hint .16s ease-out}
+#enter[hidden]{display:none}
+#hud #enter kbd{min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;display:grid;place-items:center;border:1.4px solid #fff;border-radius:4px;background:rgba(5,12,20,.55);color:#fff;font:700 12px/1 Barlow,'Arial Narrow',sans-serif;text-shadow:none}
+#hud #enter kbd.glyph{border:0;padding:0;background:none;height:auto}#hud #enter kbd.glyph svg{height:20px}
+@keyframes hint{from{opacity:0}}
 /* Fadenkreuz */
 #reticle{display:none;position:absolute;top:50%;left:50%;width:1.4em;height:1.4em;transform:translate(-50%,-50%);border:1.5px solid rgba(243,247,250,.9);border-radius:50%;filter:drop-shadow(0 0 2px rgba(6,11,19,.8))}
 #reticle::after{content:'';position:absolute;top:50%;left:50%;width:3px;height:3px;background:var(--snow);border-radius:50%;transform:translate(-50%,-50%)}
@@ -322,8 +321,7 @@ kbd.glyph svg,.pad-key svg{display:block;height:1.75em;width:auto;overflow:visib
  #brake{right:calc(max(5vw,env(safe-area-inset-right)) + 7.2em)}
  .fw-pedal:active,.fw-pedal.held{background:rgba(243,247,250,.2)}
  #gas:active,#gas.held{background:rgba(255,182,92,.28)}
- #enter{bottom:max(25%,170px);font-size:1.2em;padding:.6em 1.3em;min-height:52px}
- #enter kbd{display:none}
+ body:not(.pad) #hud #enter kbd{display:none}
  #dash{bottom:calc(max(22px,env(safe-area-inset-bottom)) + 9.6em)}
  #toast{top:27%;width:66%}
  #horde{top:20%;font-size:1.1em}
@@ -361,7 +359,6 @@ kbd.glyph svg,.pad-key svg{display:block;height:1.75em;width:auto;overflow:visib
  .fw-stick,#evade,.driving .fw-pedal{bottom:14px}
  #reload{bottom:calc(14px + 4.2em)}
  #mag{bottom:calc(14px + max(8.6em,120px) + .7em)}
- #enter{bottom:16%}
  #dash{bottom:calc(14px + 7em)}
  #horde{top:23%}#toast{top:32%}
 }
@@ -585,7 +582,7 @@ body.in-bag #overlay>*,body.in-bag #glass{visibility:hidden}
  #hud .fw-free{position:absolute;inset:var(--py) auto auto var(--px);width:var(--pw);height:var(--ph);min-width:0;min-height:0;margin:0;padding:0;opacity:var(--touchAlpha,1)!important;font-size:var(--pf);touch-action:none}
  #hud .fw-free.fw-stick i{width:45%;height:45%;min-width:0;min-height:0}
  #hud .fw-free.fw-pedal{letter-spacing:.04em}
- #hud #enter.fw-free{transform:none;justify-content:center;letter-spacing:.025em;line-height:1.04}
+ #hud #enter.fw-free{transform:none;justify-content:center;font:600 16px/1 Barlow,'Arial Narrow',sans-serif;letter-spacing:.02em;border:1px solid rgba(243,247,250,.45);border-radius:999px;background:rgba(9,16,26,.28)}
  #hud #mag.fw-free{align-content:center;justify-items:center;gap:3px;line-height:1;border:1px solid var(--hair);border-radius:11px;background:var(--veil);grid-template-columns:58% 42%;padding:0 6px}
  #hud #mag.fw-free small{display:none}
  #hud #mag.fw-free em{width:100%;align-self:center}
@@ -670,14 +667,15 @@ body.in-bag #overlay>*,body.in-bag #glass{visibility:hidden}
 #controlsView{grid-area:view;height:100%;min-height:0;display:grid;place-items:center;overflow:auto;scrollbar-width:none}
 #controlsView::-webkit-scrollbar{display:none}
 #controlsView>svg{width:100%;height:100%;font-family:inherit}
-#controlsView .wire{fill:none;stroke:#fff;stroke-width:1.6}
-#controlsView .halo{fill:none;stroke:rgba(5,9,13,.8);stroke-width:4.5}
-#controlsView .dot{fill:#fff}
-#controlsView .say{fill:#fff;font-size:23px;font-weight:600}
-#controlsView .sub{fill:rgba(243,247,250,.66);font-size:17px;font-weight:500}
-#controlsView .lit .wire{stroke:var(--ember);stroke-width:3}
-#controlsView .lit :is(.dot,.say,.sub){fill:var(--ember)}
-#controlsView .part.lit{filter:drop-shadow(0 0 7px var(--ember)) brightness(1.5)}
+#controlsView .lines :is(path,circle,rect){fill:none;stroke:#fff;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+#controlsView .lines .thin{stroke-width:1.2;stroke-opacity:.75}#controlsView .lines .dotted{fill:#fff;stroke:none}
+#controlsView .letter{fill:#fff;font-size:18px;font-weight:600}
+#controlsView .wire{fill:none;stroke:#8fd6e6;stroke-width:1.1;stroke-opacity:.8}
+#controlsView .say{fill:#fff;font-size:20px;font-weight:500}
+#controlsView .sub{fill:rgba(243,247,250,.66);font-size:15px;font-weight:500}
+#controlsView .lit .wire{stroke:var(--ember);stroke-width:2.4;stroke-opacity:1}
+#controlsView .lit :is(.say,.sub,.letter){fill:var(--ember)}
+#controlsView .lines .lit :is(path,circle,rect){stroke:var(--ember)}
 #controlsView .key-list{display:grid;grid-template-columns:repeat(2,auto);gap:clamp(5px,1.4vh,13px) clamp(24px,6vw,90px);margin:auto;font-size:clamp(16px,2.7vh,22px);font-weight:500}
 #controlsView .key-list span{display:grid;grid-template-columns:6em 1fr;align-items:center;gap:12px}
 #controlsView .key-list kbd{justify-self:end;font:600 .82em/1.5 Barlow,'Arial Narrow',sans-serif;padding:1px 8px;border:1px solid rgba(243,247,250,.45);border-radius:5px;color:#fff}
@@ -11796,14 +11794,14 @@ const Glyph=(()=>{
  const svg=(name,body,w=24)=>'<svg viewBox="0 0 '+w+' 24" role="img" aria-label="'+name+'">'+body+'</svg>';
  const text=(t,x,y,size,fill)=>'<text x="'+x+'" y="'+y+'" font-size="'+size+'" fill="'+fill+'" text-anchor="middle">'+t+'</text>';
  const line=(d,c)=>'<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>';
- const FACE={'□':['#e08fd0',c=>line('M7.700 7.700h8.600v8.600H7.700z',c)],'△':['#4fd19a',c=>line('M12 6.600l5.400 9.300H6.600z',c)],
-  '✕':['#8ea2f0',c=>line('M7.800 7.800l8.400 8.400M16.200 7.800l-8.400 8.400',c)],'○':['#ff6a78',c=>'<circle cx="12" cy="12" r="4.900" fill="none" stroke="'+c+'" stroke-width="2.300"/>']};
- const XBOX={'□':['X','#6db4ff'],'△':['Y','#ffd24a'],'✕':['A','#7ddc6a'],'○':['B','#ff6b5e'],L1:'LB',R1:'RB',L2:'LT',R2:'RT',Options:'Menü'};
+ const FACE={'□':['#fff',c=>line('M7.700 7.700h8.600v8.600H7.700z',c)],'△':['#fff',c=>line('M12 6.600l5.400 9.300H6.600z',c)],
+  '✕':['#fff',c=>line('M7.800 7.800l8.400 8.400M16.200 7.800l-8.400 8.400',c)],'○':['#fff',c=>'<circle cx="12" cy="12" r="4.900" fill="none" stroke="'+c+'" stroke-width="2.300"/>']};
+ const XBOX={'□':['X','#fff'],'△':['Y','#fff'],'✕':['A','#fff'],'○':['B','#fff'],L1:'LB',R1:'RB',L2:'LT',R2:'RT',Options:'Menü'};
  const round=body=>'<circle cx="12" cy="12" r="10.800" fill="'+INK+'" stroke="#fff" stroke-width="1.300"/>'+body;
  const shoulder=t=>'<path d="M3 5h20a1.500 1.500 0 0 1 1.500 1.500V13a6 6 0 0 1-6 6h-11a6 6 0 0 1-6-6V6.500A1.500 1.500 0 0 1 3 5z" fill="#fff"/>'+text(t,13,16.4,12,INK);
  const trigger=t=>'<path d="M8.500 2.500h9c3.200 0 4.700 2 5.300 5l2 11.500a2 2 0 0 1-2 2.300H3.200a2 2 0 0 1-2-2.300l2-11.500c.6-3 2.100-5 5.300-5z" fill="#fff"/>'+text(t,13,17,12,INK);
  const CROSS={'↑':'M9 2.500h6V8l-3 3-3-3z','↓':'M9 21.500h6V16l-3-3-3 3z','←':'M2.500 9v6H8l3-3-3-3z','→':'M21.500 9v6H16l-3-3 3-3z'};
- const cross=on=>Object.entries(CROSS).map(([k,d])=>'<path d="'+d+'" fill="'+(on.includes(k)?RED:WHITE)+'" stroke="'+INK+'" stroke-width=".8" stroke-linejoin="round"/>').join('');
+ const cross=on=>Object.entries(CROSS).map(([k,d])=>'<path d="'+d+'" fill="#fff" fill-opacity="'+(on.includes(k)?1:.32)+'" stroke="'+INK+'" stroke-width=".8" stroke-linejoin="round"/>').join('');
  const mouse=(part='')=>{
   const hot=n=>part===n?RED:WHITE;
   return '<path d="M11.300 2A6.300 6.300 0 0 0 5 8.300V10h6.300z" fill="'+hot('left')+'"/><path d="M12.700 2A6.300 6.300 0 0 1 19 8.300V10h-6.300z" fill="'+hot('right')+'"/><path d="M5 11.300h14V15a7 7 0 0 1-14 0z" fill="#fff"/><rect x="10.200" y="4" width="3.600" height="5.400" rx="1.800" fill="'+hot('wheel')+'" stroke="'+INK+'" stroke-width="1.100"/>';
@@ -11818,6 +11816,7 @@ const Glyph=(()=>{
   if(k==='L'||k==='R')return svg('Stick '+k,'<circle cx="12" cy="12" r="10.800" fill="#fff"/><circle cx="12" cy="12" r="8" fill="none" stroke="'+INK+'" stroke-width="1.300"/>'+text(k,12,16.2,11.5,INK));
   if(CROSS[k])return svg('Steuerkreuz '+k,cross(k));
   if(k==='↕')return svg('Steuerkreuz',cross('↑↓'));
+  if(k==='Touch')return x?svg('Ansicht','<circle cx="12" cy="12" r="10.800" fill="#fff"/><path d="M7 8h6.500v5H7zM10.500 11H17v5h-6.500z" fill="#fff" stroke="'+INK+'" stroke-width="1.500"/>'):svg('Touchpad','<path d="M3 5h24l-2 12.500a2 2 0 0 1-2 1.500H7a2 2 0 0 1-2-1.500z" fill="#fff"/>',30);
   if(k==='Options')return svg(X||k,'<rect x="1" y="4.500" width="28" height="15" rx="7.500" fill="#fff"/><path d="M10.500 9h9M10.500 12h9M10.500 15h9" stroke="'+INK+'" stroke-width="1.600" stroke-linecap="round"/>',30);
   return {Maus:svg('Maus',mouse()),Linksklick:svg('Linke Maustaste',mouse('left')),Mausrad:svg('Mausrad',mouse('wheel'))}[k]||'';
  }
@@ -11827,7 +11826,7 @@ const Glyph=(()=>{
  const row=([k,t])=>'<span>'+(Array.isArray(k)?k.map(key).join(''):key(k))+t+'</span>';
  const sentence=s=>s.replace(/(^|\s)([□△✕○↑↓]|[LR][123]?)(?=\s)/g,(m,a,k)=>a+key(k));
  // What each part of the HUD answers to.
- const HUD={light:'L1',mag:'R1',toss:'L2',pause:'Options',openMap:'↑',camera:'↓'};
+ const HUD={light:'R1',mag:'L1',toss:'L2',pause:'Options',openMap:'↑',camera:'↓'};
  function badges(){
   document.body.classList.toggle('pad',pad.active);
   for(const [id,k] of Object.entries(HUD)){
@@ -11920,10 +11919,10 @@ function pollController(dt,now){
   if(pad.hit(12)||pad.hit(17)||pad.hit(8)){dialog('map');return;}
   if(pad.hit(13))changeZoom();
   if(pad.hit(11)&&typeof Loot!=='undefined'){Loot.show();return;}
-  if(pad.hit(4))toggleLight();
+  if(pad.hit(5))toggleLight();
   if(pad.hit(0)){enter();return;}
   const moving=pad.move.x||pad.move.y||pad.aim.x||pad.aim.y;
-  if(mode==='ready'&&(moving||pad.r2||pad.l2||pad.hit(2)||pad.hit(1)||pad.hit(5)))begin();
+  if(mode==='ready'&&(moving||pad.r2||pad.l2||pad.hit(2)||pad.hit(1)||pad.hit(4)))begin();
   if(!driving&&mode==='play'){
    if(pad.hit(1))dodge();
    if(pad.hit(10))crouch();
@@ -11931,9 +11930,9 @@ function pollController(dt,now){
    if(pad.hit(2))reload();
    // L2: hold to aim a throw, let go to throw.
    if(typeof Toss!=='undefined'){const pull=(pad.l2||0)>.3;if(pull&&!tossPull)Toss.press();else if(!pull&&tossPull)Toss.lift();tossPull=pull;}
-   // R1: a tap changes guns, held it opens the wheel for the right stick.
-   if(typeof Wheel==='undefined'){if(pad.hit(5))swap();}
-   else if(pad.down(5)){gunHold+=dt;if(gunHold>.2&&!Wheel.open&&gunHold<9){Wheel.show();gunHold=9;}if(Wheel.open)Wheel.point(pad.aim.x,pad.aim.y);}
+   // L1: a tap changes guns, held it opens the wheel for the right stick.
+   if(typeof Wheel==='undefined'){if(pad.hit(4))swap();}
+   else if(pad.down(4)){gunHold+=dt;if(gunHold>.2&&!Wheel.open&&gunHold<9){Wheel.show();gunHold=9;}if(Wheel.open)Wheel.point(pad.aim.x,pad.aim.y);}
    else if(gunHold){if(Wheel.open)Wheel.close(true);else if(gunHold<9)swap();gunHold=0;}
   }
   return;
@@ -13253,15 +13252,16 @@ const Toss=(()=>{
   Blaze.ignite(f.x,f.y,f.z);
  }
  function aimArt(){
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(66*3),3));g.setAttribute('k',new T.BufferAttribute(new Float32Array(66).map((_,i)=>i/65),1));
-  const uniforms={tone:{value:new T.Color(1,.62,.25)},scale:{value:30}};
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(34*3),3));g.setAttribute('k',new T.BufferAttribute(new Float32Array(34).map((_,i)=>i/33),1));
+  const uniforms={scale:{value:30}};
   arc=new T.Points(g,new T.ShaderMaterial({uniforms,transparent:true,depthWrite:false,depthTest:false,toneMapped:false,
-   vertexShader:'attribute float k;uniform float scale;varying float a;void main(){a=smoothstep(0.,.12,k);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=scale*mix(.07,.13,k);}',
-   fragmentShader:'uniform vec3 tone;varying float a;void main(){float r=length(gl_PointCoord*2.-1.);gl_FragColor=vec4(mix(vec3(1.),tone,.35)*1.3,a*.9*(1.-smoothstep(.55,1.,r)));}'}));
+   vertexShader:'attribute float k;uniform float scale;varying float a;void main(){a=smoothstep(.04,.3,k)*(1.-.5*smoothstep(.8,1.,k));gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=max(2.,scale*.05);}',
+   fragmentShader:'varying float a;void main(){float r=length(gl_PointCoord*2.-1.);gl_FragColor=vec4(vec3(.95,.98,1.),a*.5*(1.-smoothstep(.5,1.,r)));}'}));
   const p=new T.PlaneGeometry(2,2);p.rotateX(-Math.PI/2);
-  ring=new T.Mesh(p,new T.ShaderMaterial({uniforms:{...uniforms,time:{value:0}},transparent:true,depthWrite:false,toneMapped:false,
+  // The same line as the ring around the player (aim.js): white, dark hem.
+  ring=new T.Mesh(p,new T.ShaderMaterial({uniforms:{size:{value:1}},transparent:true,depthWrite:false,toneMapped:false,
    vertexShader:'varying vec2 q;void main(){q=position.xz;vec4 m=modelViewMatrix*vec4(position,1.);m.z+=.8;gl_Position=projectionMatrix*m;}',
-   fragmentShader:'uniform vec3 tone;uniform float time;varying vec2 q;void main(){float r=length(q),w=fwidth(r)*1.4,a=atan(q.y,q.x)+time*.6;float line=1.-smoothstep(w,2.2*w,abs(r-.94));line*=step(.22,fract(a*1.9099));float dot_=1.-smoothstep(.05,.05+w,r);gl_FragColor=vec4(tone*1.5,max(max(line,dot_),(1.-smoothstep(.2,.94,r))*.0+smoothstep(.3,.94,r)*step(r,.94)*.16));if(gl_FragColor.a<.01)discard;}'}));
+   fragmentShader:'uniform float size;varying vec2 q;void main(){float r=length(q)*size,w=max(fwidth(r),.004),c=abs(r-size*.97),line=1.-smoothstep(.014,.014+w,c),rim=(1.-smoothstep(.03,.04+w,c))*.4;float a=max(line*.7,rim);if(a<.01)discard;gl_FragColor=vec4(mix(vec3(.02,.04,.07),vec3(.95,.98,1.),line),a);}'}));
   arc.frustumCulled=ring.frustumCulled=false;arc.renderOrder=6;ring.renderOrder=2;v.scene.add(arc,ring);
  }
  function draw(){
@@ -13270,10 +13270,10 @@ const Toss=(()=>{
    else{
     if(!arc)aimArt();
     const to=goal(),L=launch(to),p=arc.geometry.attributes.position,frag=player.toss==='frag';
-    for(let i=0;i<66;i++){const t=L.t*i/65;p.setXYZ(i,L.x+L.vx*t,L.y+L.vy*t-G*t*t/2,L.z+L.vz*t);}
-    p.needsUpdate=true;const U=arc.material.uniforms;U.tone.value.setRGB(1,frag?.36:.6,frag?.24:.18);
+    for(let i=0;i<34;i++){const t=L.t*i/33;p.setXYZ(i,L.x+L.vx*t,L.y+L.vy*t-G*t*t/2,L.z+L.vz*t);}
+    p.needsUpdate=true;const U=arc.material.uniforms,size=frag?4.2:3.1;
     const cam=v.camera||{top:12,bottom:-12};U.scale.value=(v.renderer?v.renderer.getContext().drawingBufferHeight:900)/((cam.top-cam.bottom)/(cam.zoom||1));
-    ring.material.uniforms.time.value=clock;ring.position.set(to.x,to.y+.08,to.z);ring.scale.setScalar(frag?4.2:3.1);arc.visible=ring.visible=true;
+    ring.material.uniforms.size.value=size;ring.position.set(to.x,to.y+.08,to.z);ring.scale.setScalar(size);arc.visible=ring.visible=true;
    }
   }
   for(const f of S.flying){
@@ -15147,7 +15147,7 @@ const Aim=(()=>{
  }
  function update(){
   if(!v)return;
-  const foot=!driving&&['play','ready'].includes(mode)&&player.hp>0,on=foot&&A.laser&&!player.hop&&!gun().melee;
+  const foot=!driving&&['play','ready'].includes(mode)&&player.hp>0,on=foot&&A.laser&&!player.hop&&!gun().melee&&!(typeof Toss!=='undefined'&&Toss.aiming);
   ring.visible=foot&&A.ring&&A.power>0;beam.visible=dot.visible=on;
   if(ring.visible){
    const U=ring.material.uniforms,s=typeof Loot!=='undefined'&&Loot.search,k=player.reload>0?clamp(1-player.reload/reloadTime()):s?clamp(s.t/s.T):0;
@@ -15496,7 +15496,7 @@ const Holo=(()=>{
 
 </script><script>
 'use strict';
-// Weapon wheel around the player: X (tap or hold), R1 held, or a tap on the gun.
+// Weapon wheel around the player: X (tap or hold), L1 held, or a tap on the gun.
 // Time crawls while it is open (play.js frame). Point at a field and click, let
 // go of the key, or press the number. SLOTS is all there is to extend.
 // Wheel.init(vista)  Wheel.open  Wheel.toggle()  Wheel.close(take)  Wheel.update()
@@ -15571,8 +15571,8 @@ const Wheel=(()=>{
 </script>
 <script>
 'use strict';
-// The controls page: a drawn PS5 or Xbox controller with a line from every
-// button to what it does, on foot and at the wheel. Beside it the keyboard and,
+// The controls page: a PS5 or Xbox controller in white outlines with a line from
+// every button to its symbol and what it does, on foot and at the wheel. Beside it the keyboard and,
 // on phones, the touch buttons. Opened from the settings and the pause menu.
 // Controls.show(picture)  picture: show a controller even if none is plugged in
 // Controls.close()  Controls.key(event)  Controls.poll() per frame with a pad
@@ -15581,81 +15581,66 @@ const Wheel=(()=>{
 const Controls=(()=>{
  const STORE='frostwache.controls';
  // Glyph name, text, small second line. Left out: the button does nothing there.
- const FOOT={L2:['Werfen','Halten: zielen'],L1:['Taschenlampe'],'↑':['Karte'],'↓':['Zoom'],L:['Laufen'],L3:['Ducken'],Touch:['Karte'],Options:['Pause'],
-  R2:['Feuern'],R1:['Waffe wechseln','Halten: Waffenrad'],'△':['Springen, klettern'],'○':['Ausweichen'],'✕':['Tür, Auto, Durchsuchen'],'□':['Nachladen'],R:['Zielen'],R3:['Inventar']};
+ const FOOT={L2:['Werfen','Halten: zielen'],L1:['Waffe wechseln','Halten: Waffenrad'],'↑':['Karte'],'↓':['Zoom'],L:['Laufen'],L3:['Ducken'],Touch:['Karte'],Options:['Pause'],
+  R2:['Feuern'],R1:['Taschenlampe'],'△':['Springen, klettern'],'○':['Ausweichen'],'✕':['Tür, Auto, Durchsuchen'],'□':['Nachladen'],R:['Zielen'],R3:['Inventar']};
  const RIDE={L2:['Bremse, rückwärts'],'↑':['Karte'],'↓':['Zoom'],L:['Lenken'],Touch:['Karte'],Options:['Pause'],R2:['Gas'],'○':['Handbremse'],'✕':['Aussteigen'],R3:['Inventar']};
  const KEYS=[['WASD','Laufen, lenken'],['Umschalt','Sprinten'],['Linksklick','Feuern, zuschlagen'],['G','Werfen, halten: zielen'],['3 / 4','Granate, Molotow'],['1 / 2 / 5','Gewehr, Flinte, Axt'],['X','Waffenrad'],['R','Nachladen'],['F','Zielhilfe'],
   ['Leertaste','Springen, Handbremse'],['C','Ducken und schleichen'],['Q','Ausweichen'],['E','Tür, Auto, Durchsuchen'],['I','Inventar'],['T','Taschenlampe'],['M','Karte'],['Mausrad','Zoom'],['N','Uhrzeit'],['B','Wetter']];
  const TOUCH='Links bewegen oder lenken, rechts zielen und feuern. Neben dem Feuerstick: springen, ducken, ausweichen, nachladen, werfen. Tippe auf die Waffe, um zu wechseln. Vor Türen, Fahrzeugen, Zäunen und Leitern erscheint eine Taste zum Antippen. Die Lampe oben schaltet das Licht. Unter Einstellungen kannst du die Tasten verschieben.';
  const BUTTON={0:'✕',1:'○',2:'□',3:'△',4:'L1',5:'R1',6:'L2',7:'R2',8:'Touch',9:'Options',10:'L3',11:'R3',12:'↑',13:'↓',14:'←',15:'→',17:'Touch'};
- // Where things sit in the picture (1000 x 520) and how the lines run.
- const PS={pad:[388,208],L:[438,292],R:[562,292],face:[612,208],gap:27,menu:[562,158],view:[500,150],
-  call:{L2:[[356,90],[262,62]],L1:[[344,136],[262,126]],pad:[[357,208],[262,208]],L:[[410,310],[352,400],[262,400]],
-   R2:[[644,90],[738,62]],R1:[[656,136],[738,116]],'△':[[628,181],[668,168],[738,168]],'○':[[656,208],[738,214]],'✕':[[627,240],[650,260],[738,260]],'□':[[585,225],[585,248],[612,306],[738,306]],R:[[590,310],[648,400],[738,400]],Touch:[[470,150],[440,34]],Options:[[562,146],[562,34]]}};
- const XB={pad:[448,290],L:[390,208],R:[556,290],face:[612,208],gap:27,menu:[532,208],view:[468,208],
-  call:{L2:[[356,90],[262,62]],L1:[[344,136],[262,126]],L:[[356,208],[262,208]],pad:[[428,308],[362,400],[262,400]],
-   R2:[[644,90],[738,62]],R1:[[656,136],[738,116]],'△':[[628,181],[668,168],[738,168]],'○':[[656,208],[738,214]],'✕':[[627,240],[650,260],[738,260]],'□':[[585,225],[585,248],[612,306],[738,306]],R:[[584,308],[648,400],[738,400]],Touch:[[464,198],[440,150],[440,34]],Options:[[536,198],[562,150],[562,34]]}};
+ // Where things sit in the picture (1000 x 430). call: the line from a button to
+ // its row; every row ends at x 282 or 718, all slants are 45 degrees.
+ const TOP={L2:[[374,88],[366,80],[282,80]],L1:[[348,122],[340,130],[282,130]],R2:[[626,88],[638,76],[718,76]],R1:[[652,122],[718,122]]};
+ const PS={pad:[382,190],L:[440,242],R:[560,242],face:[620,190],gap:26,
+  call:{...TOP,Touch:[[462,130],[462,60],[432,30],[282,30]],'↑':[[374,172],[366,180],[282,180]],'↓':[[374,212],[356,230],[282,230]],L:[[422,260],[402,280],[282,280]],L3:[[440,270],[380,330],[282,330]],
+   Options:[[585,124],[585,50],[605,30],[718,30]],'△':[[635,164],[639,168],[718,168]],'○':[[661,190],[685,214],[718,214]],'✕':[[631,227],[664,260],[718,260]],'□':[[594,205],[594,236],[664,306],[718,306]],R:[[580,262],[670,352],[718,352]],R3:[[560,270],[688,398],[718,398]]}};
+ const XB={pad:[449,247],L:[398,181],R:[553,242],face:[602,183],gap:28,
+  call:{...TOP,Touch:[[470,171],[470,70],[430,30],[282,30]],L:[[367,180],[282,180]],L3:[[376,204],[350,230],[282,230]],'↑':[[447,231],[398,280],[282,280]],'↓':[[447,267],[384,330],[282,330]],
+   Options:[[530,171],[530,70],[570,30],[718,30]],'△':[[617,155],[630,168],[718,168]],'○':[[645,183],[676,214],[718,214]],'✕':[[613,222],[651,260],[718,260]],'□':[[574,198],[574,206],[674,306],[718,306]],R:[[575,264],[663,352],[718,352]],R3:[[553,273],[678,398],[718,398]]}};
  let open=false,last=null,kind='ps',ride=false,lit='';
- const el=(t,a,b='')=>'<'+t+Object.entries(a).map(([k,x])=>' '+k+'="'+x+'"').join('')+'>'+b+'</'+t+'>';
- const part=(k,body)=>'<g class="part" data-k="'+k+'">'+body+'</g>';
- const at=(k,x,y,r,X)=>'<svg x="'+(x-r)+'" y="'+(y-r)+'" width="'+2*r+'" height="'+2*r+'" viewBox="0 0 24 24">'+Glyph.draw(k,X).replace(/^<svg[^>]*>|<\/svg>$/g,'')+'</svg>';
- const mirror=body=>body+'<g transform="matrix(-1 0 0 1 1000 0)">'+body+'</g>';
- function stick(k,[x,y],X){
-  const rim=X?'#3b4249':'#0c0f13';
-  return part(k,'<circle cx="'+x+'" cy="'+y+'" r="37" fill="'+rim+'"/><circle cx="'+x+'" cy="'+y+'" r="29" fill="#20262d" stroke="#59636d" stroke-width="2"/><circle cx="'+x+'" cy="'+y+'" r="19" fill="#161b20" stroke="#39424b" stroke-width="1.5"/>');
- }
- function cross([x,y],X){
-  const d='M-9 -29h18a4 4 0 0 1 4 4v12h12a4 4 0 0 1 4 4v18a4 4 0 0 1 -4 4h-12v12a4 4 0 0 1 -4 4h-18a4 4 0 0 1 -4 -4v-12h-12a4 4 0 0 1 -4 -4v-18a4 4 0 0 1 4 -4h12v-12a4 4 0 0 1 4 -4z';
-  const arrow=(k,a)=>part(k,'<path d="M0 -24l6.500 9h-13z" fill="'+(X?'#c9d0d6':'#7c8790')+'" transform="translate('+x+' '+y+') rotate('+a+')"/>');
-  return '<path d="'+d+'" transform="translate('+x+' '+y+')" fill="'+(X?'#15191d':'#f5f7f9')+'" stroke="'+(X?'#4b545c':'#aeb7bf')+'" stroke-width="1.500"/>'+arrow('↑',0)+arrow('→',90)+arrow('↓',180)+arrow('←',270);
- }
- // The bodies are drawn as one half and mirrored.
+ const part=(k,body)=>'<g class="part" data-k="'+k+'">'+body+'</g>',path=(d,c='')=>'<path'+(c&&' class="'+c+'"')+' d="'+d+'"/>',ring=(x,y,r,c='')=>'<circle'+(c&&' class="'+c+'"')+' cx="'+x+'" cy="'+y+'" r="'+r+'"/>';
+ const flip=b=>'<g transform="matrix(-1 0 0 1 1000 0)">'+b+'</g>',both=b=>b+flip(b);
+ // Everything is line work: shells as one half and mirrored, no fills.
  function body(X){
-  const name=(t,x,y,c)=>'<text x="'+x+'" y="'+y+'" text-anchor="middle" font-size="15" font-weight="700" fill="'+c+'">'+t+'</text>';
-  const shell=X?'M500 128 C468 128 452 122 430 118 C384 110 346 122 330 158 C306 214 288 292 286 352 C284 404 306 432 336 424 C366 416 380 372 412 352 C436 338 466 338 500 338':
-   'M500 126 L424 126 C384 116 346 122 330 158 C306 218 286 300 284 362 C282 412 304 440 334 432 C362 424 372 380 398 350 C414 336 452 344 500 344';
-  const L=k=>X?{L1:'LB',R1:'RB',L2:'LT',R2:'RT'}[k]:k,dark=X?'#2b3137':'#dfe4e8',ink=X?'#e8edf1':'#2a3138';
-  const trig='M346 116 C346 88 356 72 384 72 C408 72 414 84 414 112 Z',bump='M334 144 C342 122 372 112 424 118 L424 134 C384 130 356 134 336 156 Z';
-  let s='';
-  for(const [k,side] of [['L',0],['R',1]]){
-   const t=side?' transform="matrix(-1 0 0 1 1000 0)"':'',x=q=>side?1000-q:q;
-   s+=part(k+'2','<path d="'+trig+'"'+t+' fill="'+dark+'" stroke="#8c97a1" stroke-width="1.500"/>'+name(L(k+'2'),x(382),100,ink));
-   s+=part(k+'1','<path d="'+bump+'"'+t+' fill="'+dark+'" stroke="#8c97a1" stroke-width="1.500"/>');
-  }
-  s+=mirror('<path d="'+shell+'" fill="'+(X?'#1c2126':'#cfd6dc')+'"/><path d="'+shell+'" fill="none" stroke="'+(X?'#66717b':'#fff')+'" stroke-width="2"/>');
-  s+='<rect x="498.500" y="129" width="3" height="208" fill="'+(X?'#1c2126':'#cfd6dc')+'"/>';
+  const trig=X?'M352 112 C354 94 364 86 382 86 C398 86 408 94 412 107':'M356 109 C357 92 366 85 383 85 C399 85 407 91 409 105',
+   bump=X?'M343 142 C346 122 360 110 384 108 C402 106 420 108 432 114':'M339 134 C344 116 360 108 384 106 C400 105 412 107 421 112';
+  let s=part('L2',path(trig))+part('R2',flip(path(trig)))+part('L1',path(bump))+part('R1',flip(path(bump)));
   if(X){
-   s+='<circle cx="500" cy="164" r="17" fill="#e9eef2"/><path d="M490 155q10 5 20 18M510 155q-10 5 -20 18" fill="none" stroke="#1c2126" stroke-width="3"/>';
-   s+=part('Touch','<circle cx="468" cy="208" r="10" fill="#0e1215" stroke="#66717b"/><path d="M463.500 204.500h6v5h-6zM466.500 207.500h6v5h-6z" fill="none" stroke="#dfe5ea" stroke-width="1.200"/>');
-   s+=part('Options','<circle cx="532" cy="208" r="10" fill="#0e1215" stroke="#66717b"/><path d="M527.500 204.500h9M527.500 208h9M527.500 211.500h9" stroke="#dfe5ea" stroke-width="1.400"/>');
-   s+='<circle cx="612" cy="208" r="52" fill="#15191d"/><circle cx="448" cy="290" r="37" fill="#262c32"/>';
+   s+=both(path('M500 115 H436 C400 111 374 115 360 130 C343 150 332 186 324 222 C314 266 304 312 305 344 C306 372 322 384 342 380 C362 374 374 350 388 332 C404 312 420 304 446 303 H500')+path('M312 336 C326 336 340 330 352 316','thin'));
+   s+=ring(500,143,17)+path('M489 132 C495 134 506 146 511 156 M511 132 C505 134 494 146 489 156 M489 131 Q500 134 500 138 Q500 134 511 131');
+   s+=part('Touch',ring(470,181,9)+path('M466 178h5v4h-5zM469 180.500h5v4h-5z','thin'))+part('Options',ring(530,181,9)+path('M526 177.500h8M526 181h8M526 184.500h8','thin'));
+   s+='<rect class="thin" x="491" y="199" width="18" height="11" rx="5.500"/>'+path('M500 202v4M497 204.500l3-3 3 3','thin');
   }else{
-   // Black middle under the sticks, touch pad with its light strip above.
-   s+=mirror('<path d="M500 214 L452 214 C424 216 398 250 396 292 C396 322 404 344 420 348 C452 350 470 344 500 344 Z" fill="#14181d"/>')+'<rect x="498.500" y="214" width="3" height="129" fill="#14181d"/>';
-   s+=part('Touch','<path d="M440 130 H560 L550 200 Q548 210 538 210 H462 Q452 210 450 200 Z" fill="#e6ebef" stroke="#8fc4ff" stroke-width="2.500"/>');
-   s+='<rect x="433" y="148" width="7" height="20" rx="3.500" fill="#aab4bd" transform="rotate(-8 436 158)"/>'+part('Options','<rect x="559" y="148" width="7" height="20" rx="3.500" fill="#7d8891" transform="rotate(8 562 158)"/>');
-   s+='<circle cx="500" cy="262" r="8" fill="#39424b"/><circle cx="612" cy="208" r="52" fill="#b9c2ca"/><circle cx="388" cy="208" r="42" fill="#b9c2ca"/>';
+   s+=both(path('M429 119 C414 111 398 111 384 113 C354 117 339 129 333 150 C317 206 303 280 299 338 C296 376 304 392 321 392 C342 392 355 372 367 344 C376 322 384 304 404 300 C432 296 470 296 500 296')+path('M437 186 C414 200 400 220 400 246 C400 270 406 288 420 298','thin'));
+   s+=part('Touch',path('M436 118 H564 Q573 118 572 127 L564 184 Q562 194 552 194 H448 Q438 194 436 184 L428 127 Q427 118 436 118 Z'));
+   s+='<rect class="thin" x="412" y="127" width="6" height="15" rx="3" transform="rotate(-8 415 134)"/>'+part('Options','<rect x="582" y="127" width="6" height="15" rx="3" transform="rotate(8 585 134)"/>');
+   for(let r=0;r<2;r++)for(let i=0;i<6-r;i++)s+=ring(485+r*3+i*6,207+r*6,1.3,'dotted');
+   s+=ring(500,240,9)+path('M498.500 246v-11q5 0 5 3.500t-5 3M494 243.500l3-1M503 244l3-1','thin')+'<rect class="thin" x="492" y="262" width="16" height="4" rx="2"/>';
   }
   return s;
  }
+ const stick=(k,[x,y],X)=>part(k,ring(x,y,X?31:28)+ring(x,y,X?22:20)+ring(x,y,X?18:16,'thin'));
+ function cross([x,y],X){
+  const arm=(k,a)=>part(k,'<g transform="translate('+x+' '+y+') rotate('+a+')">'+path(X?'M-7 -7 V-24 Q-7 -26 -5 -26 H5 Q7 -26 7 -24 V-7':'M0 -5 L-9 -13 V-25 Q-9 -28 -6 -28 H6 Q9 -28 9 -25 V-13 Z')+(X?'':path('M0 -24l3.500 5h-7z','thin'))+'</g>');
+  return (X?ring(x,y,31,'thin'):'')+arm('↑',0)+arm('→',90)+arm('↓',180)+arm('←',270);
+ }
+ const SIGN={'△':'M0 -7.500L7 5H-7z','○':'M-6.500 0a6.500 6.500 0 1 0 13 0a6.500 6.500 0 1 0 -13 0','✕':'M-5.500 -5.500L5.500 5.500M5.500 -5.500L-5.500 5.500','□':'M-5.500 -5.500h11v11h-11z'};
+ const LETTER={'△':'Y','○':'B','✕':'A','□':'X'};
  function picture(X,map){
   const G=X?XB:PS,[fx,fy]=G.face,g=G.gap;
   let s=body(X)+cross(G.pad,X)+stick('L',G.L,X)+stick('R',G.R,X);
-  for(const [k,x,y] of [['△',0,-g],['○',g,0],['✕',0,g],['□',-g,0]])s+=part(k,at(k,fx+x,fy+y,16,X));
-  // One label for the pad's two arrows and for a stick and its press.
-  const join={pad:['↑','↓'],L:['L','L3'],R:['R','R3']};
-  for(const [id,path] of Object.entries(G.call)){
-   const keys=(join[id]||[id]).filter(k=>map[k]);if(!keys.length)continue;
-   const [ex,ey]=path.at(-1),top=ey<40,left=ex<500,x=top?ex:left?ex-10:ex+10,anchor=top?'middle':left?'end':'start';
-   const main=map[keys[0]],lines=[];
-   if(id==='pad')lines.push(['say','↑ '+map['↑'][0]],['sub','↓ '+map['↓'][0]]);
-   else{lines.push(['say',main[0]]);if(main[1])lines.push(['sub',main[1]]);if(keys[1])lines.push(['sub','Drücken: '+map[keys[1]][0]]);}
-   let y=top?ey-10:ey+8-(lines.length-1)*11;
-   s+='<g class="call" data-k="'+keys.join(' ')+'"><path class="halo" d="M'+path.map(p=>p.join(' ')).join('L')+'"/><path class="wire" d="M'+path.map(p=>p.join(' ')).join('L')+'"/><circle class="dot" cx="'+path[0][0]+'" cy="'+path[0][1]+'" r="3.500"/>'+
-    lines.map(([c,t],i)=>'<text class="'+c+'" x="'+x+'" y="'+(y+i*22)+'" text-anchor="'+anchor+'">'+t+'</text>').join('')+'</g>';
+  for(const [k,x,y] of [['△',0,-g],['○',g,0],['✕',0,g],['□',-g,0]])
+   s+=part(k,ring(fx+x,fy+y,15)+(X?'<text class="letter" x="'+(fx+x)+'" y="'+(fy+y+6.5)+'" text-anchor="middle">'+LETTER[k]+'</text>':'<g transform="translate('+(fx+x)+' '+(fy+y)+')">'+path(SIGN[k])+'</g>'));
+  s='<g class="lines">'+s+'</g>';
+  for(const [k,way] of Object.entries(G.call)){
+   if(!map[k])continue;
+   const [ex,y]=way.at(-1),left=ex<500,[main,more]=map[k],x=left?230:770,anchor=left?'end':'start';
+   s+='<g class="call" data-k="'+k+'"><path class="wire" d="M'+way.map(p=>p.join(' ')).join('L')+'"/>'+
+    Glyph.draw(k,X).replace('<svg','<svg x="'+(left?240:724)+'" y="'+(y-14)+'" width="36" height="28"')+
+    '<text class="say" x="'+x+'" y="'+(y+(more?0:7))+'" text-anchor="'+anchor+'">'+main+'</text>'+(more?'<text class="sub" x="'+x+'" y="'+(y+17)+'" text-anchor="'+anchor+'">'+more+'</text>':'')+'</g>';
   }
   const upright=innerWidth<=700&&innerHeight>innerWidth;
-  return '<svg viewBox="'+(upright?'270 60 460 390':'0 4 1000 446')+'" role="img" aria-label="'+(X?'Xbox':'PS5')+'-Controller">'+s+'</svg>';
+  return '<svg viewBox="'+(upright?'290 76 420 326':'0 6 1000 420')+'" role="img" aria-label="'+(X?'Xbox':'PS5')+'-Controller">'+s+'</svg>';
  }
  function draw(){
   const phone=typeof isPhone==='function'&&isPhone(),pads=kind==='ps'||kind==='xbox',X=kind==='xbox',map=ride?RIDE:FOOT;
@@ -16315,7 +16300,7 @@ const Loot=(()=>{
   car:{metal:4,tape:2,tech:3,chem:2,n:[3,5]},kitchen:{metal:1,tape:2,tech:1,chem:4,n:[2,4]},
   cloth:{metal:1,tape:5,tech:1,chem:0,n:[2,4]},shelf:{metal:2,tape:2,tech:3,chem:2,n:[2,4]},
   bath:{metal:0,tape:2,tech:0,chem:5,n:[2,3]},bin:{metal:4,tape:2,tech:1,chem:1,n:[1,3]},crate:{metal:4,tape:3,tech:2,chem:2,n:[3,5]}};
- const L={MATS,PLANS,spots:[],search:null,sounds:[],init,reset,here,begin,step,has,build,touch,ring,noise,label,alarmed,armed,draw,show:()=>Bag.show(),close:()=>Bag.close(),key:e=>typeof Bag!=='undefined'&&Bag.key(e),get open(){return typeof Bag!=='undefined'&&Bag.open;}};
+ const L={MATS,PLANS,spots:[],search:null,sounds:[],init,reset,here,begin,step,has,build,touch,ring,noise,label,alarmed,armed,full,draw,show:()=>Bag.show(),close:()=>Bag.close(),key:e=>typeof Bag!=='undefined'&&Bag.key(e),get open(){return typeof Bag!=='undefined'&&Bag.open;}};
  let c0=null,cells=new Map(),done=new Set(),lamps=null,led=null,beat=0;
  const cell=(x,z)=>(floor(x/10)+400)*1000+floor(z/10)+400;
  const inHorde=()=>typeof Swarm!=='undefined'&&Swarm.on;
@@ -16328,6 +16313,8 @@ const Loot=(()=>{
  }
  // About every thirteenth wreck still has a battery and an alarm.
  function armed(s){const n=+s.id.slice(1);return (n*7919+13)%13===0&&!s.blown;}
+ // Most wrecks were emptied long ago: about a third still holds something.
+ function full(s){return armed(s)||(Math.imul(+s.id.slice(1)+7,2654435761)>>>0)%100<30;}
  const sane=n=>Number.isFinite(n)&&n>0?Math.min(999,floor(n)):0;
  function reset(){
   L.search=null;L.sounds.length=0;
@@ -16356,7 +16343,7 @@ const Loot=(()=>{
    const g=dist(s,player)-.2;if(g<min(gap,.95)){gap=g;best={id:s.id,x:s.x,z:s.z,kind:'crate',name:'Beutel',sack:s};}
   }
   if(!room&&typeof Parked!=='undefined'&&(county.up==null||Climb.above()<2))for(const s of Parked.near(player.x,player.z,9)){
-   if(s.blown||done.has(s.id)||hypot(s.vx,s.vz)>.3)continue;
+   if(s.blown||!full(s)||done.has(s.id)||hypot(s.vx,s.vz)>.3)continue;
    const g=bodyGap(s);if(g<min(gap,.9)){gap=g;best={id:s.id,x:s.x,z:s.z,kind:'car',name:s.spec.hl>3.6?'Laderaum':'Auto',car:s};}
   }
   return best;
@@ -17817,7 +17804,7 @@ function reload(){
  sound.play('reload',0,.7);pad.rumble?.(.12,40);
  return true;
 }
-// Change weapons: 1, 2, 5, X, R1 or a tap on the gun. Every gun keeps its
+// Change weapons: 1, 2, 5, X, L1 or a tap on the gun. Every gun keeps its
 // rounds; a reload in progress is dropped.
 function swap(name={rifle:'shotgun',shotgun:'axe',axe:'rifle'}[player.weapon]){
  if(!player||driving||!WEAPONS[name]||name===player.weapon||!['play','ready'].includes(mode))return false;
@@ -18550,10 +18537,31 @@ function clamber(e,dt){
   e.over=null;e.lift=0;e.stuck=0;e.wayT=0;e.jam=0;e.best=undefined;e.pose=0;
  }
 }
+// Nobody in sight: it wanders about without aim, stops, looks around and
+// shuffles on, never far from where it started and never through a wall.
+function roam(e,dt){
+ if(e.roam){
+  if((e.roam.t-=dt)>0&&hypot(e.roam.x-e.x,e.roam.z-e.z)>.5)return e.roam;
+  e.roam=null;e.rest=random()<.3?0:range(.5,4.5);
+ }
+ e.rest??=range(0,3);e.home??={x:e.x,z:e.z};
+ if((e.rest-=dt)>0){
+  e.walk=0;if(e.look==null||random()<dt*.5)e.look=e.yaw+range(-1.3,1.3);
+  e.yaw+=wrap(e.look-e.yaw)*min(1,dt*1.4);return null;
+ }
+ e.look=null;const room=county.roomAt(e.x,e.z)||null;
+ for(let k=0;k<4;k++){
+  // Mostly onwards, now and then back; home pulls once it has strayed.
+  const far=hypot(e.x-e.home.x,e.z-e.home.z)>18,a=far?Math.atan2(e.home.x-e.x,e.home.z-e.z)+range(-.8,.8):e.yaw+range(-1.9,1.9),r=range(2.5,room?6:12),t={x:e.x+sin(a)*r,z:e.z+cos(a)*r,t:r/(e.speed*.58)+2};
+  if(county.valid(t.x,t.z)&&land(t.x,t.z)&&(county.roomAt(t.x,t.z)||null)===room&&county.clearPath(e,t))return e.roam=t;
+ }
+ e.walk=0;e.rest=range(.4,1.5);e.yaw+=range(-.6,.6);return null;
+}
 function stride(e,dt,p,d){
  if(e.over){clamber(e,dt);return;}
  let goal=null;
  if(e.alert){
+  e.roam=e.home=null;
   if(d<=1.06){e.walk=0;return;}
   goal=p;
   const house=county.openHouse,n=e.noise;
@@ -18578,6 +18586,7 @@ function stride(e,dt,p,d){
    else goal={x:house.x,z:house.z+house.sign*3.51};
   }
  }else if(e.horde&&e.slot)goal=Horde.slot(e);
+ else if(!(goal=roam(e,dt)))return;
  if(!goal){e.walk=0;return;}
  let gx=goal.x-e.x,gz=goal.z-e.z;
  const gl=hypot(gx,gz);
@@ -18589,7 +18598,7 @@ function stride(e,dt,p,d){
  gx+=push.x*1.4;gz+=push.z*1.4;
  e.yaw+=wrap(Math.atan2(gx,gz)-e.yaw)*min(1,dt*10);
  // Stragglers hurry to their place in the horde.
- const hurry=!e.alert&&e.horde&&gl>4?1.35:1;
+ const hurry=e.alert?1:e.horde?gl>4?1.35:1:.58;
  // A limp and a lurch show in the pace and the line as well.
  const g=e.gait,x=e.x,z=e.z,step=e.speed*hurry*dt*(g?1+g.surge*sin(e.phase*(g.limp?1:2)):1);
  if(g?.weave&&gl>2.5)e.yaw+=g.weave*sin(clock*1.3+g.o)*dt;
@@ -18599,6 +18608,7 @@ function stride(e,dt,p,d){
  // and swaps it only after being stuck a while (a corner), so a crowd splits
  // around a house instead of piling up against its back wall.
  if(hypot(e.x-x,e.z-z)<step*.22){
+  if(goal===e.roam)e.roam=null; // something in the way: somewhere else then
   if(!e.crawl&&e.alert&&goal===p&&d<21&&d>1.8&&(!driving||d>5)&&played>=(e.probeAt||0)){
    e.probeAt=played+.7;
    const a=Math.atan2(p.x-e.x,p.z-e.z);
@@ -18628,7 +18638,7 @@ function stride(e,dt,p,d){
  e.walk=hypot(e.x-x,e.z-z);
  if(g&&!e.crawl){g.progress=((g.progress??e.phase/TAU)+e.walk/g.stride)%1;}
  e.phase+=e.walk*5.8*(g?g.rate:1);
- if(e.phase>TAU){e.phase-=TAU;if(d<40&&!e.crawl&&!county.roomAt(e.x,e.z))v.snow.stamp(e.x,e.z,e.yaw);}
+ if(e.phase>TAU){e.phase-=TAU;if(d<(v.low&&!e.alert?22:40)&&!e.crawl&&!county.roomAt(e.x,e.z))v.snow.stamp(e.x,e.z,e.yaw);}
 }
 // Per tick: spawning, senses and movement staggered by distance (near every
 // tick, mid at 30 Hz, far at 12 Hz), contact with the vehicle and bites every tick.
@@ -18664,7 +18674,11 @@ function hostiles(dt){
   const d=dist(e,p),K=Horde.TYPES[e.kind]||Horde.TYPES.shambler;
   if(flash>0&&d<(hush()?6.5:29))wake(e);
   // A noise nearby (car alarm, screamer) draws it away from the player.
-  if(typeof Loot!=='undefined'){const n=Loot.noise(e,d);if(n&&n!==e.noise)InfectedActs.hear(e,n);if(n&&!e.alert&&!e.horde)e.alert=e.drawn=true;else if(!n&&e.drawn){e.drawn=false;if(d>heard*1.7)e.alert=false;}e.noise=n;}
+  // Noise draws it, but whoever sees the player hunts the player: checked with
+  // every thought and kept for a few seconds after it lost sight.
+  if(typeof Loot!=='undefined'){
+   if(Loot.sounds.length&&e.think<=0&&d<(!driving&&player.crouch&&player.low>.5?6:22*veil)&&(d<6||sin(e.yaw)*(p.x-e.x)+cos(e.yaw)*(p.z-e.z)>-.25*d)&&county.clearPath(e,p))e.eye=played+4;
+   const n=e.eye>played?null:Loot.noise(e,d);if(n&&n!==e.noise)InfectedActs.hear(e,n);if(n&&!e.alert&&!e.horde)e.alert=e.drawn=true;else if(!n&&e.drawn){e.drawn=false;if(d>heard*1.7&&!(e.eye>played))e.alert=false;}e.noise=n;}
   const hides=!driving&&player.crouch&&player.low>.5&&flash<=0;
   if(e.think<=0){
    e.think=d<20?.15:d<45?.4:.8;
@@ -18920,6 +18934,29 @@ function bind(){
  });
  window.addEventListener('pagehide',save);
 }
+// What E would do now, in one word, and the spot in the world where it hangs:
+// small, at the thing itself and only from close by. null: nothing to do.
+const hintAt=new T.Vector3();
+function hint(){
+ const label=caseLabel();if(!label||typeof Toss!=='undefined'&&Toss.aiming||mode!=='play'&&mode!=='ready')return null;
+ const y=driving?0:county.standY(player.x,player.z),at=(text,x,z,up)=>({text,x,y:y+up,z});
+ // Over the near half of a vehicle, just above its roof.
+ const over=(s,S,text)=>({text,x:mix(player.x,s.x,.6),y:ground(s.x,s.z)+S.h+.35,z:mix(player.z,s.z,.6)});
+ if(driving)return abs(car.speed)>1?null:{text:label,x:car.x,y:ground(car.x,car.z)+spec(car).h+.5,z:car.z};
+ if(player.tower)return at('Runter',player.x,player.z,2.5);
+ if(county.up==null&&tower())return at('Besteigen',player.x,player.z,2.5);
+ const l=Climb.ladder();if(l)return at(/hinauf/.test(label)?'Hinauf':'Runter',player.x,player.z,2.5);
+ const door=county.up==null&&county.doorAt(player.x,player.z);
+ if(door)return at(indoors()?'Verlassen':'Betreten',door.x,door.z,2.5);
+ const o=typeof Loot!=='undefined'&&Loot.here();
+ if(o&&label===Loot.label(o))return o.car?over(o.car,o.car.spec,'Durchsuchen'):at(o.sack?'Aufheben':'Durchsuchen',o.x,o.z,o.sack?.7:1.35);
+ const s=county.up!=null&&Climb.above()>2.6?null:reachable();
+ if(s){
+  const u=sin(s.yaw),w=cos(s.yaw),x=player.x-s.x,z=player.z-s.z,S=spec(s);
+  return hypot(max(0,abs(x*u+z*w)-S.hl),max(0,abs(x*w-z*u)-S.hw))<1.5?over(s,S,'Einsteigen'):null;
+ }
+ return at({Hinunterspringen:'Runter',Drüberklettern:'Klettern'}[label]||label,player.x+sin(player.yaw)*.5,player.z+cos(player.yaw)*.5,2.35);
+}
 function hud(force=false){
  if(typeof TouchLayout!=='undefined')TouchLayout.tick(driving,player.rest,DODGE_COOL);
  // Tolerant of missing elements, so older and newer HUD markup both work.
@@ -18936,9 +18973,14 @@ function hud(force=false){
  if($('toast'))$('toast').style.opacity=notice>0?'1':'0';
  // Key hints: with a controller always, otherwise for the first seconds (Settings 'keys').
  if($('help')){const k=document.body?.dataset?.keys;$('help').style.opacity=k==='2'||k!=='1'&&(pad.active||played<9)?'1':'0';}
- const label=caseLabel();$('enter').hidden=!label||driving&&abs(car.speed)>2.6;
- if($('enter').dataset)$('enter').dataset.climb=!driving&&label&&label===Climb.prompt()?'1':'';
- const prompt=$('enter').querySelector('span');if(prompt.textContent!==label)prompt.textContent=label;
+ const h=hint(),act=$('enter'),line=act.querySelector('span');act.hidden=!h;
+ if(h){
+  if(line.textContent!==h.text)line.textContent=h.text;
+  if(v.camera){
+   hintAt.set(h.x,h.y,h.z).project(v.camera);
+   act.style.setProperty('--x',clamp((hintAt.x+1)*innerWidth/2,70,innerWidth-70).toFixed(1)+'px');act.style.setProperty('--y',clamp((1-hintAt.y)*innerHeight/2,50,innerHeight-50).toFixed(1)+'px');
+  }
+ }
  txt('region',((player.tower?'AUF DEM TURM':county.roomAt(p.x,p.z)?.name||(county.roomAt(p.x,p.z)?'IM HAUS':innerWidth<600?'':'MAINE · USA'))+' · TAG '+(dayCount()+1)+' · '+clockText()+(climate()?' · '+Climate.label:'')).replace(/^ · /,''));
  if(climate()){sound.setWind?.(Climate.now.gale);if(Climate.state!==sky){sky=Climate.state;if(notice<=0)say(Climate.note(),2.8);}}
  if($('glass'))$('glass').style.boxShadow=hit>0?'inset 0 0 90px rgba(255,32,12,'+hit*1.6+')':'none';

@@ -274,3 +274,17 @@ Der Startbildschirm bietet das Spiel und den Horde-Modus. Der Horde-Modus läuft
 **Schneespuren.** Das Fenster der Spurenkarte rückt in Schritten von 8 m nach. Die Shader blendeten an seinem Rand aus, also sprang die Kante beim Weiterrücken um 8 m und sichtbare Spuren verschwanden in einem Bild. Jetzt zählt der Abstand zum Spieler, und das Fenster ist größer: 96 m, am Handy 64 m (`new Snowpack(12|8)`, Uniform `packSpan`). `cell` gibt nur noch die am längsten nicht gesehene Kachel auf. Das Zuschneien selbst (`drift`) ist unverändert.
 
 **Steuerungsseite** (controls.js). Gezeichneter PS5- oder Xbox-Controller, Linien zu jeder Funktion, zu Fuß und im Auto, dazu Tastatur und Touch. Neue Tastenbelegung: `FOOT`, `RIDE` und `KEYS` dort anpassen. Mit Controller in der Hand leuchtet der gedrückte Knopf auf. Ersetzt die Liste im Pausemenü. Der Punkt „Karte“ im Pausemenü ist entfernt, M, ↑ und die Minikarte öffnen sie weiter.
+
+## Version 31: Dezente Hinweise, umherwandernde Zombies, Controller als Umriss
+
+**Hinweise** (`hint()` in play.js). Eine kleine weiße Taste und ein Wort, an den Gegenstand projiziert (`--x`, `--y` an `#enter`). Bei Fahrzeugen erst unter 1,5 m Abstand zur Karosserie, E wirkt wie bisher auch etwas weiter. Auf dem Handy bleibt die verschiebbare Taste, nur schlanker.
+
+**Durchsuchbare Autos.** `Loot.full`: jedes Auto mit Alarmanlage und etwa 30 Prozent der übrigen, fest je Auto.
+
+**Alarm.** Lärm zieht an, aber wer den Spieler sieht (bei jedem Nachdenken geprüft: 22 m, geduckt 6 m, Blickrichtung, freie Sicht), verfolgt ihn und behält ihn vier Sekunden im Auge (`e.eye`).
+
+**Umherwandern** (`roam` in play.js). Ohne Ziel suchen Zombies nach Pausen einen freien Punkt in der Nähe, mit gut halbem Tempo und höchstens rund 18 m von ihrem Ausgangspunkt weg. Marschierende Horden und der Horde-Modus sind nicht betroffen.
+
+**Werfen.** Weiße Punkte und ein dünner Kreis wie um die Figur; der Laser ruht beim Zielen.
+
+**Steuerungsseite.** Controller nur aus Linien, je Knopf eine Zeile mit Symbol. L1 wechselt die Waffe und öffnet gehalten das Waffenrad, R1 schaltet die Taschenlampe.

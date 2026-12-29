@@ -31,7 +31,7 @@ const Loot=(()=>{
   car:{metal:4,tape:2,tech:3,chem:2,n:[3,5]},kitchen:{metal:1,tape:2,tech:1,chem:4,n:[2,4]},
   cloth:{metal:1,tape:5,tech:1,chem:0,n:[2,4]},shelf:{metal:2,tape:2,tech:3,chem:2,n:[2,4]},
   bath:{metal:0,tape:2,tech:0,chem:5,n:[2,3]},bin:{metal:4,tape:2,tech:1,chem:1,n:[1,3]},crate:{metal:4,tape:3,tech:2,chem:2,n:[3,5]}};
- const L={MATS,PLANS,spots:[],search:null,sounds:[],init,reset,here,begin,step,has,build,touch,ring,noise,label,alarmed,armed,draw,show:()=>Bag.show(),close:()=>Bag.close(),key:e=>typeof Bag!=='undefined'&&Bag.key(e),get open(){return typeof Bag!=='undefined'&&Bag.open;}};
+ const L={MATS,PLANS,spots:[],search:null,sounds:[],init,reset,here,begin,step,has,build,touch,ring,noise,label,alarmed,armed,full,draw,show:()=>Bag.show(),close:()=>Bag.close(),key:e=>typeof Bag!=='undefined'&&Bag.key(e),get open(){return typeof Bag!=='undefined'&&Bag.open;}};
  let c0=null,cells=new Map(),done=new Set(),lamps=null,led=null,beat=0;
  const cell=(x,z)=>(floor(x/10)+400)*1000+floor(z/10)+400;
  const inHorde=()=>typeof Swarm!=='undefined'&&Swarm.on;
@@ -44,6 +44,8 @@ const Loot=(()=>{
  }
  // About every thirteenth wreck still has a battery and an alarm.
  function armed(s){const n=+s.id.slice(1);return (n*7919+13)%13===0&&!s.blown;}
+ // Most wrecks were emptied long ago: about a third still holds something.
+ function full(s){return armed(s)||(Math.imul(+s.id.slice(1)+7,2654435761)>>>0)%100<30;}
  const sane=n=>Number.isFinite(n)&&n>0?Math.min(999,floor(n)):0;
  function reset(){
   L.search=null;L.sounds.length=0;
@@ -72,7 +74,7 @@ const Loot=(()=>{
    const g=dist(s,player)-.2;if(g<min(gap,.95)){gap=g;best={id:s.id,x:s.x,z:s.z,kind:'crate',name:'Beutel',sack:s};}
   }
   if(!room&&typeof Parked!=='undefined'&&(county.up==null||Climb.above()<2))for(const s of Parked.near(player.x,player.z,9)){
-   if(s.blown||done.has(s.id)||hypot(s.vx,s.vz)>.3)continue;
+   if(s.blown||!full(s)||done.has(s.id)||hypot(s.vx,s.vz)>.3)continue;
    const g=bodyGap(s);if(g<min(gap,.9)){gap=g;best={id:s.id,x:s.x,z:s.z,kind:'car',name:s.spec.hl>3.6?'Laderaum':'Auto',car:s};}
   }
   return best;

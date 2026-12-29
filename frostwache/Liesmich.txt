@@ -21,7 +21,7 @@ Die erste Haustür
 
 Vom Startpunkt aus liegt rechts oben auf der anderen Straßenseite ein
 Haus mit einer roten Tür. Geh um den Pickup herum zur Treppe. Drücke
-E oder die Kreuz-Taste am Controller, sobald „Haus betreten“ erscheint.
+E oder die Kreuz-Taste am Controller, sobald an der Tür „Betreten“ erscheint.
 Du kannst auch direkt durch die Tür laufen. Im Haus hebt sich das Dach
 und die Kamera fährt näher heran. Die goldenen Rauten zeigen Vorräte an.
 Alle 65 Wohnhäuser haben ein begehbares Erdgeschoss. Scheunen bleiben zu.
@@ -139,8 +139,8 @@ Linker Stick            Je weiter geneigt, desto schneller gehst du.
 Rechter Stick           Zielen und Taschenlampe ausrichten
 L2 halten               Blickrichtung beim Laufen beibehalten
 R2                      Feuern
-R1                      Waffe wechseln, halten: Waffenrad (rechter Stick wählt)
-L1                      Taschenlampe
+L1                      Waffe wechseln, halten: Waffenrad (rechter Stick wählt)
+R1                      Taschenlampe
 Kreuz                   Haustür oder Pickup benutzen, im Menü bestätigen
 Kreis                   Ausweichen, im Menü zurück
 Dreieck                 Springen
@@ -175,8 +175,9 @@ und links.
 
 Durchsuchen und Bauen
 
-Mit E durchsuchst du liegen gebliebene Autos, Schränke, Betten, Regale,
-Kisten und Mülltonnen. Du findest immer etwas: Schrott, Klebeband,
+Mit E durchsuchst du Schränke, Betten, Regale, Kisten, Mülltonnen und etwa
+jedes dritte liegen gebliebene Auto. Stehst du davor, zeigt eine kleine weiße
+Taste „Durchsuchen“. Du findest immer etwas: Schrott, Klebeband,
 Elektronik oder Chemikalien. Im Inventar (I) baust du daraus Schalldämpfer,
 große Magazine, Schnelllader, Drachenatem für die Schrotflinte, eine
 geschliffene Axt, eine Schutzweste, einen Rammbügel und mehr Platz. Was
@@ -191,7 +192,7 @@ Rucksack (zweimal baubar) bringt je vier Fächer mehr.
 
 Einige Autos haben eine Alarmanlage. Aus der Nähe siehst du ein rotes
 Lämpchen blinken. Durchsuchst, rammst oder beschießt du so ein Auto, hupt
-es und lockt alle Infizierten im Umkreis an. Dafür liegt darin doppelt so
+es und lockt alle Infizierten im Umkreis an. Wer dich sieht, jagt aber dich. Dafür liegt darin doppelt so
 viel.
 
 Springen
