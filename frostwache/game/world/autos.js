@@ -146,7 +146,7 @@ var Autos=(()=>{
  // A single object outside the lot (bins that tumble, guns).
  const solos=new Map();
  // Dark covers would drown in a dim room.
- const LIFT={leather:1.8,couch:2.1,palm:1.4,twigs:1.6,checkout:1.4};
+ const LIFT={leather:2.4,couch:2.9,palm:1.4,twigs:1.6,checkout:1.4};
  function stuff(name,outside=false){
   if(!solos.has(name)){
    const m=new T.MeshStandardMaterial({map:texture(name),roughness:.75,metalness:.1,side:T.DoubleSide});m.color.setScalar(LIFT[name]||1);solos.set(name,m);

@@ -345,3 +345,15 @@ Tests: `tests/combat_browser.py`, `tests/trove_browser.py`.
 - **Betrachter** (`inspect`, `#bagLook`): Das Ausgewählte dreht sich rechts in 3D. Darunter stehen Name, Beschreibung, bei Waffen Schaden, Tempo, Reichweite und Lautstärke (`STATS`), bei Umbauten die Kosten. „Bauen“ ist immer sichtbar.
 - **Fund** (`trove.js`): dieselben Kacheln in einer Tafel über dem Auto oder Schrank. Funde erscheinen nacheinander und fliegen beim Nehmen zur Figur (`fly`).
 - `prefers-reduced-motion` schaltet Flocken, Drehung und Flug ab.
+
+## Version 37: Räume mit echten Oberflächen
+
+Alle 65 Häuser und die Mall haben neue Einrichtung. Drei Bausteine teilen sich die Arbeit:
+
+- **Oberflächen** (`game/assets/textures/rooms.webp`): zwölf Materialien (Holz, Leinen, Samt, Leder, Teppich, Putz, Terrazzo, Metall, Stein, Beton …) aus CC0-Quellen, als Helligkeit, Normale und Rauheit. `Room.finish(material)` in room.js legt sie räumlich auf jede Fläche. Welche Fläche was ist, steht je Eckpunkt im Attribut `surf`. In interiors.js wählt es `use('wood',achse)`, in `Props.Yard` (nur bei `fine`) `y.use(...)`.
+- **Gegenstände** (`room-data.js`, erzeugt mit art/room: `fetch.py`, `kit.py bake`, `kit.py pack`): Modelle von Poly Haven, vereinfacht und auf zwei gemeinsame Bildtafeln gebacken. `Room.set(liste)` verschmilzt alles einer Zelle zu je einem Mesh pro Tafel. Glasteile fallen beim Backen weg.
+- **Spuren und Licht**: `Room.stains` (Blut, Schleifspuren, Papier, Scherben, Laub), `Room.screens` (Rauschen, Testbild, Meldung, Filmstart), `Room.flicker` (Leuchtschilder), dazu Staub im Raum über `Room.frame`.
+
+Die Möbel eines Hauses entstehen erst beim ersten Betreten (`Room.furnish`), nur die letzten drei Häuser bleiben im Speicher. Die Mall setzt nach dem Einrichten den Zufallszustand fest, damit der Parkplatz davor bleibt, wie er war. Der Christbaum ist die Tanne aus flora.js ohne ihre Schneepolster.
+
+Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber in geöffneten Häusern.

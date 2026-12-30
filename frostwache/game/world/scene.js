@@ -298,6 +298,8 @@ class Vista{
    if(root===this.county.batch[4])continue;
    root.traverse(m=>{if(m.isMesh)materials.add(m.material)});
   }
+  // The dark glass of the lamps by day needs the cut as well, or it hangs in the room.
+  materials.add(this.glassOff??=new T.MeshStandardMaterial({color:0x8a8a84,roughness:.35}));
   for(const mat of materials){
    const compile=mat.onBeforeCompile;
    mat.onBeforeCompile=function(shader,renderer){
@@ -429,7 +431,7 @@ class Vista{
   else this.cutaway.w=0;
   this.fill.position.set(x,y+2.4,z+.62);this.fill.intensity=(driving?.12:room?.96:.59)*Math.max(Daycycle.exposure,.35);
   this.localLights.update(x,z,this.hero,!!this.lampOn,dt,driving,this.frames);
-  Materials.frame(dt,time,this,x,z);
+  Materials.frame(dt,time,this,x,z);if(typeof Room!=='undefined')Room.frame(dt,time,this,x,z);
   // Warning lights of the staged scenes: phase 0 and .5 alternate, 2 stays on.
   for(const [m,p] of this.county.blinkers||[])m.visible=p>1||(time*1.7+p)%1<.5;
   // The winter deepens: fresh snow follows from the time played alone.

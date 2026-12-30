@@ -44,13 +44,16 @@ var Props=(() => {
  class Buf{
   constructor(){this.p=new Float32Array(768);this.n=new Float32Array(768);this.c=new Float32Array(768);this.n3=0;}
   reserve(k){
+   if(this.f&&(this.n3+k)/3*4>this.f.length){const a=new Uint8Array(Math.max(this.f.length*2,(this.n3+k)/3*4));a.set(this.f);this.f=a;}
    if(this.n3+k<=this.p.length)return;
    const size=Math.max(this.p.length*2,this.n3+k);
    for(const key of ['p','n','c']){const a=new Float32Array(size);a.set(this[key].subarray(0,this.n3));this[key]=a;}
   }
  }
  class Yard{
-  constructor(cell=24){this.cell=cell;this.chunks=new Map();this.root=new T.Matrix4();this.tris=0;}
+  constructor(cell=24){this.cell=cell;this.chunks=new Map();this.root=new T.Matrix4();this.tris=0;this.fine=false;this.fin=0;this.grain=-1;this.dim=null;}
+  // Indoors (`fine`): surfaces of room.js and softened edges. use('wood',0): grain along x.
+  use(name='plain',grain=-1){this.fin=typeof Room!=='undefined'?Room.KIND[name]:0;this.grain=grain;return this;}
   // Place the local frame of the next object: +Z forward, yaw like Object3D.rotation.y.
   at(x,y,z,yaw=0){
    this.root.makeRotationY(yaw).setPosition(x,y,z);
@@ -64,7 +67,12 @@ var Props=(() => {
    NM.getNormalMatrix(M);
    C.setHex(col).multiplyScalar(shade);
    const p=t.p,n=t.n;
+   if(this.fine&&!b.f)b.f=new Uint8Array(1024);
    b.reserve(p.length);
+   if(this.fine&&!lit){
+    const [w,h,d]=this.dim||[1,1,1],g=this.grain>=0?this.grain:w>h&&w>d?0:h>d?1:2,k=this.tris*37%251,l=this.tris*91%241;
+    for(let i=b.n3/3*4,e=(b.n3+p.length)/3*4;i<e;i+=4){b.f[i]=this.fin;b.f[i+1]=g;b.f[i+2]=k;b.f[i+3]=l;}
+   }
    const e=M.elements,q=NM.elements,P=b.p,Nn=b.n,Cc=b.c;
    for(let i=0;i<p.length;i+=3){
     const x=p[i],y=p[i+1],z=p[i+2],o=b.n3;
@@ -87,7 +95,16 @@ var Props=(() => {
    this.emit(t,col,lit,shade);
    return this;
   }
-  box(x,y,z,w,h,d,col,o){return this.piece(boxT(),x,y,z,w,h,d,col,o)}
+  box(x,y,z,w,h,d,col,o){
+   this.dim=[w,h,d];
+   if(this.fine&&typeof Room!=='undefined'&&!o?.lit&&!o?.plain&&Math.min(w,h,d)>.045&&Math.max(w,h,d)>.3&&Math.max(w,h,d)<8)return this.geo(Room.chamfer(w,h,d,Math.min(w,h,d)>.3?.025:.014),x,y,z,1,1,1,col,o);
+   return this.piece(boxT(),x,y,z,w,h,d,col,o);
+  }
+  // Any geometry, scaled (cushions, lathe work of room.js).
+  geo(g,x,y,z,sx,sy,sz,col,o){
+   let t=g.userData.flat;if(!t){const q=g.index?g.toNonIndexed():g;t=g.userData.flat={p:q.attributes.position.array,n:q.attributes.normal.array};}
+   return this.piece(t,x,y,z,sx,sy,sz,col,o);
+  }
   // Upright cylinder or cone with its base at y.
   cyl(x,y,z,r0,r1,h,col,n=8,o){return this.piece(cylT(n,r1/r0),x,y+h/2,z,r0,h,r0,col,o)}
   ball(x,y,z,rx,ry,rz,col,o){return this.piece(ballT(),x,y,z,rx,ry,rz,col,o)}
@@ -112,6 +129,7 @@ var Props=(() => {
     g.setAttribute('position',new T.BufferAttribute(b.p.slice(0,b.n3),3));
     g.setAttribute('normal',new T.BufferAttribute(b.n.slice(0,b.n3),3));
     g.setAttribute('color',new T.BufferAttribute(b.c.slice(0,b.n3),3));
+    if(this.fine&&mat!==litMat)g.setAttribute('surf',new T.BufferAttribute((b.f||new Uint8Array(b.n3/3*4)).slice(0,b.n3/3*4),4));
     g.computeBoundingSphere();
     const m=new T.Mesh(g,mat);m.position.set(ch.cx,0,ch.cz);
     m.castShadow=mat!==litMat;m.receiveShadow=true;m.userData.props=true;

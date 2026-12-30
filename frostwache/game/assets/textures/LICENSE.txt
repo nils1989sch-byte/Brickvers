@@ -21,3 +21,10 @@ top of the vertex colours; the colours of the game remain the authored ones.
 fir.webp is composed by art/trees.py from the CC0 model "Fir Tree 01" by
 Poly Haven (https://polyhaven.com/a/fir_tree_01): needle sprigs arranged into
 two boughs, a snow pad and bark. It keeps its own colours.
+
+rooms.webp (floors, walls and furniture indoors) is made by art/room/surfaces_pack.py from
+CC0 materials of Poly Haven (https://polyhaven.com) and ambientCG (Wood051,
+Terrazzo005, Metal038, Marble012); the exact list is in art/room/surfaces.py.
+world/room-data.js (furniture and goods) is made by art/room/kit.py from CC0
+models of Poly Haven; the list of names is in art/room/items.py.
+marks.webp (blood, papers, broken glass, dirt) is drawn by art/room/marks.py.

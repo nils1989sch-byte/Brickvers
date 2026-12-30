@@ -73,4 +73,5 @@ Sprich mit dem Nutzer auf Deutsch. Aktueller Stand ist Pinebrook v12. Lies für 
 - **Steuerung:** Ändert sich eine Taste oder ein Controller-Knopf (input.js), auch controls.js anpassen (`FOOT`, `RIDE`, `KEYS`).
 - **Funken** (`Fx.emit('ember')`) sind bewusst winzig, wie bei einem Lagerfeuer (Wunsch des Nutzers).
 - **Hinweise:** `hint()` in play.js bestimmt Wort und Ort der kleinen Tastenhinweise (`#enter`), `caseLabel()` was E tut. Klein, weiß, ein Wort, direkt am Gegenstand und erst aus der Nähe (Wunsch des Nutzers). Test: tests/hints_browser.py.
+- **Räume (Version 37):** room.js (`Room`: Oberflächen, Gegenstände, Spuren, Bildschirme), room-data.js und rooms.webp entstehen aus art/room, nicht von Hand ändern. Alles mit `insideMat` braucht das Attribut `surf` (`Props.Yard` mit `fine`). Einrichtung der Mall: `P.mall` in places.js, danach wird `state` festgesetzt, damit der Parkplatz gleich bleibt.
 - **Rolle:** `dodge()`/`tumbled()` in play.js, Pose `somersault()` in actors.js. Test: tests/roll_browser.py.

@@ -616,7 +616,7 @@ class County{
   if(old&&old!==next){old.inside.visible=false;old.outside.visible=true;}
   this.openHouse=next;
   for(const p of this.perches)if(p===this.perch)p.top.visible=false;
-  if(next){next.inside.visible=true;next.outside.visible=false;}
+  if(next){if(next!==old&&typeof Room!=='undefined')Room.furnish(next.inside);next.inside.visible=true;next.outside.visible=false;}
  }
  clearPath(a,b){
   const n=Math.ceil(hypot(a.x-b.x,a.z-b.z)/.15);
