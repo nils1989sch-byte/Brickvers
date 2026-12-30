@@ -44,6 +44,11 @@ Schuss, die Reserve ist unbegrenzt. Rote Punkte zeigen Infizierte an,
 ein roter Bogen am Radar eine heranziehende Horde. Mit dem Schneepflug
 fährst du Schilder, Hydranten und Laternen einfach um.
 
+Munition in der Story
+
+Im Story-Modus beginnst du mit Axt und Pistole und 15 Schuss. Munition lassen
+Infizierte ab und zu fallen, einfach darüberlaufen.
+
 Granaten und Molotows
 
 In den grünen Munitionskisten neben vielen Vorratskisten liegen Granaten

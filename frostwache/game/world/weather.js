@@ -23,7 +23,6 @@ class SnowGPU{
     const up=vec3f(-.40824829,.81649658,-.40824829);
     const front=vec3f(.57735027);
     const basis=mat3x3f(right,up,front);
-    const extent=vec3f(66.,44.,29.);
   `;
   const integrate=device.createShaderModule({label:'Advect snow in the winter wind',code:common+`
     @group(0) @binding(1) var<storage,read_write> snow:array<Flake>;
@@ -38,7 +37,7 @@ class SnowGPU{
      let t=u.eye.w;
      let dt=u.centre.w;
      let seed=f32(i);
-     let centre=u.eye.xyz-front*19.5;
+     let centre=u.eye.xyz-front*19.5;let extent=vec3f(u.storm.yz,29.);
      var f=snow[i];
      let fresh=f.p.w==0.;
      if(fresh){
@@ -138,8 +137,8 @@ class SnowGPU{
   for(let i=0;i<3;i++)snow.lamps[i].toArray(block,40+i*4);
   block[52]=gpu.width;block[53]=gpu.height;
   block[54]=gpu.height/world.frameHeight;block[55]=snow.scale;
-  snow.uniforms.shelter.value.toArray(block,56);block[60]=Climate.now.gale;
-  const shown=Math.floor(this.n*Climate.now.flakes);
+  snow.uniforms.shelter.value.toArray(block,56);block[60]=Climate.now.gale;block[61]=snow.wide.x;block[62]=snow.wide.y;
+  const shown=Math.floor(this.n*Math.min(1,Climate.now.flakes*snow.thick));
   gpu.device.queue.writeBuffer(this.uniforms,0,block);
   const sim=commands.beginComputePass();sim.setPipeline(this.advance);sim.setBindGroup(0,this.simBind);sim.dispatchWorkgroups(this.n/64);sim.end();
   const paint=commands.beginRenderPass({colorAttachments:[{view:gpu.input.createView(),loadOp:'load',storeOp:'store'}]});
@@ -164,14 +163,15 @@ class SnowGL{
   g.setIndex([0,1,2,2,1,3]);
   this.fromWorld=new T.Matrix4();
   this.lamps=Array.from({length:3},()=>new T.Vector3());
-  const uniforms=this.uniforms={clock:{value:0},screen:{value:new T.Vector4()},fromWorld:{value:this.fromWorld},
+  this.wide=new T.Vector2(66,44);this.thick=1;
+  const uniforms=this.uniforms={wide:{value:this.wide},clock:{value:0},screen:{value:new T.Vector4()},fromWorld:{value:this.fromWorld},
    shelter:{value:new T.Vector4()},hand:{value:new T.Vector4()},storm:{value:new T.Vector2()},aim:{value:new T.Vector3()},
    lamps:{value:this.lamps},splitDepth:{value:5}};
   const mat=new T.ShaderMaterial({
    transparent:true,depthWrite:false,depthTest:true,toneMapped:false,uniforms,
    vertexShader:`
     attribute vec4 flake;
-    uniform vec4 screen,shelter,hand;
+    uniform vec4 screen,shelter,hand;uniform vec2 wide;
     uniform vec3 aim;
     uniform vec2 storm;
     uniform float clock,splitDepth;
@@ -201,7 +201,7 @@ class SnowGL{
      vec3 velocity=vec3(1.09+1.04*sin(gust)+.37*cos(turn)+.8*sin(sq),
                         -.68-flake.w*1.15+.17*face,
                         .19-.20*sin(gust)+.45*face)+storm.x*vec3(10.,-2.2-1.6*flake.w,-3.4);
-     vec3 extent=vec3(66.,44.,56.);
+     vec3 extent=vec3(wide,56.);
      vec3 view=(viewMatrix*vec4(drift,1.)).xyz;
      view=(fract(flake.xyz+view/extent)-.5)*extent-vec3(0.,0.,33.);
      float depth=-view.z;
@@ -268,7 +268,12 @@ class SnowGL{
   }
   while(i<this.lamps.length)this.lamps[i++].set(0,-100,0);
   this.scale=clamp(Math.pow(height/world.frameHeight/36,.72),.76,1.88);
-  this.geometry.instanceCount=Math.floor(this.count*(gpu?.74:1)*Climate.now.flakes);
+  // The volume must reach past the edges of the picture: wide screens, the view
+  // from the tower and the high beginning of the story need a larger one. Its
+  // size changes in steps, or the flakes would swim while the camera zooms.
+  const high=typeof Story!=='undefined'&&['drive','swerve','roll'].includes(Story.cut)?1.36:world.county.perch?1.5:1,ratio=width/height;
+  this.wide.set(Math.max(66,38.5*ratio),44).multiplyScalar(high);this.thick=this.wide.x*this.wide.y/2904;
+  this.geometry.instanceCount=Math.floor(this.count*(gpu?.74:1)*Math.min(1,Climate.now.flakes*this.thick));
   u.storm.value.set(Climate.now.gale,Climate.push[0]);
   const room=world.county.openHouse,hand=world.localLights.hand;
   if(room)u.shelter.value.set(room.x,room.floor,room.z,roomCode(room));

@@ -19,7 +19,9 @@ const Wheel=(()=>{
  ];
  const W={open:false,init,toggle,show,close,update,press,lift,point,pick:null,SLOTS};
  let v=null,box=null,mid=null,since=0;
- const rounds=n=>firearm()===n?player.mag:player.spare;
+ // In the story the pistol lies where the rifle is, and what he has not found is dim.
+ const real=s=>s.id==='rifle'&&typeof mainGun==='function'?mainGun():s.id;
+ const rounds=n=>{n=n==='rifle'&&typeof mainGun==='function'?mainGun():n;if(typeof owns==='function'&&!owns(n))return '';return (firearm()===n?player.mag:player.spare)+(player.ammo?' / '+(player.ammo[n]|0):'');};
  const spot=(a,r)=>[(Math.sin(a)*r).toFixed(1),(-Math.cos(a)*r).toFixed(1)];
  const IN=62,OUT=148;
  function init(vista){
@@ -44,12 +46,12 @@ const Wheel=(()=>{
  function choose(id){
   if(id===W.pick)return;W.pick=id;if(id&&W.open)sound.play?.('empty',0,.12);
   for(const el of box.querySelectorAll('[data-id]'))el.classList.toggle('on',el.dataset.id===id);
-  const s=SLOTS.find(q=>q.id===(id||player.weapon||'rifle'));mid.textContent=s.name;
+  const s=SLOTS.find(q=>q.id===(id||(player.weapon==='pistol'?'rifle':player.weapon)||'rifle'));mid.textContent=real(s)==='pistol'?'Pistole':s.name;
  }
  function show(){
   if(W.open||!box||driving||player.hp<=0||!['play','ready'].includes(mode)||!begin())return false;
   W.open=true;W.pick='';choose(null);cursor.held=false;
-  for(const el of box.querySelectorAll('span')){const s=SLOTS.find(q=>q.id===el.dataset.id);el.querySelector('b').textContent=s.info();el.classList.toggle('now',s.id===(player.weapon||'rifle')||s.id===player.toss);}
+  for(const el of box.querySelectorAll('span')){const s=SLOTS.find(q=>q.id===el.dataset.id);el.querySelector('b').textContent=s.info();if(s.id==='rifle'&&el.dataset.gun!==real(s)){el.dataset.gun=real(s);el.querySelector('svg').outerHTML=gunIcon(real(s));}el.classList.toggle('none',!!WEAPONS[real(s)]&&typeof owns==='function'&&!owns(real(s)));el.classList.toggle('now',real(s)===(player.weapon||'rifle')||s.id===player.toss);}
   box.hidden=false;update();sound.play?.('reload',0,.18);return true;
  }
  // take: use the field pointed at.

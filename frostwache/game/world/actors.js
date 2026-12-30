@@ -671,6 +671,7 @@
     }
     const lens=part(upper,'flashlight',({rod})=>rod(0xfff9da,[0,0,0],[0,0,.005],.015,.015,12),lamps);
     lens.position.set(-.145,-.02,.74);root.userData.flashlight=lens;
+    if(guns.rifle&&Autos.D.pistol){const m=Autos.solo('pistol');guns.pistol=group(upper);m.position.set(0,-.05,.07);guns.pistol.add(m);guns.pistol.visible=false;}
     let hold=null;
     if(guns.rifle&&Autos.D.axe){
       const m=Autos.solo('axe');guns.axe=group(upper);m.position.set(0,-.153,0);guns.axe.add(m);guns.axe.visible=false;hold=axeman(guns.axe,arms);
@@ -733,6 +734,17 @@
         castPoint.getWorldQuaternion(invJoint);obj.quaternion.copy(invJoint).invert();
         obj.rotateX(-.42*wind);
       }
+    }
+    // The pistol in both hands: straight ahead while aiming, low at the hip on the move.
+    let ready=0;const gripAt=new T.Vector3();
+    function sidearm(phase,speed,motion){
+      const g=guns.pistol;if(!g||!motion.pistol||motion.climb||!right.reach)return;
+      ready+=((motion.aiming||motion.firing||motion.reloadK?1:0)-ready)*(1-Math.exp(-(motion.dt||.016)*13));
+      const run=smooth(2.6,5.6,motion.pace||0)*(1-ready),low=(motion.low||0)*(1-ready),kick=motion.recoil||0;
+      g.position.set(-.075+.03*run,-.13-.13*(1-ready)-.05*run+.006*Math.sin((motion.time||0)*2.3)+.02*speed*Math.cos(2*phase)*(1-.6*ready),.5-.11*(1-ready)-.08*run-.05*kick);
+      g.rotation.set(.34*(1-ready)+.2*run+.1*low-.24*kick+(motion.reloadK?-.45*Math.sin(PI*motion.reloadK):0),.1*(1-ready),0);
+      reachWithWeight(right,gripAt.set(0,.005,-.02).applyQuaternion(g.quaternion).add(g.position),1);
+      reachWithWeight(arms[1],gripAt.set(.032,-.012,.012).applyQuaternion(g.quaternion).add(g.position),1);
     }
     const palm=new T.Vector3(),invJoint=new T.Quaternion(),q0=new T.Quaternion(),q1=new T.Quaternion();
     const stow=new T.Quaternion().setFromEuler(new T.Euler(-1.86,.52,-.65,'YXZ'));
@@ -826,13 +838,13 @@
       root.userData.silencer=can;
     }
     root.userData.weapon=name=>{
-      for(const k in guns)guns[k].visible=k===name||(name==='axe'&&k==='rifle');
-      if(name==='axe')lens.position.set(.115,-.12,.19);else lens.position.set(-.145,-.02,.74); // clipped to the chest strap
+      for(const k in guns)guns[k].visible=k===name||(name==='axe'&&k==='rifle'&&(typeof player==='undefined'||!player?.guns));
+      if(name==='pistol')lens.position.set(-.075,-.06,.62);else if(name==='axe')lens.position.set(.115,-.12,.19);else lens.position.set(-.145,-.02,.74); // clipped to the chest strap
     };
     root.userData.animate=(phase,speed,shoot=0,reload=0,motion={})=>{
       for(const a of arms){a.sleeve.quaternion.identity();a.fore.quaternion.identity();}
       move(phase,speed,shoot,reload,motion);
-      hold?.(phase,speed,motion);
+      hold?.(phase,speed,motion);sidearm(phase,speed,{...motion,recoil:shoot});
       supportHands(motion);kit(phase,speed,motion);
       if(motion.roll!=null)somersault(motion.roll);
     };

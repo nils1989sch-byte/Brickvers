@@ -55,6 +55,10 @@ MODELS={
  'molotov':dict(file='molotov',hl=.045,hw=.06,tris=900,wheels=0,paint=None,true=True,turn=False,size=256),
  'rifle':  dict(file='tactical_rifle',hl=.46,hw=.04,tris=2600,wheels=0,paint=None,true=True,size=512),
  'axe':    dict(file='fire_axe',hl=.45,hw=.05,tris=1800,wheels=0,paint=None,true=True,size=512),
+ # Side arm and ammunition of the story (ammo-data.js).
+ 'pistol': dict(file='9_mill',hl=.105,hw=.02,tris=1500,wheels=0,paint=None,true=True,size=512),
+ 'ammobox':dict(file='Ammunition_Box',hl=.11,hw=.065,tris=1400,wheels=0,paint=None,true=True,turn=False,size=384),
+ 'shells': dict(file='Shotgun_Box',hl=.06,hw=.1,tris=1400,wheels=0,paint=None,true=True,turn=False,size=384),
  'shotgun':dict(file='tactical_shotgun',hl=.5,hw=.03,tris=1800,wheels=0,paint=None,true=True,size=512),
  # Furniture, plants and shop fittings for homes and the mall (home-data.js); +z is the front.
  'leather':dict(file='Brown_Leather_Sofa',hl=0.449,hw=1.1,tris=2600,wheels=0,paint=None,true=True,turn=False,size=768),

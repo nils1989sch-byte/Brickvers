@@ -37,7 +37,7 @@ function transitionDoor(door){
   if(!county.valid(x,z,.34)||nearCar(x,z))continue;
   if(county.smooth)player.through={x:player.x-x,z:player.z-z,t:0};
   Object.assign(player,{x,z,yaw:(leave?door.sign:-door.sign)>0?0:Math.PI,inv:.65,run:0,dash:0,vx:0,vz:0});
-  cursor.active=false;clear();
+  cursor.active=false;clear(true);
   county.reveal(x,z,false);
   sound.play('door',0,.75);pad.rumble(.2,72);save();return;
  }

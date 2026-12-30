@@ -83,6 +83,8 @@ var Places=null; // what mall.js borrows from here
  function shade(g,x,y,z,w,h,d){
   const m=new T.Mesh(boxGeo,unseen);m.scale.set(w,h,d);m.position.set(x,y,z);m.castShadow=true;g.add(m);
  }
+ // What stands no higher than the chest can be shot over.
+ const SIGHT={Sofa:.85,Kasse:1.1,Theke:1.1,Tisch:.8,Liege:.8,Bett:.65,Kuscheltiere:1.1,Geschenke:1.1,Herd:.95};
  P.hall=function(o,outside,inside,solids,lamps,loot=[]){
   const y=ground(o.x,o.z);
   this.put(outside,o.x,o.z,0,y).userData.reach=o.hw+34;
@@ -90,7 +92,7 @@ var Places=null; // what mall.js borrows from here
   const h={sign:1,hall:true,floor:y+.06,outside,inside,...o,lamps:lamps.map(([a,b,c,tint])=>Object.assign(new T.Vector3(o.x+a,y+b,o.z+c),{tint}))};
   this.halls.push(h);
   for(const q of solids){
-   const [a,b,w,d,name,kind]=q,box=this.solid(o.x+a,o.z+b,w,d);if(q.tall)box.tall=2;if(q.rail)box.rail=true;
+   const [a,b,w,d,name,kind]=q,box=this.solid(o.x+a,o.z+b,w,d);if(q.tall)box.tall=2;if(q.rail)box.rail=true;else if(SIGHT[name])box.over=SIGHT[name];
    // Shelves, counters and crates can be searched; walls and pillars not.
    if(name)this.finds.push({x:o.x+a,z:o.z+b,w,d,home:h,name,kind});
    else if(name!==''&&min(w,d)>.19&&max(w,d)<2.6&&!(w===d&&w<.3)&&w*d>.1)this.finds.push({x:o.x+a,z:o.z+b,w,d,home:h,...o.open?{name:'Regal',kind:'shelf'}:{name:'Kiste',kind:'crate'}});
@@ -389,7 +391,7 @@ var Places=null; // what mall.js borrows from here
   this.stash(x-5.4,z+1);this.stash(x+5,z-4);
   const at=this.places.at;
   if(this.valid(x+9,z+3,1.6)){Props.shed(at(x+9,z+3,-.4),0x5e4a38);this.solid(x+9,z+3,1.6,1.4);}
-  if(this.valid(x-8,z+4,1.4)){Props.picnic(at(x-8,z+4,.3));this.solid(x-8,z+4,1,.9);}
+  if(this.valid(x-8,z+4,1.4)){Props.picnic(at(x-8,z+4,.3));this.solid(x-8,z+4,1,.9).over=.9;}
  };
 
  P.cemetery=function(at){
@@ -586,7 +588,7 @@ var Places=null; // what mall.js borrows from here
   Roads.walk(road,()=>rnd(110,190),(x,z,yaw)=>{
    const s=choose([-1,1])*18.5,a=x+cos(yaw)*s,b=z-sin(yaw)*s;
    if(roadDist(a,b)<4.9||!this.valid(a,b,.8))return;
-   fire(at(a,b),1.1);this.solid(a,b,.4,.4);this.lamps.push(new T.Vector3(a,.66,b));
+   fire(at(a,b),1.1);this.solid(a,b,.4,.4).over=.8;this.lamps.push(new T.Vector3(a,.66,b));
    for(const q of [-1,1]){const c=a+sin(yaw)*q*1.7,d=b+cos(yaw)*q*1.7;if(this.valid(c,d,.5)){const y=at(c,d,yaw+q);y.box(0,.4,0,.5,.07,.5,0x2f6d8a);y.box(0,.7,-.22,.5,.5,.06,0x2f6d8a);}}
   },140);
   // Overhead signs.
@@ -746,7 +748,7 @@ var Places=null; // what mall.js borrows from here
      for(let k=0;k<3;k++)y.box(0,.35+k*.42,.05*k,1.9,.3,.07,k%2?0x7a5f43:0x6a4f36,{roll:rnd(-.08,.08)});y.lump(0,1.3,.04,.9,.08,.1,1);
      this.solid(u,w,.62,.62).low=1.35;
     }
-    fire(at(x,z),1.5);this.solid(x,z,.55,.55);this.lamps.push(new T.Vector3(x,.66,z));
+    fire(at(x,z),1.5);this.solid(x,z,.55,.55).over=.8;this.lamps.push(new T.Vector3(x,.66,z));
     for(const a of [.7,2.6,4.4]){const y=at(x+sin(a)*2.6,z+cos(a)*2.6,a);y.box(0,.38,0,.55,.07,.55,0x2f6d8a);y.box(0,.7,.25,.55,.55,.06,0x2f6d8a);}
     {const y=at(x-3.6,z+3.1,.8);y.box(0,.6,0,2.3,1.1,2,0x4d5a42,{shade:.9});y.box(0,1.2,0,2.4,.12,2.1,snow);this.solid(x-3.6,z+3.1,1.1,1.1);}
     for(const a of [1.7,3.4,5.2])this.stash(x+sin(a)*4.4,z+cos(a)*4.4);
@@ -845,7 +847,7 @@ var Places=null; // what mall.js borrows from here
   // The island: worth the walk across.
   for(const [a,r,s] of [[.3,5,1.2],[1.7,5.6,1],[2.9,4.6,1.35],[4.2,5.4,.95],[5.3,5,1.1]])this.plant(0,L.ix+sin(a)*r,L.iz+cos(a)*r,s);
   if(!this.pitch('tent',L.ix-.6,L.iz-.8,.9,1.3)){tent(at(L.ix-.6,L.iz-.8,.5),0x7a4a2a);this.solid(L.ix-.6,L.iz-.8,2.3,2.8);}
-  fire(at(L.ix+2.6,L.iz+2.4),1);this.solid(L.ix+2.6,L.iz+2.4,.35,.35);this.lamps.push(new T.Vector3(L.ix+2.6,.66,L.iz+2.4));
+  fire(at(L.ix+2.6,L.iz+2.4),1);this.solid(L.ix+2.6,L.iz+2.4,.35,.35).over=.8;this.lamps.push(new T.Vector3(L.ix+2.6,.66,L.iz+2.4));
   for(const [a,b] of [[3.8,-1.6],[-1,3.6],[1.4,4.4]])this.stash(L.ix+a,L.iz+b);
   // The snowmobile: light enough for the ice.
   this.parked.push({kind:'sled',x:-1276,z:628,yaw:-1.7,paint:0,snow:0,street:true});
@@ -912,7 +914,7 @@ var Places=null; // what mall.js borrows from here
    else if(k===1){g.tube([-.45,.32,0],[.45,.32,0],.31,.31,choose([0xb0392c,0x2f6d8a,0x6d6f3a]),10);}
    else if(k===2)g.lump(0,-.1,0,rnd(.8,1.6),rnd(.4,.8),rnd(.8,1.4),0);
    else g.box(0,.07,0,rnd(1,2.6),.1,.22,0x4a3b2f,{roll:rnd(-.1,.1)});}
-  for(const [x,z,s] of [[-1323,-47,1.5],[-1319.5,-50,1],[-1326,-52,.9]]){if(!this.valid(x,z,.3))continue;fire(yard.at(x,ground(x,z),z),s);this.solid(x,z,.45,.45);}
+  for(const [x,z,s] of [[-1323,-47,1.5],[-1319.5,-50,1],[-1326,-52,.9]]){if(!this.valid(x,z,.3))continue;fire(yard.at(x,ground(x,z),z),s);this.solid(x,z,.45,.45).over=.8;}
   this.lamps.push(new T.Vector3(-1321,.66,-49));
   for(const [x,z] of [[-1310.5,-56],[-1319,-34],[-1312,-15],[-1314.6,-98]])this.stash(x,z);
   this.cache(-1313.4,-71.5,ground(-1313.4,-71.5)+4.2);
@@ -981,7 +983,7 @@ var Places=null; // what mall.js borrows from here
   if(m){
    const [x,z]=m;this.camp=m;
    [['dome',0],['tent',1.15],['camp',2.3],['dome',3.5],['tent',4.75]].forEach(([n,a],i)=>{const u=x+sin(a)*6.4,w=z+cos(a)*6.4;this.pitch(n,u,w,a+PI+(i%2?.25:-.2));});
-   fire(at(x,z),1.15);this.solid(x,z,.42,.42);this.lamps.push(new T.Vector3(x,.66,z));
+   fire(at(x,z),1.15);this.solid(x,z,.42,.42).over=.8;this.lamps.push(new T.Vector3(x,.66,z));
    for(const a of [.6,1.8,3,4.2,5.5])at(x+sin(a)*2.5,z+cos(a)*2.5,a+PI/2).tube([-.75,.24,0],[.75,.24,0],.22,.2,wood,8);
    put('humvee',x+12,z+6,2.2,{ride:true,snow:.9,reach:12});
    this.stash(x+3.4,z-3.1);this.stash(x-3.6,z+2.9);
@@ -1013,7 +1015,7 @@ var Places=null; // what mall.js borrows from here
   const car=(name,dx,dz,yaw,hl,hw,snow=.8)=>{const x=X+dx,z=Z+dz;if(this.lot)this.lot.add(name,x,z,yaw,{variant:floor(rnd()*60),snow});else this.top({x,z,yaw,hl,hw,h:1.45});block(this,x,z,yaw,2*hl-.25,hw);};
   car('bus',-15,16,1.9,5.3,1.25,1);car('classic',20,14,.4,2.4,.95);car('suv',23,8,2.2,2.4,.98);car('wagon',-9,24,.9,2.4,.95);car('pickup',10,-22,1.2,2.6,1);car('merc',-24,-24,2.7,2.4,.95);
   for(const [a,b,w] of [[-19,2,4],[14,20,5],[-4,-19,5]])for(let i=0;i<w;i++){const x=X+a+i*1.15,z=Z+b,y=at(x,z);y.box(0,.35,0,1.1,.7,.6,0x9a8f78);y.lump(0,.68,0,.5,.12,.28,i%3);this.solid(x,z,.55,.3).low=.8;this.top({x,z,yaw:0,hl:.3,hw:.55,h:.74});}
-  for(const [a,b] of [[11,9],[-12,8.6]]){fire(at(X+a,Z+b),1.2);this.solid(X+a,Z+b,.4,.4);this.lamps.push(new T.Vector3(X+a,.66,Z+b));}
+  for(const [a,b] of [[11,9],[-12,8.6]]){fire(at(X+a,Z+b),1.2);this.solid(X+a,Z+b,.4,.4).over=.8;this.lamps.push(new T.Vector3(X+a,.66,Z+b));}
   // Supplies on the roof.
   for(const [a,b] of [[4.4,-2.6],[-3.4,-3.8]])this.cache(X+a,Z+b,this.topAt(X+a,Z+b).y);
   this.attachLadder(r);

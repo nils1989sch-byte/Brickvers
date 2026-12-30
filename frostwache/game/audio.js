@@ -2,7 +2,7 @@
    The browser handles resampling, variable playback speed and spatial mixing. */
 // Recorded one-shots: [takes (0: a single file), loudness, spread of the pitch].
 const TAKES = {
-  shoot: [0, 0.62, 0.05], shotgun: [0, 0.85, 0.04], reload: [0, 0.62, 0.02], blast: [0, 1.15, 0.06],
+  shoot: [0, 0.62, 0.05], pistol: [0, 0.6, 0.05], caw: [3, 0.8, 0.09], flutter: [0, 0.75, 0.12], shotgun: [0, 0.85, 0.04], reload: [0, 0.62, 0.02], blast: [0, 1.15, 0.06],
   step: [5, 0.5, 0.09], floor: [5, 0.42, 0.07], hit: [3, 0.62, 0.12], chop: [2, 0.75, 0.08], grunt: [3, 0.55, 0.05],
   glass: [0, 0.6, 0.08], crash: [0, 1.05, 0.02], skid: [0, 0.75, 0.03], slam: [0, 1.15, 0.02], breaker: [0, 0.9, 0.07]
 };
@@ -448,6 +448,7 @@ class GameAudio {
         band(13.4, 2.7, 790, 26, 0.105, 0.65, 2.2);
         band(14.1, 2, 530, 19, 0.108, 0.57, 2.6);
         break;
+      case 'pistol':
       case 'shoot':
         // Powder crack, pressure wave and scattered reflections off concrete.
         band(0, 0.056, 3620, 0.68, 0.84, 0.0004);

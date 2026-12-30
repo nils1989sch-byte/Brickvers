@@ -1,6 +1,36 @@
 'use strict';
 // Composite in linear light while depth is still available in the WebGL context.
 // This also serves browsers which cannot run the subsequent WebGPU lens passes.
+// Where the fog lies: 64 × 64 samples of the ground, 2.5 m apart, wrapped around
+// the camera so that only the rim is new when it moves.
+class FogSheet{
+ constructor(){
+  const n=this.n=64;this.step=2.5;this.at=new Int32Array(n*n*2).fill(1e6);
+  this.data=new Uint16Array(n*n);
+  const t=this.tex=new T.DataTexture(this.data,n,n,T.RedFormat,T.HalfFloatType);t.wrapS=t.wrapT=T.RepeatWrapping;t.minFilter=t.magFilter=T.LinearFilter;t.needsUpdate=true;
+ }
+ update(x,z){
+  const n=this.n,s=this.step,cx=Math.floor(x/s),cz=Math.floor(z/s);if(cx===this.cx&&cz===this.cz&&!this.more)return;
+  const far=this.cx==null||Math.abs(cx-this.cx)+Math.abs(cz-this.cz)>9;this.cx=cx;this.cz=cz;let left=far?1e9:260;this.more=false;
+  for(let j=cz-n/2;j<cz+n/2;j++)for(let i=cx-n/2;i<cx+n/2;i++){
+   const k=((j%n+n)%n)*n+(i%n+n)%n;if(this.at[2*k]===i&&this.at[2*k+1]===j)continue;
+   if(--left<0){this.more=true;continue;}
+   const a=(i+.5)*s,b=(j+.5)*s,h=ground(a,b);
+   // The surface of the fog is smoother than the ground below it.
+   const y=.3*h+.175*(ground(a+7,b)+ground(a-7,b)+ground(a,b+7)+ground(a,b-7));
+   this.at[2*k]=i;this.at[2*k+1]=j;this.data[k]=T.DataUtils.toHalfFloat(Math.max(-60,Math.min(300,y)));this.fresh=true;
+  }
+  if(this.fresh){this.fresh=false;this.tex.needsUpdate=true;}
+ }
+}
+// The last steps of the player, or of his car, as places where the fog turns.
+const steps=[];
+function tread(out,time){
+ const f=typeof focus==='function'&&player?focus():null;
+ if(f){const l=steps[0];if(!l||time<l.t)steps.length=0;if(!steps[0]||Math.hypot(f.x-steps[0].x,f.z-steps[0].z)>1.15){steps.unshift({x:f.x,z:f.z,t:time});if(steps.length>6)steps.pop();}}
+ out[0].set(f?.x??0,f?.z??0,f?1:0);
+ for(let i=1;i<out.length;i++){const q=steps[i-1];if(q)out[i].set(q.x,q.z,Math.max(0,1-(time-q.t)/3.4)*.9);else out[i].z=0;}
+}
 class Atmosphere {
  constructor(renderer,low,beams){
   const gl=renderer.getContext();
@@ -18,6 +48,7 @@ class Atmosphere {
   this.viewSize=new T.Vector3();
   beams.useDepth(frame.depthTexture,this.viewSize);
   this.black=new T.Color(0);
+  this.sheet=new FogSheet();
   const u=this.uniforms={
    fogBuffer:{value:this.volume.texture},
    colorBuffer:{value:frame.texture},depthBuffer:{value:frame.depthTexture},
@@ -30,6 +61,10 @@ class Atmosphere {
    hazeColor:{value:new T.Vector3(.049,.079,.147)},hazeScale:{value:1},lampGlow:{value:new T.Vector2(1,1)},
    liftScale:{value:1},solo:{value:1},
    // Climate: fog, ground fog, storm; wind path of the mist in metres.
+   // The level the fog lies at, a coarse map of the ground around the camera
+   // (blurred, so that it fills hollows and thins out on the crests); where
+   // people walked it is stirred; the air of the tunnel (tunnel.js, Tube.air).
+   level:{value:this.sheet.tex},stir:{value:Array.from({length:7},()=>new T.Vector3())},tube:{value:new T.Vector4()},cell:{value:new T.Vector4()},
    mist:{value:new T.Vector3()},blow:{value:new T.Vector2()},smear:{value:new T.Vector3()},subject:{value:new T.Vector2()}
   };
   this.blur=!low;
@@ -105,7 +140,7 @@ class Atmosphere {
     uniform sampler2D colorBuffer,depthBuffer,weatherNoise,fogBuffer;
     uniform vec4 extent,shelter;uniform float open;
     uniform mat4 toWorld;
-    uniform float clock,waterline;
+    uniform float clock;uniform sampler2D level;uniform vec3 stir[7];uniform vec4 tube,cell;
     uniform vec3 lampA,lampB,hazeColor,smear,mist;
     uniform vec2 lampGlow,subject,blow;
     uniform float hazeScale,liftScale,solo;
@@ -219,6 +254,10 @@ class Atmosphere {
      #endif
      // A shallow, moving layer of spindrift, lit on the lee side of lamps.
      // Evaluate halfway through the layer along the fixed camera ray.
+     float waterline=texture2D(level,w.xz/160.).r;
+     // Whoever walks through the fog pushes it aside and leaves it turning.
+     vec2 shove=vec2(0.);float hole=0.;
+     for(int i=0;i<7;i++){vec2 d=w.xz-stir[i].xy;float f=stir[i].z*exp(-dot(d,d)*.62);hole=max(hole,f);shove+=(d*.9+vec2(-d.y,d.x)*1.5)*f;}
      vec2 p=w.xz+clamp(waterline-w.y+1.,0.,3.6)-vec2(.92,.24)*clock-vec2(.95,-.31)*blow.y;
      float curl=cloud(p*.139+vec2(.0,clock*.029));
      vec2 st=vec2(.8*p.x+.6*p.y,.8*p.y-.6*p.x+1.63*curl);
@@ -232,12 +271,12 @@ class Atmosphere {
      // lowest metre and a half, so cars and zombies wade through it.
      if(mist.x+mist.y+mist.z>.01){
       float away=length(w.xz-subject);
-      vec2 g=w.xz-vec2(.8,-.35)*blow.y;
+      vec2 g=w.xz-vec2(.8,-.35)*blow.y-shove*1.7;
       float bank=cloud(g*.045+3.)*.6+cloud(g*.13+curl*.5)*.4;
       float veil=mist.x*(.09+.73*smoothstep(6.,31.,away+9.*(bank-.5)))*(.72+.5*bank);
       float high=w.y-waterline;
       float pool=smoothstep(.2,.72,cloud(g*.075+7.)*.55+cloud(g*.21-curl*.4)*.45);
-      float lying=mist.y*(1.-smoothstep(-.1,.65+1.7*pool,high))*(.22+.72*pool)*(.55+.45*smoothstep(1.5,9.,away));
+      float lying=mist.y*(1.-smoothstep(-.1,.65+1.7*pool,high))*(.22+.72*pool)*(.55+.45*smoothstep(1.5,9.,away))*(1.-.72*hole);
       // Storm: sheets of driven snow, stretched along the wind.
       vec2 q=vec2(.95*w.x-.31*w.z,.31*w.x+.95*w.z);
       q.x-=blow.y*1.7;
@@ -252,6 +291,20 @@ class Atmosphere {
      float inside=indoors*(1.-outside);
      c=mix(c,haze,density*(1.-inside))+texture2D(fogBuffer,coord).rgb;
      c*=1.-indoors*outside*.76;
+     if(tube.w>.01){
+      // Wisps on the road of the tunnel, and thick smoke where it fell in:
+      // the way out glows through it, but nobody gets there.
+      float up=w.y-tube.x,within=1.-smoothstep(cell.w-cell.z-.4,cell.w-cell.z+.2,abs(w.z-cell.w));vec2 g=w.xz-shove*1.5-vec2(.42,.05)*clock;
+      float a=cloud(g*vec2(.16,.34)+cloud(g*.3)*1.6),b=cloud(g*vec2(.42,.9)-clock*.05);
+      float wisp=smoothstep(.47,.83,a*.72+b*.34)*(1.-smoothstep(.02,.5+.9*b,up))*(1.-.85*hole)*.75*smoothstep(-.6,-.3,up)*within;
+      float deep=(tube.y-w.x)+(b-.5)*7.+(a-.5)*5.,smoke=smoothstep(-1.,15.,deep)*.985*smoothstep(-.6,-.3,up)*within;
+      float glow=smoothstep(6.,27.,deep)*exp(-pow((w.z-cell.w)*.13,2.))*(.55+.75*a)*(1.-.09*max(0.,up));
+      vec3 air=vec3(.021,.024,.028)+c*.55;
+      c=mix(c,air,wisp*tube.w);
+      c=mix(c,vec3(.026,.03,.036)*(.5+a)+vec3(.34,.47,.62)*glow,smoke*tube.w);
+     }
+     // Behind the shut door there is only the cell.
+     if(tube.z>0.){vec2 e=smoothstep(vec2(.05),vec2(.5),vec2(abs(w.x-cell.x)-cell.y,w.z-cell.z));c*=1.-tube.z*max(e.x,e.y);}
      gl_FragColor=vec4(grade(c),1.);
      #include <colorspace_fragment>
      // Without the lens passes of gpu.js the contrast is set here.
@@ -277,6 +330,9 @@ class Atmosphere {
   if(room)u.shelter.value.set(room.x,room.floor,room.z,roomCode(room));
   else u.shelter.value.w=0;
   u.clock.value=time;u.waterline.value=world.fogLevel??world.target.y-.83;
+  this.sheet.update(world.target.x,world.target.z,!!world.snapped);u.level.value=this.sheet.tex;
+  tread(u.stir.value,time);
+  const air=typeof Tube!=='undefined'&&Tube.on?Tube.air:null;if(air){u.tube.value.set(...air.tube);u.cell.value.set(...air.cell);}else u.tube.value.set(0,0,0,0);
   u.toWorld.value.copy(camera.matrixWorld);
   u.extent.value.set(camera.right*2,camera.top*2,camera.near,camera.far-camera.near);
   u.lampA.value.copy(localLights.poles[0].position);u.lampB.value.copy(localLights.poles[1].position);

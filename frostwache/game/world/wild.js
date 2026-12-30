@@ -340,9 +340,9 @@ var Wild=(()=>{
    }
    o.scale.setScalar(b.s*1.18);o.updateMatrix();crows.setMatrixAt(n++,o.matrix);
   }
-  if(loud){const p=V.flock||{x,z};say('caw',p.x,p.z,.55);say('flutter',p.x,p.z,.5);V.caw=t+.7;V.caws=2;}
-  if(V.caws&&t>V.caw){const b=birds.find(b=>b.on);if(b)say('caw',b.x,b.z,.35);V.caw=t+.6+Math.random();V.caws--;}
-  else if(!loud&&t>(V.idle||0)){V.idle=t+9+Math.random()*16;const b=birds.find(b=>b.on&&!b.fly);if(b)say('caw',b.x,b.z,.2);}
+  if(loud){const p=V.flock||{x,z};say('caw',p.x,p.z,.55);say('flutter',p.x,p.z,.5);V.caw=t+1.9+Math.random();V.caws=1;}
+  if(V.caws&&t>V.caw){const b=birds.find(b=>b.on);if(b)say('caw',b.x,b.z,.35);V.caw=t+2+Math.random()*1.5;V.caws--;}
+  else if(!loud&&t>(V.idle||0)){V.idle=t+16+Math.random()*26;const b=birds.find(b=>b.on&&!b.fly);if(b)say('caw',b.x,b.z,.2);}
   crows.count=n;crows.instanceMatrix.needsUpdate=true;flap.needsUpdate=true;
  }
  const clearRun=(c,x,z,a)=>{for(const d of [1.2,2.6,4.2,6])if(!c.valid(x+sin(a)*d,z+cos(a)*d,.42)||abs(ground(x+sin(a)*d,z+cos(a)*d)-ground(x,z))>d*.6+.5)return d;return 9;};
@@ -397,7 +397,7 @@ var Wild=(()=>{
  function scare(x,z,r=55){
   if(!V)return;let hit=false;
   for(const b of V.birds)if(b.on&&!b.fly&&hypot(b.x-x,b.z-z)<r){startle(b,x,z);hit=true;}
-  if(hit){const b=V.birds.find(b=>b.on&&b.fly);say('caw',b.x,b.z,.6);say('flutter',b.x,b.z,.55);V.caw=V.last+.6;V.caws=3;}
+  if(hit){const b=V.birds.find(b=>b.on&&b.fly);say('caw',b.x,b.z,.6);say('flutter',b.x,b.z,.55);V.caw=V.last+2;V.caws=2;}
   if(V.deer.some(d=>d.on&&hypot(d.x-x,d.z-z)<r))flee(x,z);
  }
  function swinging(dt,t,x,z){

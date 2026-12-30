@@ -71,7 +71,9 @@ const Interiors=(()=>{
       else shape(cube,x,y,z,w,h,d,col,yaw,lit,tilt,roll,gain);
     },soft=(...a)=>shape(pillow,...a);
     const drum=(x,y,z,d,h,c)=>shape(round,x,y,z,d,h,d,c);
-    function block(x,z,w,d,name,kind){blocks.push([flip*x,z,w*.5,d*.5,name,kind])} // name: can be searched (loot.js)
+    const TALL={Bett:.65,Nachttisch:.62,Kommode:.95,Badschrank:.92,'Küchenschrank':.95,Herdzeile:.95,Sofa:.85};
+    // h: what is lower than a rifle at the shoulder can be shot over
+    function block(x,z,w,d,name,kind,h){blocks.push([flip*x,z,w*.5,d*.5,name,kind,h??TALL[name]])} // name: can be searched (loot.js)
     function wallBlock(x,z,w,d){
       block(x,z,w,d);
       box(x,1.26,z,Math.max(.05,w-.05),2.5,Math.max(.05,d-.05),wall,0,hidden); // inside the wall: no shadow speckle on it
@@ -276,7 +278,7 @@ const Interiors=(()=>{
     stash(-2.87,-.511*swap);
 
     const tub=-4.224;
-    block(tub,2.347*swap,.919,2.24);
+    block(tub,2.347*swap,.919,2.24,undefined,undefined,0.6);
     if(R){
       // Cast iron tub: an oval shell with a rolled rim, hollow inside.
       const rim=[[0,.1],[.62,.1],[.8,.16],[.93,.4],[.97,.56],[1.0,.6],[1.0,.63],[.96,.645],[.91,.62],[.87,.52],[.78,.26],[.6,.17],[0,.155]];
@@ -294,7 +296,7 @@ const Interiors=(()=>{
     for(const s of [-1,1])shape(ball,tub+s*.17,.88,3.4*swap,.08,.05,.08,brass);
     // Towel over the rim.
     use('linen');box(tub+.44,.5,1.86*swap,.035,.36,.42,cloth);box(tub+.38,.665,1.86*swap,.16,.03,.42,cloth);
-    block(-2.54,.781*swap,.615,.836);
+    block(-2.54,.781*swap,.615,.836,undefined,undefined,0.85);
     use('glaze');
     if(R){
       const foot=R.lathe([[0,0],[.19,0],[.2,.03],[.15,.09],[.13,.18],[.17,.27],[.235,.36],[.25,.405],[.245,.42],[.2,.42],[.17,.34],[.09,.24],[0,.22]],24);
@@ -365,13 +367,13 @@ const Interiors=(()=>{
     // Breakfast nook or bar, according to the floor plan.
     if(style<2){
       const x=2.081,z=-1.145;
-      block(x,z,2.05,1.02);
+      block(x,z,2.05,1.02,undefined,undefined,0.85);
       if(R&&R.has('roundtable'))thing('roundtable',x,0,z,.4,0,.8);
       else{drum(x,.403,z,.153,.682,walnut);drum(x,.791,z,1.209,.109,oak);}
       thing('meal',x,R&&R.has('roundtable')?R.bounds('roundtable')[4]*.8:.85,z,.3);
       for(const s of [-1,1])put('chair',x+s*.9,0,z,-s*PI/2,1);
     }else{
-      block(2.211,-.858,2.149,1.038);
+      block(2.211,-.858,2.149,1.038,undefined,undefined,0.95);
       use('wood',1);box(2.21,.441,-.693,1.9,.86,.5,cabinets);
       for(let i=0;i<4;i++)box(1.5+i*.474,.45,-.955,.43,.72,.03,cabinets,0,false,0,0,1.12);
       use('worn',0);box(2.21,.914,-.772,2.142,.075,.808,oak);use();
@@ -386,19 +388,19 @@ const Interiors=(()=>{
     // home has is drawn in make(). The corner sofa needs its own plan.
     const corner=style===2,easy=[4.33,corner?1.9:2.12];
     if(corner){
-      block(3.1,3.25,2.8,.82,'Sofa','cloth');block(2.13,2.4,.86,.9);put('sectional',3.1,0,2.8,PI);
-      block(4.6,2.55,.36,.36);lamp(4.6,2.55,0,1.396);
-      block(3.2,2.5,1.28,.68); // the narrow bit between corner sofa and table
+      block(3.1,3.25,2.8,.82,'Sofa','cloth');block(2.13,2.4,.86,.9,undefined,undefined,0.85);put('sectional',3.1,0,2.8,PI);
+      block(4.6,2.55,.36,.36,undefined,undefined,0.1);lamp(4.6,2.55,0,1.396);
+      block(3.2,2.5,1.28,.68,undefined,undefined,0.5); // the narrow bit between corner sofa and table
     }else{
       block(seat,3.137,2.3,1.024,'Sofa','cloth');put('sofa',seat,0,3.16,PI);
-      block(4.525,3.271,.422,.422);lamp(4.525,3.271,0,1.396);
+      block(4.525,3.271,.422,.422,undefined,undefined,0.1);lamp(4.525,3.271,0,1.396);
     }
-    block(easy[0],easy[1],.86,.86);put('easy',easy[0],0,easy[1],-PI/2-.22);
+    block(easy[0],easy[1],.86,.86,undefined,undefined,0.95);put('easy',easy[0],0,easy[1],-PI/2-.22);
     put('sill',2.6,.95,-3.62,.2,.55);
-    if(!corner&&style%2===0){block(1.36,3.46,.5,.5);put('palm',1.36,0,3.42,.7,.84);}
+    if(!corner&&style%2===0){block(1.36,3.46,.5,.5,undefined,undefined,0.4);put('palm',1.36,0,3.42,.7,.84);}
     else if(!corner)put('twigs',1.12,0,3.6,0);
     const coffee=corner?3.36:seat+.035;
-    block(coffee,1.848,1.245,.644);
+    block(coffee,1.848,1.245,.644,undefined,undefined,0.5);
     thing('coffee',coffee,0,1.848,0,1.24);
     block(3.039,.407,1.819,.505,'Regal','shelf');
     const board=R&&R.has('lowboard')?R.bounds('lowboard')[4]*.74:.52;
@@ -421,7 +423,7 @@ const Interiors=(()=>{
       if(side>0&&R.has('grandfather')){block(4.62,.5,.46,.6);thing('grandfather',4.62,0,.5,-PI/2,0,.92);}
     }
     // What was packed and never carried out: two places along the hall.
-    for(const [x,z] of [[-.82,.46*swap],[-.82,-2.74*swap]]){block(x,z,.4,.44);thing('packed',x,0,z,PI/2);}
+    for(const [x,z] of [[-.82,.46*swap],[-.82,-2.74*swap]]){block(x,z,.4,.44,undefined,undefined,0.6);thing('packed',x,0,z,PI/2);}
     thing('byDoor',-.78,0,3.42,PI/2);
 
     for(const [batch,material] of [[solid,matte],[glow,luminous],[walls,hidden]]){

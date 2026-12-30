@@ -404,6 +404,17 @@ Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber 
 - **Oberflächen** (`art/ground.py`, `ground.webp`, terrain.js, materials.js): zehn CC0-Materialien von Poly Haven mit Farbe, Relief, Rauheit und Höhe: geschichtete Felswand, Bruchgestein, rissiger und grober Asphalt, Schnee, Schotter, fleckiger Beton, verwittertes Holz, Containerblech und Rost. Schnee liegt nach der Höhenkarte auf Kanten und in Fugen, am Straßenrand liegt Schotter. Zwei Ausschnitte der Felswand treffen sich an den Fugen, damit sich nichts wiederholt. Requisiten wissen über das Attribut `earth`, ob sie aus Stein, Beton oder Holz sind und wie die Maserung läuft. Auf dem Handy halbe Größe.
 - **Fund-IDs:** Alle bisherigen Fundorte behalten ihre ID.
 
+## Version 49: Pistole, Munition, Nebel auf dem Gelände, mehr Blut
+
+- **Waffen in der Story:** Kapitel 1 beginnt mit Axt und Pistole mit 15 Schuss. Schachteln mit Munition fallen von Infizierten (rund 30 %, bei fast leerer Waffe rund 60 %), die Schrotflinte liegt am Armeeposten vor dem Tunnel. Das freie Spiel behält unbegrenzte Reserve.
+- **Schüsse und Höhe:** Jedes Hindernis hat eine Höhe. Über Leitplanken, Betonteiler, Zäune, Sofas, Tische, Feuerstellen und Motorhauben gehen Schüsse hinweg, Wände halten sie auf.
+- **Bodennebel:** Eine Höhenkarte mit 64 × 64 Punkten im Abstand von 2,5 m, geglättet und um die Kamera gelegt, bestimmt, wo der Nebel liegt. Er sammelt sich in Senken und wirbelt an den letzten Schritten der Figur auf. In der Story zieht er über 38 s auf.
+- **Schneefall:** Das Volumen der Flocken wächst mit Bildformat und Kamerahöhe.
+- **Tunnel:** Springen auf Autos wie draußen, Nebelschwaden, am Ende dichter Rauch mit durchscheinendem Ausgang statt Feuer. Hinter der geschlossenen Tür ist nur noch die Kammer zu sehen.
+- **Horde:** Sechs Laufstile, vier Flughaltungen, vier von zehn klettern über ein Auto, statt es zu überspringen, manche stürzen bei der Landung.
+- **Blut:** Spritzer mit Läufern an Wänden, Autos und Zäunen, Flecken auf Hauben, Blut am eigenen Wagen, liegende Fetzen, größere Lachen.
+- **Geräusche:** Radio mit Bandbegrenzung, Übersteuerung, Rauschen, Knacken, Aussetzern und Senderwahl; neue Krähen, Flügelschläge und Pistole (art/sounds/birds_radio.py).
+
 ## Version 48: Studiologo, Welle im Tunnel, Auffahrt
 
 Vor dem Startbildschirm läuft die Animation des Studios BitCap: ein weißer Tropfen wächst, teilt sich, blinzelt mit den Augen des Capybaras, springt, schiebt die Buchstaben hoch und wird zum Kopf des Capybaras. Die Tropfen sind Abstandsfelder, die ineinanderlaufen (Umriss per Marching Squares), die Endform sind die nachgezeichneten Vektorpfade des Logos. Sie kommt einmal pro Besuch und lässt sich mit jeder Taste überspringen.

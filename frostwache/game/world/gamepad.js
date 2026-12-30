@@ -31,10 +31,11 @@ class DualPad {
 
  // Call on a change of controls (truck, map, backpack, pause). Lock only the
  // inputs that were already held, so another button can still act immediately.
- rearm(){
-  this._blocked|=this._physical;
+ // keep: movement and aim go on, only buttons are locked.
+ rearm(keep=false){
+  this._blocked|=keep?this._physical&~(3<<18):this._physical;
   this._hits=this._held=this.l2=this.r2=0;
-  this.move.x=this.move.y=this.aim.x=this.aim.y=0;
+  if(!keep)this.move.x=this.move.y=this.aim.x=this.aim.y=0;
  }
  deactivate(){
   this.rearm();

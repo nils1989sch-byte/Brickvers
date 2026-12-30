@@ -24,6 +24,8 @@ const Climb=(()=>{
   return y;
  }
  // On the stairs of a tower (stairs.js) nobody jumps.
+ // In a house nobody climbs about; the tunnel is a road with cars on it.
+ const inside=()=>{const r=indoors();return r&&!r.tube?r:null;};
  const treads=()=>typeof Stairs!=='undefined'&&!!Stairs.on();
  const free=(x,z)=>county.valid(x,z,.34)&&!nearCar(x,z);
  // What stands at a point: 'low' obstacles only (with height), something else, or nothing.
@@ -37,7 +39,7 @@ const Climb=(()=>{
  // In story mode nothing leads over the invisible edge.
  function find(angle,flying=false){const r=seek(angle,flying);return r&&typeof Story!=='undefined'&&Story.on&&!Story.allowed(r.x,r.z,.9)?null:r;}
  function seek(angle,flying){
-  if(driving||player.hop||player.air&&!flying||indoors()||treads())return null;
+  if(driving||player.hop||player.air&&!flying||inside()||treads())return null;
   const u=sin(angle),w=cos(angle),x=player.x,z=player.z,y0=feet(),up=county.up!=null;
   // Up onto something. The spot must carry the player a little further in too.
   for(let s=.3;s<(up?2.7:1.45);s+=.1){
@@ -65,7 +67,7 @@ const Climb=(()=>{
    const px=x+u*s,pz=z+w*s,k=wall(px,pz);
    if(k===Infinity||nearCar(px,pz)||!land(px,pz)||!low&&s>.75&&!k)return null;
    if(k){if(!low)gripAt=s+.27;low=max(low,k);continue;}
-   if(low&&free(px,pz)&&!county.roomAt(px,pz))return {x:px+u*.08,z:pz+w*.08,y:county.walkY(px,pz),ground:true,over:low,h:low,gripAt,gripY:y0+low,label:'Drüberklettern'};
+   if(low&&free(px,pz)&&(!county.roomAt(px,pz)||county.roomAt(px,pz).tube))return {x:px+u*.08,z:pz+w*.08,y:county.walkY(px,pz),ground:true,over:low,h:low,gripAt,gripY:y0+low,label:'Drüberklettern'};
   }
   return null;
  }
@@ -131,7 +133,7 @@ const Climb=(()=>{
   jump();
  }
  function jump(){
-  const room=indoors()||null,y=feet();
+  const room=inside()||null,y=feet();
   player.air={vy:room?3.7:RISE,t:0,y0:y,room:!!room,top:y};county.up=y;county.upRoom=room;
   player.dash=0;action=played;sound.play('dodge',0,.45);
  }

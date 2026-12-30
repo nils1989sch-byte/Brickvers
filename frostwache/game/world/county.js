@@ -257,7 +257,7 @@ class County{
   };
   const prop=(fn,x,z,yaw,r,road,solid=true,...args)=>{
    if(!free(x,z,r,road))return false;
-   fn(at(x,z,yaw),...args);if(solid){const b=this.solid(x,z,r,r);if(fn===Props.bale)b.low=1.5;}return true;
+   fn(at(x,z,yaw),...args);if(solid){const b=this.solid(x,z,r,r);if(fn===Props.bale)b.low=1.5;else{const q=fn===Props.picnic?.9:fn===Props.woodpile?1.2:fn===Props.propane?1.2:fn===Props.mound?.8:0;if(q)b.over=q;}}return true;
   };
   // Same footprint and collider as prop(), but built as its own object that
   // a vehicle can knock over. A row of bins shares the one collider.
@@ -572,7 +572,7 @@ class County{
   h.panes=[];for(const s of [-1,1])h.panes.push({x:x-4.75,y:h.floor+1.5,z:z+s*2.16,w:1.05,h:1.3,yaw:Math.PI/2,n:[-1,0],floor:h.floor+.03},{x:x+s*3.06,y:h.floor+1.5,z:z-3.75,w:1.35,h:1.3,yaw:0,n:[0,-1],floor:h.floor+.03});
   h.sky=h.panes.map(q=>({x:q.x+(q.n[0]?1.3:.3),z:q.z+(q.n[1]?1.3:.3),r:2.6,s:.8}));h.dim=1;
   this.houses.push(h);
-  for(const [u,v,w,d,name,kind] of interior.blocks){this.solid(x+sign*u,z+sign*v,w,d);if(name)this.finds.push({x:x+sign*u,z:z+sign*v,w,d,name,kind,home:h});}
+  for(const [u,v,w,d,name,kind,h2] of interior.blocks){const b=this.solid(x+sign*u,z+sign*v,w,d);if(h2)b.over=h2;if(name)this.finds.push({x:x+sign*u,z:z+sign*v,w,d,name,kind,home:h});}
   this.homes.push([x,z,10,8,false]);
  }
  roomAt(x,z){
@@ -670,10 +670,22 @@ class County{
  }
  // Is a bullet at height y stopped at (x,z)? Rails are open; from a gallery
  // the shot passes over low things on the floor below.
- stops(x,z,y,r=.04){
-  const room=this.roomAt(x,z);if(!room?.level)return !this.valid(x,z,r);
-  const base=room.floor+room.level(x,z);if(y<base-.15)return true;
-  for(const o of this.bucket(x,z,false)?.solid||[])if(!o.rail&&abs(x-o.x)<o.w+r&&abs(z-o.z)<o.d+r&&(o.tall||y<base+1.5))return true;
+ // Things with a known height (`low`, `over`, the roof line of a car) let through
+ // what goes above them; lift: how much above the line still counts as over.
+ stops(x,z,y,r=.04,lift=0){
+  const room=this.roomAt(x,z),level=!!room?.level;if(!room&&!land(x,z))return false;
+  const base=room?room.floor+(level?room.level(x,z):0):ground(x,z);if(level&&y<base-.15)return true;
+  let roof=null;
+  for(let i=floor((x-r)/20);i<=floor((x+r)/20);i++)for(let j=floor((z-r)/20);j<=floor((z+r)/20);j++)
+   for(const o of this.bucket(i*20,j*20,false)?.solid||[]){
+    if(o.rail||abs(x-o.x)>=o.w+r||abs(z-o.z)>=o.d+r)continue;
+    if(o.tall)return true;
+    const h=o.low??o.over;if(h!=null){if(y+lift<base+h)return true;continue;}
+    roof??=this.topAt(x,z)?.y??-1;
+    if(roof>=0){if(y<roof)return true;continue;}
+    if(o.ride)continue;
+    if(!level||y<base+1.5)return true;
+   }
   return false;
  }
  clearPath(a,b){

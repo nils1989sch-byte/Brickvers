@@ -82,8 +82,12 @@ body:not(.with-gpu) #glass::after{content:'';position:absolute;inset:0;backdrop-
 #mag:focus-visible{outline:2px solid var(--ember);outline-offset:4px;border-radius:4px}
 #mag em{display:flex;gap:.9em;align-items:center}
 #mag svg{width:3.6em;height:auto;opacity:.32;transition:opacity .15s}
-#mag[data-gun=rifle] .rifle,#mag[data-gun=shotgun] .shotgun,#mag[data-gun=axe] .axe{opacity:1}
+#mag[data-gun=rifle] .rifle,#mag[data-gun=pistol] .pistol,#mag[data-gun=shotgun] .shotgun,#mag[data-gun=axe] .axe{opacity:1}
 #mag[data-gun=axe] .fw-mag{visibility:hidden}
+#mag:not([data-gun=pistol]) svg.pistol,#mag[data-gun=pistol] svg.rifle{display:none}
+.in-tale #mag svg.rifle{display:none}.in-tale #mag svg.pistol{display:block}
+#mag.lack svg.shotgun{display:none}
+#mag.out #ammo{color:var(--signal)}#wheel span.none{opacity:.22}
 #mag small{font-size:.72em;letter-spacing:.2em;text-transform:uppercase;color:var(--snow-2)}
 #ammo{font-size:2.3em;font-weight:inherit;letter-spacing:.02em;min-width:2ch;text-align:right;transition:color .2s,opacity .2s}
 .fw-mag{position:relative;width:5.2em;height:2px;border-radius:2px;background:rgba(243,247,250,.22);box-shadow:0 0 0 1px rgba(6,11,19,.22);overflow:hidden}
@@ -199,7 +203,7 @@ kbd.glyph svg,.pad-key svg{display:block;height:1.75em;width:auto;overflow:visib
  :root{--edge:14px}
  #hud{font-size:clamp(11px,3.2vw,13.5px)}
  .fw-status{gap:.55em}
- #mag[data-gun=rifle] svg:not(.rifle),#mag[data-gun=shotgun] svg:not(.shotgun),#mag[data-gun=axe] svg:not(.axe){display:none}
+ #mag[data-gun=rifle] svg:not(.rifle),#mag[data-gun=pistol] svg:not(.pistol),#mag[data-gun=shotgun] svg:not(.shotgun),#mag[data-gun=axe] svg:not(.axe){display:none}
  .fw-line{width:6.4em}
  #hp{display:none}
  .fw-place{top:calc(var(--safe-t) + .15em);gap:.35em;max-width:44vw}
@@ -485,7 +489,7 @@ body.in-bag #overlay>*,body.in-bag #glass{visibility:hidden}
  #hud #mag.fw-free small{display:none}
  #hud #mag.fw-free em{width:100%;align-self:center}
  #hud #mag.fw-free em svg{width:100%}
- #mag[data-gun=rifle] em svg:not(.rifle),#mag[data-gun=shotgun] em svg:not(.shotgun),#mag[data-gun=axe] em svg:not(.axe){display:none}
+ #mag[data-gun=rifle] em svg:not(.rifle),#mag[data-gun=pistol] em svg:not(.pistol),#mag[data-gun=shotgun] em svg:not(.shotgun),#mag[data-gun=axe] em svg:not(.axe){display:none}
  #hud #mag.fw-free #ammo{font-size:1.38em;min-width:0}
  #hud #mag.fw-free .fw-mag{width:100%;grid-column:1/-1}
  #hud #mag.fw-free span{grid-column:1/-1;font-size:.62em;letter-spacing:.06em}

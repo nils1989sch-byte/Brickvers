@@ -13,7 +13,7 @@ with sync_playwright() as p:
     page.goto(os.environ.get('URL', 'http://127.0.0.1:3000/') + '?start=spiel&quality=low')
     page.wait_for_function("typeof mode!=='undefined'&&mode==='ready'", timeout=60000, polling=100)
     page.evaluate("()=>{window.requestAnimationFrame=()=>0;spawnTimer=1e9;Horde.state.timer=1e9;enemies.length=0;mode='play';sound.unlock();}")
-    page.wait_for_function("sound.records?.size===39", timeout=20000, polling=100)
+    page.wait_for_function("sound.records?.size===44", timeout=20000, polling=100)
     length = page.evaluate("sound.records.get('crowd').duration")
     assert length > 29.85, f'the loop needs its overlap: {length}'
 

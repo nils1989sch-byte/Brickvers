@@ -12,12 +12,19 @@ const isPhone=()=>getComputedStyle($('touch')).display!=='none';
 const HEAL=35,REGEN={wait:4,rate:12},ROLL=.66,DODGE_COOL=.88; // the roll itself, and from one roll to the next
 const WEAPONS={
  rifle:{name:'Sturmgewehr',mag:30,reload:1.6,rate:.112,sound:'shoot',low:8},
+ pistol:{name:'Pistole',mag:15,reload:1.25,rate:.235,sound:'pistol',low:4,force:1.5},
  shotgun:{name:'Schrotflinte',mag:8,reload:2.1,rate:.72,sound:'shotgun',low:2,reach:17,spread:.17,most:7},
  axe:{name:'Feuerwehraxt',melee:true,rate:.5,reach:2.3,spread:.9,most:4,hurt:1}
 };
 const gun=()=>WEAPONS[player?.weapon]||WEAPONS.rifle;
+// In the story he owns only what he found (player.guns) and counts his rounds
+// (player.ammo); there the pistol takes the place of the rifle.
+const mainGun=()=>player?.guns?'pistol':'rifle',owns=n=>player?.guns?player.guns.includes(n):n!=='pistol';
+const reserve=()=>player?.ammo?player.ammo[firearm()]|0:Infinity;
+// Full magazines as a gift, except where rounds are counted.
+const topUp=()=>{if(player.ammo)return;player.mag=magSize();player.spare=magSize(otherGun());};
 // With the axe in hand player.mag still belongs to the gun carried before it.
-const firearm=()=>player?.weapon==='axe'?(player.last==='shotgun'?'shotgun':'rifle'):player?.weapon==='shotgun'?'shotgun':'rifle';
+const firearm=()=>(player?.weapon==='axe'?player.last:player?.weapon)==='shotgun'?'shotgun':mainGun();
 // The camera opens at its widest step (scene.js: frame height × zoom); V,
 // ↓ and the mouse wheel change it afterwards.
 // Finds in the wild (places.js gifts) upgrade both guns for good.
@@ -34,10 +41,15 @@ let gridTimer=0,lastStop=-9,action=0,frameNo=0,killPop=0;
 const debris=[];
 const focus=()=>driving?car:player;
 const key=(a,b)=>Number(pressed.has(a)||pressed.has(b));
-function clear(){
- pad.rearm();
- pressed.clear();cursor.held=false;
+// keep: the controls stay the same (a scripted moment is over), so whoever
+// already holds a direction simply goes on walking.
+const STEER=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft'];
+function clear(keep=false){
+ pad.rearm(keep);
+ for(const k of [...pressed])if(!keep||!STEER.includes(k))pressed.delete(k);
+ cursor.held=false;
  for(let k of ['move','fire']){
+  if(keep&&k==='move')continue;
   sticks[k]={x:0,y:0};$(k).querySelector('i').style.transform='';
  }
  $('gas').classList.remove('held');$('brake').classList.remove('held');
@@ -57,7 +69,7 @@ function clockText(){
 }
 // The story keeps its own save and its own rules (story.js).
 const inTale=()=>typeof Story!=='undefined'&&Story.on;
-const otherGun=()=>firearm()==='rifle'?WEAPONS.shotgun:WEAPONS.rifle;
+const otherGun=()=>firearm()==='shotgun'?WEAPONS[mainGun()]:WEAPONS.shotgun;
 const StoryFiles=(()=>{
  const key='frostwache.maine.1',undoKey=key+'.beforeImport';
  let pending=null,undo=null,file=null,reading=0,volatile=false;
@@ -213,7 +225,7 @@ function reset(load=false,imported=null){
  county.restorePosts();
  driving=false;target=null;clock=played=wheel=notice=flash=hit=stashTimer=radarTimer=gridTimer=action=0;spawnTimer=3;lastStop=-9;
  Horde.reset();if(typeof Lake!=='undefined')Lake.clear();
- if(!load){v.snow.clear();}
+ if(!load){v.snow.clear();Gore.clear?.();}
  for(let d of county.items)d.collected=false;
  if(load)try{
   const data=imported||JSON.parse(localStorage.getItem('frostwache.maine.1'));
@@ -262,7 +274,7 @@ function reset(load=false,imported=null){
  for(let e of enemies){v.scene.remove(e.m);Materials.release(e.m);}
  enemies=[];Ragdoll.clear();if(typeof Leaper!=='undefined')Leaper.clear();
  for(const d of debris)v.scene.remove(d.m);
- debris.length=0;for(const s of fleet)rebuildWreck(s);Shards.clear();Fx.clear();if(typeof Limbs!=='undefined')Limbs.clear();if(typeof Toss!=='undefined')Toss.reset();if(typeof Loot!=='undefined')Loot.reset();
+ debris.length=0;for(const s of fleet)rebuildWreck(s);Shards.clear();Fx.clear();if(typeof Limbs!=='undefined')Limbs.clear();if(typeof Toss!=='undefined')Toss.reset();if(typeof Ammo!=='undefined')Ammo.reset();if(typeof Loot!=='undefined')Loot.reset();
  county.reveal(focus().x,focus().z,driving);
  // A few zombies already about, all beyond the edge of the (widest) view.
  if(!inTale())for(let n=0,k=0;n<8&&k<40;k++)if(spawnHidden(focus()))n++;
@@ -317,7 +329,7 @@ function bail(){
  }
  if(!spot){say('Kein Platz zum Abspringen');return;}
  let a=u+cos(car.yaw)*spot.s*.42,b=w-sin(car.yaw)*spot.s*.42;const l=hypot(a,b);a/=l;b/=l;
- car.loose=true;driving=false;clear();
+ car.loose=true;driving=false;clear(true);
  const n=v0>10?2:1,hurts=max(0,v0-9)*1.3*(built('vest')?.5:1);
  Object.assign(player,{x:spot.x,z:spot.z,yaw:Math.atan2(a,b),heading:Math.atan2(a,b),run:0,vx:a*v0*.7,vz:b*v0*.7,pace:0,low:0,swing:null,after:null,air:null,hop:null,
   dodge:{x:a,z:b},dash:ROLL,rest:ROLL*n+.25,inv:ROLL*n+.3,bail:{v:clamp(v0*.72,4.5,12),n},calm:0});
@@ -362,7 +374,7 @@ function enter(){
   if(car.kind!=='pickup')say(spec(car).name,1.4);
   if(isPhone())say('Links lenken · Rechts Gas geben',2);
  }
- county.reveal(focus().x,focus().z,driving);clear();changeDash();save();
+ county.reveal(focus().x,focus().z,driving);clear(!driving);changeDash();save();
 }
 // ── The fire lookout ────────────────────────────────────────────────────────
 // Stairs lead up to the deck (stairs.js); the wide view marks every landmark.
@@ -1212,13 +1224,16 @@ function walk(dt){
 // reserve never runs out. Sprinting and dodging do not interrupt it.
 function reload(){
  if(!player||pinned()||gun().melee||player.reload>0||player.mag>=magSize()||!['play','ready'].includes(mode))return false;
+ if(reserve()<=0){if(player.mag<=0)say(owns('axe')?'Keine Munition · Nimm die Axt':'Keine Munition',1.6);return false;}
  player.reload=reloadTime();action=played;
  sound.play('reload',0,.7);pad.rumble?.(.12,40);
  return true;
 }
 // Change weapons: 1, 2, 5, X, L1 or a tap on the gun. Every gun keeps its
 // rounds; a reload in progress is dropped.
-function swap(name={rifle:'shotgun',shotgun:'axe',axe:'rifle'}[player.weapon]){
+function swap(name){
+ const all=[mainGun(),'shotgun','axe'].filter(owns);name??=all[(all.indexOf(player.weapon)+1)%all.length];
+ if(name==='rifle')name=mainGun();if(!owns(name)){sound.play('empty',0,.25);return false;}
  if(!player||driving||pinned()||!WEAPONS[name]||name===player.weapon||!['play','ready'].includes(mode))return false;
  const held=firearm();
  if(name==='axe')player.last=held;else if(name!==held)[player.mag,player.spare]=[player.spare,player.mag];
@@ -1356,6 +1371,7 @@ function spawn(x,z,kind,marching=false,hall=null){
 }
 function kill(e){
  if(e.sleep)Lurk.died(e);
+ if(typeof Ammo!=='undefined')Ammo.drop(e.x,e.z,.3);
  e.hp=0;e.killed=true;e.m.visible=true;player.kills++;killPop=.35;action=played;sound.play('hit',0,.45);e.walk=0;if(typeof Voices!=='undefined'&&random()<.4)Voices.say(e,'die');
 }
 // A ragdoll while the budget allows (physics.js simulates eight); past it the
@@ -1387,7 +1403,7 @@ function runOver(e){
  car.damage[zone]=min(1,car.damage[zone]+(heavy?min(.08,.02+speed*.003):min(.012,.002+speed*.0005))*armorOf(car));
  if(zone<2)crushAt(car,clamp(side,-.8,.8)*S.hw/1.02,S.h*.5,(zone?-1:1)*S.hl*.973,0,zone?1:-1,.01+speed*.003);
  if(speed>11&&typeof Limbs!=='undefined'&&random()<.4)Limbs.blow(e,car.vx/speed,car.vz/speed,3+speed*.18,1,.3);
- Gore.splat(e.x,e.z,car.vx/speed,car.vz/speed,clamp(speed/18,.25,1));
+ Gore.splat(e.x,e.z,car.vx/speed,car.vz/speed,clamp(speed/18,.25,1));Gore.smear?.(v.truck,spec(car),car.speed<0?-1:1);
  sound.play('hurt',0,.32);pad.rumble(min(1,.45+speed*.025+heavy*.2),150);
  shake(car.vx/speed,car.vz/speed,min(.45,.12+speed*.012+heavy*.1));
  if(speed>7&&played-lastStop>.45){slowmo=max(slowmo,.055);lastStop=played;}
@@ -1410,6 +1426,9 @@ function threatY(e){
  }
  return e.over?e.over.y+.18*e.over.scale:feetY(e)+1.1;
 }
+// Whoever can see over something can shoot over it: a rail, a barrier, a sofa or
+// a fence up to the chest does not stop a shot from the shoulder.
+const OVER=.32;
 function sight(u,w,range=0){
  const W=gun(),up=county.up!=null&&Climb.above()>.5,eye=county.standY(player.x,player.z)+gunY();
  if(typeof Swarm!=='undefined'&&Swarm.on)return Swarm.sight(player.x,eye,player.z,u,w,W.reach||62);
@@ -1420,7 +1439,7 @@ function sight(u,w,range=0){
  }
  // From the lookout the shot clears its own railing and the undergrowth.
  const aimY=victim?threatY(victim):eye;
- for(let d=county.perch&&!victim?.stair?range:.22;d<range;d+=.14)if((d>2&&ground(player.x+u*d,player.z+w*d)>mix(eye,aimY,d/range)+.3)||county.stops(player.x+u*d,player.z+w*d,mix(eye,aimY,d/range))&&!(up&&d<9&&abs(Climb.surface(player.x+u*d,player.z+w*d)-county.up)<1.3||(up||victim?.over)&&Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,threatY(victim),d/range):eye-.1*d))){range=d;victim=null;break;}
+ for(let d=county.perch&&!victim?.stair?range:.22;d<range;d+=.14)if((d>2&&ground(player.x+u*d,player.z+w*d)>mix(eye,aimY,d/range)+.3)||county.stops(player.x+u*d,player.z+w*d,mix(eye,aimY,d/range),.04,OVER)&&!(up&&d<9&&abs(Climb.surface(player.x+u*d,player.z+w*d)-county.up)<1.3||(up||victim?.over)&&Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,threatY(victim),d/range):eye-.1*d))){range=d;victim=null;break;}
  return {range,victim,y:(victim?.over||victim?.down||victim?.sleep)?threatY(victim):county.walkY(player.x+u*range,player.z+w*range)+1};
 }
 // The axe: both hands swing it from alternating sides; the blade lands
@@ -1491,7 +1510,7 @@ function fire(){
   const heavy=Horde.TYPES[victim.kind]?.heavy||0;
   const part=typeof Hurt!=='undefined'?Hurt.zone(victim,u,w,(victim.x-player.x)*w-(victim.z-player.z)*u,player.low||0):null;
   sound.play('hit');victim.stagger=heavy?.07:.17;wake(victim);Materials.hit(victim.m);
-  const dead=--victim.hp<=0;
+  const dead=(victim.hp-=W.force||1)<=0;
   if(dead){kill(victim);ragdoll(victim,{x:u*3.4,y:1.3,z:w*3.4});if(part)Hurt.fell(victim,part,u,w,.8);pad.rumble(.4,70);}
   else if(part)Hurt.hit(victim,part,u,w,.8);
   // The rifle's heavier round now and then takes off what it hits, one part at a time.
@@ -1510,7 +1529,7 @@ function scatter(W,u,w,eye){
  const open=(a,b,range,ty,raised=false)=>{
   for(let d=county.perch?range:.3;d<range;d+=.2){
    const x=player.x+a*d,z=player.z+b*d;
-   if(county.stops(x,z,mix(eye,ty,d/range))&&!(up&&d<9&&abs(Climb.surface(x,z)-county.up)<1.3||(up||raised)&&Climb.clears(x,z,mix(eye,ty,d/range))))return d;
+   if(county.stops(x,z,mix(eye,ty,d/range),.04,OVER)&&!(up&&d<9&&abs(Climb.surface(x,z)-county.up)<1.3||(up||raised)&&Climb.clears(x,z,mix(eye,ty,d/range))))return d;
   }
   return range;
  };
@@ -2213,7 +2232,7 @@ function collect(){
  if(driving)return;
  for(const g of county.gifts||[]){
   if(player.gifts.includes(g.id)||dist(player,g)>1.6||indoors()!==g.home)continue;
-  player.gifts.push(g.id);player.mag=magSize();player.spare=magSize(otherGun());player.reload=0;player.hp=100;
+  player.gifts.push(g.id);topUp();player.reload=0;player.hp=100;
   say(g.text,4);sound.play('win',0,.7);pad.rumble?.(.5,200);save();
  }
  for(let d of county.items){
@@ -2246,7 +2265,7 @@ function showSupplies(){
 function tick(dt){
  played+=dt;stashTimer+=dt;notice-=dt;flash-=dt;hit-=dt;
  player.inv-=dt;player.cool-=dt;player.dash-=dt;player.rest-=dt;player.calm+=dt;killPop-=dt;
- if(player.reload>0&&(player.reload-=dt)<=0){player.reload=0;player.mag=magSize();player.cool=max(player.cool,.08);pad.rumble?.(.18,45);}
+ if(player.reload>0&&(player.reload-=dt)<=0){player.reload=0;{const n=min(magSize()-player.mag,reserve());player.mag+=n;if(player.ammo)player.ammo[firearm()]-=n;}player.cool=max(player.cool,.08);pad.rumble?.(.18,45);}
  // Health comes back quickly after a few seconds without a bite.
  if(player.calm>REGEN.wait&&player.hp>0&&player.hp<100)player.hp=min(100,player.hp+REGEN.rate*dt);
  if(player.swing)swinging(dt);
@@ -2261,7 +2280,7 @@ function tick(dt){
   const canFire=aim();if(canFire&&(player.queue>played||cursor.held||pad.down(7)||pressed.has('KeyF')||sticks.fire.id!=null))fire();collect();
  }
  hostiles(dt);
- Ragdoll.car(car.x,car.z,car.yaw,car.vx||0,car.vz||0,spec(car));Ragdoll.step(dt);Shards.step(dt);if(typeof Loot!=='undefined')Loot.step(dt);if(typeof Limbs!=='undefined')Limbs.step(dt);if(typeof Leaper!=='undefined')Leaper.step(dt);
+ Ragdoll.car(car.x,car.z,car.yaw,car.vx||0,car.vz||0,spec(car));Ragdoll.step(dt);Shards.step(dt);if(typeof Loot!=='undefined')Loot.step(dt);if(typeof Ammo!=='undefined')Ammo.step(dt);if(typeof Limbs!=='undefined')Limbs.step(dt);if(typeof Leaper!=='undefined')Leaper.step(dt);
  coast(dt);if(typeof Parked!=='undefined')Parked.step(dt);if(typeof Toss!=='undefined')Toss.step(dt);tumble(dt);if(typeof Lake!=='undefined')Lake.step(dt);
  if(target&&dist(focus(),target)<5){target=null;say('Ziel erreicht');}
  if(stashTimer>4){stashTimer=0;save();}
@@ -2498,12 +2517,14 @@ function hud(force=false){
  const mag=$('mag');
  if(mag){
   const loading=player.reload>0;
-  txt('ammo',gun().melee?'':player.mag);txt('gun',gun().name);if(mag.dataset&&mag.dataset.gun!==player.weapon)mag.dataset.gun=player.weapon;
+  txt('ammo',gun().melee?'':player.mag+(player.ammo?' / '+reserve():''));txt('gun',gun().name);if(mag.dataset&&mag.dataset.gun!==player.weapon)mag.dataset.gun=player.weapon;
   const bar=$('magBar');
   if(bar)bar.style.width=((loading?clamp(1-player.reload/reloadTime()):player.mag/magSize())*100).toFixed(1)+'%';
   mag.classList.toggle('loading',loading);
   mag.classList.toggle('low',!loading&&!gun().melee&&player.mag>0&&player.mag<=gun().low);
   mag.classList.toggle('empty',!loading&&!gun().melee&&player.mag<=0);
+  if(player.ammo&&!loading&&player.mag<=0&&reserve()<=0)mag.classList.toggle('empty',false),mag.classList.toggle('out',!gun().melee);else mag.classList.toggle('out',false);
+  mag.classList.toggle('lack',!owns('shotgun'));
  }
  if($('toss')?.dataset&&typeof Toss!=='undefined')for(const k in Toss.KINDS){txt(k+'Count',player[k]);if(player.toss===k&&$('toss').dataset.kind!==k)$('toss').dataset.kind=k;}
  if(clock>radarTimer||force){if(typeof Radar!=='undefined')Radar.draw($('radar'),v.yaw);radarTimer=clock+.066;}
@@ -2754,7 +2775,7 @@ function redraw(dt,snap=false){
  if(roll==null){strideNow.run=player.run;strideNow.pace=player.pace;}
  else{const e=1-Math.exp(-dt*4);strideNow.run=mix(strideNow.run,player.run,e);strideNow.pace=mix(strideNow.pace,player.pace,e);}
  v.hero.userData.animate(player.phase,strideNow.run,recoil,loading,
-  {forward:cos(drift),side:sin(drift),time:clock,pace:strideNow.pace,low:crouched,axe:melee?1:0,
+  {forward:cos(drift),side:sin(drift),time:clock,pace:strideNow.pace,low:crouched,axe:melee?1:0,pistol:player.weapon==='pistol',
    yaw:face,reset:snap||driving,dt,depth:player.deep||0,scatter,reloadK:roll==null?reloadK:0,
    cold:!driving&&!indoors()&&player.hp>0,wind:typeof Climate!=='undefined'?Climate.now.gale:0,
    grade:bootGrade(dt,snap),cast:roll==null?castGesture():null,
@@ -2768,8 +2789,8 @@ function redraw(dt,snap=false){
    v.hero.rotation.y+=climb.toward*face;
  }
  v.hero.userData.weapon?.(player.weapon);
- if(typeof Leaper!=='undefined')Leaper.pose(v.hero);
- if(v.hero.userData.silencer)v.hero.userData.silencer.visible=built('silencer');
+ if(typeof Leaper!=='undefined')Leaper.pose(v.hero);if(typeof Ammo!=='undefined')Ammo.draw();
+ if(v.hero.userData.silencer)v.hero.userData.silencer.visible=built('silencer')&&!player.guns;
  v.lampOn=player.light&&!driving;
  v.settle(v.truck,car.x,car.z,car.yaw,true);
  // A snowed-in car sheds its load once it gets going.

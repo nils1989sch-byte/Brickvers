@@ -14,7 +14,8 @@ const Tube=(()=>{
  const EVENT=304,EXIT=566,ROOM={x:A-EXIT,z:Z-WALL-2.75,hw:2.3,hd:2.55};
  const X=d=>A-d,D=x=>A-x;
  const S={on:false,build,place,step,frame,eye,near,use,leave,route:[],length:LONG,EVENT,EXIT,ROOM,X,phase:'quiet',barrels:[],marks:{}};
- let hall=null,front=null,leaf=null,plug=null,t=0,look=null,shake=0,beacons=[],tubes=[],quiet=[],alarm=[],state=77,seal=0;
+ S.air={tube:[0,0,0,0],cell:[ROOM.x,ROOM.hw+.1,Z-WALL-.1,Z]};
+ let hall=null,front=null,leaf=null,plug=null,t=0,look=null,shake=0,beacons=[],tubes=[],quiet=[],alarm=[],state=77,seal=0,veil=0;
  const rnd=(a=0,b=1)=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return a+(b-a)*state/4294967296;};
  // Rows of the jam: [d, [lane, model, turn], …]; lanes -1 (far wall) 0 1 (near).
  // Every row leaves at least one lane open.
@@ -36,7 +37,7 @@ const Tube=(()=>{
   const e=X(EXIT),w0=X(LONG+4),w1=A+16,far=Z-WALL-.2;
   solid((w1+e+.78)/2,far,(w1-e-.78)/2,.25,true);solid((w0+e-.78)/2,far,(e-.78-w0)/2,.25,true);solid((w0+w1)/2,Z+WALL+.2,(w1-w0)/2,.25,true);
   solid(ROOM.x,ROOM.z-ROOM.hd-.2,ROOM.hw+.4,.2,true);for(const k of [-1,1])solid(ROOM.x+k*(ROOM.hw+.2),ROOM.z,.2,ROOM.hd,true);
-  plug=solid(1e6,far,.8,.22,true);solid(ROOM.x+1.35,ROOM.z-ROOM.hd+.35,.75,.24);
+  plug=county.solid(e,far,.8,.22);plug.tall=2;plug.rail=false;solid(ROOM.x+1.35,ROOM.z-ROOM.hd+.35,.75,.24);
   const inside=new T.Group();inside.position.set(xc,y0,Z);inside.visible=false;county.scene.add(inside);
   const outside=new T.Group();outside.userData.reach=0;
   hall=S.hall={sign:1,hall:true,tube:true,name:'IM TUNNEL',x:xc,z:Z-2.6,hw,hd:WALL+3.4,floor:y0+FLOOR,inside,outside,doors:[],lamps:[],glow:[],sky:[],dim:.55,power:'tired',alarm:0};
@@ -206,14 +207,13 @@ const Tube=(()=>{
    const p=new T.Vector3(X(d),y0+4.6,Z-2.5);p.tint=0xff2a14;p.own=true;alarm.push(p);hall.glow.push({x:X(d),z:Z-WALL+1.5,r:17,s:1.7,k:2});
   }
   beacons.mats=[dead,amber];
-  // Green over the door, warm in the cell, fire at the end.
-  const green=new T.Vector3(X(EXIT),y0+2.6,Z-WALL+1.4),warm=new T.Vector3(ROOM.x+.6,y0+2.2,ROOM.z+.2),blaze=new T.Vector3(X(EXIT+20),y0+2.2,Z);green.tint=0x4dffa0;warm.tint=0xffc27a;blaze.tint=0xff8a3a;for(const p of [green,warm,blaze])p.own=true;alarm.push(green,warm,blaze);quiet.push(green,warm);
-  hall.glow.push({x:green.x,z:Z-WALL+1.2,r:12,s:1.9,c:[.1,1,.42]},{x:warm.x,z:warm.z,r:5,s:.85,c:[1,.68,.36]},{x:blaze.x,z:Z,r:15,s:2,c:[1,.45,.14]});
+  // Green over the door, warm in the cell, moonlight behind the smoke at the end.
+  const green=new T.Vector3(X(EXIT),y0+2.6,Z-WALL+1.4),warm=new T.Vector3(ROOM.x+.6,y0+2.2,ROOM.z+.2),blaze=new T.Vector3(X(EXIT+20),y0+2.2,Z);green.tint=0x4dffa0;warm.tint=0xffc27a;blaze.tint=0xb4d2ff;for(const p of [green,warm,blaze])p.own=true;alarm.push(green,warm,blaze);quiet.push(green,warm);
+  hall.glow.push({x:green.x,z:Z-WALL+1.2,r:12,s:1.9,c:[.1,1,.42]},{x:warm.x,z:warm.z,r:5,s:.85,c:[1,.68,.36]},{x:blaze.x,z:Z,r:17,s:1.5,c:[.55,.75,1]});
   {const p=new T.Vector3(-1551.6,y0+1,414.9);p.tint=0xffb060;p.own=true;quiet.push(p);hall.glow.push({x:p.x,z:p.z,r:6,s:1,c:[1,.6,.26]});}
   // Camp fires in barrels, marks in the dark.
   S.fires=[[66,3.4],[150,-3.6],[232,2.6]].map(([d,o])=>{const p=new T.Vector3(X(d),y0+1.5,Z+o);p.tint=0xff9a4a;p.own=true;quiet.push(p);hall.glow.push({x:p.x,z:p.z,r:8,s:1.3,c:[1,.5,.18]});county.solid(p.x,p.z,.33,.33);return {x:p.x,z:p.z,y:y0+FLOOR+.86,s:.55};});
   g.add(bake(y=>{y.use('metal');for(const f of S.fires){const [u,v]=L(f.x,f.z);y.cyl(u,FLOOR+.05,v,.3,.3,.84,0x4a2f25,12);for(const h of [.07,.35,.62,.87])y.cyl(u,h+FLOOR,v,.32,.32,.03,0x33231d,12);y.cyl(u,.9+FLOOR,v,.25,.25,.03,0xff7a2a,10,{lit:true,shade:1.5});}},true));
-  S.pyre=[[21,-1.5,1.3],[22,2.2,1.2],[23.5,.2,1.7]].map(([d,o,s])=>({x:X(EXIT+d),z:Z+o,y:y0+1.2,s}));
   if(typeof Room!=='undefined'&&Room.stains){
    const l=[],add=(k,d,y,z,size,wall)=>{const [u,v]=L(X(d),Z+z);l.push([k,u,y,v,size,wall?0:rnd(0,6),wall]);};
    for(let i=0;i<90;i++)add(['dirt','leaves','papers','glass','dirt'][i%5],rnd(2,EXIT+8),FLOOR+.066+.001*(i%5),rnd(-6,6),i%5===2?rnd(.7,1.2):rnd(1.4,3.4));
@@ -258,14 +258,14 @@ const Tube=(()=>{
    if(d<EVENT?rnd()<.94:rnd()<.62)park(d,lane,name,rnd()<.12?rnd(-.24,.24):rnd(-.05,.05),rnd(-.14,.14));
    d+=2*r+rnd(.35,1.1);
   }
-  // Where the burning pile-up shuts the tube for good.
+  // Where the pile-up and the smoke shut the tube for good.
   for(const [d,o,name,turn] of [[17,-5,'suv',.5],[17.5,-1.4,'wagon',1.3],[17,2.2,'merc',.9],[17.5,5.4,'pickup',.4],[23,-3,'semi',1.45],[23.5,4,'van',1.1]])add(typeof Autos!=='undefined'&&Autos.D?.[name]?name:'merc',X(EXIT+d),Z+o,-Math.PI/2+turn,0,0x2a2420);
   county.solid(X(EXIT+18),Z,.5,WALL).tall=2;
  }
 
  // ---------- Start, checkpoints ----------
  function place(d){
-  build();S.on=true;t=0;look=null;seal=0;shake=0;S.phase='quiet';S.dark=false;S.start=d;
+  build();S.on=true;t=0;look=null;seal=0;shake=0;veil=0;Swarm.veil?.(false);S.phase='quiet';S.dark=false;S.start=d;
   if(typeof Swarm!=='undefined')Swarm.off?.();
   hall.power='tired';hall.alarm=0;hall.lamps=quiet.length?quiet:[new T.Vector3(X(0),S.y+3,Z)];
   for(const q of tubes)q.m.visible=true;for(const m of beacons)m.material=beacons.mats[0];
@@ -281,8 +281,7 @@ const Tube=(()=>{
  // ---------- The way ----------
  function step(dt,d){
   t+=dt;const f=focus();
-  if(typeof Fx!=='undefined'&&Fx.fire){for(const b of S.fires||[])if(abs(b.x-f.x)<34)Fx.fire(b.x,b.y,b.z,dt,b.s,.7);
-   if(abs(X(EXIT+20)-f.x)<46)for(const b of S.pyre||[])Fx.fire(b.x,b.y,b.z,dt,b.s,1);}
+  if(typeof Fx!=='undefined'&&Fx.fire){for(const b of S.fires||[])if(abs(b.x-f.x)<34)Fx.fire(b.x,b.y,b.z,dt,b.s,.7);}
   if(S.phase==='quiet'&&d>=EVENT)begin();
   else if(S.phase==='roar')roar(dt);
   else if(S.phase==='run'){
@@ -291,7 +290,7 @@ const Tube=(()=>{
  }
  // The lights go, section by section, from far behind towards him.
  function begin(){
-  S.phase='roar';t=0;S.told=false;Story.cut='roar';clear();document.body?.classList?.add('in-cut');S.bang=0;S.from={x:player.x,z:player.z};
+  S.phase='roar';t=0;S.told=false;Story.cut='roar';clear(true);document.body?.classList?.add('in-cut');S.bang=0;S.from={x:player.x,z:player.z};
   player.vx=player.vz=0;player.pace=player.run=0;player.crouch=false;
   sound.play('breaker',.2,.55);
  }
@@ -319,7 +318,7 @@ const Tube=(()=>{
  }
  function run(){
   look=null;S.phase='run';S.horde=S.cry=false;Story.cut=null;document.body?.classList?.remove('in-cut');Object.assign(player,{yaw:-Math.PI/2,heading:-Math.PI/2,inv:1.2,hp:100});
-  target={x:X(EXIT),z:Z-WALL+1};Story.card('Lauf!');clear();
+  target={x:X(EXIT),z:Z-WALL+1};Story.card('Lauf!');clear(true);
  }
  // E at the end of the opening: the horde is there at once.
  function hurry(){
@@ -354,9 +353,12 @@ const Tube=(()=>{
  function frame(dt){
   if(!S.on)return;
   if(S.phase==='closing'){door(min(1,S.shut+dt*4.6));if(S.shut>=1){S.phase='safe';seal=0;shake=1;}}
+  // The cell alone in the dark once the door is shut: tunnel and crowd fade away.
+  veil=clamp(veil+(S.phase==='closing'||S.phase==='safe'?dt/1.1:-dt*4));Swarm.veil?.(veil>=1);
+  S.air.tube=[hall.floor,X(EXIT+4),smooth(0,1,veil),1];
   if(front){front.visible=!(player.z<Z-WALL+.35&&abs(player.x-X(EXIT))<2.4);}
   // Fists on the steel: the leaf jumps in its frame, less and less.
-  shake=max(0,shake-dt*2.2);if(S.phase==='safe'&&leaf){if(random()<dt*(seal<8?5:1.6)){shake=1;if(random()<.4)v.shake?.(.06);}leaf.position.x+=0;leaf.rotation.y=sin(clock*61)*.012*shake;}
+  shake=max(0,shake-dt*2.2);if(S.phase==='safe'&&leaf){if(random()<dt*(seal<8?5:1.6)){shake=1;if(random()<.5)v.shake?.(.09);pad.rumble?.(.2,60);if(typeof Fx!=='undefined'&&Fx.emit)for(let i=0;i<3;i++)Fx.emit('mist',X(EXIT)+range(-.7,.7),hall.floor+range(1.9,2.4),Z-WALL-.3,0,-.5,-.35,.12,4,.5);}leaf.rotation.y=sin(clock*61)*.03*shake;leaf.position.z=-WALL-.12-.045*shake*abs(sin(clock*47));}
   const f=S.phase==='run'||S.phase==='roar'&&S.horde?Swarm.lead?.()??40:99;
   // The user's own recordings: how much of the crowd is heard (voices.js).
   S.cryof=S.phase==='run'||S.phase==='roar'?clamp(1.2-f/46):S.phase==='closing'||S.phase==='safe'?.55*clamp(1.1-seal/40,.25,1):0;

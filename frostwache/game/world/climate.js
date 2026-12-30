@@ -36,7 +36,8 @@ var Climate=(()=>{
  const now={};for(const k of VALUES)now[k]=STATES.leicht[k];
  const C={STATES,KEYS,now,state:'leicht',push:[0,0],blow:[0,0],rush:0,held:null,until:0,fresh:true,
   planned,get label(){return STATES[this.state].label;},note(){return NOTE[this.state];},
-  force(state,total=0,hours=6){if(!STATES[state])return this;this.held=state;this.until=total+hours;this.rush=4;return this;},
+  // creep: seconds until the new weather is fully there, at an even pace.
+  force(state,total=0,hours=6,creep=0){if(!STATES[state])return this;this.held=state;this.until=total+hours;this.rush=creep?0:4;this.creep=creep;this.from=creep?{...now}:null;return this;},
   next(total){return this.force(KEYS[(KEYS.indexOf(this.state)+1)%KEYS.length],total);},
   // total: game hours since the start, dt: real seconds.
   update(total,dt){
@@ -44,6 +45,12 @@ var Climate=(()=>{
    this.state=this.held||planned(total);
    const goal=STATES[this.state];
    // Weather rolls in over about half a minute, quickly after a key press.
+   if(this.creep>0&&!this.fresh){
+    const q=this.creep,go=Math.min(1,dt/q);let left=0;
+    for(const v of VALUES){const d=goal[v]-now[v],s=Math.abs(goal[v]-this.from[v])*go;now[v]+=Math.abs(d)<=s?d:Math.sign(d)*s;left+=Math.abs(goal[v]-now[v]);}
+    if(left<1e-6)this.creep=0;
+    this.push[0]+=now.gale*dt;this.push[1]+=dt*(.35+now.gale*7);return this;
+   }
    const k=this.fresh?1:1-Math.exp(-dt/(this.rush>0?.9:9));this.fresh=false;this.rush-=dt;
    for(const v of VALUES)now[v]+=(goal[v]-now[v])*k;
    // Integrated wind paths: flakes and mist never jump when the wind changes.

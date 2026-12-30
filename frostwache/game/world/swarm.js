@@ -116,6 +116,8 @@ const Swarm=(()=>{
  function haste(i,d){if(i>=N-lane.strays)return speed[i]*.8;const u=.9+.2*seed[i];if(d<19&&Story.cut)return u;return lane.goal?3.4*u:(d>36?9.5:d>24?7.4:d>15?6.2:d>8?5.5:4.7)*u;}
  // In the corridor everybody runs, except the few strays ahead of the player.
  const runs=i=>lane?i<N-lane.strays:speed[i]>2.5;
+ // Four in ten do not clear a car in one leap: they jump at it and climb.
+ const crawls=i=>seed[i]*7.7%1<.4;
  const G=16,HOP=2.75; // m/s², the highest thing they jump onto in one go (a van)
  // ── Bodies ──
  // Length of the steps, the same number as in the shader: short steps come quicker.
@@ -227,7 +229,7 @@ const Swarm=(()=>{
       kill(i,car.vx*.95+cw*out*cv*.28+range(-1,1),2+cv*range(.12,.32),car.vz*.95-cu*out*cv*.28+range(-1,1));
       if(driving){
        const keep=1-min(.03,.011+(size[i]>1.2?.05:0))*1.6/handling(car).mass;car.vx*=keep;car.vz*=keep;
-       if(random()<.35){Gore.splat(px[i],pz[i],car.vx/cv,car.vz/cv,clamp(cv/18,.25,1));shake(car.vx/cv,car.vz/cv,.12);}
+       if(random()<.35){Gore.splat(px[i],pz[i],car.vx/cv,car.vz/cv,clamp(cv/18,.25,1));shake(car.vx/cv,car.vz/cv,.12);Gore.smear?.(v.truck,S0,car.speed<0?-1:1);}
        if(random()<.5)sound.play('hurt',0,.22);pad.rumble?.(.5,90);
       }
       continue;
@@ -253,7 +255,7 @@ const Swarm=(()=>{
    const H=height(c);let mx=0,mz=0;
    const flying=lane&&tum[i]<=0&&(vy[i]>0||py[i]>H+.25);
    if(tum[i]>0){tum[i]-=h;mx=vx[i];mz=vz[i];pitch[i]+=(.9-pitch[i])*min(1,h*6);}
-   else if(flying){mx=vx[i];mz=vz[i];pitch[i]+=(clamp(.16-vy[i]*.035,-.05,.42)-pitch[i])*min(1,h*7);} // carried by the leap
+   else if(flying){mx=vx[i];mz=vz[i];pitch[i]+=(clamp(.16-vy[i]*.035,-.05,.42)+(seed[i]*31.3%1<.26?.42:0)-pitch[i])*min(1,h*7);} // carried by the leap
    else{
     let n=-1;
     if(d<3&&abs(dy)<.9&&d>.01){dirX[i]=dx/d;dirZ[i]=dz/d;}
@@ -281,7 +283,7 @@ const Swarm=(()=>{
     }
     mx+=sx*4.2;mz+=sz*4.2;
     if(lane&&mx<-v0){mx=-v0;} // the many behind do not push the first ones beyond their pace
-    if(py[i]<H-.08){mx*=lane?.45:.24;mz*=lane?.45:.24;} // busy climbing
+    if(py[i]<H-.08){const k=lane?crawls(i)?.2:.45:.24;mx*=k;mz*=k;} // busy climbing
     const k=min(1,h*8);vx[i]+=(mx-vx[i])*k;vz[i]+=(mz-vz[i])*k;mx=vx[i];mz=vz[i];
     pitch[i]+=((py[i]<H-.08?.3:.1)-pitch[i])*min(1,h*8);
    }
@@ -313,7 +315,7 @@ const Swarm=(()=>{
    const rise=f-py[i],fall=-vy[i];
    if(py[i]>f+.02){vy[i]-=16*h;py[i]=max(f,py[i]+vy[i]*h);if(py[i]===f)vy[i]=0;}
    else if(vy[i]>0){py[i]+=vy[i]*h;vy[i]-=16*h;}
-   else{vy[i]=0;py[i]=min(f,py[i]+(lane?3.4:1.5)*h);}
+   else{vy[i]=0;py[i]=min(f,py[i]+(lane?crawls(i)?1.75:3.4:1.5)*h);}
    {const off=lane&&tum[i]<=0&&(vy[i]>0||py[i]>f+.3)?1:0;air[i]+=(off-air[i])*(off?.34:.45);if(air[i]<.03)air[i]=0;}
    const pace=hypot(px[i]-ox[i],pz[i]-oz[i])/h;
    let pose=actionPose[i];
@@ -321,6 +323,8 @@ const Swarm=(()=>{
     pose+=(-max(-pose,min(1,rise*2.8))-pose)*.40;
    }else if(fall>(lane?4.5:2.6)&&vy[i]===0&&rise<0){
     pose=min(.86,fall*.145);
+    // Some lose their footing and roll on, most of all those who dive.
+    if(lane&&!lane.goal&&d>3&&random()<(seed[i]*31.3%1<.26?.45:.07)){tum[i]=range(.35,.6);}
    }else pose*=pose<0?.77:.71;
    actionPose[i]=abs(pose)<.002?0:pose;
    // Match the foot cycle to distance. Longer strides for actual runners.
@@ -354,7 +358,7 @@ const Swarm=(()=>{
   if(at&&up>=.34&&!down){
    // Take off early enough to be above the edge when he gets there; the
    // slower ones throw themselves at it and pull themselves up.
-   const lazy=seed[i]*7.7%1<.24,top=max(.45,lazy?up-.75:up+.12+.3*random());
+   const lazy=crawls(i),top=max(.4,lazy?up-1.05:up+.12+.3*random());
    if(at>(lazy?.95:max(.95,l*Math.sqrt(2*top/G)*.62)))return;
    vy[i]=Math.sqrt(2*G*top);
   }else if(down)vy[i]=at?range(3.2,4.6):range(1.4,3.4);
@@ -395,7 +399,7 @@ const Swarm=(()=>{
    if(b){keg=b;break;}
    const dead=--hp[i]<=0;
    if(dead)kill(i,ux*range01(3,5.5),range01(.8,2.2),uz*range01(3,5.5));else{vx[i]*=.2;vz[i]*=.2;if(state[i]===WALK)tum[i]=max(tum[i],.12);}
-   if(n<2)Gore.shot({x:px[i],y:ty,z:pz[i],dx:ux,dz:uz,kill:dead,indoor:false});
+   if(n<3)Gore.shot({x:px[i],y:ty,z:pz[i],dx:ux,dz:uz,kill:dead,indoor:false});
    if(++n>=4)break;
   }
   if(n)sound.play('hit');
@@ -561,8 +565,13 @@ const Swarm=(()=>{
   ${MODEL?'float fly=floor(look.r/32.+.001)/31.;':'float fly=0.;'}
   float len=.62+.62*fract(q*13.1),L=fract(q*5.3),lame=(L<.24?1.:L>.76?-1.:0.)*(1.-run);len=mix(len,max(len,.92),run);
   ${MODEL?'float k=look.g,beat=look.b;':'float ph=pose.x+.47*lame*sin(pose.x),k=sin(ph),beat=cos(ph);'}
+  // Nobody runs like his neighbour (sty): pumping arms, arms stretched out for
+  // the prey, bent double with the arms trailing, flailing, one shoulder
+  // hanging, a few on all fours. fl: how he flies.
+  float sty=run*(1.-climb)*(1.-dead)>.5?fract(q*23.7):.05,fl=fract(q*31.3);
+  float four=step(.92,sty),flail=step(.62,sty)*step(sty,.76),trail=step(.44,sty)*step(sty,.62),grab=step(.24,sty)*step(sty,.44),droop=step(.76,sty)*step(sty,.92);
   float swing=k*move*len,load=max(0.,k*lame)*move;
-  float drop=(.072*load+.038*move*len*k*k)*(1.-fly)+.35*climb+.21*land;
+  float drop=(.072*load+.038*move*len*k*k)*(1.-fly)+.35*climb+.21*land+(.36*four+.07*trail)*move*(1.-fly);
   vec3 z0=vec3(0.);
   if(id>9.5){if(!dir)p.y-=drop;return p;}
   if(id>5.5){
@@ -574,9 +583,14 @@ const Swarm=(()=>{
    float thigh=-swing*side*(.66+.16*run)*(.54+.46*bad)-.43*bend-.24*up*(2.*lead-1.);
    // The front knee folds up against the chest, trailing toes push off.
    bend=mix(bend,1.03+.77*lead,climb)+1.15*land;
-   thigh=mix(thigh,-.08-1.6*lead,climb)-(.51+.2*lead)*land;
+   bend+=(.75*four+.16*trail)*move;thigh-=(.95*four+.12*trail)*move;
+   thigh=mix(thigh,-.08-1.6*lead+.35*sin(pose.x*.9)*side,climb)-(.51+.2*lead)*land;
    // In flight: legs apart, the front knee high, both still pedalling.
-   thigh=mix(thigh,mix(.62,-1.28,lead)-.34*k*side,fly);bend=mix(bend,mix(.95,1.12,lead)+.3*beat*side,fly);
+   float ta=mix(.62,-1.28,lead)-.34*k*side,tb=mix(.95,1.12,lead)+.3*beat*side; // over a hurdle
+   if(fl<.26){ta=.42+.3*k*side;tb=.35+.25*beat*side;} // head first
+   else if(fl<.44){ta=-1.35-.15*side;tb=1.75;} // knees up to the chest
+   else if(fl<.66){ta=-.35-.95*sin(pose.x*2.3)*side;tb=.7+.6*cos(pose.x*2.3)*side;} // kicking
+   thigh=mix(thigh,ta,fly);bend=mix(bend,tb,fly);
    if(id==7.||id==9.)p=turnX(p,dir?z0:vec3(x,uRig.x,0.),bend);
    p=turnX(p,dir?z0:vec3(x,uRig.y-.02,0.),thigh);
   }else if(id>1.5){
@@ -588,17 +602,26 @@ const Swarm=(()=>{
    float lift=mix(stride,2.55+.42*claw,up)*(1.-.75*dead);
    float elbow=mix(.28+.3*q,1.19+.23*sg,sprint)*(1.-up)+.35*up*(.5+.5*claw);
    // Arms reach on approach then straighten as the torso passes the edge.
-   lift=mix(lift,1.87-.71*up+.17*side,climb)+.28*land;
+   float m=move*(1.-up);
+   lift=mix(lift,1.42+.16*claw-.12*sg,grab*m);elbow=mix(elbow,.16+.14*claw,grab*m);
+   lift=mix(lift,-.62-.34*sg,trail*m);elbow=mix(elbow,.3,trail*m);
+   lift=mix(lift,1.35+1.15*sin(pose.x*.83+side*1.4+q*20.),flail*m);elbow=mix(elbow,.7+.5*claw,flail*m);
+   if(side*(q-.5)>0.){lift=mix(lift,.12-.1*sg,droop*m);elbow=mix(elbow,.1,droop*m);}
+   lift=mix(lift,1.5-1.15*sg,four*m);elbow=mix(elbow,.25+.35*max(0.,-beat*side),four*m);
+   // Up a wall hand over hand.
+   lift=mix(lift,2.05-.9*up+.62*sin(pose.x*.9)*side,climb)+.28*land;
    elbow=mix(elbow,.72-.45*up+.09*side,climb);
-   lift=mix(lift,1.75+.55*lo+.42*claw,fly);elbow=mix(elbow,.35+.25*claw,fly);
+   float fa=1.75+.55*lo+.42*claw,fe=.35+.25*claw;
+   if(fl<.26){fa=2.75+.12*claw;fe=.08;}else if(fl<.44){fa=1.2+.2*claw;fe=.9;}else if(fl<.66){fa=1.5+1.5*sin(pose.x*2.3+side*1.57);fe=.3;}
+   lift=mix(lift,fa,fly);elbow=mix(elbow,fe,fly);
    if(id==3.||id==5.)p=turnX(p,dir?z0:vec3(x,uRig.z,0.),-elbow);
    p=turnX(p,dir?z0:vec3(x,uRig.w,0.),-lift);
   }else if(id>.5){
    float head=.16*sin(q*20.)-.5*fract(q*9.1)*fract(q*9.1)-.35*up;
-   p=turnX(p,dir?z0:vec3(0.,uNeck,0.),mix(head,-.66,climb)-.13*land+.13*load);
+   p=turnX(p,dir?z0:vec3(0.,uNeck,0.),mix(head-(.95*four+.5*trail)*move,-.66,climb)-.13*land+.13*load);
   }
   if(id<5.5){
-   float st=fract(q*9.1),hunch=mix(.06+.5*st*st,.32,run*move)-.1*up+.12*load;
+   float st=fract(q*9.1),hunch=mix(.06+.5*st*st,.2+.3*st+1.0*four+.5*trail-.12*flail,run*move)-.1*up+.12*load+fly*(fl<.26?.55:fl<.44?.5:0.);
    p=turnX(p,dir?z0:vec3(0.,uRig.y,0.),mix(hunch,.95,climb)+.33*land);
    if(!dir)p.x+=(p.y-uRig.y)*(.05+.17*fract(q*3.7))*(beat*(.21+.79*move)+.44*lame*load)*(1.-.7*climb);
   }
@@ -660,8 +683,11 @@ const Swarm=(()=>{
    l[q+1]=sin(ph);l[q+2]=cos(ph);
   }else{l[q+1]=c.g;l[q+2]=c.b;}
  }
+ // Behind the shut door of the tunnel nobody is drawn any more.
+ let dark=false;S.veil=on=>{dark=on;};
  function draw(dt){
   if(!S.on||!near)return;
+  if(dark){for(const m of all)m.count=0,m.visible=false;S.blips.length=0;return;}
   const k=clamp(acc/HZ),p=focus(),{h,w}=viewFrame(),e=v.camera.matrixWorldInverse.elements,room=MODEL?220:320;let close=0;
   for(const m of all)m.count=0;S.blips.length=0;
   for(let i=0;i<N;i++){
@@ -735,7 +761,7 @@ const Swarm=(()=>{
   for(const e of enemies){v.scene.remove(e.m);Materials.release?.(e.m);}
   enemies=[];Climb.off();driving=false;if(county.perch)county.perch.top.visible=true;county.perch=null;target=null;
   Object.assign(player,{x:r.x+1,z:r.z+2,yaw:.8,heading:.8,tower:false,hp:100,inv:2,gifts:county.gifts.map(g=>g.id),kills:0,frag:6,molotov:6});
-  player.mag=magSize();player.spare=magSize(otherGun());county.up=Climb.surface(player.x,player.z);county.upRoom=null;
+  topUp();county.up=Climb.surface(player.x,player.z);county.upRoom=null;
   const plow=fleet.find(s=>s.kind==='plow'),pick=fleet[0];
   Object.assign(pick,{x:AT.x+15,z:AT.z+6,yaw:2.6,snow:0,placed:false});
   if(plow)Object.assign(plow,{x:AT.x-16,z:AT.z-13,yaw:.5,placed:false});

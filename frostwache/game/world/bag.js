@@ -168,7 +168,7 @@ const Bag=(()=>{
  function pose(dt){
   const f=stage.figure;f.userData.weapon?.(player.weapon||'rifle');if(f.userData.silencer)f.userData.silencer.visible=Loot.has('silencer');
   if(f.userData.flashlight)f.userData.flashlight.visible=false;
-  f.userData.animate(0,0,0,0,{forward:1,side:0,time:now,pace:0,low:0,axe:player.weapon==='axe'?1:0,swing:null});
+  f.userData.animate(0,0,0,0,{forward:1,side:0,time:now,pace:0,low:0,axe:player.weapon==='axe'?1:0,pistol:player.weapon==='pistol',swing:null});
  }
  // ── The page ──
  const q=n=>$('bag').querySelector('[data-box='+n+']');
@@ -196,7 +196,7 @@ const Bag=(()=>{
  const area=(at,w,h)=>(floor(at/Pack.WIDE)+1)+' / '+(at%Pack.WIDE+1)+' / span '+h+' / span '+w;
  const used=o=>(player.weapon||'rifle')===o.id||player.toss===o.id;
  // Guns at hand beside the figure: a press takes one up.
- const HANDS=[['shotgun','axe'],['rifle']];
+ const HANDS=[['shotgun','axe'],['rifle','pistol']];
  function hands(){
   HANDS.forEach((ids,side)=>{
    const col=q('hands').children[side];
@@ -205,7 +205,7 @@ const Bag=(()=>{
     if(!b){b=document.createElement('button');b.type='button';b.dataset.gun=id;b.style.setProperty('--tint',tint(id));b.append(picture(id,0,true),Object.assign(document.createElement('span'),{textContent:Pack.KINDS[id].name}));
      b.onclick=()=>{unmenu();held=null;mark();if((player.weapon||'rifle')!==id){arm(id);sound.play('reload',0,.3);}fill();b.focus({preventScroll:true});flash(b);};
      b.addEventListener('focus',()=>note(b));b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'&&!menu&&!drag&&!held)note(b);});col.append(b);}
-    b.dataset.state=(player.weapon||'rifle')===id?'on':'';
+    b.dataset.state=(player.weapon||'rifle')===id?'on':'';b.hidden=!owns(id);
    }
   });
  }
@@ -305,10 +305,10 @@ const Bag=(()=>{
  });
  // Weapons change at once here, the world stands still.
  function arm(id){const m=mode;mode='play';try{swap(id);}finally{mode=m;}}
- const TEXT={rifle:()=>'Schnell und weit'+(Loot.has('silencer')?', mit Schalldämpfer':''),shotgun:()=>'Reißt aus der Nähe Glieder ab'+(Loot.has('dragon')?', setzt in Brand':''),axe:()=>'Leise, trifft alles dicht vor dir',
+ const TEXT={pistol:()=>'Handlich und genau'+(player.ammo?', '+(firearm()==='pistol'?player.mag:player.spare|0)+' im Magazin, '+(player.ammo.pistol|0)+' in Reserve':''),rifle:()=>'Schnell und weit'+(Loot.has('silencer')?', mit Schalldämpfer':''),shotgun:()=>'Reißt aus der Nähe Glieder ab'+(Loot.has('dragon')?', setzt in Brand':'')+(player.ammo?', '+(player.ammo.shotgun|0)+' in Reserve':''),axe:()=>'Leise, trifft alles dicht vor dir',
   frag:()=>'Aus Munitionskisten',molotov:()=>'Aus Munitionskisten',metal:()=>'Vor allem in Autos und Mülltonnen',tape:()=>'Vor allem in Kommoden und Betten',tech:()=>'Vor allem in Autos und Regalen',chem:()=>'Vor allem in Bad und Küche'};
  // How the weapons compare, one to five.
- const STATS={rifle:[2,5,5,()=>Loot.has('silencer')?4:2],shotgun:[5,2,2,()=>1],axe:[()=>Loot.has('blade')?5:4,3,1,()=>5]};
+ const STATS={pistol:[2,4,4,()=>2],rifle:[2,5,5,()=>Loot.has('silencer')?4:2],shotgun:[5,2,2,()=>1],axe:[()=>Loot.has('blade')?5:4,3,1,()=>5]};
  const stats=id=>['Schaden','Tempo','Reichweite','Leise'].map((t,i)=>{const n=STATS[id][i],k=typeof n==='function'?n():n;return '<s aria-label="'+t+' '+k+' von 5"><u>'+t+'</u>'+[1,2,3,4,5].map(j=>'<q'+(j<=k?' class="on"':'')+'></q>').join('')+'</s>';}).join('');
  function note(b){
   const box=$('bagNote'),what=held?.id||b.dataset.plan||b.dataset.gun||b.dataset.tile;let t='',n='',cost='';

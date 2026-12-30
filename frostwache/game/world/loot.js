@@ -43,7 +43,7 @@ const Loot=(()=>{
   for(const o of county.loose)if(o.kind==='can')spot({id:'b'+Math.round(o.x*10)+','+Math.round(o.z*10),x:o.x,z:o.z,w:.36,d:.36,kind:'bin',name:'Mülltonne',prop:o});
  }
  // About every thirteenth wreck still has a battery and an alarm.
- function armed(s){const n=+s.id.slice(1);return (n*7919+13)%13===0&&!s.blown;}
+ function armed(s){if(typeof inTale==='function'&&inTale())return !!Story.alarms?.has(s.id)&&!s.blown;const n=+s.id.slice(1);return (n*7919+13)%13===0&&!s.blown;}
  // Most wrecks were emptied long ago: about a third still holds something.
  function full(s){return armed(s)||(Math.imul(+s.id.slice(1)+7,2654435761)>>>0)%100<30;}
  const sane=n=>Number.isFinite(n)&&n>0?Math.min(999,floor(n)):0;
@@ -73,7 +73,7 @@ const Loot=(()=>{
    if((s.home??null)!==Pack.place(room)||abs(county.standY(player.x,player.z)-s.y)>1.3)continue;
    const g=dist(s,player)-.2;if(g<min(gap,.95)){gap=g;best={id:s.id,x:s.x,z:s.z,kind:'crate',name:'Beutel',sack:s};}
   }
-  if(!room&&typeof Parked!=='undefined'&&(county.up==null||Climb.above()<2))for(const s of Parked.near(player.x,player.z,9)){
+  if(!room&&!(typeof inTale==='function'&&inTale())&&typeof Parked!=='undefined'&&(county.up==null||Climb.above()<2))for(const s of Parked.near(player.x,player.z,9)){
    if(s.blown||!full(s)||done.has(s.id)||hypot(s.vx,s.vz)>.3)continue;
    const g=bodyGap(s);if(g<min(gap,.9)){gap=g;best={id:s.id,x:s.x,z:s.z,kind:'car',name:s.spec.hl>3.6?'Laderaum':'Auto',car:s};}
   }
@@ -89,6 +89,8 @@ const Loot=(()=>{
  }
  function step(dt){
   Trove.step(dt);
+  // In the story a few cars along the way go off as soon as somebody passes.
+  if(typeof inTale==='function'&&inTale()&&!driving&&!Story.cut&&Story.alarms?.size)for(const s of Parked.near(player.x,player.z,9))if(!s.rang&&Story.alarms.has(s.id)&&bodyGap(s)<2.1)touch(s);
   const s=L.search;
   if(s){
    if(driving||hypot(player.x-s.x,player.z-s.z)>.3||player.hp<s.hp||player.shots!==s.shots||player.swing||player.reload>0)L.search=null;
@@ -137,7 +139,7 @@ const Loot=(()=>{
   const p=PLANS.find(q=>q.id===id);if(!p||!ready(p))return false;
   for(const [k,n] of Object.entries(p.cost))Pack.take(k,n);
   if(id==='pack')player.rows=(player.rows|0)+1;
-  else if(id==='drum'||id==='quick'){player.gifts.push(id);player.mag=magSize();player.spare=magSize(otherGun());player.reload=0;}
+  else if(id==='drum'||id==='quick'){player.gifts.push(id);topUp();player.reload=0;}
   else player.made.push(id);
   Wear.apply();sound.play('reload',0,.7);save();return true;
  }
