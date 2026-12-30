@@ -15,6 +15,7 @@ import numpy as np
 from PIL import Image
 HERE=Path(__file__).resolve();sys.path.insert(0,str(HERE.parents[1]/'autos'))
 import prep as A
+sys.path.insert(0,str(HERE.parents[1]/'skin'));import bake as R
 from scipy.spatial import cKDTree
 from scipy import ndimage as nd
 from skimage import measure
@@ -124,7 +125,7 @@ b64=lambda a:base64.b64encode(a.tobytes()).decode()
 def main(name,src,out):
     m=MODELS[name];f=[g for g in glob.glob(src+'/**/*.glb',recursive=True) if m['file'] in g][0];P,UV,F,tex=A.load(f)
     if 'part' in m:a,b=m['part'];x=P[F].mean(1)[:,0];F=F[(x>a)&(x<b)];u,F=np.unique(F,return_inverse=True);F=F.reshape(-1,3);P,UV=P[u],UV[u]
-    lo,hi=P.min(0),P.max(0);P=(P-[(lo[0]+hi[0])/2,lo[1],(lo[2]+hi[2])/2])*REF/(hi[1]-lo[1])
+    lo,hi=P.min(0),P.max(0);P=(P-[(lo[0]+hi[0])/2,lo[1],(lo[2]+hi[2])/2])*REF/(hi[1]-lo[1]);relief=R.source(f,P,UV,F)
     n,area=A.fn(P,F);M=1500000;t=A.rng.choice(len(F),M,p=area/area.sum());r=A.rng.random((M,2));z=r.sum(1)>1;r[z]=1-r[z]
     w=np.stack([1-r.sum(1),r[:,0],r[:,1]],1);T=F[t];sp=(P[T]*w[...,None]).sum(1);su=(UV[T]*w[...,None]).sum(1);H,W=tex.shape[:2]
     sc=tex[(su[:,1]%1*H).astype(int).clip(0,H-1),(su[:,0]%1*W).astype(int).clip(0,W-1)]/255.
@@ -132,12 +133,14 @@ def main(name,src,out):
     lum=np.median(sc.mean(1));g=float(np.clip(np.log(.33)/np.log(max(lum,.01)),.7,1));sc=255*sc**g
     J=skeleton(m,sp);src_=(cKDTree(sp),sc,n[t]);P,F=A.weld(P,F);lods=[]
     if len(F)>200000:P,F=A.simp(P,F,120000)
-    for tris,size in(((7000,1024),) if m.get('hero') else ((4200,768),(1500,384),(420,192)) if 'rig' in m else ((3600,768),(1300,384),(420,192))):
+    for tris,size in(((14000,2048),) if m.get('hero') else ((4200,768),(1500,384),(420,192)) if 'rig' in m else ((3600,768),(1300,384),(420,192))):
         q,f=P,F
         if tris<2000:q,f=shell(.012 if tris>1000 else .016,sp)
         q,f=A.simp(q,f,tris)
         if len(f)>tris*1.25:q,f=A.simp(*shell(.009,sp),tris)
-        PV,NV,U,I,img,fill,_=A.bake(q,f,src_,size,None,'z');o,w=weights(PV,m,J);PV,NV=straighten(PV,NV,o,w,m,J)
+        PV,NV,U,I,img,fill,_=A.bake(q,f,src_,size,None,'z')
+        if tris>2000:Path(out,('hero' if m.get('hero') else 'z-'+name)+'.webp').write_bytes(R.picture(R.maps(PV,NV,U,I,relief,1024 if m.get('hero') else 512),80 if m.get('hero') else 74))
+        o,w=weights(PV,m,J);PV,NV=straighten(PV,NV,o,w,m,J)
         buf=io.BytesIO();Image.fromarray(img[...,:3]).save(buf,'WEBP',quality=84,method=6)
         lods.append(dict(p=b64(np.round(PV*8000).astype('<i2')),n=b64(np.round(NV*127).astype('i1')),u=b64(np.round(U*65535).clip(0,65535).astype('<u2')),i=b64(I.astype('<u2')),
           b=b64(o.astype('u1')),w=b64(np.round(w[:,0]*255).astype('u1')),tex='data:image/webp;base64,'+base64.b64encode(buf.getvalue()).decode()))

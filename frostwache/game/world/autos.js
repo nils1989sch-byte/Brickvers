@@ -115,6 +115,8 @@ var Autos=(()=>{
    vec3 want=${tint};
    if(want.r>=0.&&ref>0.){
     float k=clamp((1.-texel.a)*2.,0.,1.),l=dot(c,vec3(.3,.5,.2)),s=smoothstep(.02,.1,ref);
+    // The grey pickup's glass is greener than its paint.
+    if(abs(ref-.108)<.0006){float g=smoothstep(.77,.72,c.r/max(c.b,.004))*smoothstep(.1,.08,l);k*=1.-g;c=mix(c,vec3(.012,.018,.026),g*clamp((1.-texel.a)*2.,0.,1.));}
     c=mix(c,want*mix(.8+.2*min(l/ref,1.5),clamp(l/ref,0.,1.5),s),k);
    }
    if(vMapUv.x<-.5)c=vMapUv.x<-2.5?vec3(.2,.13,.075):vMapUv.x<-1.5?vec3(.045,.042,.042):vec3(.006,.007,.009);
@@ -135,7 +137,7 @@ var Autos=(()=>{
  // Role 'skin' is swapped for a per-vehicle clearcoat material in materials.js.
  const skins=new Map();
  function skin(name){
-  if(!skins.has(name)){const m=new T.MeshStandardMaterial({map:texture(name),vertexColors:true,roughness:.45});m.userData.role='skin';if(typeof Glow!=='undefined')Glow.lit(m);skins.set(name,m);}
+  if(!skins.has(name)){const m=new T.MeshStandardMaterial({map:texture(name),vertexColors:true,roughness:.45});m.userData.role='skin';m.userData.model=name;if(typeof Skin!=='undefined')Skin.on(m,name);if(typeof Glow!=='undefined')Glow.lit(m);skins.set(name,m);}
   return skins.get(name);
  }
  function build(name){
@@ -150,7 +152,7 @@ var Autos=(()=>{
  const LIFT={leather:2.4,couch:2.9,palm:1.4,twigs:1.6,checkout:1.4};
  function stuff(name,outside=false){
   if(!solos.has(name)){
-   const m=new T.MeshStandardMaterial({map:texture(name),roughness:.75,metalness:.1,side:T.DoubleSide});m.color.setScalar(LIFT[name]||1);if(typeof Glow!=='undefined')Glow.lit(m);solos.set(name,m);
+   const m=new T.MeshStandardMaterial({map:texture(name),roughness:.75,metalness:.1,side:T.DoubleSide});m.color.setScalar(LIFT[name]||1);if(typeof Skin!=='undefined')Skin.on(m,name);if(typeof Glow!=='undefined')Glow.lit(m);solos.set(name,m);
    if(outside&&typeof Materials!=='undefined')Materials.snowify(m,{amount:'.55+.45*fwSnowCover',modelled:false});
   }
   return solos.get(name);
@@ -204,6 +206,7 @@ var Autos=(()=>{
    if(this.types.has(name))return this.types.get(name);
    const t={},d=D[name],wreck=!!d.scale,vast=d.hl>12,n=wreck&&!d.many?12:this.max;
    const mat=new T.MeshStandardMaterial({map:texture(name),roughness:wreck?.8:.55,metalness:.08,side:wreck?T.DoubleSide:T.FrontSide});
+   if(typeof Skin!=='undefined')Skin.on(mat,name);
    if(vast)mat.shadowSide=T.BackSide; // no shadow stripes on the wings
    mat.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',REPAINT('vColor',d.lum.toFixed(3))).replace('#include <color_fragment>','');};
    mat.customProgramCacheKey=()=>'auto-'+d.lum;

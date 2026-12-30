@@ -71,18 +71,20 @@
     // Estimate the tangent to each high-contrast edge and filter along it.
     fn antialias(p:vec2f,q:vec2f)->vec3f{
       let mid=readAt(p);
-      let e=luma(readAt(p+vec2f(q.x,0.))); let w=luma(readAt(p-vec2f(q.x,0.)));
-      let n=luma(readAt(p-vec2f(0.,q.y))); let s=luma(readAt(p+vec2f(0.,q.y)));
+      let ce=readAt(p+vec2f(q.x,0.));let cw=readAt(p-vec2f(q.x,0.));let cn=readAt(p-vec2f(0.,q.y));let cs=readAt(p+vec2f(0.,q.y));
+      let e=luma(ce);let w=luma(cw);let n=luma(cn);let s=luma(cs);
       let low=min(min(e,w),min(n,s)); let high=max(max(e,w),max(n,s));
       let contrast=high-low;
-      if(contrast<.045){return mid;}
+      // Fine texture is sharpened, never beyond its neighbours; edges are smoothed below.
+      let crisp=clamp(mid+(mid-(ce+cw+cn+cs)*.25)*.85,min(mid,min(min(ce,cw),min(cn,cs)))-.012,max(mid,max(max(ce,cw),max(cn,cs)))+.012);
+      if(contrast<.045){return crisp;}
       let tangent=vec2f(n-s,e-w);
       let dir=tangent*inverseSqrt(dot(tangent,tangent)+.002)*q*.746;
       let avg=.5*(readAt(p-dir)+readAt(p+dir));
       let mx=luma(mid);
       // Retain thin highlights such as wires, flakes and points of light.
       let keep=smoothstep(.015,.12,max(mx-high,low-mx));
-      return mix(mid,avg,.54*smoothstep(.045,.215,contrast)*(1.-keep));
+      return mix(crisp,avg,.54*smoothstep(.045,.215,contrast)*(1.-keep));
     }
     fn defocus(p:vec2f,r:vec2f)->vec3f{
       let x=vec2f(r.x,0.);let y=vec2f(0.,r.y);
@@ -99,11 +101,11 @@
       let texel=1./frame.zw;
       var c=antialias(p,texel);
       // A broad focus band keeps the player and immediate street crisp.
-      let edge=smoothstep(.176,.515,abs(p.y-.515));
+      let edge=smoothstep(.3,.56,abs(p.y-.515));
       let blur=edge;
       if(blur>.01){
-        let radius=texel*clamp(frame.w/760.,.82,2.1)*(.75+3.1*blur);
-        c=mix(c,defocus(p,radius),blur*.93);
+        let radius=texel*clamp(frame.w/760.,.82,2.1)*(.45+1.2*blur);
+        c=mix(c,defocus(p,radius),blur*.75);
       }
       let bloom=textureSampleLevel(halo,linearClamp,p,0.).rgb;
       let energy=c*c;
@@ -112,7 +114,9 @@
       c=sqrt(energy+.52*(1.-.8*frame.y)*bloom*max(vec3f(0.),1.-energy));
       let value=luma(c);
       let shadows=1.-smoothstep(.06,.64,value);
-      c=mix(vec3f(value),c,1.018);
+      c=mix(vec3f(value),c,1.03);
+      // Film-like contrast: deeper shade, clear whites.
+      let q=clamp(c,vec3f(0.),vec3f(1.));c=mix(q,q*q*(3.-2.*q),.34*smoothstep(.03,.3,value));
       c=c*(vec3f(1.015,1.011,1.022)-shadows*vec3f(.046,.014,0.))
            +vec3f(.003,.007,.015)*shadows;
       let delta=(p-.5)*vec2f(1.05,1.);

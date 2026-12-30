@@ -20,7 +20,7 @@ const Limbs=(()=>{
  const ready=()=>L.on&&typeof Zombie!=='undefined'&&Zombie.on&&!!v?.scene;
  function stump(r){
   ball??=new T.SphereGeometry(1,10,7);
-  flesh??=new T.MeshStandardMaterial({color:0x5c0a0a,roughness:.34,metalness:0});
+  flesh??=(m=>typeof Room!=='undefined'&&Room.wrap?Room.wrap(m,'leather',{size:.12,depth:1.6}):m)(new T.MeshStandardMaterial({color:0x5c0a0a,roughness:.34,metalness:0}));
   const m=new T.Mesh(ball,flesh);m.scale.setScalar(r);m.castShadow=false;m.receiveShadow=true;return m;
  }
  const bone=(e,key)=>{

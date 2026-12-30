@@ -260,7 +260,7 @@ var Shards=(()=>{
  const dark=new THREE.Color(0x1b1d21),white=new THREE.Color(0xe8f1f8),paint=new THREE.Color(0x7a2419),glass=new THREE.Color(0xc8e2f0);
  function ensure(){
   if(mesh||typeof v==='undefined'||!v?.scene)return !!mesh;
-  mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({roughness:.8}),MAX);
+  mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),(m=>typeof Room!=='undefined'&&Room.wrap?Room.wrap(m,'metal',{size:.35}):m)(new THREE.MeshStandardMaterial({roughness:.7,metalness:.2})),MAX);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.castShadow=true;mesh.frustumCulled=false;mesh.count=MAX;
   m4.makeScale(0,0,0);

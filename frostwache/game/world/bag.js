@@ -28,9 +28,11 @@ const Bag=(()=>{
  const worn=()=>sheet('worn',256,256,(x,w,h)=>{x.fillStyle='#c4c4c4';x.fillRect(0,0,w,h);for(let i=0;i<900;i++){const k=Math.random()*255|0;x.fillStyle='rgba('+k+','+k+','+k+',.12)';const a=Math.random()*14+1;x.fillRect(Math.random()*w,Math.random()*h,a,a*.4);}x.lineWidth=.7;for(let i=0;i<130;i++){x.strokeStyle=Math.random()<.6?'rgba(255,255,255,.35)':'rgba(40,40,40,.4)';const a=Math.random()*w,b=Math.random()*h;x.beginPath();x.moveTo(a,b);x.lineTo(a+Math.random()*50-25,b+Math.random()*16-8);x.stroke();}});
  const cloth=()=>{const t=sheet('cloth',64,64,(x,w,h)=>{x.fillStyle='#b9b9b9';x.fillRect(0,0,w,h);for(let i=0;i<w;i+=4)for(let j=0;j<h;j+=4){x.fillStyle=(i+j)%8?'#a2a2a2':'#d6d6d6';x.fillRect(i,j,3,3);}});t.repeat.set(5,5);return t;};
  const M=(c,r=.6,m=.15,more={})=>new T.MeshStandardMaterial({color:c,roughness:r,metalness:m,...more});
+ // Real surfaces of room.js: metres per tile, relief, contrast.
+ const W=(m,kind,size,depth=1,tone=1)=>typeof Room!=='undefined'&&Room.wrap?Room.wrap(m,kind,{size,depth,tone}):m;
  const lazy=f=>{let m;return ()=>m||(m=f());};
- const STEEL=lazy(()=>M(0xb4bbc0,.42,.95,{map:worn(),roughnessMap:worn()})),RUST=lazy(()=>M(0x96532a,.95,.55,{map:worn(),bumpMap:worn(),bumpScale:2})),DARK=lazy(()=>M(0x3a3f45,.5,.6,{roughnessMap:worn()})),TAPE=lazy(()=>M(0xaeb4b8,.42,.55)),GOLD=lazy(()=>M(0xd7a846,.3,.95)),
-  CLOTH=lazy(()=>M(0x646a4c,.95,0,{map:cloth()})),STRAP=lazy(()=>M(0x34382a,.95,0,{map:cloth()})),PLATE=lazy(()=>M(0x2b3036,.9,0,{map:cloth()}));
+ const STEEL=lazy(()=>M(0xb4bbc0,.42,.95,{map:worn(),roughnessMap:worn()})),RUST=lazy(()=>W(M(0x96532a,.95,.55,{map:worn()}),'metal',.3,2.2,1.5)),DARK=lazy(()=>W(M(0x3a3f45,.5,.6),'metal',.35,1,.8)),TAPE=lazy(()=>M(0xaeb4b8,.42,.55)),GOLD=lazy(()=>M(0xd7a846,.3,.95)),
+  CLOTH=lazy(()=>W(M(0x646a4c,.95,0),'linen',.13,1.5)),STRAP=lazy(()=>W(M(0x34382a,.95,0),'linen',.06,1.5)),PLATE=lazy(()=>W(M(0x2b3036,.9,0),'linen',.12,1.5));
  const mk=f=>()=>{const g=new T.Group(),add=(geo,m,x=0,y=0,z=0,rx=0,ry=0,rz=0)=>{const o=new T.Mesh(geo,typeof m==='function'?m():m);o.position.set(x,y,z);o.rotation.set(rx,ry,rz);g.add(o);return o;};f(add);return g;};
  // Boxes with rounded edges, so that they catch the light.
  function box(w,h,d,k=.2){

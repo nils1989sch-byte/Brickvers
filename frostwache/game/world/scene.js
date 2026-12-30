@@ -31,13 +31,13 @@ const Daycycle=(()=>{
   [-8,  0x7d97d4,0x55688e,.15, 0x24375c,0x485b7d],
   [-3.5,0x8ba3dc,0x6b7a9f,.36, 0x41567f,0x63749a],
   [0,   0xb3a6d0,0x8f8fae,.62, 0x9a8daa,0xab9fb6],
-  [4,   0xbcbbdc,0xb0b0c4,.84, 0xb3acbd,0xc2b9c4],
-  [10,  0xb2c6ea,0xc9d1e0,1.0, 0xb9c6d9,0xc6d0de],
-  [22,  0xa8c2ec,0xd4dcea,1.08,0xbfcde1,0xcad5e5]
+  [4,   0xb4b6e0,0xa8a8c0,.70, 0xb3acbd,0xc2b9c4],
+  [10,  0xadc2ea,0xbfc8d9,.77, 0xb9c6d9,0xc6d0de],
+  [22,  0xa6bfec,0xcbd3e2,.8,0xbfcde1,0xcad5e5]
  ].map(([el,s,g,i,f,h])=>({el,sky:rgb(s),ground:rgb(g),hemi:i,fog:rgb(f),haze:rgb(h)}));
  const sunKeys=[
   [-1.5,0xff5a1e,0],[0,0xff6a30,.8],[2.5,0xff8a4c,2.0],[6,0xffab70,2.8],
-  [12,0xffcf9e,3.45],[18,0xffe3c2,3.85],[25,0xffefdc,4.0]
+  [12,0xffd3a6,3.9],[18,0xffe4c6,4.3],[25,0xffefdc,4.4]
  ].map(([el,c,i])=>({el,color:rgb(c),i}));
  const MOON=rgb(0x90b6ff),MOON_I=.136;
  const lerp=(a,b,t)=>a+(b-a)*t;
@@ -220,9 +220,9 @@ class Vista{
   scene.fog=new T.Fog(0x1b2b48,38,86);
   this.sun=new T.DirectionalLight(0x90b6ff,.136);this.sun.castShadow=true;
   const s=this.sun.shadow;
-  s.mapSize.setScalar(low?1024:2048);Object.assign(s.camera,{left:-24,right:24,top:24,bottom:-24,near:1,far:135});s.camera.updateProjectionMatrix();s.normalBias=.026;s.bias=-.00016;
-  // radius>8 selects the contact-hardening filter: up to 11 texels (~26 cm) of penumbra.
-  s.radius=low?2:19;
+  s.mapSize.setScalar(low?1024:4096);Object.assign(s.camera,{left:-24,right:24,top:24,bottom:-24,near:1,far:135});s.camera.updateProjectionMatrix();s.normalBias=.026;s.bias=-.00016;
+  // radius>8 selects the contact-hardening filter: up to 18 texels (~21 cm) of penumbra.
+  s.radius=low?2:26;
   this.sky=new T.HemisphereLight(0x839dd9,0x536889,.09);
   scene.add(this.sun,this.sun.target,this.sky);
   this.selfLit=new Set();this.selfLitScan=0;
@@ -351,7 +351,7 @@ class Vista{
  resize(){
   let w=innerWidth,h=innerHeight;
   this.frameCamera();
-  this.renderer.setPixelRatio((this.sharp||1)*Math.min(devicePixelRatio,1.75,Math.sqrt((this.soft?790000:this.low?1170000:2500000)/(w*h))));
+  this.renderer.setPixelRatio((this.sharp||1)*Math.min(devicePixelRatio*((this.sharp||1)>1?1.5:1),1.75,Math.sqrt((this.soft?790000:this.low?1170000:2500000)/(w*h))));
   this.renderer.setSize(w,h,false);
  }
 

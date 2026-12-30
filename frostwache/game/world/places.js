@@ -1018,7 +1018,7 @@ var Places=null; // what mall.js borrows from here
   this.attachLadder(r);
   for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
   this.lot?.ready();
-  const barrels=[],mat=new T.MeshStandardMaterial({color:0xc4261c,roughness:.5}),band=new T.MeshStandardMaterial({color:0xe9e2d2,roughness:.6}),g=new T.CylinderGeometry(.33,.33,.95,14),b2=new T.CylinderGeometry(.34,.34,.16,14),cap=new T.CylinderGeometry(.3,.33,.05,14);
+  const barrels=[],mat=new T.MeshStandardMaterial({color:0xc4261c,roughness:.5}),band=new T.MeshStandardMaterial({color:0xe9e2d2,roughness:.6}),paint=typeof Room!=='undefined'&&Room.wrap&&[mat,band].map(m=>Room.wrap(m,'metal',{size:.6})),g=new T.CylinderGeometry(.33,.33,.95,14),b2=new T.CylinderGeometry(.34,.34,.16,14),cap=new T.CylinderGeometry(.3,.33,.05,14);
   for(const [a,b] of [[3,9.4],[-6,10.5],[11.6,-2],[-11.5,-3],[1,-9.5],[-8,-10],[9,-10.5],[17,3],[-20,10],[4,19],[24,-3],[-3,27],[-30,4]]){
    const x=X+a,z=Z+b;if(!this.valid(x,z,.6))continue;
    const m=new T.Group(),y=ground(x,z);for(const [q,o,n] of [[g,.475,mat],[b2,.52,band],[cap,.97,band]]){const e=new T.Mesh(q,n);e.position.y=o;e.castShadow=e.receiveShadow=true;m.add(e);}

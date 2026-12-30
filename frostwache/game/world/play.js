@@ -2776,7 +2776,7 @@ function frame(now){
 // the first fight.
 async function rehearse(){
  if(typeof Zombie==='undefined'||!Zombie.on)return;
- await Zombie.ready();
+ await Zombie.ready();if(typeof Skin!=='undefined')await Skin.ready();
  const cast=Zombie.names.map((n,w)=>Horde.dress(Actors.person(1+w%4,w),['shambler','runner','brute'][w%3]));
  for(const m of cast){m.userData.skin.frustumCulled=false;m.position.set(player.x,-60,player.z);v.scene.add(m);}
  if(typeof Limbs!=='undefined'){for(let i=0;i<3;i++)Limbs.fling(i,'head',player.x,-60,player.z,0,1,1,0,0);for(const f of Limbs.flying)f.m.frustumCulled=false;}
@@ -2794,7 +2794,9 @@ function steady(dt){
  const fps=beats/pulse;pulse=beats=0;
  calm=fps>56?calm+1:0;
  if(fps<48&&sharp<SHARP.length-1)sharp++;
- else if(fps<40&&!v.lean){v.lean=true;return;} // coarser alone was not enough: fewer shadow updates, less grass
+ else if(fps<40&&!v.lean){ // coarser alone was not enough: fewer shadow updates, less grass, no bounced light
+  v.lean=true;const s=v.sun.shadow;if(s.mapSize.x>2048){s.mapSize.setScalar(2048);s.map?.dispose();s.map=null;}return;
+ }
  else if(calm>=14&&sharp&&retries){sharp--;retries--;calm=0;}
  else return;
  v.sharp=SHARP[sharp];v.resize();

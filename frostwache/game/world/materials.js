@@ -44,8 +44,8 @@ var Materials=(()=>{
  U.fwFaces={value:null};U.fwFaceReady={value:0};U.fwFace={value:FACES.map(f=>new T.Vector3(1/f[0],f[1],f[2]))};
  // Outdoors (ground.webp, art/ground.py), the same two layers each; the second
  // also holds the height. Metres per tile, normal strength.
- const GROUND=[[6.5,1],[2.7,1],[3.6,1],[2,1],[2.6,1],[2.4,1],[2,1],[2.6,1],[1.1,1],[2.4,1]];
- const EARTH={cliff:1,stone:2,asphalt:3,worn:4,snow:5,gravel:6,rust:7,concrete:8,wood:9,steel:10};
+ const GROUND=[[6.5,1],[2.7,1],[3.6,1],[2,1],[2.6,1],[2.4,1],[2,1],[2.6,1],[1.1,1],[2.4,1],[1.9,1],[1.5,1]];
+ const EARTH={cliff:1,stone:2,asphalt:3,worn:4,snow:5,gravel:6,rust:7,concrete:8,wood:9,steel:10,paint:11,iron:12,glass:13};
  U.gnTex={value:null};U.gnReady={value:0};
  function layers(src,rows,tall,done){
   const N=512,im=new Image(),dummy=new T.DataArrayTexture(new Uint8Array([128,128,128,200]),1,1,1);dummy.needsUpdate=true;
@@ -248,7 +248,7 @@ var Materials=(()=>{
  // faces the pixel. fwEarth: layer number and, for wood, the run of the grain.
  const EARTH_GLSL=`
   if(gnReady>.5&&fwEarthK>.5){
-   int L=int(fwEarthK+.5)-1;vec3 aN=abs(fwN),A,B;vec2 q;float s=1./(L==0?6.5:L==1?1.9:L==2?3.6:L==7?2.6:L==8?1.1:2.4);
+   int L=int(fwEarthK+.5)-1;vec3 aN=abs(fwN),A,B;vec2 q;float s=1./(L==0?6.5:L==1?1.9:L==2?3.6:L==7?2.6:L==8?1.1:L==10?1.9:L==11?1.5:2.4);bool pane=L==12;if(pane)L=10;
    if(L==8){A=normalize(fwEarthA+vec3(1e-4));B=normalize(cross(fwN,A)+vec3(1e-5));q=vec2(dot(fwWorld,B),dot(fwWorld,A)*.55);A=B;B=normalize(fwEarthA+vec3(1e-4));}
    else if(aN.y>max(aN.x,aN.z)*1.15){A=vec3(1.,0.,0.);B=vec3(0.,0.,-1.);q=vec2(fwWorld.x,-fwWorld.z);}
    else{A=normalize(vec3(fwN.z,0.,-fwN.x)+vec3(1e-5,0.,0.));B=vec3(0.,1.,0.);q=vec2(dot(fwWorld,A),fwWorld.y);}
@@ -267,10 +267,15 @@ var Materials=(()=>{
     float bad=smoothstep(.67,.77,eat);
     diffuseColor.rgb=mix(diffuseColor.rgb*(.9+.2*r.g),rl*1.5,bad);c.a=mix(c.a*.85,.95,bad);
    }
+   if(L==10){ // paint: chalked and chipped, the primer and rust show at the chips
+    float chip=smoothstep(.66,.74,fwNoise(q*3.1+7.)*.5+fwNoise(q*11.)*.3+broad*.3);
+    diffuseColor.rgb=mix(b*(.78+.3*broad)*mix(vec3(1.),tone,.55),vec3(.085,.05,.032)*(.6+c.g),chip*.8);c.a=mix(c.a,.95,chip);
+   }
+   if(pane)diffuseColor.rgb=b;
    #ifdef STANDARD
-    roughnessFactor=clamp(c.a*1.05,.4,1.);
+    roughnessFactor=pane?.08+.3*smoothstep(.5,.9,broad):clamp(c.a*1.05,L>9&&L<12?.22:.4,1.);if(L==11)metalnessFactor=.55;
    #endif
-   vec3 nw=normalize(fwN+(A*(m.r-.5)+B*(m.g-.5))*(L==7?2.2:L==8?1.5:L==9?2.:1.7));normal=normalize(mat3(viewMatrix)*nw);
+   vec3 nw=normalize(fwN+(A*(m.r-.5)+B*(m.g-.5))*(pane?0.:L==7?2.2:L==8?1.5:L==9?2.:L==10?1.3:1.7));normal=normalize(mat3(viewMatrix)*nw);
    // Snow settles on the ledges of the stone.
    if(L<2)fwN=normalize(mix(fwN,nw,.8)+vec3(0.,(m.b-.5)*.22,0.));
   }else`;
@@ -299,11 +304,11 @@ var Materials=(()=>{
  function snowify(mat,opts={}){
   if(!mat||sigs.get(mat)?.includes('snow'))return mat;
   const kind=kindOf(mat),amount=opts.amount||'fwSnowCover',modelled=opts.modelled??true,detail=opts.detail||'',wind=!!opts.wind;
-  patch(mat,'snow'+(detail?'-'+detail:'')+(wind?'-wind':'')+'-'+modelled+amount,function(shader){
+  patch(mat,'snow'+(detail?'-'+detail:'')+(wind?'-wind':'')+'-'+modelled+amount+(opts.layer??''),function(shader){
    common(shader,wind);snowLight(shader,kind);
    const extra=detail==='house'?HOUSE_DETAIL:detail==='props'?EARTH_GLSL+PROPS_DETAIL:detail==='stone'?EARTH_GLSL+'{}':'';
    if(detail==='props'||detail==='stone'){
-    shader.vertexShader=(detail==='props'?'attribute vec4 earth;':'')+'varying vec3 fwEarthA;flat varying float fwEarthK;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n '+(detail==='props'?'fwEarthK=earth.x;fwEarthA=earth.yzw/127.;':'fwEarthK=2.;fwEarthA=vec3(0.);'));
+    shader.vertexShader=(detail==='props'?'attribute vec4 earth;':'')+'varying vec3 fwEarthA;flat varying float fwEarthK;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n '+(detail==='props'?'fwEarthK=earth.x;fwEarthA=earth.yzw/127.;':'fwEarthK='+(opts.layer??2).toFixed(1)+';fwEarthA=vec3(0.,1.,0.);'));
     shader.fragmentShader='precision highp sampler2DArray;uniform sampler2DArray gnTex;uniform float gnReady;varying vec3 fwEarthA;flat varying float fwEarthK;\n'+shader.fragmentShader;
    }
    if(detail==='house'){
@@ -367,7 +372,7 @@ var Materials=(()=>{
      roughnessFactor=mix(roughnessFactor,.85,grime*.6);
     }
     ${snowBlock('fwLoad*(.45+.55*fwSnowCover)','standard',false)}`)
-   .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n material.clearcoat*=1.-fwSnow;\n#endif')
+   .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n material.clearcoat*=1.-fwSnow;\n #ifdef RELIEF\n  material.clearcoat*=1.-smoothstep(.42,.68,relief.b);\n #endif\n#endif')
    .replace('#include <opaque_fragment>',reflect('.07')+'\n'+GLINT_OUT);
  }
  function trimCompile(shader){
@@ -408,7 +413,7 @@ var Materials=(()=>{
      c=new T.MeshPhysicalMaterial({vertexColors:true,roughness:.5,metalness:.15,clearcoat:.9,clearcoatRoughness:.09});
      c.onBeforeCompile=paintCompile;
     }else if(role==='skin'){
-     c=new T.MeshPhysicalMaterial({map:m.material.map,vertexColors:true,roughness:.5,metalness:.08,clearcoat:.75,clearcoatRoughness:.12});
+     c=new T.MeshPhysicalMaterial({map:m.material.map,vertexColors:true,roughness:.5,metalness:.08,clearcoat:.75,clearcoatRoughness:.12});if(typeof Skin!=='undefined')Skin.on(c,m.material.userData.model);
      const tint=root.userData.tint,col=tint==null?new T.Vector3(-1,-1,-1):new T.Vector3().setFromColor(new T.Color(tint)),ref=root.userData.paintRef||0;
      c.onBeforeCompile=function(shader){
       paintCompile.call(this,shader);shader.uniforms.fwTint={value:col};shader.uniforms.fwRef={value:ref};

@@ -403,3 +403,15 @@ Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber 
 - **Kartenrand** (borders.js): Die Autobahn endet im Westen und Norden an gesperrten Tunneln, in deren Röhren die Autoschlange verschwindet (nicht betretbar). Im Süden steht eine Militärsperre aus Containern, Panzersperren und Stacheldraht, die Bahn liegt unter Felsstürzen, dazwischen verläuft der Zaun des Sperrgebiets.
 - **Oberflächen** (`art/ground.py`, `ground.webp`, terrain.js, materials.js): zehn CC0-Materialien von Poly Haven mit Farbe, Relief, Rauheit und Höhe: geschichtete Felswand, Bruchgestein, rissiger und grober Asphalt, Schnee, Schotter, fleckiger Beton, verwittertes Holz, Containerblech und Rost. Schnee liegt nach der Höhenkarte auf Kanten und in Fugen, am Straßenrand liegt Schotter. Zwei Ausschnitte der Felswand treffen sich an den Fugen, damit sich nichts wiederholt. Requisiten wissen über das Attribut `earth`, ob sie aus Stein, Beton oder Holz sind und wie die Maserung läuft. Auf dem Handy halbe Größe.
 - **Fund-IDs:** Alle bisherigen Fundorte behalten ihre ID.
+
+## Version 43: Grafik-Update
+
+- **Echte Oberflächen für alle Modelle** (`art/skin/bake.py`, `skin-data.js`, `skin.js`): Relief, Rauheit und Metall der hochaufgelösten Originale sind auf die Spielmodelle übertragen: Figur (1024), Gewehr (1024), Schrotflinte (768), Fahrzeuge, Züge und Flugzeug (640–768), zehn Zombies (512), Möbel und Pflanzen (384). Eine Textur je Modell: Normale x/y, Rauheit, Metall. Handys laden die halbe Größe.
+- **Figur:** 14.000 Dreiecke und ein Farbbild mit 2048 Pixeln.
+- **Spiegelung der Umgebung:** Alles Glänzende spiegelt Schnee, Horizont und Himmel, berechnet aus dem Himmelslicht. Tag, Nacht, Wetter und Innenräume stimmen damit von selbst.
+- **Zurückgeworfenes Licht** (atmosphere.js, nur PC): zwölf Blicke um jeden Punkt in halber Auflösung, über 4 x 4 Pixel geglättet. Ecken und Unterseiten werden dunkler, farbige Flächen färben ihre Nachbarn.
+- **Sonnenschatten** mit 4096 statt 2048 Punkten am PC und breiterem weichem Rand.
+- **Bild:** klarere Luft bei Sonne, kühlere Schatten, wärmere Sonne, Kontrast wie Film, Schärfe für feine Strukturen, weniger Unschärfe am Bildrand. Dunkle Bildteile bleiben vom Kontrast unberührt, damit Zombies nachts zu sehen sind.
+- **Schnee:** mehr Kristalle, dunklere Tiefe und schärfere Wände in Spuren.
+- **Einfarbiges:** Lack mit Abplatzern, Eisen und Glas draußen (`ground.webp`); `Room.wrap` gibt Weste, Trümmern, Fässern, abgetrennten Körperteilen und Gegenständen im Inventar Stoff, Leder oder Metall.
+- **Grafikprofil Ultra** (nur PC): 1,4-fache Bildauflösung. Wird das Bild im automatischen Modus zu langsam, fallen erst die Auflösung, dann das zurückgeworfene Licht und die feinen Schatten weg.

@@ -21,6 +21,8 @@ LAYERS={
  'concrete':('dirty_concrete',.5,.14,(.98,1,1.03)),
  'wood':('rough_wood',.5,.4,(1,1,1)),
  'steel':('container_side',.5,0,(1,1,1)),
+ 'paint':('green_metal_rust',.5,0,(1,1,1)),
+ 'iron':('metal_plate_02',.5,.15,(1,1,1)),
 }
 W=Path(sys.argv[1]);N=512;A={'User-Agent':'asset-fetch/1.0'}
 get=lambda u:urllib.request.urlopen(urllib.request.Request(u,headers=A),timeout=60).read()

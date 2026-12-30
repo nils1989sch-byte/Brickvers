@@ -16,7 +16,7 @@ const Wear=(()=>{
   if(!list.length)return figure;
   const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('normal',new T.Float32BufferAttribute(n,3));geo.setAttribute('skinIndex',new T.Uint16BufferAttribute(si,4));geo.setAttribute('skinWeight',new T.Float32BufferAttribute(sw,4));geo.setIndex(list);
   const m=new T.SkinnedMesh(geo,new T.MeshStandardMaterial({color:0x202427,roughness:.88,metalness:.04,side:T.DoubleSide}));m.bind(skin.skeleton,skin.bindMatrix);m.castShadow=m.receiveShadow=true;m.boundingSphere=skin.boundingSphere;m.visible=false;skin.parent.add(m);
-  vests.push(m);return figure;
+  if(typeof Room!=='undefined'&&Room.wrap)Room.wrap(m.material,'linen',{size:.16,depth:1.4});vests.push(m);return figure;
  }
  function apply(){const on=!!player&&typeof Loot!=='undefined'&&Loot.has('vest');for(const m of vests)m.visible=on;}
  return {dress,apply};

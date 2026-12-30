@@ -28,14 +28,48 @@ class Atmosphere {
    // AO lift threshold scale, and the camera-pan blur vector (uv) with the
    // world position of the followed subject (kept sharp).
    hazeColor:{value:new T.Vector3(.049,.079,.147)},hazeScale:{value:1},lampGlow:{value:new T.Vector2(1,1)},
-   liftScale:{value:1},
+   liftScale:{value:1},solo:{value:1},
    // Climate: fog, ground fog, storm; wind path of the mist in metres.
    mist:{value:new T.Vector3()},blow:{value:new T.Vector2()},smear:{value:new T.Vector3()},subject:{value:new T.Vector2()}
   };
   this.blur=!low;
+  // Light that surfaces pass on to each other, and the shade between them:
+  // twelve looks around each point at half size, evened out over 4x4 pixels.
+  if(!low){
+   const half=()=>new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
+   this.bounce=[half(),half()];u.bounce={value:this.bounce[1].texture};u.bouncing={value:1};u.pocket={value:2.1};
+   const full='varying vec2 coord;void main(){coord=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}';
+   this.gather=new T.ShaderMaterial({depthWrite:false,depthTest:false,toneMapped:false,uniforms:u,vertexShader:full,fragmentShader:`
+    varying vec2 coord;uniform sampler2D colorBuffer,depthBuffer;uniform vec4 extent;
+    float depthAt(vec2 uv){return extent.z+texture2D(depthBuffer,uv).r*extent.w;}
+    void main(){
+     float z=depthAt(coord);vec2 px=1./vec2(textureSize(depthBuffer,0)),m=px*extent.xy;
+     // The nearer neighbour on each axis belongs to the same face.
+     float l=z-depthAt(coord-vec2(px.x,0.)),r=depthAt(coord+vec2(px.x,0.))-z,d=z-depthAt(coord-vec2(0.,px.y)),t=depthAt(coord+vec2(0.,px.y))-z;
+     vec3 n=normalize(vec3((abs(l)<abs(r)?l:r)/m.x,(abs(d)<abs(t)?d:t)/m.y,1.));
+     vec2 cell=mod(floor(gl_FragCoord.xy),4.);float j=mod(cell.x*4.+cell.y*7.+cell.x*cell.y*3.,16.)/16.,a=j*6.2832;
+     vec3 sum=vec3(0.);float shade=0.;
+     for(int i=0;i<12;i++){
+      float k=(float(i)+fract(j*5.+.3))/12.,rad=.12+2.3*k*k;a+=2.39996;
+      vec2 o=vec2(cos(a),sin(a))*rad,uv=coord+o/extent.xy;
+      if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))continue;
+      vec3 v=vec3(o,z-depthAt(uv));float len=length(v),c=dot(n,v)/len;if(c<.06)continue;
+      float near=1./(1.+len*len*.55)*(1.-smoothstep(2.2,4.5,len));
+      shade+=smoothstep(.06,.7,c)*near;sum+=min(textureLod(colorBuffer,uv,0.).rgb,vec3(1.6))*c*near;
+     }
+     gl_FragColor=vec4(sum/12.,shade/12.);
+    }`});
+   this.even=new T.ShaderMaterial({depthWrite:false,depthTest:false,toneMapped:false,uniforms:{src:{value:this.bounce[0].texture},depthBuffer:u.depthBuffer,extent:u.extent},vertexShader:full,fragmentShader:`
+    varying vec2 coord;uniform sampler2D src,depthBuffer;uniform vec4 extent;
+    void main(){
+     vec2 px=1./vec2(textureSize(src,0));float z=texture2D(depthBuffer,coord).r*extent.w;vec4 s=vec4(0.);float w=0.;
+     for(int x=0;x<4;x++)for(int y=0;y<4;y++){vec2 uv=coord+(vec2(float(x),float(y))-1.5)*px;float k=1./(.04+abs(texture2D(depthBuffer,uv).r*extent.w-z));s+=texture2D(src,uv)*k;w+=k;}
+     gl_FragColor=s/w;
+    }`});
+  }
   const shader=new T.ShaderMaterial({
    depthWrite:false,depthTest:false,uniforms:u,toneMapped:false,
-   defines:{PAIRS:low?3:5,STRIDES:low?10:24,STEP:low?'1.62':'1.215'},
+   defines:{...(low?{}:{BOUNCE:''}),PAIRS:low?3:5,STRIDES:low?10:24,STEP:low?'1.62':'1.215'},
    vertexShader:`
     varying vec2 coord;
     void main(){
@@ -50,7 +84,10 @@ class Atmosphere {
     uniform float clock,waterline;
     uniform vec3 lampA,lampB,hazeColor,smear,mist;
     uniform vec2 lampGlow,subject,blow;
-    uniform float hazeScale,liftScale;
+    uniform float hazeScale,liftScale,solo;
+    #ifdef BOUNCE
+     uniform sampler2D bounce;uniform float bouncing,pocket;
+    #endif
     float depthAt(vec2 uv){return extent.z+texture2D(depthBuffer,uv).r*extent.w;}
     // An orthographic pixel subtends the same ground distance throughout the
     // scene. Paired horizon samples cancel on a plane, including sloping roofs.
@@ -148,6 +185,14 @@ class Atmosphere {
      // Lamp-lit surfaces need no ambient occlusion; daylight raises the bar so
      // corners in sunlit snow still darken.
      c*=mix(ao,1.,smoothstep(.21*liftScale,1.14*liftScale,light)*.8);
+     #ifdef BOUNCE
+      if(bouncing>.5){
+       vec4 g=texture2D(bounce,coord);
+       // Shade falls into the ambient part; what the sun hits keeps most of its light.
+       c*=1.-min(.62,g.a*pocket)*(1.-.62*smoothstep(.35*liftScale,1.25*liftScale,light));
+       c+=(c/(max(c.r,max(c.g,c.b))+.12))*g.rgb*.95;
+      }
+     #endif
      // A shallow, moving layer of spindrift, lit on the lee side of lamps.
      // Evaluate halfway through the layer along the fixed camera ray.
      vec2 p=w.xz+clamp(waterline-w.y+1.,0.,3.6)-vec2(.92,.24)*clock-vec2(.95,-.31)*blow.y;
@@ -158,7 +203,7 @@ class Atmosphere {
      float drift=smoothstep(.34,.86,mass*.41+curl*.42+tendrils*.17);
      float layer=1.-smoothstep(.42,3.9,w.y-waterline);
      float far=smoothstep(34.,61.,z);
-     float density=(.004+.112*far+layer*(.008+.077*drift))*hazeScale;
+     float density=(.003+.1*far+layer*(.006+.077*drift))*hazeScale;
      // Fog closes in around the player in slow banks; ground fog lies in the
      // lowest metre and a half, so cars and zombies wade through it.
      if(mist.x+mist.y+mist.z>.01){
@@ -185,11 +230,13 @@ class Atmosphere {
      c*=1.-indoors*outside*.76;
      gl_FragColor=vec4(grade(c),1.);
      #include <colorspace_fragment>
+     // Without the lens passes of gpu.js the contrast is set here.
+     if(solo>.5){vec3 q=clamp(gl_FragColor.rgb,0.,1.);gl_FragColor.rgb=mix(q,q*q*(3.-2.*q),.3);}
     }`
   });
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3));
-  this.quad=new T.Mesh(geo,shader);this.quad.frustumCulled=false;
+  this.shader=shader;this.quad=new T.Mesh(geo,shader);this.quad.frustumCulled=false;
   this.screen=new T.Scene();this.screen.add(this.quad);
   this.camera=new T.OrthographicCamera(-1,1,1,-1,0,1);
  }
@@ -212,8 +259,8 @@ class Atmosphere {
   const D=window.Daycycle;
   if(D){
    u.hazeColor.value.set(...D.haze);
-   u.hazeScale.value=(1+.3*D.daylight)*(1+.6*(D.snowfall-.67));
-   u.liftScale.value=1+1.6*D.daylight;
+   u.hazeScale.value=(1-.62*D.daylight*(1-Math.min(1,D.snowfall)))*(1+.6*(D.snowfall-.67));
+   u.liftScale.value=1+1.6*D.daylight;if(u.pocket)u.pocket.value=world.county?.openHouse?1:1.15+.95*D.daylight;
    const p=localLights.poles;
    u.lampGlow.value.set(D.lampOn(p[0].position.x,p[0].position.z)*D.exposure,D.lampOn(p[1].position.x,p[1].position.z)*D.exposure);
   }
@@ -227,6 +274,15 @@ class Atmosphere {
   }else u.smear.value.z=0;
   u.weatherNoise.value=world.land.uniforms.randMap.value;
   renderer.setRenderTarget(this.frame);renderer.render(scene,camera);
+  u.solo.value=world.gpu?.ready?0:1;
+  if(this.bounce){
+   const on=u.bouncing.value=world.plain||world.lean?0:1;
+   if(on){
+    const w=Math.ceil(width/2),h=Math.ceil(height/2);for(const t of this.bounce)t.setSize(w,h);
+    this.quad.material=this.gather;renderer.setRenderTarget(this.bounce[0]);renderer.render(this.screen,this.camera);
+    this.quad.material=this.even;renderer.setRenderTarget(this.bounce[1]);renderer.render(this.screen,this.camera);this.quad.material=this.shader;
+   }
+  }
   const background=scene.background,mask=camera.layers.mask;
   this.volume.setSize(Math.ceil(width/2),Math.ceil(height/2));
   this.viewSize.set(this.volume.width,this.volume.height,camera.far-camera.near);

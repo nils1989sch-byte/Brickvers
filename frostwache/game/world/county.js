@@ -3,8 +3,8 @@ const boxGeo=new T.BoxGeometry(),mats=new Map();
 function piece(root,x,y,z,w,h,d,color,lit=false){
  const key=lit?'lit'+color:color;
  if(!mats.has(key)){
-  const m=lit?new T.MeshBasicMaterial({color}):new T.MeshLambertMaterial({color});
-  if(!lit&&typeof Materials!=='undefined')Materials.snowify(m);
+  const m=lit?new T.MeshBasicMaterial({color}):new T.MeshStandardMaterial({color,roughness:.8});
+  if(!lit&&typeof Materials!=='undefined')Materials.snowify(m,{detail:'stone',layer:typeof Props!=='undefined'?Props.earthOf(color):0});
   mats.set(key,m);
  }
  const m=new T.Mesh(boxGeo,mats.get(key));m.scale.set(w,h,d);m.position.set(x,y,z);

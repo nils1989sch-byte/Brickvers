@@ -41,12 +41,12 @@ var Props=(() => {
  const hash=(a,b)=>{const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s)};
 
  // What a colour stands for outdoors (layers of ground.webp in materials.js).
- const earth=new Map([[0x55585b,1],[0x54575a,2],[0x6b6a66,2],[0x5b5d60,2]]);
+ const earth=new Map([[0x142030,13],[0x1a2836,13],[0x1b1c1f,0],[0x222222,0],[0x1b1b1d,0],[0x55585b,1],[0x54575a,2],[0x6b6a66,2],[0x5b5d60,2]]);
  function earthOf(hex){
   if(!earth.has(hex)){
    const r=hex>>16&255,g=hex>>8&255,b=hex&255,hi=Math.max(r,g,b),lo=Math.min(r,g,b),l=(hi+lo)/510,s=hi-lo<1?0:(hi-lo)/(255*(1-Math.abs(2*l-1)));
    const hue=hi===lo?0:hi===r?60*((g-b)/(hi-lo)):hi===g?60*(2+(b-r)/(hi-lo)):60*(4+(r-g)/(hi-lo));
-   earth.set(hex,s<.1&&l>.41&&l<.74?8:hi===r&&hue>=18&&hue<=40&&s>.12&&s<.52&&l>.17&&l<.62?9:0);
+   earth.set(hex,s<.1&&l>.41&&l<.74?8:hi===r&&hue>=18&&hue<=40&&s>.12&&s<.52&&l>.17&&l<.62?9:s<.2&&l<.42?12:11);
   }
   return earth.get(hex);
  }
@@ -540,6 +540,6 @@ var Props=(() => {
   }
  }
 
- return {Yard,Smoke,solidMat,litMat,snowMat,busStop,snackShack,gasStation,carColors,car,tractor,hydrant,trashCans,trashCan,mailboxPost,pole,wires,stopSign,sawhorse,cone,snowman,
+ return {earthOf,Yard,Smoke,solidMat,litMat,snowMat,busStop,snackShack,gasStation,carColors,car,tractor,hydrant,trashCans,trashCan,mailboxPost,pole,wires,stopSign,sawhorse,cone,snowman,
   propane,woodpile,shed,swingSet,picnic,bale,trough,log,stump,mound,traps,rowboat,lightTree,hash};
 })();

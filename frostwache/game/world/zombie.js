@@ -40,7 +40,7 @@ var Zombie=(()=>{
   }
   return t;
  }
- const material=who=>{if(!mats[who]){mats[who]=new T.MeshStandardMaterial({map:texture(who,0),roughness:.86,side:T.DoubleSide});if(typeof Glow!=='undefined')Glow.lit(mats[who],true);}return mats[who];};
+ const material=who=>{if(!mats[who]){mats[who]=new T.MeshStandardMaterial({map:texture(who,0),roughness:.86,side:T.DoubleSide});if(typeof Skin!=='undefined')Skin.on(mats[who],who<0?'hero':'z-'+NAMES[who],{metal:who<0?1:.7});if(typeof Glow!=='undefined')Glow.lit(mats[who],true);}return mats[who];};
  const NAMES=D?D.map(d=>d.name):[],at=n=>NAMES.indexOf(n);
  // Shares for a crowd; build and clothes fit the kind of zombie.
  const SHARE={walker:2,flannel:3,leather:2,prisoner:2,teen:3,heavy:1,tank:2,officer:1,infantry:2.5,camo:2.5};

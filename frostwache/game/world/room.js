@@ -3,6 +3,8 @@
    Room.finish(mat)   gives a vertex-coloured material wood grain, cloth, tiles,
                       metal ... The attribute `surf` (4 bytes per vertex) says
                       which: [layer, grain axis, offset, offset]. Layer 0: plain.
+   Room.wrap(mat,kind,{size,depth,tone})  one of these surfaces all over any
+                      material without a picture; size: metres per tile
    Room.KIND          layer numbers by name
    Room.set(list)     many things from room-data.js as one mesh per atlas:
                       [name,x,y,z,yaw,scale,tilt,roll,tint]
@@ -79,6 +81,35 @@ var Room=(()=>{
  #include <opaque_fragment>`);
   };
   const key=mat.customProgramCacheKey;mat.customProgramCacheKey=function(){return key.call(this)+'|room';};
+  return mat;
+ }
+ // Object space, seen along the main axis of the face; follows bones and instances.
+ function wrap(mat,kind,{size,depth=1,tone=1}={}){
+  const k=KIND[kind]-1;if(!browser||!(k>=0)||mat.userData.rooms)return mat;mat.userData.rooms=true;
+  const f=n=>n.toFixed(3),L=LAYERS[k],prev=mat.onBeforeCompile;
+  mat.onBeforeCompile=function(s,r){
+   prev.call(this,s,r);s.uniforms.rmTex=U.rmTex;s.uniforms.rmReady=U.rmReady;
+   s.vertexShader='varying vec3 rmPos,rmNor;varying mat3 rmTurn;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    rmPos=position;rmNor=normal;rmTurn=normalMatrix;
+    #ifdef USE_INSTANCING
+     mat3 rmI=mat3(instanceMatrix);vec3 rmS=vec3(length(rmI[0]),length(rmI[1]),length(rmI[2]));rmPos*=rmS;rmTurn=rmTurn*mat3(rmI[0]/rmS.x,rmI[1]/rmS.y,rmI[2]/rmS.z);
+    #endif
+    #ifdef USE_SKINNING
+     rmTurn=rmTurn*mat3(skinMatrix);
+    #endif`);
+   s.fragmentShader='precision highp sampler2DArray;uniform sampler2DArray rmTex;uniform float rmReady;varying vec3 rmPos,rmNor;varying mat3 rmTurn;vec3 rmBump;float rmRough;\n'+s.fragmentShader
+    .replace('#include <color_fragment>',`#include <color_fragment>
+     rmBump=vec3(0.);rmRough=.8;
+     if(rmReady>.5){
+      vec3 a=abs(rmNor);vec2 q=a.x>a.y&&a.x>a.z?rmPos.zy:a.y>a.z?rmPos.xz:rmPos.xy;
+      vec4 t=texture(rmTex,vec3(q/${f(size||L[1])},${f(Math.min(k,L[0]==='glaze'?10:11))}));float far=texture(rmTex,vec3(q.yx*.23/${f(size||L[1])}+.37,${f(Math.min(k,L[0]==='glaze'?10:11))})).r;
+      diffuseColor.rgb*=max(.12,1.+((t.r-.5)*2.+(far-.5)*.7)*${f(L[5]*tone)});vec2 b=(t.gb-.5)*${f(2*L[4]*depth)};
+      rmBump=a.x>a.y&&a.x>a.z?vec3(0.,b.y,b.x):a.y>a.z?vec3(b.x,0.,b.y):vec3(b.x,b.y,0.);rmRough=mix(.6,t.a,.8)*(1.+(far-.5)*.5);
+     }`)
+    .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=clamp(roughnessFactor*rmRough*1.5,.12,1.);')
+    .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n normal=normalize(normal+rmTurn*rmBump);');
+  };
+  const key=mat.customProgramCacheKey;mat.customProgramCacheKey=function(){return key.call(this)+'|wrap'+[kind,size,depth,tone];};
   return mat;
  }
  // ---------- things ----------
@@ -251,5 +282,5 @@ var Room=(()=>{
   while(open.length>3){const o=open.shift();for(const m of o.userData.filled){o.remove(m);m.geometry.dispose();}o.userData.filled=null;}
  }
  const pillow=puff(),stuffed=puff(4,.3);
- return {KIND,LAYERS,U,finish,set,has,bounds,chamfer,browser,puff,pillow,stuffed,quilt,garment,cloth,lathe,stains,screens,flicker,frame,furnish};
+ return {wrap,KIND,LAYERS,U,finish,set,has,bounds,chamfer,browser,puff,pillow,stuffed,quilt,garment,cloth,lathe,stains,screens,flicker,frame,furnish};
 })();

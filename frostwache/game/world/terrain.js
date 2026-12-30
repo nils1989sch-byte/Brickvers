@@ -845,7 +845,7 @@ ${Roads.glsl}
      float through=pow(saturate(dot(geometryViewDir,-H)),3.)*1.5*snowThin;
      reflectedLight.directDiffuse+=directLight.color*BRDF_Lambert(material.diffuseColor)*(wrap*vec3(.5,.74,1.)*snowAmt+through*vec3(.36,.7,1.));
      float facet=saturate(dot(glintN,normalize(directLight.direction+geometryViewDir)));
-     reflectedLight.directSpecular+=directLight.color*pow(facet,200.)*glintMask*6.*saturate(ndl*4.);
+     reflectedLight.directSpecular+=directLight.color*pow(facet,130.)*glintMask*6.*saturate(ndl*4.);
     }
     // Sky light reaching into holes is bluer and partly occluded.
     void RE_IndirectDiffuse_Snow(const in vec3 irradiance,const in vec3 geometryPosition,const in vec3 geometryNormal,const in vec3 geometryViewDir,const in vec3 geometryClearcoatNormal,const in BlinnPhongMaterial material,inout ReflectedLight reflectedLight){
@@ -1104,16 +1104,21 @@ ${Roads.glsl}
      vec2 a=(n1.rg-.5)*mix(.5,1.15,w)+(n2.rg-.5)*.55;bump+=vec3(a.x,0.,-a.y)*fresh;
      diffuseColor.rgb*=mix(vec3(1.),vec3(.9,.94,1.)+vec3(.18,.13,.07)*(n1.b*.6+n2.b*.4),fresh);
     }
+    // Crisp walls of tyre marks and footprints, finer than the grid of the mesh.
+    if(snowField>.02&&removal>.004){
+     vec2 wall=vec2(packState(p+vec2(.045,0.)).r-packState(p-vec2(.045,0.)).r,packState(p+vec2(0.,.045)).r-packState(p-vec2(0.,.045)).r);
+     bump+=vec3(wall.x,0.,wall.y)*1.5*snowField;
+    }
     vec3 snowN=normalize(normalize(snowSlope)-vec3(slope.x,0.,slope.y)*max(fresh,smoothstep(.1,.5,bm)*(1.-hole))+vec3(fleck.x-.5,0.,fleck.z-.5)*.6*state.g+rockN+bump);
     snowAmt=snowField;
     snowThin=clamp(state.g*1.3+hole*.6+.12,0.,1.)*snowField;
-    snowAO=1.-.5*hole;
+    snowAO=1.-.66*hole;
     // Glints: one candidate crystal per 5.5 cm cell, anchored in the world.
     // Their footprint is widened to a pixel and they fade when zoomed out.
     vec2 gq=p*18.,gc=floor(gq);
     vec4 gh=textureLod(randMap,(gc+floor(gc/256.)*vec2(37.,91.)+.5)/256.,0.);
     float px=max(length(fwidth(gq)),.02);
-    glintMask=(1.-smoothstep(.1,.1+px,length(fract(gq)-.25-.5*gh.xy)))*step(.7,gh.z)*fresh*(1.-smoothstep(.9,1.8,px));
+    glintMask=(1.-smoothstep(.1,.1+px,length(fract(gq)-.25-.5*gh.xy)))*step(.67,gh.z)*fresh*(1.-smoothstep(.9,1.8,px));
     glintN=normalize(mat3(viewMatrix)*normalize(vec3((gh.w-.5)*1.5,1.,(gh.y-.5)*1.5)));
    `).replace('#include <lights_fragment_begin>',`
     vec3 surfaceN=snowN;
