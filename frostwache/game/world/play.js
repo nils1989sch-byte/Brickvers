@@ -2860,7 +2860,7 @@ async function boot(){
   const start=/[?&]start=(\w+)/.exec(location.search)?.[1];
   if(start==='story'){const cp=/[?&]cp=(\d)/.exec(location.search)?.[1];taleFrom=cp==null?null:+cp;tale2=/[?&]ch=2/.test(location.search)?2:1;choose('story');}
   else if(start==='horde'){hordeSize=clamp(+(/[?&]n=(\d+)/.exec(location.search)?.[1])||1500,50,1600);choose('horde');}
-  else if(start!=='spiel'&&$('menu'))showMenu();
+  else if(start!=='spiel'&&$('menu')){mode='menu';$('hud').hidden=true;if(typeof Studio!=='undefined'){mode='loading';await Studio.play();last=performance.now();}showMenu();}
   requestAnimationFrame(frame);
  }catch(e){
   console.error(e);$('loader').innerHTML='<div>3D-START FEHLGESCHLAGEN</div><small>Grafikbeschleunigung im Browser prüfen</small><a href="kreuzung.html">Zur klassischen Version</a>';

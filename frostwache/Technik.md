@@ -404,6 +404,10 @@ Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber 
 - **Oberflächen** (`art/ground.py`, `ground.webp`, terrain.js, materials.js): zehn CC0-Materialien von Poly Haven mit Farbe, Relief, Rauheit und Höhe: geschichtete Felswand, Bruchgestein, rissiger und grober Asphalt, Schnee, Schotter, fleckiger Beton, verwittertes Holz, Containerblech und Rost. Schnee liegt nach der Höhenkarte auf Kanten und in Fugen, am Straßenrand liegt Schotter. Zwei Ausschnitte der Felswand treffen sich an den Fugen, damit sich nichts wiederholt. Requisiten wissen über das Attribut `earth`, ob sie aus Stein, Beton oder Holz sind und wie die Maserung läuft. Auf dem Handy halbe Größe.
 - **Fund-IDs:** Alle bisherigen Fundorte behalten ihre ID.
 
+## Version 48: Studiologo
+
+Vor dem Startbildschirm läuft die Animation des Studios BitCap: ein weißer Tropfen wächst, teilt sich, blinzelt mit den Augen des Capybaras, springt, schiebt die Buchstaben hoch und wird zum Kopf des Capybaras. Die Tropfen sind Abstandsfelder, die ineinanderlaufen (Umriss per Marching Squares), die Endform sind die nachgezeichneten Vektorpfade des Logos. Sie kommt einmal pro Besuch und lässt sich mit jeder Taste überspringen.
+
 ## Version 47: Eröffnung ohne Bruch, unsichtbarer Rand, neue Geräusche, Kapitel 2
 
 - **Eröffnung:** Fahrt, Ausweichen, Überschlag und Aussteigen laufen als eine Szene ab. Weg und Richtung sind geglättet, der Überschlag übernimmt Tempo und Drehung aus dem Schleudern. E überspringt bis nach dem Unfall.
