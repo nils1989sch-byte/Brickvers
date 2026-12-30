@@ -129,6 +129,8 @@ class GameAudio {
 
   pause(value) {
     this.paused = !!value;
+    // A long recording (the radio message) waits with the game.
+    if (this.held) this.held.playbackRate.value = value ? 0 : 1;
     this._volume();
   }
 

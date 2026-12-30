@@ -55,12 +55,14 @@ function clockText(){
  const h=daycycle()?.time??1,m=floor(h*60)%60;
  return String(floor(h)).padStart(2,'0')+':'+String(m).padStart(2,'0');
 }
+// The story keeps its own save and its own rules (story.js).
+const inTale=()=>typeof Story!=='undefined'&&Story.on;
 const otherGun=()=>firearm()==='rifle'?WEAPONS.shotgun:WEAPONS.rifle;
 const StoryFiles=(()=>{
  const key='frostwache.maine.1',undoKey=key+'.beforeImport';
  let pending=null,undo=null,file=null,reading=0,volatile=false;
  const read=name=>{try{return localStorage.getItem(name)}catch{return null}};
- const snapshot=()=>!Swarm.on&&player?.hp>0?JSON.stringify(storySnapshot()):read(key);
+ const snapshot=()=>!Swarm.on&&!inTale()&&player?.hp>0?JSON.stringify(storySnapshot()):read(key);
  function validate(raw){
   const check=ok=>{if(!ok)throw Error('Ungültiger Spielstand')};
   check(typeof raw==='string'&&raw.length<=3000000);
@@ -126,9 +128,9 @@ const StoryFiles=(()=>{
   let data;
   try{data=validate(snapshot())}catch{}
   $('saveInfo').textContent=data?info(data):'Kein exportierbarer Spielstand verfügbar.';
-  if(Swarm.on)$('saveInfo').textContent+=' Zum Import zuerst ins Hauptmenü wechseln.';
-  $('savePick').disabled=Swarm.on;
-  $('saveUndo').hidden=Swarm.on||!(undo||read(undoKey));
+  if(Swarm.on||inTale())$('saveInfo').textContent+=' Zum Import zuerst ins Hauptmenü wechseln.';
+  $('savePick').disabled=Swarm.on||inTale();
+  $('saveUndo').hidden=Swarm.on||inTale()||!(undo||read(undoKey));
   file=null;
   if(data){
    const text=JSON.stringify({format:'Frostwache',version:1,world:data});
@@ -139,7 +141,7 @@ const StoryFiles=(()=>{
   try{if(file&&navigator.share&&navigator.canShare?.({files:[file]}))$('saveShare').hidden=false}catch{}
  }
  function accept(){
-  if(!pending||Swarm.on)return;
+  if(!pending||Swarm.on||inTale())return;
   const prior=snapshot(),next=pending;
   if(prior){
    try{localStorage.setItem(undoKey,prior)}catch{
@@ -187,7 +189,7 @@ const StoryFiles=(()=>{
 })();
 
 function save(){
- if(typeof Swarm!=='undefined'&&Swarm.on)return; // the horde mode is never saved
+ if(typeof Swarm!=='undefined'&&Swarm.on||inTale())return; // the horde mode is never saved, the story at its checkpoints
  if(!player||player.hp<=0)return;
  try{localStorage.setItem('frostwache.maine.1',JSON.stringify(storySnapshot()));return true}catch{return false}
 }
@@ -203,6 +205,7 @@ function reset(load=false,imported=null){
  if(typeof Lurk!=='undefined')Lurk.reset();
  WinterContact.clear();
  player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,kills:0,found:0,hordes:0,shots:0,phase:0,run:0,cool:0,inv:0,dash:0,rest:0,calm:0,crouch:false,low:0,swing:null,weapon:'rifle',mag:WEAPONS.rifle.mag,spare:WEAPONS.shotgun.mag,reload:0,gifts:[],seen:[]};
+ if(inTale())Object.assign(player,Story.carry());
  if(county.perch)county.perch.top.visible=true;county.perch=null;fresh.clear();dawn=0;if(!load&&daycycle())Daycycle.days=0;
  let loaded=false;
  if(typeof Parked!=='undefined')Parked.reset();
@@ -245,7 +248,7 @@ function reset(load=false,imported=null){
   }
  }catch(err){if(imported)throw err}
  if(imported&&!loaded)throw Error('Stand konnte nicht geladen werden');
- if(!loaded&&homeStart)moveIn();
+ if(!loaded&&homeStart&&!inTale())moveIn();
  // Saves from before the jam grew: the vehicle may now stand inside a wreck.
  if(loaded&&!county.valid(car.x,car.z,.6))for(let k=1;k<900;k++){
   const x=car.x+sin(k*2.4)*Math.sqrt(k)*.7,z=car.z+cos(k*2.4)*Math.sqrt(k)*.7;
@@ -262,8 +265,8 @@ function reset(load=false,imported=null){
  debris.length=0;for(const s of fleet)rebuildWreck(s);Shards.clear();Fx.clear();if(typeof Limbs!=='undefined')Limbs.clear();if(typeof Toss!=='undefined')Toss.reset();if(typeof Loot!=='undefined')Loot.reset();
  county.reveal(focus().x,focus().z,driving);
  // A few zombies already about, all beyond the edge of the (widest) view.
- for(let n=0,k=0;n<8&&k<40;k++)if(spawnHidden(focus()))n++;
- if(!loaded){
+ if(!inTale())for(let n=0,k=0;n<8&&k<40;k++)if(spawnHidden(focus()))n++;
+ if(!loaded&&!inTale()){
   // Footprints from the pickup's door to the porch (or the old street start).
   const from={x:car.x-1.7,z:car.z-.6},to=homeStart&&homeDoor?homeDoor:{x:-2.7-10*.47,z:2.55+10*.145};
   const n=max(2,Math.round(dist(from,to)/.72)),a=Math.atan2(to.x-from.x,to.z-from.z);
@@ -273,6 +276,7 @@ function reset(load=false,imported=null){
   }
  }
  if(typeof Swarm!=='undefined'&&Swarm.on)Swarm.place();
+ if(inTale()){Story.place();county.reveal(focus().x,focus().z,driving);}
  changeDash();redraw(.01,true);save();
 }
 // New game: indoors, in the hut west of Pinebrook (county.cabin), facing its
@@ -324,6 +328,7 @@ function bail(){
 }
 function enter(){
  if(!begin()||pinned()||typeof Trove!=='undefined'&&Trove.open)return;
+ if(inTale()&&Story.enter())return;
  if(driving){
   if(car.flip&&!car.flip.rest)return;
   if(abs(car.speed)>2.6){bail();return;}
@@ -592,6 +597,7 @@ function revive(s,data){
 const slim=s=>({id:s.id,kind:s.kind,x:s.x,z:s.z,yaw:s.yaw,trip:s.trip,rearTrip:s.rearTrip,damage:s.damage,lights:s.lights,dents:s.dents,snow:s.snow});
 // The vehicle within reach of the player, nearest body edge first (pickup: 5.35 m from its centre).
 function reachable(){
+ if(inTale())return null; // on foot from the accident on
  let best=null,score=Infinity;
  for(const s of fleet){
   const d=dist(player,s)-spec(s).hl;
@@ -617,6 +623,8 @@ function nearerThanSeat(o){
  return (o.car?gap(o.car,o.car.spec.hl,o.car.spec.hw):gap(o,o.d,o.w))<gap(s,spec(s).hl,spec(s).hw);
 }
 caseLabel=function(){
+ if(inTale()&&(Story.cut||driving))return '';
+ if(inTale()&&Story.here())return 'Lesen';
  if(driving)return 'Aussteigen';
  if(player.hop)return '';
  if(Climb.ladder())return Climb.ladder().label;
@@ -1193,6 +1201,7 @@ function walk(dt){
   }
  }
  if(!!onFloor!==!!indoors())sound.play('door',0,.75);
+ if(inTale()&&!Story.allowed(player.x,player.z,1.1)&&Story.allowed(ox,oz,1.1)){player.x=ox;player.z=oz;player.vx=player.vz=0;}
  county.reveal(player.x,player.z,false);
  if(player.x<WORLD.x0+.3||player.z<WORLD.z0+.3||player.z>WORLD.z1-.3)say('Sperrgebiet · hier geht es nicht weiter');
 }
@@ -2111,7 +2120,7 @@ function stride(e,dt,p,d){
 // tick, mid at 30 Hz, far at 12 Hz), contact with the vehicle and bites every tick.
 function hostiles(dt){
  if(typeof Swarm!=='undefined'&&Swarm.on)return Swarm.step(dt);
- const p=focus();
+ const p=focus();if(inTale()&&Story.cut)return;
  spawnTimer-=dt;
  if(spawnTimer<=0){
   lurkers(p);if(typeof Lurk!=='undefined')Lurk.scan(p);discover(p);newDay();
@@ -2241,7 +2250,8 @@ function tick(dt){
  if(player.swing)swinging(dt);
  if(driving){action=played;player.crouch=false;player.low=0;player.swing=null;}
 
- if(driving)drive(dt);
+ if(inTale()&&Story.step(dt));
+ else if(driving)drive(dt);
  else if(pinned())action=played;
  else{
   walk(dt);
@@ -2276,23 +2286,25 @@ function dialog(type,flat=false){
  $('objective').textContent=mode==='dead'?'Nach '+minutes(played)+'.':
   typeof Swarm!=='undefined'&&Swarm.on?'Halte das Dach, solange du kannst. Rote Fässer explodieren.':'Fahr, erkunde, halte Horden stand. Goldene Kisten heilen.';
  $('stats').textContent=typeof Swarm!=='undefined'&&Swarm.on?player.kills+' ERLEDIGT · '+Swarm.count+' AUF EINMAL':player.kills+' ERLEDIGT · '+(player.hordes|0)+' HORDEN · '+player.found+'/'+county.items.length+' KISTEN';
+ if(inTale()){const q=Story.texts();$('objective').textContent=q.objective;$('stats').textContent=q.stats;$('again').textContent=q.again;}
+ if($('pauseNotes'))$('pauseNotes').hidden=!inTale()||mode!=='pause'||!Story.notes.length;
  controlHints();
  if(mode==='map'){Atlas.open();atlas();}
  if($('pauseBag'))$('pauseBag').hidden=mode==='dead'||typeof Swarm!=='undefined'&&Swarm.on;
  if(!pad.active)$(mode==='dead'?'again':'resume').focus?.({preventScroll:true});
 }
 // Start screen: the game itself or the horde mode (?start=spiel|horde skips it).
-let hordeSize=1500;
+let hordeSize=1500,taleFrom=null; // taleFrom 0: the story from its beginning
 function showMenu(){
  mode='menu';padRow=0;$('hud').hidden=true;sound.pause(true);Title.show(played>5);
 }
 function choose(what){
  Title.hide();$('hud').hidden=false;mode='ready';sound.pause(false);sound.unlock();
- if(what!=='horde'){last=performance.now();redraw(.01,true);return;}
+ if(what!=='horde'&&what!=='story'){last=performance.now();redraw(.01,true);return;}
  // Let the browser paint the notice before the arena is built.
  mode='loading';
  const step=typeof Title!=='undefined'?Title.load:async()=>{};
- step().then(()=>{Swarm.start(hordeSize);$('loader').hidden=true;last=performance.now();});
+ step().then(()=>{if(what==='story')Story.start(taleFrom);else Swarm.start(hordeSize);$('loader').hidden=true;last=performance.now();});
 }
 function resume(){
  if(mode==='menu'||mode==='dead'||mode==='loading'||mode==='play'||mode==='ready')return;
@@ -2309,6 +2321,7 @@ function bind(){
   pad.deactivate();
   const code=e.code;
   if(typeof Controls!=='undefined'&&Controls.key(e))return;
+  if(inTale()&&!(typeof Settings!=='undefined'&&Settings.open)&&Story.key(e))return;
   if(typeof Settings!=='undefined'&&Settings.key(e))return;
   if(typeof Loot!=='undefined'){if(Trove.key(e)||Loot.key(e))return;if(code==='KeyI'&&(mode==='play'||mode==='ready')){Loot.show();return;}}
   if(typeof Title!=='undefined'&&Title.key(e))return;
@@ -2405,11 +2418,13 @@ function bind(){
   $('sound').title=sound.muted?'Ton einschalten':'Ton ausschalten';$('sound').setAttribute('aria-label',$('sound').title);
  };
  $('pause').onclick=()=>dialog('pause');$('resume').onclick=resume;
- $('again').onclick=()=>{if(mode==='dead'||$('again').dataset.confirm==='yes'){delete $('again').dataset.confirm;reset();}
+ $('again').onclick=()=>{if(mode==='dead'||$('again').dataset.confirm==='yes'){delete $('again').dataset.confirm;if(inTale()&&mode!=='dead')Story.rewind();reset();}
  else{$('again').dataset.confirm='yes';$('again').textContent='WIRKLICH NEU?';}};
  if($('toMenu'))$('toMenu').onclick=()=>{save();const u=location.href.replace(/([?&])start=[^&#]*/,'$1');if(u===location.href)location.reload();else location.href=u;};
  if($('pauseGuide'))$('pauseGuide').onclick=()=>Controls.show();
  if($('playNew'))$('playNew').onclick=()=>{const b=$('playNew');if(b.dataset.confirm){delete b.dataset.confirm;reset();choose('spiel');}else{b.dataset.confirm='yes';b.textContent='Wirklich neu?';}};
+ if($('playTale')){$('playTale').onclick=()=>{taleFrom=null;choose('story');};$('taleNew').onclick=()=>{taleFrom=0;choose('story');};}
+ if($('note')){$('noteClose').onclick=()=>Story.close();$('noteNext').onclick=()=>Story.next();$('note').onpointerdown=e=>{if(e.target===$('note'))Story.close();};$('taleSkip').onclick=()=>Story.skip();$('taleHome').onclick=()=>$('toMenu').onclick();$('pauseNotes').onclick=()=>Story.journal();}
  if($('playStory'))$('playStory').onclick=()=>choose('spiel');
  if($('playHorde'))$('playHorde').onclick=()=>choose('horde');
  for(const b of document.querySelectorAll?.('#menu [data-n]')||[])b.onclick=()=>{hordeSize=+b.dataset.n;for(const o of document.querySelectorAll('#menu [data-n]'))o.setAttribute('aria-pressed',String(o===b));};
@@ -2433,6 +2448,7 @@ function hint(){
  const over=(s,S,text)=>({text,x:mix(player.x,s.x,.6),y:ground(s.x,s.z)+S.h+.35,z:mix(player.z,s.z,.6)});
  if(driving&&abs(car.speed)>2.6&&isPhone())return {text:'Abspringen',x:car.x,y:ground(car.x,car.z)+spec(car).h+.9,z:car.z};
  if(driving)return abs(car.speed)>1?null:{text:label,x:car.x,y:ground(car.x,car.z)+spec(car).h+.5,z:car.z};
+ if(label==='Lesen'){const n=Story.here();return {text:label,x:n.x,y:ground(n.x,n.z)+n.y+.55,z:n.z};}
  const l=Climb.ladder();if(l)return at(/hinauf/.test(label)?'Hinauf':'Runter',player.x,player.z,2.5);
  const door=county.up==null&&county.doorAt(player.x,player.z);
  if(door)return at(indoors()?'Verlassen':'Betreten',door.x,door.z,2.5);
@@ -2772,6 +2788,7 @@ function redraw(dt,snap=false){
  if(typeof Parked!=='undefined')Parked.draw();if(typeof Toss!=='undefined'){Toss.draw();Blaze.glow();}
  v.torch.intensity=max(0,flash)*230;if(activeShot){activeShot.visible=clock-activeShot.userData.at<.17;activeShot.material.uniforms.now.value=clock;}
  if(typeof Loot!=='undefined')Loot.draw(dt);
+ if(inTale())Story.frame(dt);
  if(typeof Voices!=='undefined')Voices.update(dt);
  sound.setIndoors?.(!driving&&!!indoors());
  engine.update(car.speed,driving,clamp(1-waterDist(focus().x,focus().z)/26));
@@ -2838,7 +2855,8 @@ async function boot(){
   await step();await rehearse();await step();
   $('loader').hidden=true;last=performance.now();
   const start=/[?&]start=(\w+)/.exec(location.search)?.[1];
-  if(start==='horde'){hordeSize=clamp(+(/[?&]n=(\d+)/.exec(location.search)?.[1])||1500,50,1600);choose('horde');}
+  if(start==='story'){const cp=/[?&]cp=(\d)/.exec(location.search)?.[1];taleFrom=cp==null?null:+cp;choose('story');}
+  else if(start==='horde'){hordeSize=clamp(+(/[?&]n=(\d+)/.exec(location.search)?.[1])||1500,50,1600);choose('horde');}
   else if(start!=='spiel'&&$('menu'))showMenu();
   requestAnimationFrame(frame);
  }catch(e){

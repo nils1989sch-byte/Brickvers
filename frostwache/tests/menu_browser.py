@@ -22,11 +22,11 @@ with sync_playwright() as p:
     page.keyboard.press('w')
     assert page.evaluate('mode') == 'menu', 'keys must not start the game behind the menu'
     # The list runs in a circle by arrow keys; a fresh visitor has nothing to continue.
-    assert page.inner_text('#playStory').lower() == 'spielen' and not page.is_visible('#playNew')
+    assert page.inner_text('#playTale').lower() == 'story' and not page.is_visible('#taleNew') and page.inner_text('#playStory').lower() == 'freies spiel' and not page.is_visible('#playNew')
     page.evaluate("$('playStory').focus()")
     page.keyboard.press('ArrowDown')
     assert page.evaluate('document.activeElement.id') == 'playHorde'
-    page.keyboard.press('ArrowUp'); page.keyboard.press('ArrowUp')
+    page.keyboard.press('ArrowUp'); page.keyboard.press('ArrowUp'); page.keyboard.press('ArrowUp')
     assert page.evaluate('document.activeElement.id') == 'menuSettings'
     assert page.evaluate("getComputedStyle($('logo')).backgroundImage.includes('logo.webp')&&$('flakes').width>=innerWidth&&$('logo').getBoundingClientRect().right<$('playStory').getBoundingClientRect().left") and page.get_attribute('#logo', 'aria-label') == 'Still Here'
     saved = page.evaluate("localStorage.getItem('frostwache.maine.1')")

@@ -929,6 +929,7 @@ var Places=null; // what mall.js borrows from here
   const yard=Object.assign(new Props.Yard(36),{boxes:this.boxed||(this.boxed=[])});
   this.mooseLake(yard);this.derail(yard);this.rooftops(yard);this.mallRoof(yard);this.garrison(yard);
   for(const [x,z,h] of this.lateLoot||[]){const d=this.stash(x,z,h);d.y=h.floor+(h.level?.(x,z)||0);}
+  this.kit={tent,barrier,block,textPlane}; // story.js builds with the same pieces
   // Last of all, so that every older find keeps its number.
   if(typeof Wild!=='undefined')Wild.place(this,yard,{tent,barrier,textPlane,spots,bake,at:(x,z,yaw=0)=>yard.at(x,ground(x,z),z,yaw)});
   if(this.lot&&typeof Hinges!=='undefined')Hinges.open(this,(x,z,yaw)=>{const y=yard.at(x,ground(x,z),z,yaw);y.box(0,.15,0,.62,.28,.42,0x35566e);y.box(0,.31,0,.1,.04,.24,0x222222);y.lump(0,.29,0,.3,.05,.2,0);y.ball(.75,.05,.2,.34,.07,.22,0x8a6d3b);});

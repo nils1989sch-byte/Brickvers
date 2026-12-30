@@ -73,6 +73,7 @@ function pollController(dt,now){
  if(pad.justDisconnected&&was&&mode==='play'){dialog('pause');return;}
  if(!padUI||document.hidden)return;
  if(typeof Controls!=='undefined'&&Controls.open){Controls.poll();return;}
+ if(typeof Story!=='undefined'&&Story.poll())return;
  if(mode==='play'||mode==='ready'){
   if(pad.hit(9)){dialog('pause');return;}
   if(typeof Leaper!=='undefined'&&Leaper.held){for(const b of [0,1,2,3,4,5,6,7])if(pad.hit(b))Leaper.mash();return;}

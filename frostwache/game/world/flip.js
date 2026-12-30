@@ -13,7 +13,7 @@
 // Flip.right(s,dir)     push it back onto its wheels
 // Flip.pose(s,m)        after v.settle(): the model in its attitude
 const Flip=(()=>{
- const G=11.5,F={trip,start,watch,struck,step,drive,right,pose,down};
+ const G=11.5,F={trip,start,watch,struck,step,drive,right,pose,down,tumble,lay};
  const side=s=>[cos(s.yaw),-sin(s.yaw)]; // the body's +x in the world
  const lateral=s=>{const [x,z]=side(s);return (s.vx||0)*x+(s.vz||0)*z;};
  function shape(s){
@@ -72,6 +72,7 @@ const Flip=(()=>{
  }
  function step(s,dt){
   const f=s.flip;if(!f)return;
+  if(f.stage){staged(s,dt);return;}
   const q=shape(s),[x,z]=side(s),ax=sin(s.yaw),az=cos(s.yaw),n=max(1,Math.ceil(dt/.004)),h=dt/n;
   let l=lateral(s),u=(s.vx||0)*ax+(s.vz||0)*az,touch=0,moved=0;f.t+=dt;
   const slick=roadDist(s.x,s.z)<4.4?.7:.62;
@@ -108,6 +109,24 @@ const Flip=(()=>{
    if(s===car&&driving)say(cos(f.a)<-.5?'Auf dem Dach · Lenken richtet den Wagen auf':'Auf der Seite · Lenken richtet den Wagen auf',2.6);
   }
  }
+ // Staged for the story: over `turns` full rolls onto its leading side, along
+ // (x,z) for `dist` metres in T seconds. Same picture every time.
+ const lowest=(q,a)=>{let y=1e9;for(const [px,py] of q.p)y=min(y,px*sin(a)+py*cos(a));return y;};
+ // The roll angle at which its flank lies flat; d 1: on its left (+x), -1: on its right.
+ function flat(q,d){const [,y2]=q.p[2],[x4,y4]=q.p[4];return -d*(Math.PI/2+Math.atan((x4-q.p[2][0])/(y4-y2)));}
+ function tumble(s,{x,z,dist,T,turns=1}){
+  const q=shape(s),[a,b]=side(s),d=Math.sign(x*a+z*b)||1;
+  s.flip={a:s.roll||0,w:0,y:q.h,vy:0,t:0,still:0,rest:false,dents:0,hurt:false,help:0,stage:{x:s.x,z:s.z,dx:x,dz:z,dist,T,yaw:s.yaw,a0:s.roll||0,to:flat(q,d)-d*TAU*turns,hits:0}};
+ }
+ function staged(s,dt){
+  const f=s.flip,g=f.stage,q=shape(s);f.t+=dt;
+  const k=min(1,f.t/g.T),e=1-(1-k)**2.1,a=g.a0+(g.to-g.a0)*e,rock=sin(k*21)*.09*smooth(.55,.8,k)*(1-k)*2;
+  s.x=g.x+g.dx*g.dist*e;s.z=g.z+g.dz*g.dist*e;s.yaw=g.yaw+.16*sin(k*2.4);const u=g.dist*2.1*(1-k)**1.1/g.T;s.vx=g.dx*u;s.vz=g.dz*u;s.speed=u;
+  f.a=a+rock;f.y=-lowest(q,f.a)+abs(sin(2*a))*.42*(1-k)*smooth(0,.1,k);s.placed=false;s.roll=s.pitch=0;
+  const n=floor(abs(a)/(Math.PI/2)+.12);if(n>g.hits){g.hits=n;hurt(s,q,f,7*(1-k)+2,-Math.sign(a));}
+  if(k>=1){f.stage=null;f.rest=true;s.vx=s.vz=s.speed=0;}
+ }
+ function lay(s,d=1){const q=shape(s),a=flat(q,d);s.flip={a,w:0,y:-lowest(q,a),vy:0,t:0,still:1,rest:true,dents:5,hurt:true,help:0};s.placed=false;return s.flip;}
  // The way back over the nearer edge, unless one is asked for.
  function right(s,dir=0){
   const f=s.flip;if(!f)return false;

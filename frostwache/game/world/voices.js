@@ -7,7 +7,7 @@
 // Voices.say(e,mood)      'idle' | 'hunt' | 'bite' | 'leap' | 'die'
 // Voices.level            0 off .. 1.6 loud (Settings)
 const Voices=(()=>{
- const DIR={moan:'assets/sounds/moan.mp3',groan:'assets/sounds/groan.mp3',snarl:'assets/sounds/snarl.mp3',bark:'assets/sounds/bark.mp3',wail:'assets/sounds/wail.mp3',crowd:'assets/sounds/crowd.mp3'};
+ const DIR={moan:'assets/sounds/moan.mp3',groan:'assets/sounds/groan.mp3',snarl:'assets/sounds/snarl.mp3',bark:'assets/sounds/bark.mp3',wail:'assets/sounds/wail.mp3',crowd:'assets/sounds/crowd.mp3',radio:'assets/sounds/radio.mp3'};
  const MOOD={idle:['moan','moan','groan','wail'],hunt:['groan','wail','snarl','snarl','bark','moan'],bite:['bark','snarl'],leap:['snarl','bark'],die:['wail','moan','groan']};
  const REACH=27,V={level:1,update,say,calls:0};
  let gap=0,count=0,look=0,near=0,side=0;

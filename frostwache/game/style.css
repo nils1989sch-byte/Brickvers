@@ -1,4 +1,5 @@
 @font-face{font-family:Barlow;src:url(assets/barlow.ttf) format("truetype");font-weight:100 900;font-display:swap}
+@font-face{font-family:Caveat;src:url(assets/caveat.woff2) format("woff2");font-weight:500;font-display:swap}
 :root{--accent:#ff5945;--ice:#75ddf3;--edge:clamp(18px,2.4vw,48px);--u:clamp(.8px,.076vw,1.3px);--base:rgba(10,18,28,.76)}
 *{box-sizing:border-box;touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}

@@ -20,15 +20,17 @@ const Title=(()=>{
   }
  }
  function show(saved){
-  $('menu').hidden=false;$('playStory').textContent=saved?'Weiterspielen':'Spielen';$('playNew').hidden=!saved;
-  if(!run)run=requestAnimationFrame(snow);$('playStory').focus({preventScroll:true});
+  const tale=typeof Story!=='undefined'&&Story.saved(),going=tale&&!tale.done;
+  if($('playTale')){$('playTale').textContent=going?'Story fortsetzen':'Story';$('taleNew').parentNode.hidden=!going;}
+  $('menu').hidden=false;$('playStory').textContent='Freies Spiel';$('playNew').hidden=!saved;
+  if(!run)run=requestAnimationFrame(snow);($('playTale')||$('playStory')).focus({preventScroll:true});
  }
  function hide(){$('menu').hidden=true;}
  const list=()=>mode==='menu'?$('menu'):['pause','dead'].includes(mode)&&!$('overlay').hidden?$('overlay'):null;
  function key(e){
   const box=list(),dir={ArrowDown:1,KeyS:1,ArrowUp:-1,KeyW:-1}[e.code];
   if(!box||!dir)return false;
-  const all=[...box.querySelectorAll('.fw-list>button')].filter(b=>b.offsetWidth),i=all.indexOf(document.activeElement);
+  const all=[...box.querySelectorAll('.fw-list>button,.fw-list>.fw-tale>button')].filter(b=>b.offsetWidth),i=all.indexOf(document.activeElement);
   e.preventDefault();all[(i+dir+all.length)%all.length]?.focus({preventScroll:true});return true;
  }
  // The pointer moves the same highlight as keys and controller.

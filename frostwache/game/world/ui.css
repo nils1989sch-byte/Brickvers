@@ -620,3 +620,31 @@ body.in-bag #overlay>*,body.in-bag #glass{visibility:hidden}
 @keyframes refuse{25%{transform:translateX(-4px)}60%{transform:translateX(4px)}}
 @media(max-height:480px),(max-width:600px){#trove{--cell:42px}}
 @media(prefers-reduced-motion:reduce){#trove,#trove .tiles button{animation:none!important}}
+
+/* Story: Schwarzblende, Funkspruch, Kapiteltitel und Tagebuchzettel (story.js) */
+#tale{position:fixed;inset:0;z-index:4;pointer-events:none;display:none;font-family:Barlow,'Arial Narrow',sans-serif;color:var(--snow)}
+body.in-tale #tale{display:block}body.in-tale #overlay{z-index:6}body.in-cut #tale{pointer-events:auto}
+body.in-cut #hud{opacity:0;pointer-events:none}#hud{transition:opacity .9s}
+#taleBlack{position:absolute;inset:0;background:#000;opacity:0}
+#tale::before,#tale::after{content:'';position:absolute;left:0;right:0;height:9vh;background:#000;transition:transform .9s var(--ease)}
+#tale::before{top:0;transform:translateY(-100%)}#tale::after{bottom:0;transform:translateY(100%)}
+body.in-cut #tale::before,body.in-cut #tale::after{transform:none}
+#taleLine{position:absolute;left:50%;bottom:calc(9vh + 26px);transform:translateX(-50%);width:min(86vw,38em);margin:0;text-align:center;text-wrap:balance;font:500 clamp(17px,2.7vh,26px)/1.38 Barlow,'Arial Narrow',sans-serif;text-shadow:0 1px 3px #000,0 0 14px rgba(0,0,0,.85);opacity:0;transition:opacity .25s}
+#taleCard{position:absolute;left:max(6vw,env(safe-area-inset-left));top:50%;transform:translateY(-50%);display:grid;gap:8px;opacity:0;transition:opacity 1.1s;text-shadow:0 2px 18px rgba(0,0,0,.75)}
+#taleBig{font-weight:700;font-size:clamp(38px,9vh,88px);line-height:.98;letter-spacing:-.005em}
+#taleSmall{font-weight:500;font-size:clamp(17px,2.7vh,26px);color:var(--snow-2)}
+#taleLine.on,#taleCard.on{opacity:1}
+#taleSkip,#taleHome,#note nav button{font:600 16px/1 Barlow,'Arial Narrow',sans-serif;color:var(--snow);background:none;border:0;min-height:44px;padding:0 12px;margin:0;cursor:pointer}
+#taleSkip{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(calc(4.5vh - 22px),env(safe-area-inset-bottom));opacity:0;pointer-events:none;transition:opacity .6s;color:rgba(243,247,250,.6)}
+#taleSkip.on{opacity:1;pointer-events:auto}
+#taleEnd{position:absolute;left:max(6vw,env(safe-area-inset-left));bottom:20vh;pointer-events:auto}#taleEnd[hidden]{display:none}
+#taleHome{font-size:clamp(20px,3.4vh,30px);padding:0 12px 0 0}
+#taleSkip:focus-visible,#taleHome:focus-visible,#note nav button:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+#noteDate,#noteText{letter-spacing:0}.fw-tale{margin:0 0 6px}.fw-tale[hidden]{display:none}#menu .fw-tale button{padding:0 4px;font-size:18px}#menu .fw-tale button:focus,#menu .fw-tale button:hover{color:#fff}
+#note{position:fixed;inset:0;z-index:13;display:grid;place-content:center;justify-items:center;gap:14px;background:rgba(3,6,10,.72);padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom))}
+#note[hidden]{display:none}
+#note article{box-sizing:border-box;width:min(92vw,31em);max-height:calc(100dvh - 96px);overflow:auto;touch-action:pan-y;padding:34px 38px 26px 58px;color:#26324a;transform:rotate(-1.1deg);font:500 clamp(21px,3.1vh,27px)/32px Caveat,cursive;
+ background:linear-gradient(90deg,transparent 43px,rgba(196,74,60,.42) 43px 44.5px,transparent 44.5px),repeating-linear-gradient(transparent 0 31px,rgba(72,104,140,.2) 31px 32px) 0 6px,radial-gradient(circle at 86% 12%,rgba(122,86,42,.17),transparent 30%),radial-gradient(circle at 8% 96%,rgba(92,66,36,.24),transparent 38%),#ece3cc;box-shadow:0 24px 60px rgba(0,0,0,.6)}
+#note h2{margin:0 0 6px;font:500 1.12em/32px Caveat,cursive;text-align:right;color:inherit}#note article p{margin:0 0 10px;max-width:none;color:inherit;font:inherit;letter-spacing:0;text-transform:none}#note article #noteSign{text-align:right}
+#note nav{display:flex;align-items:center;gap:6px;color:var(--snow-2);font:500 15px/1 Barlow,'Arial Narrow',sans-serif}#note [hidden]{display:none}
+@media(prefers-reduced-motion:reduce){#tale *,#tale::before,#tale::after{transition:none}}

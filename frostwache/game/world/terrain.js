@@ -486,13 +486,13 @@ class Snowpack{
    this.mark(bx,bz);
   }
  }
- stamp(x,z,yaw,tire=false){
+ stamp(x,z,yaw,tire=false,scale=1){
   if(bridge(x,z)||seaDist(x,z)<13||bank(x,z)<.06)return;
   // In deep powder a boot ploughs a trench: wider and stretched along the
   // stride so that consecutive steps join into one furrow.
   // Tyres in deep drifts dig wider, bowl-shaped ruts as well.
   const deep=smooth(.2,.6,this.cover(x,z));
-  const c=cos(yaw),s=sin(yaw),w=tire?.17*(1+.5*deep):.104*(1+deep),h=tire?.215:.187*(1+1.5*deep);
+  const c=cos(yaw),s=sin(yaw),w=tire?.17*(1+.5*deep):.104*(1+deep)*scale,h=tire?.215:.187*(1+1.5*deep)*scale;
   const ix=Math.round(x*16),iz=Math.round(z*16),size=Math.ceil(26*max(w,h));
   if(tire)this.belly(x,z,yaw);
   for(let j=-size;j<=size;j++)for(let i=-size;i<=size;i++){

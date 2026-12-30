@@ -404,6 +404,16 @@ Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber 
 - **Oberflächen** (`art/ground.py`, `ground.webp`, terrain.js, materials.js): zehn CC0-Materialien von Poly Haven mit Farbe, Relief, Rauheit und Höhe: geschichtete Felswand, Bruchgestein, rissiger und grober Asphalt, Schnee, Schotter, fleckiger Beton, verwittertes Holz, Containerblech und Rost. Schnee liegt nach der Höhenkarte auf Kanten und in Fugen, am Straßenrand liegt Schotter. Zwei Ausschnitte der Felswand treffen sich an den Fugen, damit sich nichts wiederholt. Requisiten wissen über das Attribut `earth`, ob sie aus Stein, Beton oder Holz sind und wie die Maserung läuft. Auf dem Handy halbe Größe.
 - **Fund-IDs:** Alle bisherigen Fundorte behalten ihre ID.
 
+## Version 46: Story-Modus, Kapitel 1
+
+- **Eröffnung:** Der Jeep fährt von selbst durch den Schneefall, im Radio läuft der Funkspruch (`radio.mp3`, mit künstlicher Stimme erzeugt, Untertitel nach Zeitmarken). Danach lenkt der Spieler selbst. Überspringen mit E, Enter, Klick oder A.
+- **Unfall:** Ein Zombie steht auf der Straße. Geskriptetes Ausweichen, dann `Flip.tumble`: eine volle Rolle, der Jeep bleibt immer auf der Seite liegen. Ab hier geht es zu Fuß weiter.
+- **Strecke:** rund 800 m von der Main Street über die Auffahrt und die verstopfte Interstate 95 bis zum Moose-Ridge-Tunnel. Schneezäune, Betonsperren, Leitplanken und Schneehaufen schließen die Seiten. Brennende Tonnen zeigen den Weg.
+- **Gegner:** zehn Gruppen mit höchstens vier Zombies, sie entstehen außerhalb des Bildes. Fünf Speicherpunkte; nach dem Tod geht es am letzten weiter.
+- **Tagebuch:** zwei Zettel von Claire (Handschrift Caveat, OFL), nachlesbar in der Pause. Fußspuren einer Erwachsenen und zweier Kinder und ein gelber Kreidepfeil führen zum Tunnel.
+- **Getrennt vom freien Spiel:** eigener Spielstand, eigene Uhrzeit und eigenes Wetter.
+- **Prüfung:** story.cjs fährt und läuft das ganze Kapitel ab und sucht nach Lücken in den Zäunen, story_browser.py bedient es mit Maus und Tasten.
+
 ## Version 45: Hütte, Jeep, Überschläge und ein Schnee für alles
 
 - **Start:** Eine Blockhütte steht allein am westlichen Rand von Pinebrook, davor ein Jeep. `County.cabin()` baut sie als Letztes, damit alte Spielstände gültig bleiben. Der Pickup steht weiter in der Stadt.
