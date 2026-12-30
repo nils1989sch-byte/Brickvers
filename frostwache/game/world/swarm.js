@@ -389,7 +389,7 @@ const Swarm=(()=>{
   for(const b of S.barrels){if(!b.live)continue;const ax=b.x-x,az=b.z-z,d=ax*ux+az*uz;if(d>0&&d<range&&abs(ax*uz-az*ux)<.5+d*.012)line.push([d,-1,b]);}
   line.sort((a,b)=>a[0]-b[0]);
   // Is the line from the muzzle to a chest free of roofs and walls?
-  const sees=(d,ty)=>{for(let q=.6;q<d-.5;q+=.45){const c=cellOf(x+ux*q,z+uz*q);if(c<0)continue;if(wallAt[c]||fixed[c]>mix(y,ty,q/d)+.05)return false;}return true;};
+  const sees=(d,ty)=>{for(let q=.6;q<d-.5;q+=.45){const c=cellOf(x+ux*q,z+uz*q);if(c<0)continue;if(wallAt[c]||fixed[c]>mix(y,ty,q/d)+OVER)return false;}return true;};
   let n=0,end=range,first=null;
   for(const [d,i,b] of line){
    const ty=b?b.y+.6:py[i]+1.1;
@@ -399,27 +399,27 @@ const Swarm=(()=>{
    if(b){keg=b;break;}
    const dead=--hp[i]<=0;
    if(dead)kill(i,ux*range01(3,5.5),range01(.8,2.2),uz*range01(3,5.5));else{vx[i]*=.2;vz[i]*=.2;if(state[i]===WALK)tum[i]=max(tum[i],.12);}
-   if(n<3)Gore.shot({x:px[i],y:ty,z:pz[i],dx:ux,dz:uz,kill:dead,indoor:false});
+   if(n<4)Gore.shot({x:px[i],y:ty,z:pz[i],dx:ux,dz:uz,kill:dead,indoor:false});
    if(++n>=4)break;
   }
   if(n)sound.play('hit');
   if(keg)burst(keg);
-  if(first==null){let q=.6;for(;q<range;q+=.4){const c=cellOf(x+ux*q,z+uz*q);if(c>=0&&(wallAt[c]||fixed[c]>y))break;}end={x:x+ux*q,y,z:z+uz*q};}
+  if(first==null){let q=.6;for(;q<range;q+=.4){const c=cellOf(x+ux*q,z+uz*q);if(c>=0&&(wallAt[c]||fixed[c]>y+OVER))break;}end={x:x+ux*q,y,z:z+uz*q};}
   return end;
  }
  // Distance to the first body, barrel or wall along (ux,uz): the laser.
  function sight(x,y,z,ux,uz,range){
   let best=range,ty=y-1;
   const near=(ax,ay,az,wide)=>{const d=ax*ux+az*uz;if(d>.1&&d<best&&abs(ax*uz-az*ux)<wide+d*.012&&open(d,ay)){best=d;ty=ay;}};
-  const open=(d,h)=>{for(let q=.6;q<d-.5;q+=.45){const c=cellOf(x+ux*q,z+uz*q);if(c>=0&&(wallAt[c]||fixed[c]>mix(y,h,q/d)+.05))return false;}return true;};
+  const open=(d,h)=>{for(let q=.6;q<d-.5;q+=.45){const c=cellOf(x+ux*q,z+uz*q);if(c>=0&&(wallAt[c]||fixed[c]>mix(y,h,q/d)+OVER))return false;}return true;};
   for(let i=0;i<N;i++)if(state[i]<DEAD)near(px[i]-x,py[i]+1.1,pz[i]-z,.42);
   for(const b of S.barrels)if(b.live)near(b.x-x,b.y+.6,b.z-z,.5);
-  if(best===range){let q=.6;for(;q<range;q+=.3){const c=cellOf(x+ux*q,z+uz*q);if(c>=0&&(wallAt[c]||fixed[c]>y))break;}best=min(q,range);ty=mix(y,ground(x+ux*best,z+uz*best)+1,best/range);}
+  if(best===range){let q=.6;for(;q<range;q+=.3){const c=cellOf(x+ux*q,z+uz*q);if(c>=0&&(wallAt[c]||fixed[c]>y+OVER))break;}best=min(q,range);ty=mix(y,ground(x+ux*best,z+uz*best)+1,best/range);}
   return {range:best,victim:null,y:ty};
  }
  // Buckshot: every body in a cone, nearest first. Returns the end points.
  function scatter(x,y,z,ux,uz,W){
-  const line=[],ends=[],clear=(a,b,d,ty)=>{for(let q=.6;q<d-.5;q+=.45){const c=cellOf(x+a*q,z+b*q);if(c<0)continue;if(wallAt[c]||fixed[c]>mix(y,ty,q/d)+.05)return false;}return true;};
+  const line=[],ends=[],clear=(a,b,d,ty)=>{for(let q=.6;q<d-.5;q+=.45){const c=cellOf(x+a*q,z+b*q);if(c<0)continue;if(wallAt[c]||fixed[c]>mix(y,ty,q/d)+OVER)return false;}return true;};
   const aim=(tx,tz,o)=>{const ax=tx-x,az=tz-z,d=ax*ux+az*uz;if(d>.1&&d<W.reach&&abs(ax*uz-az*ux)<.55+d*W.spread)line.push([hypot(ax,az),ax,az,...o]);};
   for(let i=0;i<N;i++)if(state[i]<DEAD)aim(px[i],pz[i],[i]);
   for(const b of S.barrels)if(b.live)aim(b.x,b.z,[-1,b]);
@@ -434,7 +434,7 @@ const Swarm=(()=>{
    if((hp[i]-=d<4.5?5:d<9?3:d<13?2:1)<=0)kill(i,a*range01(4,8)*f,range01(1.5,4)*f,c*range01(4,8)*f);
    else if(d<11&&n<8&&random()<.35){tear(i,a,c,1,true);loose(i,a*5*f,1.5*f,c*5*f);}
    else if(size[i]<1.3)loose(i,a*5*f,1.5*f,c*5*f);else{vx[i]*=.1;vz[i]*=.1;}
-   if(n<4){Gore.shot({x:px[i],y:ty,z:pz[i],dx:a,dz:c,kill:hp[i]<=0,indoor:false});ends.push(new T.Vector3(x+ax,ty,z+az));}
+   if(n<7){Gore.shot({x:px[i],y:ty,z:pz[i],dx:a,dz:c,kill:hp[i]<=0,indoor:false});ends.push(new T.Vector3(x+ax,ty,z+az));}
    if(++n>=16)break;
   }
   rip=0;if(n)sound.play('hit');

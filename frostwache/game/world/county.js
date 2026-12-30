@@ -625,7 +625,7 @@ class County{
  reveal(x,z,driving){
   const old=this.openHouse;
   let next=null;
-  const aloft=this.up!=null&&!this.upRoom; // standing on the roof, not inside
+  const aloft=this.up!=null&&!this.upRoom&&!this.roomAt(x,z)?.tube; // standing on the roof, not inside
   // Cars may roll into a hall (the mall), never into a home.
   if(driving)next=this.halls.find(h=>abs(h.x-x)<h.hw&&abs(h.z-z)<h.hd)||null;
   else if(!aloft){
@@ -682,8 +682,8 @@ class County{
     if(o.tall)return true;
     const h=o.low??o.over;if(h!=null){if(y+lift<base+h)return true;continue;}
     roof??=this.topAt(x,z)?.y??-1;
-    if(roof>=0){if(y<roof)return true;continue;}
-    if(o.ride)continue;
+    if(roof>=0){if(y+lift<roof)return true;continue;}
+    if(o.ride||o.hulk)continue; // the rim of a car, a little wider than its roof
     if(!level||y<base+1.5)return true;
    }
   return false;

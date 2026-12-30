@@ -241,7 +241,7 @@ const Tube=(()=>{
   const y=hall.floor-.03;
   const add=(name,x,z,yaw,snow=0,tint)=>{const d=typeof Autos!=='undefined'&&Autos.D?.[name]||{hl:2.4,hw:.96,h:1.5};
    if(county.lot&&Autos.D?.[name])county.lot.add(name,x,z,yaw,{snow,tint,variant:floor(rnd()*5),pose:{y,pitch:0,roll:0,top:false}}).bare=true;
-   county.hulk(x,z,yaw,d.hl,d.hw,d.h,y);};
+   county.hulk(x,z,yaw,d.hl,d.hw,d.h,y,name);};
   // Rows by hand, and as many more in the gaps as still leave a way through.
   const D0=n=>typeof Autos!=='undefined'&&Autos.D?.[n]||null,real=n=>D0(n)?n:SPECS[n]||'merc',size=n=>D0(real(n))?.hl||2.4,taken=[],GREY=[0x8a857c,0x5c666e,0xa39a88,0x4d5458,0x7a5344,0xa8a398,0x4f6673,0x86694c];
   // Four lanes, bumper to bumper like the jam on the interstate. Between the

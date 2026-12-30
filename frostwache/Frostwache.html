@@ -9753,7 +9753,7 @@ class County{
  reveal(x,z,driving){
   const old=this.openHouse;
   let next=null;
-  const aloft=this.up!=null&&!this.upRoom; // standing on the roof, not inside
+  const aloft=this.up!=null&&!this.upRoom&&!this.roomAt(x,z)?.tube; // standing on the roof, not inside
   // Cars may roll into a hall (the mall), never into a home.
   if(driving)next=this.halls.find(h=>abs(h.x-x)<h.hw&&abs(h.z-z)<h.hd)||null;
   else if(!aloft){
@@ -9810,8 +9810,8 @@ class County{
     if(o.tall)return true;
     const h=o.low??o.over;if(h!=null){if(y+lift<base+h)return true;continue;}
     roof??=this.topAt(x,z)?.y??-1;
-    if(roof>=0){if(y<roof)return true;continue;}
-    if(o.ride)continue;
+    if(roof>=0){if(y+lift<roof)return true;continue;}
+    if(o.ride||o.hulk)continue; // the rim of a car, a little wider than its roof
     if(!level||y<base+1.5)return true;
    }
   return false;
@@ -10796,7 +10796,8 @@ var Places=null; // what mall.js borrows from here
   }
  };
  // Solid along a yawed body that players can climb.
- P.hulk=function(x,z,yaw,hl,hw,h,y){for(const b of block(this,x,z,yaw,2*hl-.2,hw))b.hulk=true;this.top({x,z,yaw,hl,hw,h,y});};
+ // name: a measured car model, whose bonnet is lower than its roof.
+ P.hulk=function(x,z,yaw,hl,hw,h,y,name){for(const b of block(this,x,z,yaw,2*hl-.2,hw))b.hulk=true;this.top({x,z,yaw,hl,hw,h,y,name:name&&typeof Autos!=='undefined'&&Autos.D?.[name]?name:undefined});};
  // A vehicle on its side (+1 left, -1 right) or on its roof (0).
  // paint(yard) adds details in the vehicle's own frame.
  P.tip=function(name,x,z,yaw,side,{tint,paint}={}){
@@ -17004,7 +17005,7 @@ var Horde=(()=>{
 // per-instance values, so stains cost no CPU after they are placed.
 var Gore=(()=>{
  'use strict';
- const DROPS=1100,MISTS=120,STAINS=1100,BITS=220;
+ const DROPS=2600,MISTS=220,STAINS=4200,BITS=420;
  let ready=false,vista=null,county=null,clock=0;
  let drops=null,mist=null,stains=null,flash=null,flashLight=null;
  // Droplet state, compacted with swap-remove.
@@ -17014,6 +17015,7 @@ var Gore=(()=>{
  const mp=new Float32Array(MISTS*3),mv=new Float32Array(MISTS*3),ml=new Float32Array(MISTS*2),msize=new Float32Array(MISTS);
  let bits=null,bn=0;
  let mAlpha=null,sA=null,sB=null,ring=0,dripBudget=0;
+ let jets=[],pools=[],soles=0,foot=1,lastFoot=null;
  let pending=[];// delayed pools under fallen bodies: {t,x,z,dx,dz,size,indoor}
  let tmpM,tmpX,tmpY,tmpZ,tmpP,tmpS,tmpQ,lastTorch,flashAge=9;
  let seedState=91173;
@@ -17119,18 +17121,50 @@ var Gore=(()=>{
  function wall(x,y,z,dx,dz,len,k){
   if(!county.stops)return false;
   for(let q=.25;q<len;q+=.12){
-   const a=x+dx*q,b=z+dz*q,h=y+between(-.05,.05)-q*.12;if(!county.stops(a,b,h))continue;
+   const a=x+dx*q,b=z+dz*q;let h=y+between(-.05,.05)-q*.12;if(!county.stops(a,b,h))continue;
    // The normal: which side of the obstacle is open.
    let nx=0,nz=0;for(let j=0;j<8;j++){const w=j*.7854,c=Math.cos(w),s=Math.sin(w);if(!county.stops(a+c*.22,b+s*.22,h)){nx+=c;nz+=s;}}
    const n=Math.hypot(nx,nz);if(n<.3)return false;nx/=n;nz/=n;
-   const top=county.topAt?.(a,b),r=between(.5,.85)*(1.12-.35*q/len)*Math.min(1.5,.75+.25*k);
+   const top=county.topAt?.(a,b),r=between(.55,1)*(1.12-.35*q/len)*Math.min(1.6,.75+.25*k);
+   if(top)h=Math.min(h,top.y-r*.32); // nothing hangs above the edge of a car
    plate(x+dx*(q-.1),h-.05,z+dz*(q-.1),nx,nz,r,r*between(1,1.35),top?.09:.03);
-   if(k>1.2)plate(x+dx*(q-.1)-nz*between(-.4,.4),h+between(-.3,.25),z+dz*(q-.1)+nx*between(-.4,.4),nx,nz,r*.6,r*.6,top?.09:.03);
+   if(k>1.2)plate(x+dx*(q-.1)-nz*between(-.4,.4),h+between(-.35,top?0:.3),z+dz*(q-.1)+nx*between(-.4,.4),nx,nz,r*.6,r*.6,top?.09:.03);
    // On a car also the bonnet, the roof.
-   if(top&&top.y<y+.5)lay(a+dx*.3,top.y+.03,b+dz*.3,0,1,0,dx,dz,r*1.3,r*.8,1,.1,1);
+   if(top)for(let j=0;j<1+k*.7;j++){
+    const c=a+dx*between(.15,.9)-dz*between(-.5,.5),d=b+dz*between(.15,.9)+dx*between(-.5,.5),t=county.topAt(c,d);
+    if(t&&t.y<y+.75)lay(c,t.y+.03,d,0,1,0,dx+between(-.4,.4),dz+between(-.4,.4),r*between(.8,1.6),r*between(.6,1),rnd()<.7?1:0,.4,1);
+   }
    return true;
   }
   return false;
+ }
+ // Blood goes to all sides, not only along the shot: a fan of looks around the
+ // victim, at different heights. Between two cars both of them get their share.
+ function around(x,y,z,dx,dz,k,kill){
+  const n=Math.round((kill?8:3)+(kill?3.4:1.5)*k),turn=between(0,1);
+  for(let i=0;i<n;i++){
+   const a=((i+turn)/n-.5)*(kill?5.4:3.6),c=Math.cos(a),s=Math.sin(a);
+   wall(x,y-between(0,.75),z,dx*c-dz*s,dz*c+dx*s,(kill?3.5:2.4)*(1-.2*Math.abs(a)/Math.PI),k*between(.55,1.1));
+  }
+ }
+ // A torn artery: pulses of blood in an arc while the body goes down.
+ function jet(x,y,z,dx,dz,k){if(jets.length<24)jets.push({t:0,T:between(.9,1.7),x,y,z,a:Math.atan2(dx,dz)+between(-1.6,1.6),w:between(-1.4,1.4),k,due:0,mark:0});}
+ function stepJets(dt){
+  for(let i=jets.length-1;i>=0;i--){
+   const j=jets[i];j.t+=dt;if(j.t>j.T){jets.splice(i,1);continue;}
+   const f=1-j.t/j.T,beat=.35+.65*Math.pow(Math.max(0,Math.sin(j.t*15)),1.5),y=Math.max(surface(j.x,j.z)+.25,j.y-1.1*Math.min(1,j.t*1.3)),a=j.a+j.w*j.t,u=Math.sin(a),w=Math.cos(a);
+   for(j.due+=dt*95*Math.min(2,j.k)*beat;j.due>0;j.due--)emitDrop(j.x,y,j.z,u*f*beat*between(1.6,3.4)+between(-.25,.25),beat*f*between(2,3.7),w*f*beat*between(1.6,3.4)+between(-.25,.25),between(.018,.045),1.5,surface(j.x+u*.8,j.z+w*.8),rnd()<.3);
+   if((j.mark-=dt)<0){j.mark=.16;const q=between(.5,1.5)*f*1.3;stain(j.x+u*q,j.z+w*q,u,w,between(.6,1.1),between(.3,.5),1,.05);wall(j.x,y+.3,j.z,u,w,1.9,j.k*.6);}
+  }
+ }
+ // Whoever walks through a pool carries it on: red prints that fade out.
+ function prints(f){
+  if(typeof player==='undefined'||!player||typeof driving!=='undefined'&&driving||county.up!=null){lastFoot=null;return;}
+  const x=player.x,z=player.z;if(!lastFoot){lastFoot={x,z};return;}
+  const d=Math.hypot(x-lastFoot.x,z-lastFoot.z);if(d<.62)return;if(d>3){lastFoot={x,z};return;}
+  const u=(x-lastFoot.x)/d,w=(z-lastFoot.z)/d;lastFoot={x,z};foot=-foot;
+  for(const p of pools)if(clock-p.t<90&&Math.hypot(p.x-x,p.z-z)<p.r){soles=14;break;}
+  if(soles>0){soles--;const i=stain(x-w*.13*foot,z+u*.13*foot,u,w,.36,.17,4,0);if(i!=null)sB.setY(i,.25+.7*soles/14);}
  }
  // A stain on something upright; nx,nz points away from it.
  function plate(x,y,z,nx,nz,w,h,out){lay(x+nx*out,y,z+nz*out,nx,0,nz,0,0,h,w,3,1.6,1,-1);}
@@ -17157,8 +17191,8 @@ var Gore=(()=>{
  }
  function lay(x,y,z,nx,ny,nz,dx,dz,len,wid,kind,grow,sk,down=0){
   const i=ring;ring=(ring+1)%STAINS;basis(x,y,z,nx,ny,nz,dx,dz,len,wid,down);
-  stains.setMatrixAt(i,tmpM);stains.instanceMatrix.needsUpdate=true;
-  sA.setXYZW(i,between(0,50),clock,grow,kind);sB.setXYZW(i,sk,between(.85,1),.1,0);sA.needsUpdate=sB.needsUpdate=true;
+  stains.setMatrixAt(i,tmpM);
+  sA.setXYZW(i,between(0,50),clock,grow,kind);sB.setXYZW(i,sk,between(.85,1),.1,0);touched(i);
  }
 
  // ---------- mist ----------
@@ -17257,6 +17291,10 @@ var Gore=(()=>{
     // Fine mist speckle in the cone.
     float cone=smoothstep(.9,.1,abs(p.y)/(.25+.6*(p.x+1.)*.5))*smoothstep(1.,.6,p.x);
     s=max(s,step(.93,sNoise(p*26.+seed*31.))*cone*.8);
+   }else if(kind>3.5){
+    // The sole of a boot: ball and heel, broken by the tread.
+    float ball=length((p-vec2(.28,0.))*vec2(1.7,1.25)),heel=length((p+vec2(.55,0.))*vec2(2.6,1.6));
+    s=max(1.-smoothstep(.8,.95,ball),1.-smoothstep(.72,.9,heel))*(.45+.55*step(.35,fract(p.x*4.5)))*(.6+.6*sFbm(p*4.+seed));
    }else if(kind>2.5){
     // On something upright (+x is down): a burst that runs down in streaks.
     vec2 c=p-vec2(-.42,0.);float r=length(c);
@@ -17326,7 +17364,7 @@ var Gore=(()=>{
      vec3 pink=vec3(.93,.5,.55);
      float a=max(thick,soak*.6);
      vec3 c=mix(pink,tint,thick/max(a,.001));
-     float life=1.-smoothstep(150.,420.,age);
+     float life=1.-smoothstep(420.,900.,age);
      a*=vStainB.y*life;
      if(a<.004)discard;
      gl_FragColor=vec4(c*a,a);
@@ -17339,11 +17377,19 @@ var Gore=(()=>{
   m.userData.clock=u;
   return m;
  }
+ // Only the changed places of the long buffers go to the graphics card.
+ function touched(i){
+  for(const a of [stains.instanceMatrix,sA,sB]){
+   const n=a.itemSize,l=a.updateRanges.at(-1);
+   if(l&&l.start+l.count===i*n)l.count+=n;else a.addUpdateRange(i*n,n);a.needsUpdate=true;
+  }
+ }
  // kind 0 pool, 1 spatter, 2 drop. grow: seconds until full size (0 = instant).
  function stain(x,z,dx,dz,len,wid,kind,grow,surfaceKind){
   if(!ready)return;
   const i=ring;ring=(ring+1)%STAINS;
   const indoor=!!county.roomAt(x,z);
+  if(kind===0&&len>.7){pools.push({x,z,r:len*.36,t:clock});if(pools.length>70)pools.shift();}
   const sk=surfaceKind!=null&&surfaceKind!==0?surfaceKind:indoor?(county.roomAt(x,z).tube?1:2):(county.porchAt(x,z)||roadDist(x,z)<4.6||bridge(x,z))?1:0;
   const y=surface(x,z);
   // Tilt to the local slope, except on stairs and floors.
@@ -17359,9 +17405,9 @@ var Gore=(()=>{
   const e=tmpM.elements;
   e[0]*=len;e[1]*=len;e[2]*=len;e[8]*=wid;e[9]*=wid;e[10]*=wid;
   e[12]=x;e[13]=y+.012+(i%7)*.0009;e[14]=z;
-  stains.setMatrixAt(i,tmpM);stains.instanceMatrix.needsUpdate=true;
+  stains.setMatrixAt(i,tmpM);
   sA.setXYZW(i,between(0,50),clock,grow,kind);sB.setXYZW(i,sk,between(.85,1),0,0);
-  sA.needsUpdate=sB.needsUpdate=true;
+  touched(i);return i;
  }
 
  // ---------- muzzle flash ----------
@@ -17425,11 +17471,13 @@ var Gore=(()=>{
   const n=Math.hypot(h.dx,h.dz)||1,dx=h.dx/n,dz=h.dz/n;
   const x=h.x+dx*.16,z=h.z+dz*.16,y=h.y;
   const k=G.level,more=Math.floor(k+rnd()*.999);
-  dripBudget=Math.min(14*Math.max(1,k),dripBudget+(h.kill?6:3)*k);
+  dripBudget=Math.min(40*Math.max(1,k),dripBudget+(h.kill?18:7)*k);
   // Exit spray along the shot, a short back spatter toward the shooter.
-  spray(x,y,z,dx,dz,Math.round((h.kill?54:30)*k),h.kill?5.2:4.2,.55+.08*k,1.1+.3*k,h.indoor);
-  spray(h.x-dx*.12,y,h.z-dz*.12,-dx,-dz,Math.round(6*k),1.4,.9,.6,h.indoor);
-  puff(x,y,z,dx,dz,(h.kill?.55:.4)*(.85+.15*k),Math.round((h.kill?5:3)*Math.min(k,2.2)));
+  spray(x,y,z,dx,dz,Math.round((h.kill?95:48)*k),h.kill?5.6:4.4,.75+.1*k,1.1+.3*k,h.indoor);
+  spray(h.x-dx*.12,y,h.z-dz*.12,-dx,-dz,Math.round(20*k),2.4,1.2,1,h.indoor);
+  // To both sides.
+  for(const s of [-1,1])spray(x,y,z,-dz*s,dx*s,Math.round((h.kill?34:12)*k),h.kill?3.8:2.6,.9,1.5+.3*k,h.indoor);
+  puff(x,y,z,dx,dz,(h.kill?.8:.5)*(.85+.15*k),Math.round((h.kill?9:4)*Math.min(k,2.4)));
   // Spatter on the ground behind the victim, longer for harder hits.
   const d=between(.9,1.7);
   const len=between(.9,1.4)*(h.kill?1.25:1),wid=len*between(.45,.6);
@@ -17437,21 +17485,23 @@ var Gore=(()=>{
   const ux=dx*c-dz*s,uz=dz*c+dx*s;
   stain(h.x+ux*(d-len*.25),h.z+uz*(d-len*.25),ux,uz,len,wid,1,.08);
   // Heavier settings: further fans behind the first, wider and longer.
-  for(let j=1;j<more;j++){
-   const b=between(-.55,.55),e=Math.cos(b),f=Math.sin(b),vx=dx*e-dz*f,vz=dz*e+dx*f,l=len*between(.8,1.35),q=between(.6,1.3+.5*j);
+  for(let j=1;j<more*(h.kill?3:1.6);j++){
+   const b=j%3?between(-.6,.6):between(-2.9,2.9),e=Math.cos(b),f=Math.sin(b),vx=dx*e-dz*f,vz=dz*e+dx*f,l=len*between(.8,1.35),q=between(.6,1.3+.5*j);
    stain(h.x+vx*q,h.z+vz*q,vx,vz,l,l*between(.4,.65),1,.08);
   }
   if(rnd()<.6*k)stain(h.x+between(-.2,.2),h.z+between(-.2,.2),dx,dz,between(.18,.3),between(.16,.26),2,.3);
   // Whatever stands behind the victim gets its share.
   wall(h.x,y,h.z,dx,dz,h.kill?2.6:1.9,k);
+  around(h.x,y,h.z,dx,dz,k,h.kill);
+  if(h.kill&&k>.5)for(let j=0;j<Math.min(3,k);j++)jet(h.x+dx*.2,y+.2,h.z+dz*.2,dx,dz,k);
   if(h.kill&&k>.8){const b=between(-.5,.5);wall(h.x,y-.25,h.z,dx*Math.cos(b)-dz*Math.sin(b),dz*Math.cos(b)+dx*Math.sin(b),2.2,k);}
-  if(k>.8)shreds(x,y,z,dx,dz,h.kill?Math.round(3*k):rnd()<.4?1:0,h.kill?3.4:2.2);
+  if(k>.8)shreds(x,y,z,dx,dz,h.kill?Math.round(6*k):rnd()<.6?1:0,h.kill?4:2.4);
   if(h.kill){
    // A few drips where the body sags, then a pool spreading beneath it.
    for(let j=0;j<3*k;j++)stain(h.x+dx*between(-.1,.5)+between(-.25,.25),h.z+dz*between(-.1,.5)+between(-.25,.25),dx,dz,between(.1,.18),between(.1,.16),2,.5);
    if(vista.shake)vista.shake(.32);
-   if(pending.length<40)pending.push({t:.65,x:h.x+dx*.35,z:h.z+dz*.35,dx,dz,size:between(1.45,2)*Math.min(1.9,.74+.3*k)});
-   if(k>1.5&&pending.length<40)pending.push({t:1.5,x:h.x+dx*between(.5,1.1)+between(-.4,.4),z:h.z+dz*between(.5,1.1)+between(-.4,.4),dx,dz,size:between(.7,1.2)});
+   if(pending.length<40)pending.push({t:.65,x:h.x+dx*.35,z:h.z+dz*.35,dx,dz,size:between(1.8,2.5)*Math.min(1.9,.74+.3*k)});
+   if(k>1.5&&pending.length<40)pending.push({t:1.5,x:h.x+dx*between(.5,1.1)+between(-.4,.4),z:h.z+dz*between(.5,1.1)+between(-.4,.4),dx,dz,size:between(1.1,1.7)});
   }
  }
 
@@ -17466,7 +17516,8 @@ var Gore=(()=>{
   spray(x,y+.55,z,dx,dz,Math.round((26+44*p)*m),3+4.5*p,.9,2.2,!!county.roomAt(x,z));
   puff(x,y+.5,z,dx,dz,.5+.4*p,Math.round((2+4*p)*Math.min(m,2)));
   const wide=Math.min(1.7,.75+.25*m);stain(x,z,dx,dz,(1.2+1.1*p)*wide,(1.1+.9*p)*wide,0,3.5);
-  if(m>.8)shreds(x,y+.6,z,dx,dz,Math.round(4*p*m),3+4*p);
+  around(x,y+1,z,dx,dz,m,true);
+  if(m>.8)shreds(x,y+.6,z,dx,dz,Math.round(7*p*m),3+4*p);
   const streaks=Math.max(1,Math.round((1+2.5*p)*Math.sqrt(m)));
   for(let k=0;k<streaks;k++){
    const a=between(-.35,.35),c=Math.cos(a),s=Math.sin(a),ux=dx*c-dz*s,uz=dz*c+dx*s;
@@ -17483,7 +17534,7 @@ var Gore=(()=>{
    const q=pending[i];q.t-=dt;
    if(q.t<=0){stain(q.x,q.z,q.dx,q.dz,q.size,q.size*.92,0,6);pending.splice(i,1);}
   }
-  stepDrops(dt);stepMist(dt,vista.camera);
+  stepJets(dt);prints();stepDrops(dt);stepMist(dt,vista.camera);
   // Muzzle flash: Vista's torch is moved to the muzzle on every shot.
   const torch=vista.torch;
   if(torch&&torch.position.distanceToSquared(lastTorch)>1e-8){
@@ -17498,7 +17549,7 @@ var Gore=(()=>{
   flash.visible=heat>0;flash.material.uniforms.heat.value=heat;
  }
 
- const G={level:1,smear:(...a)=>{if(G.level>0)smear(...a);},clear(){if(!ready)return;tmpM.makeScale(0,0,0);for(let i=0;i<STAINS;i++)stains.setMatrixAt(i,tmpM);for(let i=0;i<BITS;i++)bits.setMatrixAt(i,tmpM);stains.instanceMatrix.needsUpdate=bits.instanceMatrix.needsUpdate=true;pending.length=0;dn=mn=0;}}; // 0: no blood (settings.js); the muzzle flash stays
+ const G={level:1,smear:(...a)=>{if(G.level>0)smear(...a);},clear(){if(!ready)return;stains.instanceMatrix.clearUpdateRanges();tmpM.makeScale(0,0,0);for(let i=0;i<STAINS;i++)stains.setMatrixAt(i,tmpM);for(let i=0;i<BITS;i++)bits.setMatrixAt(i,tmpM);stains.instanceMatrix.needsUpdate=bits.instanceMatrix.needsUpdate=true;pending.length=jets.length=pools.length=0;soles=0;lastFoot=null;dn=mn=0;}}; // 0: no blood (settings.js); the muzzle flash stays
  return Object.assign(G,{init,surface,update,spray:(...a)=>{if(ready&&G.level>0)spray(...a);},shot:(...a)=>{if(G.level>0)shot(...a);},splat:(...a)=>{if(G.level>0)splat(...a);},stain:(...a)=>{if(G.level>0)stain(...a);}});
 })();
 
@@ -18251,7 +18302,7 @@ const Swarm=(()=>{
   for(const b of S.barrels){if(!b.live)continue;const ax=b.x-x,az=b.z-z,d=ax*ux+az*uz;if(d>0&&d<range&&abs(ax*uz-az*ux)<.5+d*.012)line.push([d,-1,b]);}
   line.sort((a,b)=>a[0]-b[0]);
   // Is the line from the muzzle to a chest free of roofs and walls?
-  const sees=(d,ty)=>{for(let q=.6;q<d-.5;q+=.45){const c=cellOf(x+ux*q,z+uz*q);if(c<0)continue;if(wallAt[c]||fixed[c]>mix(y,ty,q/d)+.05)return false;}return true;};
+  const sees=(d,ty)=>{for(let q=.6;q<d-.5;q+=.45){const c=cellOf(x+ux*q,z+uz*q);if(c<0)continue;if(wallAt[c]||fixed[c]>mix(y,ty,q/d)+OVER)return false;}return true;};
   let n=0,end=range,first=null;
   for(const [d,i,b] of line){
    const ty=b?b.y+.6:py[i]+1.1;
@@ -18261,27 +18312,27 @@ const Swarm=(()=>{
    if(b){keg=b;break;}
    const dead=--hp[i]<=0;
    if(dead)kill(i,ux*range01(3,5.5),range01(.8,2.2),uz*range01(3,5.5));else{vx[i]*=.2;vz[i]*=.2;if(state[i]===WALK)tum[i]=max(tum[i],.12);}
-   if(n<3)Gore.shot({x:px[i],y:ty,z:pz[i],dx:ux,dz:uz,kill:dead,indoor:false});
+   if(n<4)Gore.shot({x:px[i],y:ty,z:pz[i],dx:ux,dz:uz,kill:dead,indoor:false});
    if(++n>=4)break;
   }
   if(n)sound.play('hit');
   if(keg)burst(keg);
-  if(first==null){let q=.6;for(;q<range;q+=.4){const c=cellOf(x+ux*q,z+uz*q);if(c>=0&&(wallAt[c]||fixed[c]>y))break;}end={x:x+ux*q,y,z:z+uz*q};}
+  if(first==null){let q=.6;for(;q<range;q+=.4){const c=cellOf(x+ux*q,z+uz*q);if(c>=0&&(wallAt[c]||fixed[c]>y+OVER))break;}end={x:x+ux*q,y,z:z+uz*q};}
   return end;
  }
  // Distance to the first body, barrel or wall along (ux,uz): the laser.
  function sight(x,y,z,ux,uz,range){
   let best=range,ty=y-1;
   const near=(ax,ay,az,wide)=>{const d=ax*ux+az*uz;if(d>.1&&d<best&&abs(ax*uz-az*ux)<wide+d*.012&&open(d,ay)){best=d;ty=ay;}};
-  const open=(d,h)=>{for(let q=.6;q<d-.5;q+=.45){const c=cellOf(x+ux*q,z+uz*q);if(c>=0&&(wallAt[c]||fixed[c]>mix(y,h,q/d)+.05))return false;}return true;};
+  const open=(d,h)=>{for(let q=.6;q<d-.5;q+=.45){const c=cellOf(x+ux*q,z+uz*q);if(c>=0&&(wallAt[c]||fixed[c]>mix(y,h,q/d)+OVER))return false;}return true;};
   for(let i=0;i<N;i++)if(state[i]<DEAD)near(px[i]-x,py[i]+1.1,pz[i]-z,.42);
   for(const b of S.barrels)if(b.live)near(b.x-x,b.y+.6,b.z-z,.5);
-  if(best===range){let q=.6;for(;q<range;q+=.3){const c=cellOf(x+ux*q,z+uz*q);if(c>=0&&(wallAt[c]||fixed[c]>y))break;}best=min(q,range);ty=mix(y,ground(x+ux*best,z+uz*best)+1,best/range);}
+  if(best===range){let q=.6;for(;q<range;q+=.3){const c=cellOf(x+ux*q,z+uz*q);if(c>=0&&(wallAt[c]||fixed[c]>y+OVER))break;}best=min(q,range);ty=mix(y,ground(x+ux*best,z+uz*best)+1,best/range);}
   return {range:best,victim:null,y:ty};
  }
  // Buckshot: every body in a cone, nearest first. Returns the end points.
  function scatter(x,y,z,ux,uz,W){
-  const line=[],ends=[],clear=(a,b,d,ty)=>{for(let q=.6;q<d-.5;q+=.45){const c=cellOf(x+a*q,z+b*q);if(c<0)continue;if(wallAt[c]||fixed[c]>mix(y,ty,q/d)+.05)return false;}return true;};
+  const line=[],ends=[],clear=(a,b,d,ty)=>{for(let q=.6;q<d-.5;q+=.45){const c=cellOf(x+a*q,z+b*q);if(c<0)continue;if(wallAt[c]||fixed[c]>mix(y,ty,q/d)+OVER)return false;}return true;};
   const aim=(tx,tz,o)=>{const ax=tx-x,az=tz-z,d=ax*ux+az*uz;if(d>.1&&d<W.reach&&abs(ax*uz-az*ux)<.55+d*W.spread)line.push([hypot(ax,az),ax,az,...o]);};
   for(let i=0;i<N;i++)if(state[i]<DEAD)aim(px[i],pz[i],[i]);
   for(const b of S.barrels)if(b.live)aim(b.x,b.z,[-1,b]);
@@ -18296,7 +18347,7 @@ const Swarm=(()=>{
    if((hp[i]-=d<4.5?5:d<9?3:d<13?2:1)<=0)kill(i,a*range01(4,8)*f,range01(1.5,4)*f,c*range01(4,8)*f);
    else if(d<11&&n<8&&random()<.35){tear(i,a,c,1,true);loose(i,a*5*f,1.5*f,c*5*f);}
    else if(size[i]<1.3)loose(i,a*5*f,1.5*f,c*5*f);else{vx[i]*=.1;vz[i]*=.1;}
-   if(n<4){Gore.shot({x:px[i],y:ty,z:pz[i],dx:a,dz:c,kill:hp[i]<=0,indoor:false});ends.push(new T.Vector3(x+ax,ty,z+az));}
+   if(n<7){Gore.shot({x:px[i],y:ty,z:pz[i],dx:a,dz:c,kill:hp[i]<=0,indoor:false});ends.push(new T.Vector3(x+ax,ty,z+az));}
    if(++n>=16)break;
   }
   rip=0;if(n)sound.play('hit');
@@ -22057,7 +22108,7 @@ const Tube=(()=>{
   const y=hall.floor-.03;
   const add=(name,x,z,yaw,snow=0,tint)=>{const d=typeof Autos!=='undefined'&&Autos.D?.[name]||{hl:2.4,hw:.96,h:1.5};
    if(county.lot&&Autos.D?.[name])county.lot.add(name,x,z,yaw,{snow,tint,variant:floor(rnd()*5),pose:{y,pitch:0,roll:0,top:false}}).bare=true;
-   county.hulk(x,z,yaw,d.hl,d.hw,d.h,y);};
+   county.hulk(x,z,yaw,d.hl,d.hw,d.h,y,name);};
   // Rows by hand, and as many more in the gaps as still leave a way through.
   const D0=n=>typeof Autos!=='undefined'&&Autos.D?.[n]||null,real=n=>D0(n)?n:SPECS[n]||'merc',size=n=>D0(real(n))?.hl||2.4,taken=[],GREY=[0x8a857c,0x5c666e,0xa39a88,0x4d5458,0x7a5344,0xa8a398,0x4f6673,0x86694c];
   // Four lanes, bumper to bumper like the jam on the interstate. Between the
@@ -22342,7 +22393,7 @@ const Story=(()=>{
     if(!ok)continue;
     county.clearWoods?.(q.x,q.z,1.9);
     if(next){free.shift();Parked.shift(next,q.x,q.z,yaw);}
-    else{county.lot.add(name,q.x,q.z,yaw,{snow:.5+.6*(i*.37%1),variant:i*3});county.hulk(q.x,q.z,yaw,D.hl,D.hw,D.h);}
+    else{county.lot.add(name,q.x,q.z,yaw,{snow:.5+.6*(i*.37%1),variant:i*3});county.hulk(q.x,q.z,yaw,D.hl,D.hw,D.h,undefined,name);}
     S.line.push([q.x,q.z]);return;
    }
   });
@@ -23755,7 +23806,8 @@ function controls(){
  return {x:(x*cos(v.yaw)+y*sin(v.yaw))/len,z:(-x*sin(v.yaw)+y*cos(v.yaw))/len,analog:!keyboard};
 }
 // The room the player is in; none while up on its roof.
-const indoors=()=>county.up!=null&&!county.upRoom?undefined:county.roomAt(player.x,player.z);
+// On a car in the tunnel he is still in the tunnel; on the roof of a house outside.
+const indoors=()=>{const r=county.roomAt(player.x,player.z);return county.up!=null&&!county.upRoom&&!r?.tube?undefined:r;};
 // Crouched (C, L3, touch): slow and quiet. The infected notice the player far
 // later and give up once he is out of their sight (hostiles).
 function crouch(on=!player.crouch){
@@ -24087,7 +24139,8 @@ function threatY(e){
 }
 // Whoever can see over something can shoot over it: a rail, a barrier, a sofa or
 // a fence up to the chest does not stop a shot from the shoulder.
-const OVER=.32;
+// Up to the shoulder, so the roof of a saloon is no wall either.
+const OVER=.45;
 function sight(u,w,range=0){
  const W=gun(),up=county.up!=null&&Climb.above()>.5,eye=county.standY(player.x,player.z)+gunY();
  if(typeof Swarm!=='undefined'&&Swarm.on)return Swarm.sight(player.x,eye,player.z,u,w,W.reach||62);

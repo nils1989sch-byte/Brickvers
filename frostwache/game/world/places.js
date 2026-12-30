@@ -628,7 +628,8 @@ var Places=null; // what mall.js borrows from here
   }
  };
  // Solid along a yawed body that players can climb.
- P.hulk=function(x,z,yaw,hl,hw,h,y){for(const b of block(this,x,z,yaw,2*hl-.2,hw))b.hulk=true;this.top({x,z,yaw,hl,hw,h,y});};
+ // name: a measured car model, whose bonnet is lower than its roof.
+ P.hulk=function(x,z,yaw,hl,hw,h,y,name){for(const b of block(this,x,z,yaw,2*hl-.2,hw))b.hulk=true;this.top({x,z,yaw,hl,hw,h,y,name:name&&typeof Autos!=='undefined'&&Autos.D?.[name]?name:undefined});};
  // A vehicle on its side (+1 left, -1 right) or on its roof (0).
  // paint(yard) adds details in the vehicle's own frame.
  P.tip=function(name,x,z,yaw,side,{tint,paint}={}){

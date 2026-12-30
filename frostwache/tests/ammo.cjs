@@ -25,9 +25,12 @@ const g=Ammo.list.find(o=>o.gun);{Story.start(1);calm();const q=Ammo.list.find(o
  const f=county.solid(3.3,300.2,.4,3);const y=ground(3.3,300.2);assert(county.stops(3.3,300.2,y+1.2,.04,.32),'a wall stops');f.over=.9;assert(!county.stops(3.3,300.2,y+1.2,.04,.32)&&county.stops(3.3,300.2,y+.4,.04,.32),'a table does not');f.over=undefined;f.low=1.2;assert(!county.stops(3.3,300.2,y+1.4,.04,.32),'over a barrier');assert(county.stops(3.3,300.2,y+.7,.04,.32),'not through it');}
 // 5. Walking on after a scene: the key stays down, jumping works in the tunnel.
 Story.start(3,2);calm();assert.equal(player.guns.join(),'pistol,axe,shotgun');
-{let up=0,tries=0;for(let d=60;d<290&&up<3;d+=4)for(const z of [416,420,424]){const x=Tube.X(d);if(!county.valid(x,z,.34))continue;for(const a of [0,1.57,3.14,-1.57]){Object.assign(player,{x,z,yaw:a,heading:a,vx:0,vz:0,air:null,hop:null,inv:9});county.up=null;const u=sin(a),w=cos(a);if(county.valid(x+u*1.2,z+w*1.2,.34))continue;tries++;Climb.press();let top=0;run(1.2,()=>{top=max(top,(county.up??Tube.hall.floor)-Tube.hall.floor);return false;});if(top>.6&&county.up!=null&&!player.air)up++;county.up=null;if(up>=3)break;}}
+{let up=0,tries=0;for(let d=60;d<290&&up<3;d+=4)for(const z of [416,420,424]){const x=Tube.X(d);if(!county.valid(x,z,.34))continue;for(const a of [0,1.57,3.14,-1.57]){Object.assign(player,{x,z,yaw:a,heading:a,vx:0,vz:0,air:null,hop:null,inv:9});county.up=null;const u=sin(a),w=cos(a);if(county.valid(x+u*1.2,z+w*1.2,.34))continue;tries++;Climb.press();let top=0;run(1.2,()=>{top=max(top,(county.up??Tube.hall.floor)-Tube.hall.floor);return false;});if(top>.6&&county.up!=null&&!player.air){up++;assert(indoors()===Tube.hall&&county.openHouse===Tube.hall,'still in the tunnel up there');}county.up=null;if(up>=3)break;}}
  console.log('onto cars in the tunnel',up,'of',tries);assert(up>=3);}
-Object.assign(player,{air:null,hop:null});county.up=null;
+Object.assign(player,{air:null,hop:null});county.up=null;county.reveal(player.x,player.z,false);
+// Shots pass over the cars of the jam as they do outside.
+{let over=0,cars=0;for(const a of county.tops.values())for(const o of a)if(county.roomAt(o.x,o.z)===Tube.hall&&o.h<=1.6&&!o.seen){o.seen=true;cars++;if(!county.stops(o.x,o.z,Tube.hall.floor+1.4,.04,OVER)&&county.stops(o.x,o.z,Tube.hall.floor+.6,.04,OVER))over++;}
+ console.log('over cars in the tunnel',over,'of',cars);assert(cars>40&&over>cars*.97);}
 {let d=Tube.EVENT+1;player.x=Tube.X(d);pressed.add('KeyW');run(.3);assert.equal(Story.cut,'roar');run(12,()=>!Story.cut);assert(pressed.has('KeyW'),'the key is still down');const x=player.x,z=player.z;run(.5);assert(hypot(player.x-x,player.z-z)>.8,'and he runs '+hypot(player.x-x,player.z-z));pressed.clear();}
 // 6. Nobody walks back through the shut door.
 Object.assign(player,{x:Tube.ROOM.x+.2,z:Tube.ROOM.z+.5,inv:99});run(.1);enter();run(2,()=>Tube.phase==='safe');assert.equal(Tube.phase,'safe');

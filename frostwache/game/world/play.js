@@ -1096,7 +1096,8 @@ function controls(){
  return {x:(x*cos(v.yaw)+y*sin(v.yaw))/len,z:(-x*sin(v.yaw)+y*cos(v.yaw))/len,analog:!keyboard};
 }
 // The room the player is in; none while up on its roof.
-const indoors=()=>county.up!=null&&!county.upRoom?undefined:county.roomAt(player.x,player.z);
+// On a car in the tunnel he is still in the tunnel; on the roof of a house outside.
+const indoors=()=>{const r=county.roomAt(player.x,player.z);return county.up!=null&&!county.upRoom&&!r?.tube?undefined:r;};
 // Crouched (C, L3, touch): slow and quiet. The infected notice the player far
 // later and give up once he is out of their sight (hostiles).
 function crouch(on=!player.crouch){
@@ -1428,7 +1429,8 @@ function threatY(e){
 }
 // Whoever can see over something can shoot over it: a rail, a barrier, a sofa or
 // a fence up to the chest does not stop a shot from the shoulder.
-const OVER=.32;
+// Up to the shoulder, so the roof of a saloon is no wall either.
+const OVER=.45;
 function sight(u,w,range=0){
  const W=gun(),up=county.up!=null&&Climb.above()>.5,eye=county.standY(player.x,player.z)+gunY();
  if(typeof Swarm!=='undefined'&&Swarm.on)return Swarm.sight(player.x,eye,player.z,u,w,W.reach||62);

@@ -152,7 +152,7 @@ const Story=(()=>{
     if(!ok)continue;
     county.clearWoods?.(q.x,q.z,1.9);
     if(next){free.shift();Parked.shift(next,q.x,q.z,yaw);}
-    else{county.lot.add(name,q.x,q.z,yaw,{snow:.5+.6*(i*.37%1),variant:i*3});county.hulk(q.x,q.z,yaw,D.hl,D.hw,D.h);}
+    else{county.lot.add(name,q.x,q.z,yaw,{snow:.5+.6*(i*.37%1),variant:i*3});county.hulk(q.x,q.z,yaw,D.hl,D.hw,D.h,undefined,name);}
     S.line.push([q.x,q.z]);return;
    }
   });

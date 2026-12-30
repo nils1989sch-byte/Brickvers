@@ -404,6 +404,11 @@ Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber 
 - **Oberflächen** (`art/ground.py`, `ground.webp`, terrain.js, materials.js): zehn CC0-Materialien von Poly Haven mit Farbe, Relief, Rauheit und Höhe: geschichtete Felswand, Bruchgestein, rissiger und grober Asphalt, Schnee, Schotter, fleckiger Beton, verwittertes Holz, Containerblech und Rost. Schnee liegt nach der Höhenkarte auf Kanten und in Fugen, am Straßenrand liegt Schotter. Zwei Ausschnitte der Felswand treffen sich an den Fugen, damit sich nichts wiederholt. Requisiten wissen über das Attribut `earth`, ob sie aus Stein, Beton oder Holz sind und wie die Maserung läuft. Auf dem Handy halbe Größe.
 - **Fund-IDs:** Alle bisherigen Fundorte behalten ihre ID.
 
+## Version 50: Blut nach allen Seiten, freie Schüsse im Tunnel
+
+- **Blut:** Ein Fächer von Blicken rund um den Getroffenen (`around`) sucht Autos, Wände und Zäune auf jeder Höhe und setzt dort Spritzer; dazu pulsierende Fontänen (`jet`), rote Fußabdrücke nach dem Gang durch Lachen, 4.200 statt 1.100 Flecken, die 7 bis 15 Minuten bleiben. Nur geänderte Stellen der Puffer gehen an die Grafikkarte.
+- **Tunnel:** Auf einem Auto bleibt die Halle sichtbar. Die Autos des Staus haben ihr gemessenes Profil, Schüsse gehen über Hauben und Limousinendächer hinweg, auch während der Verfolgung.
+
 ## Version 49: Pistole, Munition, Nebel auf dem Gelände, mehr Blut
 
 - **Waffen in der Story:** Kapitel 1 beginnt mit Axt und Pistole mit 15 Schuss. Schachteln mit Munition fallen von Infizierten (rund 30 %, bei fast leerer Waffe rund 60 %), die Schrotflinte liegt am Armeeposten vor dem Tunnel. Das freie Spiel behält unbegrenzte Reserve.
