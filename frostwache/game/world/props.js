@@ -252,6 +252,8 @@ var Props=(() => {
  }
  // Sagging wires between two pole tops in world space.
  function wires(y,a,b){
+  // wild.js draws them as lines that sway in the wind.
+  if(typeof Wild!=='undefined'){const e=y.root.elements;(y.spans??=[]).push({a:[a[0]+e[12],a[1]+e[13],a[2]+e[14],a[3],a[4]],b:[b[0]+e[12],b[1]+e[13],b[2]+e[14],b[3],b[4]]});return;}
   for(const off of [-1,0,1]){
    const pts=[];
    for(let i=0;i<=6;i++){

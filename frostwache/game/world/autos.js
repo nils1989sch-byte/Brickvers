@@ -80,10 +80,11 @@ var Autos=(()=>{
  }
  // Snow lying on the car: a soft sheet over the measured top heights, thick
  // on roof, hood and trunk, thinning on the raked windows, ending at the edge.
- function cap(name,thick){
-  const key=name+'^'+thick.toFixed(2);if(geos.has(key))return geos.get(key);
+ // from: leave the part behind this z bare (an open boot, hinges.js).
+ function cap(name,thick,from=-99){
+  const key=name+'^'+thick.toFixed(2)+(from>-99?from:'');if(geos.has(key))return geos.get(key);
   const {d,top}=read(name),NX=15,NZ=41,at=(i,j)=>i<0||j<0||i>=NZ||j>=NX?0:top[i*NX+j];
-  const ok=(i,j)=>at(i,j)>.45,P=[],N=[],C=[],I=[],id=new Map();
+  const ok=(i,j)=>at(i,j)>.45&&(i/(NZ-1)*2-1)*d.hl>from,P=[],N=[],C=[],I=[],id=new Map();
   // Distance from the rim in cells, capped at three.
   const edge=(i,j)=>{for(let r=1;r<=3;r++)for(let a=-r;a<=r;a++)for(let b=-r;b<=r;b++)if(Math.max(Math.abs(a),Math.abs(b))===r&&!ok(i+a,j+b))return r-1;return 3;};
   const hash=(a,b)=>{const s=Math.sin(a*12.98+b*78.2)*43758.5;return s-Math.floor(s);};
@@ -116,7 +117,7 @@ var Autos=(()=>{
     float k=clamp((1.-texel.a)*2.,0.,1.),l=dot(c,vec3(.3,.5,.2)),s=smoothstep(.02,.1,ref);
     c=mix(c,want*mix(.8+.2*min(l/ref,1.5),clamp(l/ref,0.,1.5),s),k);
    }
-   if(vMapUv.x<-.5)c=vec3(.006,.007,.009);
+   if(vMapUv.x<-.5)c=vMapUv.x<-2.5?vec3(.2,.13,.075):vMapUv.x<-1.5?vec3(.045,.042,.042):vec3(.006,.007,.009);
    diffuseColor.rgb*=c;diffuseColor.a=1.;
   }
   #endif`;
@@ -224,8 +225,10 @@ var Autos=(()=>{
     const d=D[c.name];if(!inView(c.x,c.y+1,c.z,d.hl+3.5))continue;
     const t=this.types.get(c.name);if(t.body.count>=t.body.instanceMatrix.count)continue;
     o.position.set(c.x,c.y,c.z);o.rotation.set(c.pitch,c.yaw,c.roll);o.updateMatrix();
-    const i=t.body.count++;if(t.shell!==t.body)t.shell.count++;t.body.setMatrixAt(i,o.matrix);t.shell.setMatrixAt(i,o.matrix);
-    if(c.tint==null)t.body.instanceColor.setXYZ(i,-1,-1,-1);else{col.set(c.tint);t.body.instanceColor.setXYZ(i,col.r,col.g,col.b);}
+    if(c.tint==null)col.setRGB(-1,-1,-1);else col.set(c.tint);
+    const hinged=c.open&&Hinges.stream(this,c,o.matrix,[col.r,col.g,col.b]);
+    if(hinged){t.shell.setMatrixAt(t.shell.count++,o.matrix);if(c.open.t&&hinged.cap){if(c.snow>.12)hinged.cap.setMatrixAt(hinged.cap.count++,o.matrix);continue;}}
+    else{const i=t.body.count++;t.body.setMatrixAt(i,o.matrix);t.body.instanceColor.setXYZ(i,col.r,col.g,col.b);if(t.shell!==t.body)t.shell.setMatrixAt(t.shell.count++,o.matrix);}
     const lie=c.snow+(typeof freshSnow!=='undefined'?freshSnow*1.4:0);
     if(lie>.12&&t.caps.length&&!(Math.abs(c.roll)>1)){const m=t.caps[lie>.75?1:0];m.setMatrixAt(m.count++,o.matrix);}
    }

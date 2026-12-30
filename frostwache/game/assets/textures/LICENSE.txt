@@ -28,3 +28,8 @@ Terrazzo005, Metal038, Marble012); the exact list is in art/room/surfaces.py.
 world/room-data.js (furniture and goods) is made by art/room/kit.py from CC0
 models of Poly Haven; the list of names is in art/room/items.py.
 marks.webp (blood, papers, broken glass, dirt) is drawn by art/room/marks.py.
+
+facades.webp (house fronts) is made by art/facades.py from CC0 materials of
+Poly Haven (https://polyhaven.com): blue_painted_planks, roof_slates_02,
+red_bricks_04, whitewashed_brick, white_stucco, damaged_plaster,
+rustic_stone_wall_02 and weathered_plank_siding.

@@ -38,6 +38,25 @@ var Materials=(()=>{
   fwSkyLow:{value:new T.Color()},fwSkyHigh:{value:new T.Color()},fwSkyFrost:{value:new T.Color()},
   fwBulbPower:{value:new T.Vector2(1,1)},fwBulbs:{value:[new T.Vector3(0,-99,0),new T.Vector3(0,-99,0)]}
  };
+ // House fronts (facades.webp, art/facades.py): two layers each, colour with
+ // roughness and normals. Metres per tile, paint of the house 0/1, normal strength.
+ const FACES=[[1.28,1,.9],[3.6,0,.8],[3.5,0,.9],[2.5,0,.8],[2.6,1,.8],[2.9,.0,1],[2.6,0,1],[2.7,0,1]];
+ U.fwFaces={value:null};U.fwFaceReady={value:0};U.fwFace={value:FACES.map(f=>new T.Vector3(1/f[0],f[1],f[2]))};
+ if(browser&&typeof WebGL2RenderingContext!=='undefined'){
+  const N=512,rows=FACES.length,im=new Image(),dummy=new T.DataArrayTexture(new Uint8Array([128,128,128,200]),1,1,1);dummy.needsUpdate=true;U.fwFaces.value=dummy;
+  im.onload=()=>{
+   const half=/Android|iPhone|iPad|Mobile/.test(navigator.userAgent)?2:1,n=N/half,c=document.createElement('canvas');c.width=n*4;c.height=n;
+   const g=c.getContext('2d',{willReadFrequently:true}),out=new Uint8Array(n*n*8*rows);
+   for(let r=0;r<rows;r++){
+    g.drawImage(im,0,r*N,N*4,N,0,0,n*4,n);const p=g.getImageData(0,0,n*4,n).data,o=r*n*n*8,q=o+n*n*4;
+    // Rows bottom-up: v runs up the wall.
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){const k=((n-1-y)*n+x)*4,i=(y*n*4+x)*4;for(let e=0;e<3;e++)out[o+k+e]=p[i+e];out[o+k+3]=p[i+n*12];out[q+k]=p[i+n*4];out[q+k+1]=p[i+n*8];out[q+k+3]=255;}
+   }
+   const t=new T.DataArrayTexture(out,n,n,rows*2);t.wrapS=t.wrapT=T.RepeatWrapping;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true;
+   U.fwFaces.value=t;U.fwFaceReady.value=1;
+  };
+  im.src='assets/textures/facades.webp';
+ }
  if(browser){
   let loaded=0;const keys=Object.keys(SOURCES);
   for(const k of keys){
@@ -164,21 +183,34 @@ var Materials=(()=>{
   }`.replace('WINDX',wind(0)).replace('WINDZ',wind(1));
  // Detail maps: a vertical projection along the face for walls, top-down for
  // roofs. Only modulates the authored vertex colours and bends the normal.
- const CHIMNEY=[0x884a39,0xb47c62,0x64382d].map(lin);
  const HOUSE_DETAIL=`
   if(fwDetailReady>.5){
    vec3 b=diffuseColor.rgb;
    float vert=1.-smoothstep(.3,.5,abs(fwN.y));
    vec3 Tn=normalize(vec3(-fwN.z,0.,fwN.x)+vec3(1e-5,0.,0.));
    vec2 uvV=vec2(dot(fwWorld,Tn),fwWorld.y);
-   float chimney=min(distance(b,${CHIMNEY[0]}),min(distance(b,${CHIMNEY[1]}),distance(b,${CHIMNEY[2]})));
    float snowy=smoothstep(.40,.58,min(b.r,min(b.g,b.b)))*step(b.r,b.b+.03);
    vec3 d=vec3(.5);float k=0.;vec3 pert=vec3(0.);
-   if(vert>.5){
-    if(chimney<.03){d=texture2D(fwBricks,uvV/1.3).rgb;k=1.1;}
-    else if(fwLocal.y<.66){d=texture2D(fwAsphalt,uvV/1.8).rgb;k=.6;}
-    else{d=texture2D(fwSiding,uvV*vec2(.4,.5)).rgb;k=.75;}
-    pert=Tn*(d.g-.5)+vec3(0.,d.b-.5,0.);
+   int skin=int(fwSkin+.5)-1;
+   if(skin>=0&&vert>.5&&fwFaceReady>.5){
+    // Real cladding: the layer's own colour, or its grain under the paint of the house.
+    vec3 F=fwFace[skin];vec2 q=uvV*F.x;vec4 c=texture(fwFaces,vec3(q,float(skin)*2.));
+    vec3 m=texture(fwFaces,vec3(q,float(skin)*2.+1.)).rgb,lin=c.rgb*c.rgb;
+    float big=fwNoise(uvV*.31+3.)*.6+fwNoise(uvV*1.3)*.4,low=1.-smoothstep(.5,1.9,fwLocal.y+big*.9);
+    vec3 want=mix(lin*b,b*lin*4.,F.y);
+    if(skin==4){ // plaster: fallen off in patches, down to the brick
+     float bad=smoothstep(.60,.63,big*.75+low*.34+fwNoise(uvV*4.7)*.12);
+     if(bad>0.){vec2 w=uvV/2.9;vec4 c2=texture(fwFaces,vec3(w,10.));vec3 m2=texture(fwFaces,vec3(w,11.)).rgb;
+      want=mix(want,c2.rgb*c2.rgb*mix(vec3(1.),b*1.5,.5),bad);m=mix(m,m2,bad);c.a=mix(c.a,c2.a,bad);}
+     want*=1.-.22*smoothstep(.5,.95,fwNoise(vec2(uvV.x*3.1,uvV.y*.17))*.7+fwNoise(uvV*vec2(9.,.6))*.4);
+    }
+    // Rain streaks, splash water near the ground, frost in the grain.
+    want*=(.86+.28*big)*(1.-.32*low);
+    float rime=smoothstep(.62,.9,fwNoise(uvV*.7+9.)*.6+fwNoise(uvV*5.)*.4+low*.25)*fwSnowCover;
+    want=mix(want,vec3(.6,.68,.78),rime*.28);
+    diffuseColor.rgb=want;roughnessFactor=clamp(c.a*1.05,.35,1.);
+    pert=(Tn*(m.r-.5)+vec3(0.,m.g-.5,0.))*2.*F.z;k=1.25;d.r=.5;
+   }else if(vert>.5){d=texture2D(fwSiding,uvV*vec2(.4,.5)).rgb;k=.45;pert=Tn*(d.g-.5)+vec3(0.,d.b-.5,0.);
    }else if(fwN.y<.96&&snowy<.5){
     d=texture2D(fwShingles,fwWorld.xz/1.5).rgb;k=.6;
     pert=vec3(d.g-.5,0.,d.b-.5);
@@ -225,6 +257,10 @@ var Materials=(()=>{
   patch(mat,'snow'+(detail?'-'+detail:'')+(wind?'-wind':'')+'-'+modelled+amount,function(shader){
    common(shader,wind);snowLight(shader,kind);
    const extra=detail==='house'?HOUSE_DETAIL:detail==='props'?PROPS_DETAIL:'';
+   if(detail==='house'){
+    shader.vertexShader='attribute float face;flat varying float fwSkin;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n fwSkin=face;');
+    shader.fragmentShader=`precision highp sampler2DArray;uniform sampler2DArray fwFaces;uniform float fwFaceReady;uniform vec3 fwFace[${FACES.length}];flat varying float fwSkin;\n`+shader.fragmentShader;
+   }
    shader.fragmentShader=shader.fragmentShader
     .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+WORLD_N+extra+snowBlock(amount,kind,modelled))
     .replace('#include <opaque_fragment>',GLINT_OUT);

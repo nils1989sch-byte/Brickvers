@@ -366,3 +366,13 @@ Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber 
 - **Lichtkarte** (`glow.js`): Beim Betreten rechnet `Glow.prepare` je Raum eine kleine Karte aus Lampen, Wänden und Möbeln: Dauerlicht und Verschattung in einer Textur, Neon, Notlicht und Himmelslicht in der zweiten. Der Shader liest nur diese zwei Texturen, egal wie viele Lampen es gibt. So entstehen Kontaktschatten und dunkle Ecken ohne laufende Kosten. `Glow.shafts` zeichnet Lichtbahnen mit Staub, `Glow.cones` Lampenkegel, `Glow.mirror` den spiegelnden Boden.
 - **Häuser:** `h.power` folgt fest aus dem Ort des Hauses: `on`, `tired` (flackert), `dark` oder `red` (Notlicht). Häuser ohne Strom haben auch außen dunkle Fenster (`Buildings.deadMat`). Laternen, die im geöffneten Raum ins Bild hängen würden, bekommen `lamp.veiled`.
 - **Fund-IDs:** Alle 456 bisherigen Fundorte behalten ihre ID, 16 neue sind angehängt. Die Funde der Mall liegen an neuen Stellen.
+
+## Version 39: Eine lebendigere Außenwelt
+
+- **Fassaden** (`art/facades.py`, `facades.webp`, houses.js, materials.js): lackierte Bretter, Zedernschindeln, roter und geschlämmter Backstein, Putz mit abgeplatzten Stellen, Bruchstein am Sockel. Acht CC0-Materialien von Poly Haven als Texturfeld mit Farbe, Relief und Rauheit; auf dem Handy in halber Größe. Regenspuren, Spritzwasser und Reif kommen im Shader dazu. Manche hohen Häuser stehen auf einem gemauerten Erdgeschoss, Mauerwerk hat Eckquader.
+- **Schnee und Eis** (houses.js, terrain.js): Verwehungen an Haus- und Ladenwänden als eigene Form, gefrorene Pfützen mit Rissen in Straßen und vereiste Ränder. Das Fahrverhalten bleibt gleich.
+- **Wind** (wild.js): Zeitungen, Flugblätter und Tüten wehen über Straßen, bleiben liegen und werden von Böen oder Autos wieder aufgewirbelt. Stromleitungen schwingen im Shader, Ampeln und Straßenschilder an zwei Kreuzungen und die Ladenschilder in Millbrook an Gelenken, Verkehrsschilder zittern am Pfosten.
+- **Gullydeckel**: 24 Stück in Pinebrook und Millbrook mit Dampf, der nachts das Licht der Laternen annimmt.
+- **Tiere**: Krähen sitzen auf Masten und am Boden und fliegen bei lauten Schüssen, Explosionen oder Annäherung auf (nicht beim Schalldämpfer). Bis zu drei Rehe äsen selten im Wald und flüchten im Galopp mit Spuren im Schnee. Beide lassen sich weder verletzen noch einsammeln.
+- **Orte**: drei Evakuierungsstellen (Feldbetten, Warteschlangen, Vermisstentafel, Gepäck) und acht Lager mit Zelten, Schlafsäcken und erloschenen Feuern, dazu 12 neue Funde.
+- **Autos** (hinges.js): ein Teil der verlassenen Wagen hat offene Türen, Kofferräume, Heckklappen oder Ladeklappen, aus den vorhandenen Modellen geschnitten.

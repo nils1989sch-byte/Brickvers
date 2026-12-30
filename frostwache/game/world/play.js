@@ -199,6 +199,7 @@ function storySnapshot(){
  return data;
 }
 function reset(load=false,imported=null){
+ if(typeof Wild!=='undefined')Wild.reset();
  WinterContact.clear();
  player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,kills:0,found:0,hordes:0,shots:0,phase:0,run:0,cool:0,inv:0,dash:0,rest:0,calm:0,crouch:false,low:0,swing:null,weapon:'rifle',mag:WEAPONS.rifle.mag,spare:WEAPONS.shotgun.mag,reload:0,gifts:[],seen:[]};
  county.perch=null;fresh.clear();dawn=0;if(!load&&daycycle())Daycycle.days=0;
@@ -1456,7 +1457,7 @@ function fire(){
  if(rolling()<.86&&rolling()!=null){player.after='fire';return;} // as soon as he is up again
  if(gun().melee){swing();return;}
  if(player.mag<=0){player.cool=.3;sound.play('empty',0,.6);reload();return;}
- const W=gun();player.shots++;player.mag--;player.cool=W.rate;action=played;pad.rumble(W.reach?.7:.28,W.reach?130:65);sound.play(hush()?'hush':W.sound);
+ const W=gun();player.shots++;player.mag--;player.cool=W.rate;action=played;pad.rumble(W.reach?.7:.28,W.reach?130:65);sound.play(hush()?'hush':W.sound);if(!hush()&&typeof Wild!=='undefined')Wild.scare(player.x,player.z,60);
  const u=sin(player.yaw),w=cos(player.yaw);
  const eye=county.standY(player.x,player.z)+gunY();
  if(typeof Swarm!=='undefined'&&Swarm.on)return tracer(new T.Vector3(player.x+u*.6,eye,player.z+w*.6),...[].concat(W.reach?Swarm.scatter(player.x,eye,player.z,u,w,W):Swarm.shot(player.x,eye,player.z,u,w,62)));

@@ -139,6 +139,7 @@ const Blaze=(()=>{
  }
  function blast(x,y,z,power=1,from=null){
   const f=focus(),d0=hypot(f.x-x,f.z-z);
+  if(typeof Wild!=='undefined')Wild.scare(x,z,90);
   if(typeof Swarm!=='undefined'&&Swarm.on)Swarm.blast(x,y,z);
   else{
    Fx.explode(x,y,z,power);

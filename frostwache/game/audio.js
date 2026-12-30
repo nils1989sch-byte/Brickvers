@@ -253,7 +253,7 @@ class GameAudio {
       wind1: 6.7, wind2: 8.3, distant: 19.8,
       shoot: 0.87, hush: 0.3, alarm: 0.9, shotgun: 1.25, empty: 0.13, reload: 1.4, step: 0.3, floor: 0.36, door: 0.94, growl: 1.24,
       hit: 0.32, swing: 0.4, chop: 0.5, hurt: 0.6, dodge: 0.56, pickup: 0.39,
-      glass: 0.7, ignite: 0.9, toss: 0.3, pin: 0.22, burn: 3.1, ice: 1.9, blast: 2.3, wave: 1.16, win: 1.65, loss: 2.4
+      caw: 0.55, flutter: 1.1, snort: 0.4, glass: 0.7, ignite: 0.9, toss: 0.3, pin: 0.22, burn: 3.1, ice: 1.9, blast: 2.3, wave: 1.16, win: 1.65, loss: 2.4
     }[name];
     if (!seconds) return null;
     const buffer = this.ctx.createBuffer(1, Math.ceil(hz * seconds), hz);
@@ -456,6 +456,30 @@ class GameAudio {
         thump(0, 0.4, 136, 43, 0.47);
         band(0, 0.21, 587, 0.75, 0.79);
         voice(0.39, 0.012, 144, 0.34);
+        break;
+      case 'caw': { // two hoarse syllables of a crow
+        const f0 = 430 + Math.random() * 90;
+        for (const [at, len, p] of [[0, 0.21, 1], [0.27, 0.24, 0.85]]) {
+          const n = Math.round(len * hz), src = new Float32Array(n);
+          let phase = 0;
+          for (let i = 0; i < n; i++) {
+            const u = i / n;
+            phase += f0 * (1.12 - 0.3 * u + 0.05 * rand()) / hz;
+            phase -= Math.floor(phase);
+            src[i] = (Math.exp(-5 * phase) - 0.2) * (0.7 + 0.5 * rand()) * Math.sin(Math.PI * Math.min(1, u * 1.15));
+          }
+          band(at, len, 1250, 2.6, 0.9 * p, 0.01, 0.6, src);
+          band(at, len, 1900, 3.4, 0.6 * p, 0.01, 0.8, src);
+          band(at, len, 620, 2, 0.35 * p, 0.01, 0.6, src);
+        }
+        break;
+      }
+      case 'flutter': // wings of a startled flock
+        for (let i = 0; i < 26; i++) band(i * 0.036 + Math.random() * 0.03, 0.045, 520 + Math.random() * 700, 0.9, 0.5 * (1 - i / 30), 0.008, 3);
+        break;
+      case 'snort': // alarm of a deer
+        band(0, 0.3, 1500, 0.8, 0.6, 0.012, 5);
+        band(0, 0.18, 640, 1.4, 0.45, 0.01, 5);
         break;
       case 'glass':
         band(0, 0.05, 5200, 0.8, 0.9, 0.0004);

@@ -445,7 +445,8 @@ class County{
    }
   }
   for(const b of held)for(const blk of this.blocks.values())if(blk.solid.includes(b))blk.solid=blk.solid.filter(o=>o!==b);
-  for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
+  for(const m of [...yard.meshes(),...(typeof Wild!=='undefined'?Wild.wires(yard):[])]){m.visible=false;this.scene.add(m);this.meshes.push(m);}
+  this.spans=yard.spans;
   this.smoke=new Props.Smoke(this.scene,smoke,this.low);
   this.props=yard.tris;
  }
@@ -816,7 +817,7 @@ class County{
   const grassRadius=min(radius,hypot(w+6,(h+6)*1.732)+3),cells=Math.ceil(grassRadius/3);
   for(let i=-cells;i<=cells;i++)for(let j=-cells;j<=cells;j++){
    const cx=(floor(x/3)+i)*3,cz=(floor(z/3)+j)*3;
-   if(hypot(cx+1.5-x,cz+1.5-z)>grassRadius||seaDist(cx,cz)<8||bank(cx,cz)<-.8||onIce(cx,cz)||cx<-1285&&railAt(cx,cz).d<3.4)continue;
+   if(hypot(cx+1.5-x,cz+1.5-z)>grassRadius||seaDist(cx,cz)<8||bank(cx,cz)<-.8||onIce(cx,cz)||cx<-1285&&railAt(cx,cz).d<3.4||this.trodden?.some(q=>hypot(cx+1.5-q[0],cz+1.5-q[1])<q[2]))continue;
    const cy=ground(cx+1.5,cz+1.5);
    if(!inView(cx+1.5,cy,cz+1.5,8))continue;
    const dx=cx+1.5-x,dz=cz+1.5-z;

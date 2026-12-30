@@ -881,6 +881,27 @@ ${Roads.glsl}
      iceCol+=vec3(.12,.17,.18)*smoothstep(.86,.96,fleck.g)*smoothstep(.5,.75,cv);
      col=mix(col,iceCol,iceShow);snowField*=1.-iceShow;
     }
+    // Frozen puddles in the dips of the road and a rim of old ice along its
+    // edges: dark clear ice, a white broken margin, cracks and trapped air.
+    if(d<5.2&&trail<.5&&bankD>1.5){
+     float pn=lattice4(p*.52+vec2(11.3,4.7)).r*.66+lattice4(p*1.9+2.).g*.34;
+     float hollow=smoothstep(.672,.69,pn-.07*smoothstep(1.6,.2,d)-.1*smoothstep(.5,.35,grain(p*.09+4.)));
+     float rimIce=smoothstep(3.7,4.0,d+(pn-.5)*2.2)*(1.-smoothstep(4.3,4.8,d))*smoothstep(.41,.49,grain(p*.13+7.)*.7+pn*.3)*(wide?0.:1.);
+     float sheet=max(hollow*asphalt,rimIce*.92*mix(.35,1.,asphalt))*(1.-.92*blown)*(1.-.75*smoothstep(.25,.7,state.a));
+     if(sheet>.01){
+      float shore=1.-smoothstep(.0,.035,pn-.665);
+      vec2 cw=(lattice4(p/2.3).rg-.5)*.9;float ck=plates((p+cw*1.6+(fleck.xy-.5)*.12)/1.9);
+      float crackle=(1.-smoothstep(.002,.011,ck))*smoothstep(.45,.7,lattice4(p/1.3+4.).b)*.7;
+      vec3 clear=mix(vec3(.022,.034,.05),vec3(.1,.145,.19),lattice4(p*.9).g*.55+snowNoise*.45);
+      clear=mix(col*vec3(.42,.5,.58),clear,.45);
+      vec3 cloudy=mix(col,vec3(.4,.47,.54),.6)*(.75+.5*snowNoise);
+      vec3 g=mix(clear,cloudy,clamp(shore*.75*hollow+rimIce*(1.-hollow)*(.12+.4*grain(p*1.7)),0.,.7));
+      g=mix(g,vec3(.7,.79,.86),crackle*.6)+vec3(.1,.13,.15)*smoothstep(.84,.95,fleck.g)*.7;
+      // Powder blown across the ice.
+      g=mix(g,snowCol,smoothstep(.55,.8,lattice4(vec2(dot(p,vec2(.985,.17))*.5,dot(p,vec2(-.17,.985))*2.6)).r*.8+snowNoise*.25)*.5);
+      col=mix(col,g,sheet);iceShow=max(iceShow,sheet*.5);snowField*=1.-sheet;
+     }
+    }
     // Packed snow turns grey, smooth and a little glossy; shallow prints keep
     // a dark trace, deep holes glow blue from light scattered in the pack.
     vec3 packed=mix(vec3(.43,.48,.56)*(.86+.3*snowNoise),roadCol*.5,asphalt);

@@ -80,11 +80,13 @@
     }
     return new T.Sprite(haloMat);
   }
-  const bucket=()=>({p:[],c:[],i:[]});
+  const bucket=()=>({p:[],c:[],i:[],f:[]});
+  // Cladding of a face, layers of facades.webp in materials.js (0: plain).
+  const CLAD={plain:0,paint:1,shake:2,brick:3,pale:4,stucco:5,worn:6,stone:7,planks:8};
   class Builder{
     constructor(){
       this.base=bucket();this.lit=bucket();this.lit.uv=[];this.group=new T.Group();
-      this.x=this.z=this.angle=0;this.cs=1;this.sn=0;
+      this.x=this.z=this.angle=0;this.cs=1;this.sn=0;this.clad=0;
     }
     // Local +Z points outward, allowing the same features on all four walls.
     local(x,z,a,fn){
@@ -98,7 +100,7 @@
       C.setHex(col).multiplyScalar(shade);
       for(const [x,y,z] of points){
         b.p.push(this.x+x*this.cs+z*this.sn,y,this.z+z*this.cs-x*this.sn);
-        b.c.push(C.r,C.g,C.b);
+        b.c.push(C.r,C.g,C.b);b.f.push(this.clad);
         if(lit){
           const id=pane??15,j=b.p.length/3-k-1;
           const u=j===0||j===3 ? .04 : .96, v=j<2 ? .04 : .96;
@@ -147,6 +149,7 @@
         const geo=new T.BufferGeometry();
         geo.setAttribute('position',new T.Float32BufferAttribute(b.p,3));
         geo.setAttribute('color',new T.Float32BufferAttribute(b.c,3));
+        if(mat===solidMat)geo.setAttribute('face',new T.Uint8BufferAttribute(b.f,1));
         if(b.uv)geo.setAttribute('uv',new T.Float32BufferAttribute(b.uv,2));
         geo.setIndex(b.i);geo.computeVertexNormals();geo.computeBoundingSphere();
         const mesh=new T.Mesh(geo,mat);
@@ -201,7 +204,7 @@
       const y=cy+.19+h*ca-t*sa,z=cz+h*sa+t*ca;
       geom.p.push(b.x+b.cs*x+b.sn*z,y,b.z+b.cs*z-b.sn*x);
       C.setHex(snow).multiplyScalar((rim ? .83 : .97)+.045*wave);
-      geom.c.push(C.r,C.g,C.b);
+      geom.c.push(C.r,C.g,C.b);geom.f.push(0);
       if(i<nx&&j<nz){
         const k=start+i+j*(nx+1),q=k+nx+1;
         geom.i.push(k,q,k+1,q,q+1,k+1);
@@ -218,11 +221,13 @@
       b.face(ice,[d,e,c,a]);
     }
   }
-  function gable(b,length,depth,eave,rise,col,over=.28){
-    const run=depth/2,peak=eave+rise;
+  // Wall of one material: the faces built by fn carry it.
+  function clad(b,name,fn){const o=b.clad;b.clad=CLAD[name];fn();b.clad=o;}
+  function gable(b,length,depth,eave,rise,col,over=.28,skin='plain'){
+    const run=depth/2,peak=eave+rise;clad(b,skin,()=>{
     for(const s of [-1,1]){
       b.face(col,[[s*length/2,eave-.02,-run],[s*length/2,eave-.02,run],[s*length/2,peak,0]]);
-    }
+    }});
     const a=run+over, low=eave-rise*over/run;
     slope(b,length+2*over,-a,low,0,peak);
     slope(b,length+2*over,0,peak,a,low);
@@ -239,11 +244,26 @@
     }
   }
   function chimney(b,x,z,top){
-    b.box(x,top-1.42,z,.84,2.84,.74,0x884a39);
-    for(let i=0;i<5;i++)b.box(x,top-.25-i*.29,z,.86,.032,.76,0xb47c62);
+    clad(b,'brick',()=>b.box(x,top-1.42,z,.84,2.84,.74,0xffffff));
     b.box(x,top,z,1.02,.16,.9,0x64382d);
     b.box(x,top+.128,z,1.03,.14,.94,snow);
     for(const s of [-1,1])b.box(x+s*.196,top+.23,z,.24,.14,.32,0x392d2c);
+  }
+  // Snow the wind has piled against a wall: from u0 to u1 along local x, foot
+  // of the wall at z. Shared vertices keep it round.
+  function drift(b,u0,u1,z,h,k){
+    const n=Math.max(4,Math.ceil((u1-u0)/.45)),m=6,g=b.base,at=g.p.length/3;
+    for(let i=0;i<=n;i++){
+      const u=u0+(u1-u0)*i/n,e=Math.min(1,Math.min(i,n-i)/2.4),q=e*e*(3-2*e);
+      const hi=h*1.45*q*(.66+.42*Math.sin(u*1.13+k*2.1)+.16*Math.sin(u*2.9+k)),w=.5+(1.15+.4*Math.sin(u*.9+k*3.3))*q;
+      for(let j=0;j<=m;j++){
+        const t=j/m,y=j===m?-.12:Math.max(0,hi)*Math.pow(1-t,1.9)*(1+.12*Math.sin(u*3.7+t*5+k))+.03;
+        const x=u,zz=z-.02+w*t;
+        g.p.push(b.x+b.cs*x+b.sn*zz,y,b.z+b.cs*zz-b.sn*x);
+        C.setHex(snow).multiplyScalar(.93+.05*Math.sin(u*2.3+t*4));g.c.push(C.r,C.g,C.b);g.f.push(0);
+        if(i<n&&j<m){const a=at+i*(m+1)+j,c=a+m+1;g.i.push(a,a+1,c,c,a+1,c+1);}
+      }
+    }
   }
   function porch(b,width,z,support,accent){
     b.box(0,.224,z+.585,width,.448,1.29,wood);
@@ -341,21 +361,33 @@
     const v=((variant|0)%4+4)%4,high=v===1||v===3,eave=high?6.24:3.64,rise=[3.09,2.27,2.52,2.85][v];
     return [v===1?4.37:-4.15,eave+rise+1.2,-.93];
   }
+  const mixHex=(a,b,t)=>new T.Color(a).lerp(new T.Color(b),t).getHex();
   function house(variant=0,look=0){
     const v=((variant|0)%4+4)%4,pal=palettes[(look|0)%palettes.length],deco=Math.floor((look|0)/palettes.length)%4;
     return model('house-'+v+'-'+look,b=>{
       const wall=pal?pal[0]:[0x71899a,0xe2d6be,0x829181,0xb6936c][v];
       const accent=pal?pal[1]:[0x384e62,0x85423c,0x37534f,0x543b32][v];
       const high=v===1||v===3, eave=high?6.24:3.64,rise=[3.09,2.27,2.52,2.85][v];
-      b.box(0,.305,0,10.05,.64,8.06,0x777677);
-      b.box(0,(eave+.5)*.5,0,10,eave-.5,8,wall);
+      const kind=(look|0)%palettes.length,skin=kind?[,'stucco','brick','paint','paint','shake','paint','pale'][kind]:['paint','stucco','paint','shake'][v];
+      const own=skin==='brick'||skin==='pale'||skin==='shake'; // layers with a colour of their own
+      const tint=own?(skin==='shake'?mixHex(wall,0xffffff,.55):0xffffff):wall;
+      // Some tall homes stand on a ground floor of brick or stone.
+      const foot=high&&skin==='paint'?(kind===3?'stone':'brick'):skin,split=foot===skin?0:3.32;
+      clad(b,'stone',()=>b.box(0,.305,0,10.05,.64,8.06,0xffffff));
+      if(split){clad(b,foot,()=>b.box(0,(split+.5)*.5,0,10,split-.5,8,0xffffff));clad(b,skin,()=>b.box(0,(eave+split)*.5,0,10,eave-split,8,tint));}
+      else clad(b,skin,()=>b.box(0,(eave+.5)*.5,0,10,eave-.5,8,tint));
       for(let i=0;i<4;i++){
         const side=i%2, wid=side?8:10, z=side?5:4;
         b.local(0,0,i*PI/2,()=>{
-          // Siding shadow lines are strips rather than complete stacked boards.
-          for(let y=.74;y<eave;y+=.222)
-            b.face(wall,[[-wid/2,y-.042,z+.009],[wid/2,y-.042,z+.009],[wid/2,y,z+.009],[-wid/2,y,z+.009]],false,.71);
-          for(const s of [-1,1])b.box(s*(wid/2-.094),(eave+.475)/2,z+.033,.177,eave-.475,.077,trim);
+          if(split)b.box(0,split,z+.05,wid+.1,.17,.16,trim);
+          // Boards end in white posts, masonry in quoins.
+          if(skin==='paint'||skin==='shake')for(const s of [-1,1])b.box(s*(wid/2-.094),(eave+Math.max(.475,split))/2,z+.033,.177,eave-Math.max(.475,split),.077,trim);
+          if(foot!=='paint'&&foot!=='shake')for(const s of [-1,1])for(let y=.86,q=0;y<(split||eave)-.2;y+=.36,q++)
+            b.box(s*(wid/2-(q%2?.13:.2)),y,z+.02,q%2?.26:.4,.31,.07,foot==='stucco'?0xc9bda6:foot==='pale'?0xf1ebdf:0xb9ad98);
+          // Snow piled up between the doors and the corners.
+          if(side)drift(b,-4.4,4.4,z,(i===1)===(v%2===0)?1.05:.62,i+v+kind);
+          else if(i===2)for(const s of [-1,1])drift(b,s>0?1.3:-5.3,s>0?5.3:-1.3,z,.86,s+v+kind);
+          else{const p=[3.98,9.233,2.508,6.712][v]/2+.25;for(const s of [-1,1])if(5.2-p>1&&!(v===2&&s>0))drift(b,s>0?p:-5.2,s>0?5.2:-p,z,.6,s*2+v+kind);}
           b.box(0,eave-.168,z+.044,wid,.223,.126,trim);
           b.box(0,.56,z+.024,wid,.136,.099,trim);
           for(const s of [-1,1]){
@@ -374,17 +406,17 @@
           if(i===2){door(b,z,accent);b.box(0,.263,z+.401,1.91,.488,.855,ice);}
         });
       }
-      gable(b,10,8,eave,rise,wall,.355);
+      gable(b,10,8,eave,rise,tint,.355,skin);
       chimney(b,v===1?4.37:-4.15,-.93,eave+rise+.991);
       if(v===0||v===3)for(const s of [-1,1]){
         const x=s*2.559, yy=eave+rise*.368;
-        b.box(x,yy+.532,2.194,1.703,1.615,1.742,wall);
-        b.local(x,2.194,PI/2,()=>gable(b,1.742,1.703,yy+1.338,.695,wall,.15));
+        clad(b,skin,()=>b.box(x,yy+.532,2.194,1.703,1.615,1.742,tint));
+        b.local(x,2.194,PI/2,()=>gable(b,1.742,1.703,yy+1.338,.695,tint,.15,skin));
         glass(b,x,yy+.721,3.064,.884,.905,s>0,accent);
       }
       if(v===2){
-        b.box(2.94,1.983,3.55,3.373,3.266,2.5,wall);
-        b.local(2.94,3.213,PI/2,()=>gable(b,3.174,3.373,3.613,1.47,wall,.25));
+        clad(b,skin,()=>b.box(2.94,1.983,3.55,3.373,3.266,2.5,tint));
+        b.local(2.94,3.213,PI/2,()=>gable(b,3.174,3.373,3.613,1.47,tint,.25,skin));
         glass(b,2.94,1.922,4.8,1.775,1.395,true,accent,true);
         b.box(2.94,3.965,4.822,.673,.337,.089,accent);
       }
@@ -412,8 +444,8 @@
   function barn(){
     return model('barn',b=>{
       const red=0x9c362f,shadow=0x672622;
-      b.box(0,.222,0,12.12,.445,15.1,0x92867c);
-      b.box(0,2.38,0,12,4.27,15,red);
+      clad(b,'stone',()=>b.box(0,.222,0,12.12,.445,15.1,0xffffff));
+      clad(b,'paint',()=>b.box(0,2.38,0,12,4.27,15,red));
       // Gambrel end walls, sliding carriage doors, and a hayloft.
       for(const s of [-1,1]){
         b.local(0,7.5*s,s===1?0:PI,()=>{
@@ -542,6 +574,13 @@
       b.light(0,6.461,1.724,4.93);
     });
   }
+  // Plain wall block for the shops (places.js), with snow at its foot.
+  function block(w,h,d,skin,col,gaps=[]){
+    return model(['block',w,h,d,skin,col].join('-'),b=>{
+      clad(b,skin,()=>b.box(0,h/2,0,w,h,d,col));
+      b.local(0,0,0,()=>{for(const s of [-1,1])b.local(0,0,s*PI/2,()=>drift(b,-d/2-.2,d/2+.2,w/2,.9,s+w));b.local(0,0,PI,()=>drift(b,-w/2-.2,w/2+.2,d/2,.8,h));});
+    });
+  }
   const deadMat=litMat.clone();deadMat.color.setScalar(.05); // windows of homes without power
-  window.Buildings={litMat,deadMat,house,barn,silo,mailbox,fence,streetLamp,chimneyTop,palettes:palettes.length};
+  window.Buildings={litMat,deadMat,block,house,barn,silo,mailbox,fence,streetLamp,chimneyTop,palettes:palettes.length};
 })();

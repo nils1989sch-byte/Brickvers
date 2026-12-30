@@ -238,7 +238,7 @@ class Vista{
   this.powder();
   this.stash=[];
   this.torch=new T.PointLight(0xffac4d,0,6);scene.add(this.torch);
-  this.beams=new Beams(scene,this.truck,this.county);
+  this.beams=new Beams(scene,this.truck,this.county);if(typeof Wild!=='undefined')Wild.attach(this);
   this.localLights=new NightLights(scene,this.county,this.truck,low);
   // Four shadowless point lights for beacons, fires and sparks (materials.js).
   Lights.init(scene);
@@ -435,6 +435,7 @@ class Vista{
   this.localLights.update(x,z,this.hero,!!this.lampOn,dt,driving,this.frames);
   Materials.frame(dt,time,this,x,z);if(typeof Room!=='undefined')Room.frame(dt,time,this,x,z);
   if(typeof Glow!=='undefined'){this.county.approach(x,z);Glow.frame(dt,time,this);}
+  if(typeof Wild!=='undefined')Wild.frame(dt,time,this,x,z);
   // Warning lights of the staged scenes: phase 0 and .5 alternate, 2 stays on.
   for(const [m,p] of this.county.blinkers||[])m.visible=p>1||(time*1.7+p)%1<.5;
   // The winter deepens: fresh snow follows from the time played alone.
