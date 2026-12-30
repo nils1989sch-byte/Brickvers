@@ -404,6 +404,14 @@ Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber 
 - **Oberflächen** (`art/ground.py`, `ground.webp`, terrain.js, materials.js): zehn CC0-Materialien von Poly Haven mit Farbe, Relief, Rauheit und Höhe: geschichtete Felswand, Bruchgestein, rissiger und grober Asphalt, Schnee, Schotter, fleckiger Beton, verwittertes Holz, Containerblech und Rost. Schnee liegt nach der Höhenkarte auf Kanten und in Fugen, am Straßenrand liegt Schotter. Zwei Ausschnitte der Felswand treffen sich an den Fugen, damit sich nichts wiederholt. Requisiten wissen über das Attribut `earth`, ob sie aus Stein, Beton oder Holz sind und wie die Maserung läuft. Auf dem Handy halbe Größe.
 - **Fund-IDs:** Alle bisherigen Fundorte behalten ihre ID.
 
+## Version 45: Hütte, Jeep, Überschläge und ein Schnee für alles
+
+- **Start:** Eine Blockhütte steht allein am westlichen Rand von Pinebrook, davor ein Jeep. `County.cabin()` baut sie als Letztes, damit alte Spielstände gültig bleiben. Der Pickup steht weiter in der Stadt.
+- **Haustür:** Die Figur geht sichtbar durch die Tür. Das Haus löst sich vom First nach unten auf, Kamera, Licht und Nebel gleiten mit (`County.ease`, `stepIn`). Die Einrichtung wird geladen, bevor man an der Tür ist.
+- **Überschläge** (flip.js): Körper in der Querebene mit Höhe, Rollwinkel und acht Kontaktpunkten. Auslöser sind seitliches Rutschen in den Schnee, steile Böschungen, ein Rammstoß in die Flanke, ein schräger Frontalaufprall und Explosionen. Lenken oder Gas richtet den Wagen wieder auf, von außen „Aufrichten“. Kurven auf der Straße lösen nie einen Überschlag aus.
+- **Schnee:** Verwehungen, Dächer, Autos, Zäune und Kisten haben dasselbe fotografierte Relief wie der Boden. Die Verwehungen an den Häusern sind flacher und laufen weich aus.
+- **Oberflächen:** Laternen aus verzinktem Stahl mit Rost, Strommasten aus Holz mit Bändern und Steigeisen, Holzmaserung unter der Farbe von Zäunen, Veranden und Fensterrahmen.
+
 ## Version 44: Klippen, Eis und flüssigeres Bild
 
 - **Klippen** (`Cliffs` in terrain.js): ein Bit je Quadratmeter, gebaut aus derselben Höhenkarte wie das Bild. Steiler als `LIMIT` ist für Figur, Zombies und Autos eine Wand; hinunterspringen geht nicht. Steile Hänge sind in `Relief.at` zu Stufen aus Fels gebrochen. Straßen und alle Orte bleiben erreichbar.

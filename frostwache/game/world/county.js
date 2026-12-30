@@ -78,6 +78,7 @@ const LOOSE={cone:{tier:0,m:.004},can:{tier:0,m:.03},sawhorse:{tier:0,m:.02},mai
 const SLIM=.4;
 const _box=new T.Box3();
 const _postAxis=new T.Vector3(),_postUp=new T.Vector3(0,1,0),_postYaw=new T.Quaternion(),_postDark=new T.MeshBasicMaterial({color:0x2a2722});
+const HUT={x:-98,z:29}; // the first shelter, see County.cabin
 class County{
  constructor(scene,low){
   this.scene=scene;this.low=low;this.blocks=new Map();this.meshes=[];this.items=[];this.homes=[];this.finds=[];this.lamps=[];this.posts=[];this.batch=[];
@@ -172,11 +173,25 @@ class County{
   this.jam();
   this.outposts();
   this.mallPiers?.();
+  this.cabin();
   this.crated=this.crates(this.boxed||[]);this.boxed=null;
   // From here on vehicles also stop at porches: with the yard fences
   // knockable a nose could otherwise wedge into the gap between the steps.
   // (Not during dress(), so every placement stays where it was.)
   this.porches=true;
+ }
+ // Where a new game begins: one log hut in a clearing west of Pinebrook, its
+ // drive leading down to the road. Built last, so no older ID or place moves.
+ cabin(){
+  const x=HUT.x,z=HUT.z;
+  this.home(x,z,0,0,0,true);
+  const h=this.houses[this.houses.length-1];
+  for(const [i,[u,v]] of h.loot.entries()){this.item(x+u,z+v,(i*3+1)%4);const d=this.items[this.items.length-1];d.home=h;d.y=h.floor;}
+  this.hut={x,z,jeep:[x+9.6,z+6.2,TAU*.25-.12],home:h};
+  // Firewood under the eaves, the chopping block, a bin.
+  this.solid(x+6.05,z-.4,.5,2.1).low=1.3;this.solid(x-3.4,z+7.6,.32,.32).low=.5;
+  for(const [k,a,b,s] of [[0,-9,-3,1.25],[7,-7.5,-7.5,1.1],[0,1,-8.5,1.32],[7,8.5,-6.5,1.18],[1,-9.5,5.5,1.05],[7,-7,10.5,.8],[1,7.4,-9.6,.95],[5,5.9,5.2,.7],[4,-5.8,6.4,.8],[4,4.6,8.4,.7],[8,-6.6,3.2,.8]])
+   if(roadDist(x+a,z+b)>7)this.plant(k,x+a,z+b,s,(a*7+b*3)%TAU);
  }
  // Siding palette and holiday decoration for a home, hashed from its lot.
  // The first house keeps its original colours and red door.
@@ -265,6 +280,7 @@ class County{
 
   // Yards: driveways with snowed-in cars, bins, backyard clutter, shrubs.
   const smoke=this.wreckSmoke?[this.wreckSmoke]:[];
+  smoke.push([HUT.x-5.45,ground(HUT.x,HUT.z)+7.5,HUT.z-.6,.35,.55]);
   smoke.push([-1326,ground(-1326,-52)+1.2,-52,.6,2.4],[-1323,ground(-1323,-47)+1.6,-47,.1,2.4]); // burning tank car (outposts)
   for(const [index,h] of this.houses.entries()){
    const {x,z,sign}=h,W=(u,v)=>[x+sign*u,z+sign*v],face=sign>0?0:Math.PI;
@@ -544,12 +560,12 @@ class County{
    for(const b of o.blocks)Object.assign(b,b.orig);
   }
  }
- home(x,z,yaw,style,look=0){
-  const outside=this.put(Buildings.house(style,look),x,z,yaw);
-  const sign=cos(yaw),interior=Interiors.make(style,sign<0,this.houses.length);
+ home(x,z,yaw,style,look=0,log=false){
+  const outside=this.put(log?Buildings.cabin():Buildings.house(style,look),x,z,yaw);
+  const sign=cos(yaw),interior=Interiors.make(style,sign<0,this.houses.length,log);
   const inside=interior.mesh;
   inside.position.copy(outside.position);inside.rotation.y=yaw;inside.visible=false;this.scene.add(inside);
-  const h={x,z,sign,style,look,outside,inside,loot:interior.loot,floor:ground(x,z)+.55,
+  const h={x,z,sign,style,look,log,outside,inside,loot:interior.loot,floor:ground(x,z)+.55,
    lamps:interior.lamps.map(([u,y,v])=>new T.Vector3(x+sign*u,ground(x,z)+y,z+sign*v))};
   // The town is abandoned: no home has power, only sky light and the torch.
   h.power='dark';h.glow=[];
@@ -617,18 +633,39 @@ class County{
    const p=this.porchAt(x,z);
    if(p&&abs(p.x-x)<1.95&&abs(p.z-z)<(old===p?5.83:5.35))next=p;
   }
+  next||=null;
   if(old&&old!==next){old.inside.visible=false;old.outside.visible=true;}
+  // In the running game the front dissolves instead (ease).
+  if(next!==old&&this.smooth){
+   const h=next||old,f=this.fade;if(f&&f.h!==h)this.settled(f);
+   this.fade={h,k:f?.h===h?f.k:next?0:1,to:next?1:0};this.glide=1;
+   h.outside.traverse(m=>{if(m.isMesh){m.userData.casts??=m.castShadow;m.castShadow=!next&&m.userData.casts;}});
+  }
   this.openHouse=next;
   for(const p of this.perches)if(p===this.perch)p.top.visible=false;
   if(next){if(next!==old&&typeof Room!=='undefined')Room.furnish(next.inside);next.inside.visible=true;next.outside.visible=false;}
+  if(this.fade)this.fade.h.inside.visible=this.fade.h.outside.visible=true;
   if(next!==old){
    // Street lamps that would hang in the picture of the open room: a lamp at
    // height h covers the ground h metres behind it.
    for(const p of this.posts){const a=p.lamp.x-6.4,b=p.lamp.z-6.4;p.lamp.veiled=!!next&&abs(a-next.x)<(next.hw||5)+2.6&&abs(b-next.z)<(next.hd||4)+2.6;if(p.lamp.veiled)p.mesh.traverse(m=>{if(m.isSprite)m.visible=false;});else if(p.t<0)p.dayOn=undefined;}
    next?.raise?.(true);if(typeof Glow!=='undefined')Glow.open(next);}
  }
+ // How far the open room shows, 0..1: the front dissolves from the roof down
+ // while the camera glides in (scene.js), and closes again behind the player.
+ ease(dt,snap){
+  this.glide=snap?0:max(0,(this.glide||0)-dt/1.15);
+  const f=this.fade;if(!f)return this.openHouse?1:0;
+  f.k=snap?f.to:clamp(f.k+(f.to?1:-1)*dt/.7);
+  if(f.k!==f.to)return smooth(0,1,f.k);
+  this.settled(f);this.fade=null;return f.to;
+ }
+ settled(f){const open=f.h===this.openHouse;f.h.inside.visible=open;f.h.outside.visible=!open;}
  // Large halls are furnished shop by shop while the player is still on the way.
  approach(x,z){
+  // A home is furnished, and drawn once behind its walls, before its door opens.
+  if(this.warm){if(this.warm!==this.openHouse&&this.warm!==this.fade?.h)this.warm.inside.visible=false;this.warm=null;}
+  else if(!this.openHouse){const h=this.houses.find(h=>abs(h.x-x)<8&&abs(h.z+h.sign*5-z)<9);if(h&&h!==this.warmed&&typeof Room!=='undefined'){this.warmed=h;Room.furnish(h.inside);h.inside.visible=true;this.warm=h;}}
   for(const h of this.halls)if(h.raise&&!h.done&&hypot(h.x-x,h.z-z)<150){h.done=h.raise();if(h.done&&typeof Glow!=='undefined')Glow.prepare(h);return;}
  }
  // Is a bullet at height y stopped at (x,z)? Rails are open; from a gallery

@@ -131,7 +131,7 @@ var Materials=(()=>{
  const WORLD_N=`vec3 fwN=normalize((vec4(normal,0.)*viewMatrix).xyz);float fwFrost=0.;\n`;
  // The snow of the ground, for everything above it: same colour noise, wind
  // ripples, blue scattering and crystal glints as in terrain.js (keep in step).
- const SNOW_PARS=`uniform sampler2D fwRand,fwLattice;float fwSnow=0.,fwGlint=0.;vec3 fwGlintN=vec3(0.,1.,0.);
+ const SNOW_PARS=`precision highp sampler2DArray;uniform sampler2DArray gnTex;uniform float gnReady;uniform sampler2D fwRand,fwLattice;float fwSnow=0.,fwGlint=0.;vec3 fwGlintN=vec3(0.,1.,0.);
   vec4 fwLat(vec2 q){vec2 i=floor(q),f=q-i;f=f*f*(3.-2.*f);return texture2D(fwLattice,(i+f+.5)/256.);}
  `;
  const LIT={lambert:['lights_lambert_pars_fragment','Lambert','LambertMaterial'],phong:['lights_phong_pars_fragment','BlinnPhong','BlinnPhongMaterial'],standard:['lights_physical_pars_fragment','Physical','PhysicalMaterial']};
@@ -183,6 +183,12 @@ var Materials=(()=>{
      vec3 c0=vec3(fwLat(sp*2.3+5.).r,fwLat(sp*2.3+vec2(5.05,5.)).r,fwLat(sp*2.3+vec2(5.,5.05)).r);
      vec2 rg=(r0.yz-r0.x)*.22,sg=(s0.yz-s0.x)*.7;
      vec2 slope=wa*(rg.x*2.2+sg.x*.42)+wc*(rg.y*.45+sg.y*1.9)+(c0.yz-c0.x)*20.*.045;
+     // The photographed crust of the ground lies on everything else as well.
+     if(gnReady>.5){
+      vec3 n1=texture(gnTex,vec3(mat2(.36,.12,-.12,.36)*sp,9.)).rgb,n2=texture(gnTex,vec3(mat2(.07,-.12,.12,.07)*sp,9.)).rgb;
+      vec2 a=(n1.rg-.5)*mix(.5,1.15,smoothstep(.3,.7,ice.g*.5+texture2D(fwRand,sp*.54/256.).r*.5))+(n2.rg-.5)*.55;slope-=vec2(a.x,-a.y);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.9,.94,1.)+vec3(.18,.13,.07)*(n1.b*.6+n2.b*.4),fwSnow);
+     }
      // The rim of a patch is rounded: it bends down where the layer ends.
      vec3 sN=normalize(fwN-vec3(slope.x,0.,slope.y)*fwSnow+vec3(0.,.25*fwSnow*(1.-made),0.));
      normal=normalize(mat3(viewMatrix)*sN);
@@ -206,7 +212,20 @@ var Materials=(()=>{
    float snowy=smoothstep(.40,.58,min(b.r,min(b.g,b.b)))*step(b.r,b.b+.03);
    vec3 d=vec3(.5);float k=0.;vec3 pert=vec3(0.);
    int skin=int(fwSkin+.5)-1;
-   if(skin>=0&&vert>.5&&fwFaceReady>.5){
+   if(skin==8&&gnReady>.5){
+    // Galvanised lamp posts: dull zinc, streaks of water, rust at the foot and the joints.
+    vec2 q=vert>.5?vec2(atan(fwLocal.x,fwLocal.z)*.16,fwLocal.y):fwWorld.xz;
+    vec4 c=texture(gnTex,vec3(q*vec2(1.6,.55),22.)),r=texture(gnTex,vec3(q*vec2(1.3,.6),12.));vec3 m=texture(gnTex,vec3(q*vec2(1.6,.55),23.)).rgb,rl=r.rgb*r.rgb;
+    float zinc=fwNoise(q*vec2(26.,19.))*.5+fwNoise(q*vec2(9.,5.))*.5,run=fwNoise(vec2(q.x*30.,q.y*.5));
+    vec3 want=b*(.72+.75*zinc)*(.7+1.2*dot(c.rgb,vec3(.33)))*(1.-.4*smoothstep(.5,.9,run));
+    float bad=smoothstep(.62,.8,fwNoise(q*vec2(12.,2.6))*.5+run*.22+(1.-smoothstep(.1,1.7,fwLocal.y))*.42+smoothstep(.16,.0,abs(fwLocal.y-6.05))*.22+(r.r-r.b)*.5);
+    if(snowy<.5){diffuseColor.rgb=mix(want,rl*1.7,bad);roughnessFactor=mix(.42+.3*zinc,.95,bad);metalnessFactor=.45*(1.-bad);pert=(Tn*(m.r-.5)+vec3(0.,m.g-.5,0.))*2.;k=1.;d.r=.5;}
+   }else if(skin<0&&vert>.5&&gnReady>.5&&snowy<2.){
+    // Painted boards, posts and rails: grain below the paint, worn off in places.
+    vec4 c=texture(gnTex,vec3(uvV.yx*vec2(.5,.95),16.));vec3 m=texture(gnTex,vec3(uvV.yx*vec2(.5,.95),17.)).rgb,lin=c.rgb*c.rgb;
+    float worn=smoothstep(.64,.74,fwNoise(uvV*2.7+4.)*.5+fwNoise(uvV*vec2(17.,3.))*.32+fwNoise(uvV*.6)*.3);
+    diffuseColor.rgb=mix(b*(.72+1.1*dot(lin,vec3(.33))),lin*1.05,worn*.6);pert=(Tn*(m.g-.5)+vec3(0.,m.r-.5,0.))*1.3;k=1.;d.r=.5;
+   }else if(skin>=0&&skin<8&&vert>.5&&fwFaceReady>.5){
     // Real cladding: the layer's own colour, or its grain under the paint of the house.
     vec3 F=fwFace[skin];vec2 q=uvV*F.x;vec4 c=texture(fwFaces,vec3(q,float(skin)*2.));
     vec3 m=texture(fwFaces,vec3(q,float(skin)*2.+1.)).rgb,lin=c.rgb*c.rgb;
@@ -260,6 +279,7 @@ var Materials=(()=>{
     float run=fwNoise(vec2(q.x*2.6,q.y*.16))*.65+fwNoise(q*vec2(7.,.5))*.35;
     tone*=1.-.34*smoothstep(.45,.85,run)*(1.-aN.y);tone*=.86+.3*broad;
    }else tone*=.84+.34*broad;
+   if(L==8)tone=pow(tone,vec3(1.45))*(1.-.5*smoothstep(.66,.8,fwNoise(vec2(q.x*34.,q.y*1.3))*.75+broad*.25));
    diffuseColor.rgb=b*tone;
    if(L==9){ // painted steel: rust eats in from below, along the ribs and in patches
     vec4 r=texture(gnTex,vec3(q*.5,12.));vec3 rl=r.rgb*r.rgb;
@@ -306,10 +326,14 @@ var Materials=(()=>{
   const kind=kindOf(mat),amount=opts.amount||'fwSnowCover',modelled=opts.modelled??true,detail=opts.detail||'',wind=!!opts.wind;
   patch(mat,'snow'+(detail?'-'+detail:'')+(wind?'-wind':'')+'-'+modelled+amount+(opts.layer??''),function(shader){
    common(shader,wind);snowLight(shader,kind);
+   if(opts.body){ // a car on its side or roof does not turn white where it now points up
+    shader.vertexShader='varying float fwBody;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n fwBody=normal.y;');
+    shader.fragmentShader='varying float fwBody;\n'+shader.fragmentShader;
+   }
    const extra=detail==='house'?HOUSE_DETAIL:detail==='props'?EARTH_GLSL+PROPS_DETAIL:detail==='stone'?EARTH_GLSL+'{}':'';
    if(detail==='props'||detail==='stone'){
     shader.vertexShader=(detail==='props'?'attribute vec4 earth;':'')+'varying vec3 fwEarthA;flat varying float fwEarthK;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n '+(detail==='props'?'fwEarthK=earth.x;fwEarthA=earth.yzw/127.;':'fwEarthK='+(opts.layer??2).toFixed(1)+';fwEarthA=vec3(0.,1.,0.);'));
-    shader.fragmentShader='precision highp sampler2DArray;uniform sampler2DArray gnTex;uniform float gnReady;varying vec3 fwEarthA;flat varying float fwEarthK;\n'+shader.fragmentShader;
+    shader.fragmentShader='varying vec3 fwEarthA;flat varying float fwEarthK;\n'+shader.fragmentShader;
    }
    if(detail==='house'){
     shader.vertexShader='attribute float face;flat varying float fwSkin;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n fwSkin=face;');

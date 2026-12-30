@@ -32,10 +32,10 @@ const Lurk=(()=>{
  function plan(){
   sites=[];const R=rnd0(40417),r=(a,b)=>a+(b-a)*R(),pick=a=>a[a.length*R()|0];
   const add=(kind,x,z,yaw,more={})=>{sites.push({kind,x,z,yaw,k:R(),...more});};
-  const start=county.houses[0]||{x:0,z:0},far=(x,z,d)=>hypot(x-start.x,z-start.z)>d;
+  const start=county.houses[0]||{x:0,z:0},hut=county.hut||start,far=(x,z,d)=>hypot(x-start.x,z-start.z)>d&&hypot(x-hut.x,z-hut.z)>d;
   // In the homes: at most one scene each, a good third stays empty.
   county.houses.forEach((h,i)=>{
-   if(!i)return;
+   if(!i||h.log)return;
    const home=h,roll=R(),side=R();
    const list=[];for(let a=-4.4;a<=4.4;a+=.4)for(let b=-3.4;b<=3.4;b+=.4)if(county.valid(h.x+a,h.z+b,.34))list.push([h.x+a,h.z+b]);
    const depth=p=>-(p[1]-h.z)*h.sign; // how far behind the front door

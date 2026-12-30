@@ -26,6 +26,7 @@ for(const s of S){
 }
 assert(new Set(S.filter(s=>s.home).map(s=>s.home)).size===S.filter(s=>s.home).length,'one scene per home');
 assert(!S.some(s=>s.home===county.houses[0]),'the first house is safe');
+assert(!S.some(s=>s.home===county.hut.home),'the hut is safe');
 // 2. No home has light: neither lamps, glow nor lit panes.
 for(const h of county.houses){assert.equal(h.power,'dark');assert.equal(h.glow.length,0);h.outside.traverse(m=>assert(!m.isMesh||m.material!==Buildings.litMat));}
 assert(!county.lamps.some(l=>county.houses.some(h=>hypot(l.x-h.x,l.z-h.z)<7)),'no porch lamp');

@@ -34,7 +34,7 @@ def run(page, gpu):
 
     verify()
     print('Graphics', page.evaluate("v.gpu?'WebGPU and WebGL':'WebGL'"))
-    # A new game opens inside the house next to the pickup, at the widest zoom,
+    # A new game opens inside the hut by the jeep, at the widest zoom,
     # with every zombie beyond the edge of the view (checked with Three's projection).
     start=page.evaluate('''(()=>{
         const h=county.roomAt(player.x,player.z);
@@ -45,12 +45,15 @@ def run(page, gpu):
             }
             return false;
         }).length;
-        return {home:!!h&&h===county.openHouse&&h.x===0&&h.z===-13,zoom:v.zoom,far:ZOOM_FAR,
+        return {home:!!h&&h===county.openHouse&&h===county.hut.home,zoom:v.zoom,far:ZOOM_FAR,
             car:dist(player,car),zombies:enemies.length,shown,mag:player.mag,hud:$('ammo').textContent};
     })()''')
     print('Start',start)
     assert start['home'] and start['zoom']==start['far'] and start['car']<16 and start['zombies']>=4
     assert start['shown']==0 and start['mag']==30 and start['hud']=='30'
+    # The rest runs on Main Street with the pickup, between two street lamps.
+    page.evaluate('homeStart=false;reset();homeStart=true')
+    advance(0)
     # Render the flake mesh in isolation. Valid shader code alone cannot catch
     # a flipped winding that silently removes every particle in the GL fallback.
     particles=page.evaluate('''()=>{
@@ -86,7 +89,10 @@ def run(page, gpu):
     page.keyboard.press('t')
     page.evaluate("player.x=0;player.z=-6.22")
     page.keyboard.press('e')
-    advance(0)
+    page.evaluate('redraw(.3)')
+    assert page.evaluate('''county.fade&&county.fade.k>.1&&county.fade.k<.9
+        && county.fade.h.inside.visible && county.fade.h.outside.visible''')
+    advance(100)
     assert page.evaluate('''(()=>{
         const h=county.openHouse;
         return h && h.inside.visible && !h.outside.visible && v.frameHeight<19.5*v.zoom*.75
@@ -95,7 +101,10 @@ def run(page, gpu):
             && h.inside.children.some(o=>o.castShadow&&!o.material.colorWrite);
     })()''')
     page.keyboard.press('e')
-    advance(0)
+    page.evaluate('redraw(.3)')
+    assert page.evaluate('''county.fade&&county.fade.k>.1&&county.fade.k<.9
+        && county.fade.h.inside.visible && county.fade.h.outside.visible''')
+    advance(100)
     assert page.evaluate('!county.openHouse&&!sound.indoors&&!v.cutaway.w')
     page.evaluate("player.x=-2.7;player.z=2.55;player.yaw=-1.78")
     print('Flashlight, house, shadow walls, cutaway and exit passed.')

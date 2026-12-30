@@ -191,7 +191,7 @@ var Autos=(()=>{
  function stuff(name,outside=false){
   if(!solos.has(name)){
    const m=new T.MeshStandardMaterial({map:texture(name),roughness:.75,metalness:.1,side:T.DoubleSide});m.color.setScalar(LIFT[name]||1);if(typeof Skin!=='undefined')Skin.on(m,name);if(typeof Glow!=='undefined')Glow.lit(m);solos.set(name,m);
-   if(outside&&typeof Materials!=='undefined')Materials.snowify(m,{amount:'.55+.45*fwSnowCover',modelled:false});
+   if(outside&&typeof Materials!=='undefined')Materials.snowify(m,{amount:'(.55+.45*fwSnowCover)*smoothstep(.15,.45,fwBody)',modelled:false,body:true});
   }
   return solos.get(name);
  }
@@ -248,7 +248,7 @@ var Autos=(()=>{
    if(vast)mat.shadowSide=T.BackSide; // no shadow stripes on the wings
    mat.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',REPAINT('vColor',d.lum.toFixed(3))).replace('#include <color_fragment>','');};
    mat.customProgramCacheKey=()=>'auto-'+d.lum;
-   if(typeof Materials!=='undefined')Materials.snowify(mat,{amount:'.55+.45*fwSnowCover',modelled:false});
+   if(typeof Materials!=='undefined')Materials.snowify(mat,{amount:'(.55+.45*fwSnowCover)*smoothstep(.15,.45,fwBody)',modelled:false,body:true});
    t.body=new T.InstancedMesh(whole(name),mat,n);t.body.instanceColor=new T.InstancedBufferAttribute(new Float32Array(n*3),3);
    // The airliner is too large for the height grid: it throws its own shadow
    // and carries only the snow of the shader.

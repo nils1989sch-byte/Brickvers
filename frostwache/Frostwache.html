@@ -1690,7 +1690,8 @@ class DriveAudio {
   // Nobody is home: dark panes with a hint of the curtains, in which only the
   // sky, the street lamps and the torch are mirrored. Street lamps keep litMat.
   const deadMat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,map:litMat.map,color:0x1b222b,roughness:.2,metalness:.1});
-  const snow=0xf5fbff, ice=0xcadbea, trim=0xf6ebd6, iron=0x34404b, wood=0x684338;
+  let trim=0xf6ebd6;
+  const snow=0xf5fbff, ice=0xcadbea, iron=0x34404b, wood=0x684338;
   const glow=0xffc674;
   // A single, mipmapped glass atlas for the whole county. Pixel rows are
   // bottom-up. The last square is white for bare bulbs and porch lights.
@@ -1767,7 +1768,7 @@ class DriveAudio {
   }
   const bucket=()=>({p:[],c:[],i:[],f:[]});
   // Cladding of a face, layers of facades.webp in materials.js (0: plain).
-  const CLAD={plain:0,paint:1,shake:2,brick:3,pale:4,stucco:5,worn:6,stone:7,planks:8};
+  const CLAD={plain:0,paint:1,shake:2,brick:3,pale:4,stucco:5,worn:6,stone:7,planks:8,metal:9,logs:2};
   class Builder{
     constructor(){
       this.base=bucket();this.lit=bucket();this.lit.uv=[];this.group=new T.Group();
@@ -1937,12 +1938,12 @@ class DriveAudio {
   // Snow the wind has piled against a wall: from u0 to u1 along local x, foot
   // of the wall at z. Shared vertices keep it round.
   function drift(b,u0,u1,z,h,k){
-    const n=Math.max(4,Math.ceil((u1-u0)/.45)),m=6,g=b.base,at=g.p.length/3;
+    const n=Math.max(4,Math.ceil((u1-u0)/.45)),m=9,g=b.base,at=g.p.length/3;
     for(let i=0;i<=n;i++){
-      const u=u0+(u1-u0)*i/n,e=Math.min(1,Math.min(i,n-i)/2.4),q=e*e*(3-2*e);
-      const hi=h*1.45*q*(.66+.42*Math.sin(u*1.13+k*2.1)+.16*Math.sin(u*2.9+k)),w=.5+(1.15+.4*Math.sin(u*.9+k*3.3))*q;
+      const u=u0+(u1-u0)*i/n,e=Math.min(1,Math.min(i,n-i)/4.2),q=e*e*(3-2*e);
+      const hi=h*1.2*q*(.76+.24*Math.sin(u*.93+k*2.1)+.08*Math.sin(u*2.3+k)),w=.9+(1.5+.45*Math.sin(u*.8+k*3.3))*q;
       for(let j=0;j<=m;j++){
-        const t=j/m,y=j===m?-.12:Math.max(0,hi)*Math.pow(1-t,1.9)*(1+.12*Math.sin(u*3.7+t*5+k))+.03;
+        const t=j/m,y=j===m?-.12:Math.max(0,hi)*Math.pow(1-t,2.3)*(1+.09*Math.sin(u*2.7+t*4+k))+.05*(1-t);
         const x=u,zz=z-.02+w*t;
         g.p.push(b.x+b.cs*x+b.sn*zz,y,b.z+b.cs*zz-b.sn*x);
         C.setHex(snow).multiplyScalar(.93+.05*Math.sin(u*2.3+t*4));g.c.push(C.r,C.g,C.b);g.f.push(0);
@@ -2126,6 +2127,73 @@ class DriveAudio {
       }
     });
   }
+  // Log hut with the floor plan of house 0: round logs crossing at the corners,
+  // a steep roof far over the walls, a stone chimney outside, firewood.
+  function cabin(){
+    return model('cabin',b=>{
+      const white=trim;trim=0x8d765c;
+      const log=0x6e5139,dark=0x54402f,cut=0xb08d62,eave=3.3,rise=3.35,rnd=i=>{const s=Math.sin(i*91.7+3.1)*4375.5;return s-Math.floor(s);};
+      clad(b,'stone',()=>b.box(0,.27,0,10.3,.56,8.3,0xffffff));
+      b.box(0,(eave+.45)/2,0,9.96,eave-.45,7.96,0x3d3027);
+      // A log along local x: ten sides, its cut ends lighter.
+      const trunk=(x0,x1,y,z,r,col,ends=true)=>{
+        const n=10,p=(x,i)=>[x,y+r*Math.cos(i/n*2*PI),z+r*Math.sin(i/n*2*PI)],L=[],R=[];
+        for(let i=0;i<n;i++){b.face(col,[p(x0,i+1),p(x1,i+1),p(x1,i),p(x0,i)]);L.push(p(x0,i));R.unshift(p(x1,i));}
+        if(ends){b.face(cut,L);b.face(cut,R);}
+      };
+      for(let i=0;i<4;i++){
+        const side=i%2,half=side?4:5,z=side?5:4;
+        b.local(0,0,i*PI/2,()=>{
+          for(let k=0,y=.7+(side?.155:0);y<eave+.05;y+=.31,k++){
+            const col=mixHex(log,k%3?dark:0x8a6a4c,.15+.5*rnd(i*31+k)),r=.172+.014*rnd(k*7+i);
+            const gaps=!side&&i===0||i===2?[[-.72,.72]]:[];
+            let from=-half-.38;for(const [g0,g1] of gaps)if(y<2.75){trunk(from,g0,y,z,r,col);from=g1;}
+            trunk(from,half+.38,y,z,r,col);
+          }
+          if(side)drift(b,-4.3,4.3,z+.12,i===1?.62:1.05,i*2.3);
+          else if(i===2)for(const s of [-1,1])drift(b,s>0?1.3:-5.3,s>0?5.3:-1.3,z+.12,.9,s+4);
+          for(const s of [-1,1]){
+            if(side&&i===3&&s>0)continue; // the chimney stands here
+            const wx=s*(side?2.16:3.06),w=side?1.02:1.3;
+            b.box(wx,1.95,z+.12,w+.34,1.5,.2,dark);
+            glass(b,wx,1.95,z+.16,w,1.18,false,0x4a5a46,!side);
+          }
+          if(i===2){door(b,z+.12,0x5a3a26);b.box(0,.263,z+.45,1.91,.488,.855,ice);}
+        });
+      }
+      // Gable ends of upright boards with a small window; purlins stick out.
+      gable(b,10,8,eave,rise,0xb39b80,.82,'planks');
+      for(const s of [-1,1])b.local(0,0,s*PI/2,()=>{
+        for(let k=-9;k<=9;k++){const x=k*.42,h=rise*(1-Math.abs(x)/4);if(h>.3)b.box(x,eave+h/2-.05,5.02,.055,h,.05,dark);}
+        if(s>0)glass(b,0,eave+1.1,5.02,.8,.8,false,dark);
+        for(const [x,y] of [[-3.7,eave+.12],[-1.9,eave+1.6],[1.9,eave+1.6],[3.7,eave+.12],[0,eave+rise-.2]])b.local(x,5.35,PI/2,()=>trunk(-.45,.45,y,0,.12,log));
+      });
+      // Chimney of field stones against the west gable.
+      clad(b,'stone',()=>{b.box(-5.5,1.6,-.6,1.05,3.2,1.75,0xffffff);b.box(-5.45,3.6,-.6,.95,1,1.3,0xffffff);b.box(-5.45,5.4,-.6,.82,3.6,.92,0xffffff);});
+      b.box(-5.45,7.2,-.6,1,.14,1.1,0x7d766c);b.box(-5.45,7.31,-.6,.98,.1,1.06,snow);b.box(-5.45,7.42,-.6,.4,.2,.45,0x2b2724);
+      door(b,4.12,0x6b2f22);
+      porch(b,3.98,4,2.931,0x5d4633);
+      // Stag's skull over the door, snowshoes and a lantern beside it.
+      b.box(0,2.83,4.25,.16,.26,.12,0xd9d0bc);for(const s of [-1,1]){b.beam(s*.06,2.9,s*.36,3.12,4.27,.035,.035,0xc9bda2);b.beam(s*.36,3.12,s*.44,3.4,4.27,.03,.03,0xc9bda2);b.beam(s*.22,3.02,s*.2,3.3,4.27,.028,.028,0xc9bda2);}
+      for(const s of [0,1])b.local(-1.36+s*.3,4.3,0,()=>{b.beam(-.1,1,-.13,1.9,0,.03,.04,0x9a7446);b.beam(.1,1,.13,1.9,0,.03,.04,0x9a7446);b.beam(-.13,1.9,.13,1.9,0,.04,.04,0x9a7446);b.beam(-.1,1,.1,1,0,.04,.04,0x9a7446);for(let k=0;k<4;k++)b.beam(-.11,1.15+k*.2,.11,1.15+k*.2,0,.02,.02,0xcbb58c);});
+      // Firewood along the east wall under the eaves, in rounds and halves.
+      b.local(5.55,-.4,PI/2,()=>{
+        for(const s of [-1,1])b.box(s*2.08,.78,.45,.09,1.5,.8,dark);
+        b.box(0,.08,.45,4.2,.1,.8,dark);
+        for(let r=0;r<8;r++)for(let k=0;k<22;k++){
+          const q=.082+.02*rnd(r*37+k),x=-1.93+k*.184+(r%2)*.08,y=.21+r*.155,c=mixHex(0x8a6a48,0x5d4633,rnd(k*5+r*11)),n=7;if(x>1.98)continue;
+          const ring=[],z=.8+.1*rnd(k*3+r*17);for(let i=0;i<n;i++)ring.push([x+q*Math.cos(i/n*2*PI),y+q*Math.sin(i/n*2*PI),z]);
+          b.face(mixHex(cut,0x8f6d47,rnd(r*13+k*7)),ring);
+          for(let i=0;i<n;i++){const [ax,ay]=ring[i],[bx,by]=ring[(i+1)%n];b.face(c,[[ax,ay,z],[ax,ay,.1],[bx,by,.1],[bx,by,z]]);}
+        }
+        b.box(0,1.5,.47,4.3,.1,.95,snow,.06);
+      });
+      // Chopping block with the axe's notch, split pieces around it.
+      b.drum(-3.4,0,7.6,.32,.3,.46,0x6b5038,11);b.drum(-3.4,.46,7.6,.29,.27,.03,cut,11);
+      for(let k=0;k<6;k++)b.local(-3.4+Math.cos(k*1.9)*.75,7.6+Math.sin(k*1.9)*.62,k*1.3,()=>b.box(0,.09,0,.42,.14,.15,k%2?cut:0x8a6a48,.3));
+      trim=white;
+    });
+  }
   function barn(){
     return model('barn',b=>{
       const red=0x9c362f,shadow=0x672622;
@@ -2244,6 +2312,12 @@ class DriveAudio {
   }
   function streetLamp(){
     return model('street-lamp',b=>{
+      const iron=0x7d868c;b.clad=CLAD.metal;
+      // Foot plate with bolts, the hatch for the wiring, clamps, the photocell.
+      b.box(0,.03,0,.62,.06,.62,0x5f666b);for(const s of [-1,1])for(const t of [-1,1])b.drum(s*.24,.05,t*.24,.035,.035,.09,0x4c5358,6);
+      b.box(0,1.12,.125,.13,.34,.03,0x6d767c);b.box(0,1.12,.142,.02,.05,.02,0x33383c);
+      for(const y of [2.6,5.62])b.drum(0,y,0,y<3?.112:.088,y<3?.112:.088,.07,0x596066,10);
+      b.drum(0,6.86,1.45,.06,.05,.11,0x3c4247,8);b.box(0,6.6,1.2,.16,.12,.12,0x596066);
       b.drum(0,0,0,.254,.198,.727,iron,10);
       b.drum(0,.71,0,.128,.071,5.395,iron,10);
       b.drum(0,.733,0,.226,.221,.095,0x6a6860,10);
@@ -2266,7 +2340,7 @@ class DriveAudio {
       b.local(0,0,0,()=>{for(const s of [-1,1])b.local(0,0,s*PI/2,()=>drift(b,-d/2-.2,d/2+.2,w/2,.9,s+w));b.local(0,0,PI,()=>drift(b,-w/2-.2,w/2+.2,d/2,.8,h));});
     });
   }
-  window.Buildings={litMat,deadMat,block,house,barn,silo,mailbox,fence,streetLamp,chimneyTop,palettes:palettes.length};
+  window.Buildings={solidMat,litMat,deadMat,cabin,block,house,barn,silo,mailbox,fence,streetLamp,chimneyTop,palettes:palettes.length};
 })();
 
 </script>
@@ -2489,7 +2563,7 @@ var Autos=(()=>{
  function stuff(name,outside=false){
   if(!solos.has(name)){
    const m=new T.MeshStandardMaterial({map:texture(name),roughness:.75,metalness:.1,side:T.DoubleSide});m.color.setScalar(LIFT[name]||1);if(typeof Skin!=='undefined')Skin.on(m,name);if(typeof Glow!=='undefined')Glow.lit(m);solos.set(name,m);
-   if(outside&&typeof Materials!=='undefined')Materials.snowify(m,{amount:'.55+.45*fwSnowCover',modelled:false});
+   if(outside&&typeof Materials!=='undefined')Materials.snowify(m,{amount:'(.55+.45*fwSnowCover)*smoothstep(.15,.45,fwBody)',modelled:false,body:true});
   }
   return solos.get(name);
  }
@@ -2546,7 +2620,7 @@ var Autos=(()=>{
    if(vast)mat.shadowSide=T.BackSide; // no shadow stripes on the wings
    mat.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',REPAINT('vColor',d.lum.toFixed(3))).replace('#include <color_fragment>','');};
    mat.customProgramCacheKey=()=>'auto-'+d.lum;
-   if(typeof Materials!=='undefined')Materials.snowify(mat,{amount:'.55+.45*fwSnowCover',modelled:false});
+   if(typeof Materials!=='undefined')Materials.snowify(mat,{amount:'(.55+.45*fwSnowCover)*smoothstep(.15,.45,fwBody)',modelled:false,body:true});
    t.body=new T.InstancedMesh(whole(name),mat,n);t.body.instanceColor=new T.InstancedBufferAttribute(new Float32Array(n*3),3);
    // The airliner is too large for the height grid: it throws its own shadow
    // and carries only the snow of the shader.
@@ -4055,7 +4129,7 @@ var Zombie=(()=>{
     pickup:{name:'Pickup',lamp:[.757,.99,2.677],hl:2.62,hw:1.02,h:1.28},
     sedan:{name:'Limousine',lamp:[.62,.68,2.405],hl:2.44,hw:.98,h:1.38,ride:.34,dent:.9},
     wagon:{name:'Kombi',lamp:[.62,.68,2.405],hl:2.44,hw:.98,h:1.42,ride:.34,dent:.9},
-    suv:{name:'Geländewagen',lamp:[.68,.95,2.37],hl:2.5,hw:1.08,h:1.9,ride:.42,dent:1},
+    suv:{name:'Jeep',lamp:[.68,.95,2.37],hl:2.5,hw:1.08,h:1.9,ride:.42,dent:1},
     police:{name:'Streifenwagen',lamp:[.62,.68,2.405],hl:2.5,hw:.98,h:1.48,ride:.34,dent:.9,flash:2.4},
     plow:{name:'Schneepflug',lamp:[.8,1.55,2.985],hl:3.4,hw:1.52,h:2.75,ride:.52,dent:1.25,flash:1.3},
     tractor:{name:'Traktor',lamp:[.36,1.22,2.28],hl:2.25,hw:1.22,h:2.85,ride:.62,dent:.85,flash:1.1},
@@ -4598,7 +4672,7 @@ var Materials=(()=>{
  const WORLD_N=`vec3 fwN=normalize((vec4(normal,0.)*viewMatrix).xyz);float fwFrost=0.;\n`;
  // The snow of the ground, for everything above it: same colour noise, wind
  // ripples, blue scattering and crystal glints as in terrain.js (keep in step).
- const SNOW_PARS=`uniform sampler2D fwRand,fwLattice;float fwSnow=0.,fwGlint=0.;vec3 fwGlintN=vec3(0.,1.,0.);
+ const SNOW_PARS=`precision highp sampler2DArray;uniform sampler2DArray gnTex;uniform float gnReady;uniform sampler2D fwRand,fwLattice;float fwSnow=0.,fwGlint=0.;vec3 fwGlintN=vec3(0.,1.,0.);
   vec4 fwLat(vec2 q){vec2 i=floor(q),f=q-i;f=f*f*(3.-2.*f);return texture2D(fwLattice,(i+f+.5)/256.);}
  `;
  const LIT={lambert:['lights_lambert_pars_fragment','Lambert','LambertMaterial'],phong:['lights_phong_pars_fragment','BlinnPhong','BlinnPhongMaterial'],standard:['lights_physical_pars_fragment','Physical','PhysicalMaterial']};
@@ -4650,6 +4724,12 @@ var Materials=(()=>{
      vec3 c0=vec3(fwLat(sp*2.3+5.).r,fwLat(sp*2.3+vec2(5.05,5.)).r,fwLat(sp*2.3+vec2(5.,5.05)).r);
      vec2 rg=(r0.yz-r0.x)*.22,sg=(s0.yz-s0.x)*.7;
      vec2 slope=wa*(rg.x*2.2+sg.x*.42)+wc*(rg.y*.45+sg.y*1.9)+(c0.yz-c0.x)*20.*.045;
+     // The photographed crust of the ground lies on everything else as well.
+     if(gnReady>.5){
+      vec3 n1=texture(gnTex,vec3(mat2(.36,.12,-.12,.36)*sp,9.)).rgb,n2=texture(gnTex,vec3(mat2(.07,-.12,.12,.07)*sp,9.)).rgb;
+      vec2 a=(n1.rg-.5)*mix(.5,1.15,smoothstep(.3,.7,ice.g*.5+texture2D(fwRand,sp*.54/256.).r*.5))+(n2.rg-.5)*.55;slope-=vec2(a.x,-a.y);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.9,.94,1.)+vec3(.18,.13,.07)*(n1.b*.6+n2.b*.4),fwSnow);
+     }
      // The rim of a patch is rounded: it bends down where the layer ends.
      vec3 sN=normalize(fwN-vec3(slope.x,0.,slope.y)*fwSnow+vec3(0.,.25*fwSnow*(1.-made),0.));
      normal=normalize(mat3(viewMatrix)*sN);
@@ -4673,7 +4753,20 @@ var Materials=(()=>{
    float snowy=smoothstep(.40,.58,min(b.r,min(b.g,b.b)))*step(b.r,b.b+.03);
    vec3 d=vec3(.5);float k=0.;vec3 pert=vec3(0.);
    int skin=int(fwSkin+.5)-1;
-   if(skin>=0&&vert>.5&&fwFaceReady>.5){
+   if(skin==8&&gnReady>.5){
+    // Galvanised lamp posts: dull zinc, streaks of water, rust at the foot and the joints.
+    vec2 q=vert>.5?vec2(atan(fwLocal.x,fwLocal.z)*.16,fwLocal.y):fwWorld.xz;
+    vec4 c=texture(gnTex,vec3(q*vec2(1.6,.55),22.)),r=texture(gnTex,vec3(q*vec2(1.3,.6),12.));vec3 m=texture(gnTex,vec3(q*vec2(1.6,.55),23.)).rgb,rl=r.rgb*r.rgb;
+    float zinc=fwNoise(q*vec2(26.,19.))*.5+fwNoise(q*vec2(9.,5.))*.5,run=fwNoise(vec2(q.x*30.,q.y*.5));
+    vec3 want=b*(.72+.75*zinc)*(.7+1.2*dot(c.rgb,vec3(.33)))*(1.-.4*smoothstep(.5,.9,run));
+    float bad=smoothstep(.62,.8,fwNoise(q*vec2(12.,2.6))*.5+run*.22+(1.-smoothstep(.1,1.7,fwLocal.y))*.42+smoothstep(.16,.0,abs(fwLocal.y-6.05))*.22+(r.r-r.b)*.5);
+    if(snowy<.5){diffuseColor.rgb=mix(want,rl*1.7,bad);roughnessFactor=mix(.42+.3*zinc,.95,bad);metalnessFactor=.45*(1.-bad);pert=(Tn*(m.r-.5)+vec3(0.,m.g-.5,0.))*2.;k=1.;d.r=.5;}
+   }else if(skin<0&&vert>.5&&gnReady>.5&&snowy<2.){
+    // Painted boards, posts and rails: grain below the paint, worn off in places.
+    vec4 c=texture(gnTex,vec3(uvV.yx*vec2(.5,.95),16.));vec3 m=texture(gnTex,vec3(uvV.yx*vec2(.5,.95),17.)).rgb,lin=c.rgb*c.rgb;
+    float worn=smoothstep(.64,.74,fwNoise(uvV*2.7+4.)*.5+fwNoise(uvV*vec2(17.,3.))*.32+fwNoise(uvV*.6)*.3);
+    diffuseColor.rgb=mix(b*(.72+1.1*dot(lin,vec3(.33))),lin*1.05,worn*.6);pert=(Tn*(m.g-.5)+vec3(0.,m.r-.5,0.))*1.3;k=1.;d.r=.5;
+   }else if(skin>=0&&skin<8&&vert>.5&&fwFaceReady>.5){
     // Real cladding: the layer's own colour, or its grain under the paint of the house.
     vec3 F=fwFace[skin];vec2 q=uvV*F.x;vec4 c=texture(fwFaces,vec3(q,float(skin)*2.));
     vec3 m=texture(fwFaces,vec3(q,float(skin)*2.+1.)).rgb,lin=c.rgb*c.rgb;
@@ -4727,6 +4820,7 @@ var Materials=(()=>{
     float run=fwNoise(vec2(q.x*2.6,q.y*.16))*.65+fwNoise(q*vec2(7.,.5))*.35;
     tone*=1.-.34*smoothstep(.45,.85,run)*(1.-aN.y);tone*=.86+.3*broad;
    }else tone*=.84+.34*broad;
+   if(L==8)tone=pow(tone,vec3(1.45))*(1.-.5*smoothstep(.66,.8,fwNoise(vec2(q.x*34.,q.y*1.3))*.75+broad*.25));
    diffuseColor.rgb=b*tone;
    if(L==9){ // painted steel: rust eats in from below, along the ribs and in patches
     vec4 r=texture(gnTex,vec3(q*.5,12.));vec3 rl=r.rgb*r.rgb;
@@ -4773,10 +4867,14 @@ var Materials=(()=>{
   const kind=kindOf(mat),amount=opts.amount||'fwSnowCover',modelled=opts.modelled??true,detail=opts.detail||'',wind=!!opts.wind;
   patch(mat,'snow'+(detail?'-'+detail:'')+(wind?'-wind':'')+'-'+modelled+amount+(opts.layer??''),function(shader){
    common(shader,wind);snowLight(shader,kind);
+   if(opts.body){ // a car on its side or roof does not turn white where it now points up
+    shader.vertexShader='varying float fwBody;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n fwBody=normal.y;');
+    shader.fragmentShader='varying float fwBody;\n'+shader.fragmentShader;
+   }
    const extra=detail==='house'?HOUSE_DETAIL:detail==='props'?EARTH_GLSL+PROPS_DETAIL:detail==='stone'?EARTH_GLSL+'{}':'';
    if(detail==='props'||detail==='stone'){
     shader.vertexShader=(detail==='props'?'attribute vec4 earth;':'')+'varying vec3 fwEarthA;flat varying float fwEarthK;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n '+(detail==='props'?'fwEarthK=earth.x;fwEarthA=earth.yzw/127.;':'fwEarthK='+(opts.layer??2).toFixed(1)+';fwEarthA=vec3(0.,1.,0.);'));
-    shader.fragmentShader='precision highp sampler2DArray;uniform sampler2DArray gnTex;uniform float gnReady;varying vec3 fwEarthA;flat varying float fwEarthK;\n'+shader.fragmentShader;
+    shader.fragmentShader='varying vec3 fwEarthA;flat varying float fwEarthK;\n'+shader.fragmentShader;
    }
    if(detail==='house'){
     shader.vertexShader='attribute float face;flat varying float fwSkin;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n fwSkin=face;');
@@ -5572,8 +5670,14 @@ var Props=(() => {
   y.dome(0,1.41,.05,.17,.1,.29,snow);
  }
  function pole(y,h=8.6){
-  y.cyl(0,0,0,.17,.12,h,0x4e3d30,7);
-  y.box(0,h-.6,0,2.3,.13,.15,0x4a3a2e);
+  // Weathered pine: dark and damp at the foot, two iron bands, pegs to climb,
+  // struts under the cross-arm, the number plate and the earth wire.
+  y.cyl(0,0,0,.18,.17,.9,0x574536,11);y.cyl(0,.9,0,.17,.12,h-.9,0x7c6650,11);
+  y.box(0,h-.6,.02,2.3,.13,.15,0x7a644e);
+  for(const s of [-1,1])y.tube([s*.72,h-.63,.1],[s*.09,h-1.2,.12],.022,.022,0x5a6066,5);
+  for(const e of [h-1.25,h-2.45])y.cyl(0,e,0,.147,.147,.055,0x4d5358,11);
+  for(let i=0;i<7;i++){const s=i%2?1:-1,e=2.6+i*.42;y.tube([s*.1,e,0],[s*.29,e+.02,0],.014,.014,0x4d5358,5);}
+  y.box(0,1.75,.165,.13,.2,.012,0xb9bdb4);y.box(.075,2.2,.14,.02,4.4,.02,0x3a3d3f);
   for(const x of [-1,0,1])y.cyl(x,h-.53,0,.05,.04,.18,0x6d8291,6);
   y.box(0,h-.47,0,2.3,.06,.18,snow);
   y.cyl(.3,h-2.1,-.02,.24,.24,.6,0x65707a,8);
@@ -7960,18 +8064,18 @@ const Interiors=(()=>{
   const oak=0xa77853,walnut=0x694736, snow=0xeff6ff;
   const collection=()=>({xyz:[],rgb:[],normal:[],indices:[],surf:[]});
 
-  function build(style,reversed){
+  function build(style,reversed,log=false){
     const group=new T.Group(),blocks=[],loot=[],lamps=[],seats=[];
     const put=(...a)=>seats.push(a); // [slot,x,y,z,yaw,scale]
     let fin=0,grain=-1;const use=(name='plain',axis=-1)=>{fin=R?R.KIND[name]:0;grain=axis;};
     const flip=style&1?-1:1,swap=style>1?-1:1;
     const eyeZ=reversed?-1:1,eyeX=eyeZ*flip;
     group.scale.x=flip;
-    const wall=[0xc9c5aa,0xe3ceaf,0xb7c7bd,0xccc0ae][style];
-    const trim=[0xefe9d2,0xf4e8d2,0xdfdcca,0xc8ae8a][style];
-    const cloth=[0x577d81,0xa05d44,0x7d865d,0x425f7c][style];
+    const wall=log?0x9a7552:[0xc9c5aa,0xe3ceaf,0xb7c7bd,0xccc0ae][style];
+    const trim=log?0x6d5038:[0xefe9d2,0xf4e8d2,0xdfdcca,0xc8ae8a][style];
+    const cloth=log?0x8c3b2e:[0x577d81,0xa05d44,0x7d865d,0x425f7c][style];
     const rug=[0x803635,0x395b6f,0x994a38,0x803f36][style];
-    const cabinets=[0xb7bfad,0xdedacc,0x779080,0xb08359][style];
+    const cabinets=log?0x8a6646:[0xb7bfad,0xdedacc,0x779080,0xb08359][style];
     const solid=collection(),glow=collection(),walls=collection();
     const matrix=new T.Matrix4(),normalMatrix=new T.Matrix3(),q=new T.Quaternion(),rot=new T.Euler();
     const p=new T.Vector3(),scale=new T.Vector3(),color=new T.Color();
@@ -8078,12 +8182,16 @@ const Interiors=(()=>{
       }
       for(const [a,b] of front?[[-half,-.91],[.91,half]]:[[-half,half]]){
         const x=(a+b)*.5,l=b-a;
-        use(high&&style%2===0?'paper':'plaster');panel(x,height*.5,0,l,height,.16,wall);use('plaster');
+        if(log){ // stacked logs, seen from inside
+          use('wood',side?2:0);panel(x,height*.5,0,l,height,.12,0x5f4630);
+          for(let y=.15,i=0;y<height;y+=.3,i++)if(side)shape(round,sign*(end-.05),y,x,.3,l,.27,wall,0,false,PI/2,0,.84+.24*Math.abs(Math.sin(i*2.7+sign)));
+          else shape(round,x,y,sign*(end-.05),.3,l,.27,wall,0,false,0,PI/2,.84+.24*Math.abs(Math.sin(i*2.7+sign)));
+        }else{use(high&&style%2===0?'paper':'plaster');panel(x,height*.5,0,l,height,.16,wall);}use(log?'wood':'plaster');
         panel(x,.081,.093,l,.15,.046,trim);
         panel(x,height+.024,0,l,.06,.215,high?trim:walnut);
         const barrier=high?block:wallBlock;
         if(side)barrier(sign*end,x,.16,l);else barrier(x,sign*end,l,.16);
-        if(high){
+        if(high&&!log){
           panel(x,.44,.085,l,.54,.026,style===3?0x926649:0xa69b85);
           panel(x,.744,.105,l,.07,.07,trim);
           for(let u=a+.22;u<b;u+=.34)panel(u,.444,.12,.038,.54,.052,trim);
@@ -8148,7 +8256,7 @@ const Interiors=(()=>{
     for(const [a,b] of [[-3.85,-1.69],[-.17,1.08],[2.62,3.85]]){
       const z=swap*(a+b)/2,d=b-a;
       wallBlock(-1.16,z,.152,d);
-      use('plaster');box(-1.16,.393,z,.147,.786,d,wall);
+      use(log?'wood':'plaster');box(-1.16,.393,z,.147,.786,d,wall);
       use('wood');box(-1.16,.819,z,.184,.073,d+.015,walnut);use();
       box(-1.16,.079,z,.177,.14,d,trim);
       for(const end of [a,b]){
@@ -8159,7 +8267,7 @@ const Interiors=(()=>{
     }
     for(const [x,z,width] of [[-3.04,.245*swap,3.73],[3.47,.007,2.77]]){
       wallBlock(x,z,width,.145);
-      use('plaster');box(x,.365,z,width,.73,.147,wall);
+      use(log?'wood':'plaster');box(x,.365,z,width,.73,.147,wall);
       use('wood');box(x,.764,z,width+.02,.07,.174,walnut);use();
       box(x,.072,z,width,.138,.18,trim);
     }
@@ -8385,9 +8493,9 @@ const Interiors=(()=>{
     packed:[[['suitcase',.62,.1]],[['carton',1,.3],['carton',.8,.8,0,'top',0]],[['trashbag',.85,1]],[['toolbox',1,.2]],[['carton',1,-.2],['boombox',.6,.3,0,'top',0]],[['side',.85],['ukulele',1,.4,0,'top',0,-PI/2]]],
     byDoor:[[['boots',.8]],[['boots',.8],['trashbag',.6,1,.5,0,-.1]],[['suitcase',.5,.2]]]
   };
-  function make(style=0,reversed=false,seed=0){
-    const type=(style|0)&3,key=type+(reversed?4:0);
-    if(!catalog.has(key))catalog.set(key,build(type,reversed));
+  function make(style=0,reversed=false,seed=0,log=false){
+    const type=(style|0)&3,key=type+(reversed?4:0)+(log?8:0);
+    if(!catalog.has(key))catalog.set(key,build(type,reversed,log));
     const {mesh:base,blocks,loot,lamps,seats,things,swap}=catalog.get(key),mesh=base.clone();
     let h=Math.imul(seed+17,0x9e3779b1);const dice=n=>{h=Math.imul(h^h>>>15,0x2c1b3c6d);h=Math.imul(h^h>>>12,0x297a2d39)+0x6d2b79f5|0;return ((h^h>>>15)>>>0)%n;};
     const upset=seed%3===1; // one chair in three homes went over
@@ -8938,6 +9046,7 @@ const LOOSE={cone:{tier:0,m:.004},can:{tier:0,m:.03},sawhorse:{tier:0,m:.02},mai
 const SLIM=.4;
 const _box=new T.Box3();
 const _postAxis=new T.Vector3(),_postUp=new T.Vector3(0,1,0),_postYaw=new T.Quaternion(),_postDark=new T.MeshBasicMaterial({color:0x2a2722});
+const HUT={x:-98,z:29}; // the first shelter, see County.cabin
 class County{
  constructor(scene,low){
   this.scene=scene;this.low=low;this.blocks=new Map();this.meshes=[];this.items=[];this.homes=[];this.finds=[];this.lamps=[];this.posts=[];this.batch=[];
@@ -9032,11 +9141,25 @@ class County{
   this.jam();
   this.outposts();
   this.mallPiers?.();
+  this.cabin();
   this.crated=this.crates(this.boxed||[]);this.boxed=null;
   // From here on vehicles also stop at porches: with the yard fences
   // knockable a nose could otherwise wedge into the gap between the steps.
   // (Not during dress(), so every placement stays where it was.)
   this.porches=true;
+ }
+ // Where a new game begins: one log hut in a clearing west of Pinebrook, its
+ // drive leading down to the road. Built last, so no older ID or place moves.
+ cabin(){
+  const x=HUT.x,z=HUT.z;
+  this.home(x,z,0,0,0,true);
+  const h=this.houses[this.houses.length-1];
+  for(const [i,[u,v]] of h.loot.entries()){this.item(x+u,z+v,(i*3+1)%4);const d=this.items[this.items.length-1];d.home=h;d.y=h.floor;}
+  this.hut={x,z,jeep:[x+9.6,z+6.2,TAU*.25-.12],home:h};
+  // Firewood under the eaves, the chopping block, a bin.
+  this.solid(x+6.05,z-.4,.5,2.1).low=1.3;this.solid(x-3.4,z+7.6,.32,.32).low=.5;
+  for(const [k,a,b,s] of [[0,-9,-3,1.25],[7,-7.5,-7.5,1.1],[0,1,-8.5,1.32],[7,8.5,-6.5,1.18],[1,-9.5,5.5,1.05],[7,-7,10.5,.8],[1,7.4,-9.6,.95],[5,5.9,5.2,.7],[4,-5.8,6.4,.8],[4,4.6,8.4,.7],[8,-6.6,3.2,.8]])
+   if(roadDist(x+a,z+b)>7)this.plant(k,x+a,z+b,s,(a*7+b*3)%TAU);
  }
  // Siding palette and holiday decoration for a home, hashed from its lot.
  // The first house keeps its original colours and red door.
@@ -9125,6 +9248,7 @@ class County{
 
   // Yards: driveways with snowed-in cars, bins, backyard clutter, shrubs.
   const smoke=this.wreckSmoke?[this.wreckSmoke]:[];
+  smoke.push([HUT.x-5.45,ground(HUT.x,HUT.z)+7.5,HUT.z-.6,.35,.55]);
   smoke.push([-1326,ground(-1326,-52)+1.2,-52,.6,2.4],[-1323,ground(-1323,-47)+1.6,-47,.1,2.4]); // burning tank car (outposts)
   for(const [index,h] of this.houses.entries()){
    const {x,z,sign}=h,W=(u,v)=>[x+sign*u,z+sign*v],face=sign>0?0:Math.PI;
@@ -9404,12 +9528,12 @@ class County{
    for(const b of o.blocks)Object.assign(b,b.orig);
   }
  }
- home(x,z,yaw,style,look=0){
-  const outside=this.put(Buildings.house(style,look),x,z,yaw);
-  const sign=cos(yaw),interior=Interiors.make(style,sign<0,this.houses.length);
+ home(x,z,yaw,style,look=0,log=false){
+  const outside=this.put(log?Buildings.cabin():Buildings.house(style,look),x,z,yaw);
+  const sign=cos(yaw),interior=Interiors.make(style,sign<0,this.houses.length,log);
   const inside=interior.mesh;
   inside.position.copy(outside.position);inside.rotation.y=yaw;inside.visible=false;this.scene.add(inside);
-  const h={x,z,sign,style,look,outside,inside,loot:interior.loot,floor:ground(x,z)+.55,
+  const h={x,z,sign,style,look,log,outside,inside,loot:interior.loot,floor:ground(x,z)+.55,
    lamps:interior.lamps.map(([u,y,v])=>new T.Vector3(x+sign*u,ground(x,z)+y,z+sign*v))};
   // The town is abandoned: no home has power, only sky light and the torch.
   h.power='dark';h.glow=[];
@@ -9477,18 +9601,39 @@ class County{
    const p=this.porchAt(x,z);
    if(p&&abs(p.x-x)<1.95&&abs(p.z-z)<(old===p?5.83:5.35))next=p;
   }
+  next||=null;
   if(old&&old!==next){old.inside.visible=false;old.outside.visible=true;}
+  // In the running game the front dissolves instead (ease).
+  if(next!==old&&this.smooth){
+   const h=next||old,f=this.fade;if(f&&f.h!==h)this.settled(f);
+   this.fade={h,k:f?.h===h?f.k:next?0:1,to:next?1:0};this.glide=1;
+   h.outside.traverse(m=>{if(m.isMesh){m.userData.casts??=m.castShadow;m.castShadow=!next&&m.userData.casts;}});
+  }
   this.openHouse=next;
   for(const p of this.perches)if(p===this.perch)p.top.visible=false;
   if(next){if(next!==old&&typeof Room!=='undefined')Room.furnish(next.inside);next.inside.visible=true;next.outside.visible=false;}
+  if(this.fade)this.fade.h.inside.visible=this.fade.h.outside.visible=true;
   if(next!==old){
    // Street lamps that would hang in the picture of the open room: a lamp at
    // height h covers the ground h metres behind it.
    for(const p of this.posts){const a=p.lamp.x-6.4,b=p.lamp.z-6.4;p.lamp.veiled=!!next&&abs(a-next.x)<(next.hw||5)+2.6&&abs(b-next.z)<(next.hd||4)+2.6;if(p.lamp.veiled)p.mesh.traverse(m=>{if(m.isSprite)m.visible=false;});else if(p.t<0)p.dayOn=undefined;}
    next?.raise?.(true);if(typeof Glow!=='undefined')Glow.open(next);}
  }
+ // How far the open room shows, 0..1: the front dissolves from the roof down
+ // while the camera glides in (scene.js), and closes again behind the player.
+ ease(dt,snap){
+  this.glide=snap?0:max(0,(this.glide||0)-dt/1.15);
+  const f=this.fade;if(!f)return this.openHouse?1:0;
+  f.k=snap?f.to:clamp(f.k+(f.to?1:-1)*dt/.7);
+  if(f.k!==f.to)return smooth(0,1,f.k);
+  this.settled(f);this.fade=null;return f.to;
+ }
+ settled(f){const open=f.h===this.openHouse;f.h.inside.visible=open;f.h.outside.visible=!open;}
  // Large halls are furnished shop by shop while the player is still on the way.
  approach(x,z){
+  // A home is furnished, and drawn once behind its walls, before its door opens.
+  if(this.warm){if(this.warm!==this.openHouse&&this.warm!==this.fade?.h)this.warm.inside.visible=false;this.warm=null;}
+  else if(!this.openHouse){const h=this.houses.find(h=>abs(h.x-x)<8&&abs(h.z+h.sign*5-z)<9);if(h&&h!==this.warmed&&typeof Room!=='undefined'){this.warmed=h;Room.furnish(h.inside);h.inside.visible=true;this.warm=h;}}
   for(const h of this.halls)if(h.raise&&!h.done&&hypot(h.x-x,h.z-z)<150){h.done=h.raise();if(h.done&&typeof Glow!=='undefined')Glow.prepare(h);return;}
  }
  // Is a bullet at height y stopped at (x,z)? Rails are open; from a gallery
@@ -13163,7 +13308,8 @@ class NightLights {
   hand.target.position.copy(hand.position).add(new T.Vector3(u*10,-1.85,v*10));
   const D=window.Daycycle,adapt=D?D.exposure:1;
   // Artificial light is authored for night eyes; by day the same lamps read weaker.
-  hand.intensity=on?(shade?shade.hall?26:14:43)*Math.max(adapt,shade?.6:.3):0;
+  const gone=this.county.fade?this.county.fade.k:shade?1:0,home=shade||this.county.fade?.h;
+  hand.intensity=on?mix(43*Math.max(adapt,.3),(home?.hall?26:14)*Math.max(adapt,.6),gone):0;
   hand.shadow.autoUpdate=on||!hand.shadow.map;
   const all=this.county.lamps,truck=this.truck;
   let pole=0,porch=0;
@@ -13195,7 +13341,7 @@ class NightLights {
     l.position.copy(near[i]);
     l.color.setHex(room.hall?near[i].tint||0xffc07a:[0xffae5f,0xffcf96,0xb6cfff][i]);
     l.distance=room.hall?[15,14,13][i]:[5.7,4.7,4.2][i];
-    l.intensity=(room.hall?room.glow?[11,8,6]:[26,20,15]:[2.8,2.5,1.9])[i]*Math.max(adapt,.6)*mains;
+    l.intensity=(room.hall?room.glow?[11,8,6]:[26,20,15]:[2.8,2.5,1.9])[i]*Math.max(adapt,.6)*mains*(this.county.fade?this.county.fade.k:1);
     if(room.power==='red'){l.intensity=i?0:2.2*Glow.U.mlOn.value.z;l.color.setHex(0xff2a14);l.position.set(room.x+.1,room.floor+2.1,room.z-.6);}
    }
   }
@@ -13241,7 +13387,7 @@ class Atmosphere {
    colorBuffer:{value:frame.texture},depthBuffer:{value:frame.depthTexture},
    weatherNoise:{value:null},clock:{value:0},waterline:{value:0},
    extent:{value:new T.Vector4()},toWorld:{value:new T.Matrix4()},
-   shelter:{value:new T.Vector4()},lampA:{value:new T.Vector3()},lampB:{value:new T.Vector3()},
+   shelter:{value:new T.Vector4()},open:{value:0},lampA:{value:new T.Vector3()},lampB:{value:new T.Vector3()},
    // Daycycle: haze colour (linear), haze density scale, lamp glow per pole,
    // AO lift threshold scale, and the camera-pan blur vector (uv) with the
    // world position of the followed subject (kept sharp).
@@ -13321,7 +13467,7 @@ class Atmosphere {
    fragmentShader:`
     varying vec2 coord;
     uniform sampler2D colorBuffer,depthBuffer,weatherNoise,fogBuffer;
-    uniform vec4 extent,shelter;
+    uniform vec4 extent,shelter;uniform float open;
     uniform mat4 toWorld;
     uniform float clock,waterline;
     uniform vec3 lampA,lampB,hazeColor,smear,mist;
@@ -13465,7 +13611,7 @@ class Atmosphere {
      }
      float warm=amber(w,lampA)*lampGlow.x+amber(w,lampB)*lampGlow.y;
      vec3 haze=hazeColor+warm*vec3(.42,.211,.093);
-     vec2 wall=abs(w.xz-shelter.xz)-vec2(floor(shelter.w)*.1+.05,fract(shelter.w)*100.+.09);float indoors=step(.5,shelter.w);
+     vec2 wall=abs(w.xz-shelter.xz)-vec2(floor(shelter.w)*.1+.05,fract(shelter.w)*100.+.09);float indoors=step(.5,shelter.w)*open;
      float outside=smoothstep(.04,1.22,max(wall.x,wall.y));
      float inside=indoors*(1.-outside);
      c=mix(c,haze,density*(1.-inside))+texture2D(fogBuffer,coord).rgb;
@@ -13491,7 +13637,7 @@ class Atmosphere {
   if(this.frame.samples!==samples){this.frame.samples=samples;this.frame.dispose();}
   this.frame.setSize(width,height);
   const u=this.uniforms;
-  const room=world.county.openHouse;
+  const room=world.county.openHouse||world.county.fade?.h,open=world.county.fade?world.openK.value:room?1:0;u.open.value=open;
   if(room)u.shelter.value.set(room.x,room.floor,room.z,roomCode(room));
   else u.shelter.value.w=0;
   u.clock.value=time;u.waterline.value=world.fogLevel??world.target.y-.83;
@@ -13505,7 +13651,7 @@ class Atmosphere {
   if(D){
    u.hazeColor.value.set(...D.haze);
    u.hazeScale.value=(1-.62*D.daylight*(1-Math.min(1,D.snowfall)))*(1+.6*(D.snowfall-.67));
-   u.liftScale.value=1+1.6*D.daylight;if(u.pocket)u.pocket.value=world.county?.openHouse?1:1.15+.95*D.daylight;
+   u.liftScale.value=1+1.6*D.daylight;if(u.pocket)u.pocket.value=mix(1.15+.95*D.daylight,1,open);
    const p=localLights.poles;
    u.lampGlow.value.set(D.lampOn(p[0].position.x,p[0].position.z)*D.exposure,D.lampOn(p[1].position.x,p[1].position.z)*D.exposure);
   }
@@ -13846,7 +13992,7 @@ class Vista{
  // Fade a soft aperture in view space, following the actor even during camera lag.
  revealActor(){
   const center=this.focusInView=new T.Vector4();
-  const cut=this.cutaway=new T.Vector4();
+  const cut=this.cutaway=new T.Vector4(),openK=this.openK={value:1},own=new Set([Buildings.solidMat,Buildings.litMat,Buildings.deadMat]);this.county.smooth=true;
   const materials=new Set();
   for(const root of [...this.county.meshes,...this.county.batch,...(this.county.lot?this.county.lot.ready().meshes:[])]){
    if(root===this.county.batch[4])continue;
@@ -13859,10 +14005,10 @@ class Vista{
    mat.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     shader.uniforms.avatar={value:center};
-    shader.uniforms.cutaway={value:cut};
+    shader.uniforms.cutaway={value:cut};shader.uniforms.openK=openK;shader.uniforms.fronts={value:own.has(mat)?1:0};
     shader.vertexShader='varying vec3 obstacle;\n'+shader.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\n obstacle=mvPosition.xyz;');
-    shader.fragmentShader='varying vec3 obstacle; uniform vec4 avatar,cutaway;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
+    shader.fragmentShader='varying vec3 obstacle; uniform vec4 avatar,cutaway;uniform float openK,fronts;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
      #include <clipping_planes_fragment>
      if(cutaway.w>.5){
       // Project each exterior fragment onto the open floor along the
@@ -13871,10 +14017,16 @@ class Vista{
       vec2 under=local.xz-local.y;
       vec2 room=vec2(floor(cutaway.w)*.1,fract(cutaway.w)*100.)+.1;
       float t=clamp(min(room.x-under.x,room.y-under.y),0.,2.65);
-      if(local.y>-.08&&all(lessThanEqual(abs(under+t),room+.01)))discard;
+      bool column=local.y>-.08&&all(lessThanEqual(abs(under+t),room+.01));
+      // Opening and closing: the house melts away from the roof downwards.
+      if(openK>.999){if(column)discard;}
+      else if(column||fronts>.5&&local.y>-.9&&all(lessThan(abs(local.xz),room+vec2(3.2,3.4)))){
+       float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+       if(grain*.5+.5*clamp(1.-local.y/8.,0.,1.)<openK*1.01)discard;
+      }
      }
      vec3 ahead=obstacle-avatar.xyz;
-     if(ahead.z>.37){
+     if(ahead.z>.37&&(fronts<.5||openK>.999)){
       float d=length(ahead.xy)/avatar.w;
       float fade=(1.-smoothstep(.65,1.26,d))*smoothstep(.37,1.36,ahead.z);
       float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -13922,6 +14074,7 @@ class Vista{
   const x=p.x,z=p.z,y=this.county.standY(x,z);
   this.land.update(x,z,time);this.frames=(this.frames||0)+1;if(!this.low||this.frames%2)this.snow.flush(this.renderer);this.county.stream(x,z,this.land.uniforms);
   this.county.reveal(x,z,driving);
+  const open=this.county.ease(dt,snap),shown=this.county.openHouse||this.county.fade?.h;this.openK.value=this.county.fade?open:1;
   const room=this.county.openHouse;
   this.land.contacts.update(this.county,x,z);
   this.land.uniforms.autoPos.value.set(car.x,car.z,sin(car.yaw),cos(car.yaw));
@@ -13958,7 +14111,7 @@ class Vista{
   // Phones take turns: the shadow map of the sky in one frame, a lamp's in the next.
   if(this.low&&!snap)this.sun.shadow.autoUpdate=!this.sun.shadow.map||this.frames%2===0;else this.sun.shadow.autoUpdate=true;
   // Orthographic ISO: equal foreshortening on X, Y, Z. Only the scale can change.
-  const c=this.camera,k=snap?1:1-Math.exp(-dt*11);
+  const c=this.camera,k=snap?1:1-Math.exp(-dt*mix(11,3.1,smooth(0,.7,this.county.glide||0)));
   const desired=(innerWidth<innerHeight?25.5:19.5)*this.zoom*(driving?1.19:room&&!room.hall?.69:room?.86:1)*(this.county.perch?1.75:this.county.up!=null&&!this.county.upRoom&&y-ground(x,z)>3?1.18:1);
   this.frameHeight=mix(this.frameHeight,desired,k);this.frameCamera();
   const focus=this.focusPoint.set(x,y+.83,z);
@@ -13989,9 +14142,9 @@ class Vista{
   c.updateMatrixWorld();
   this.focusInView.set(x,y+.9,z,1).applyMatrix4(c.matrixWorldInverse);
   this.focusInView.w=driving?3.7:this.county.up!=null?.8:1.75; // up on a roof: do not cut a hole into it
-  if(room){this.cutaway.set(room.x,room.floor,room.z,1).applyMatrix4(c.matrixWorldInverse);this.cutaway.w=roomCode(room);}
+  if(shown){this.cutaway.set(shown.x,shown.floor,shown.z,1).applyMatrix4(c.matrixWorldInverse);this.cutaway.w=roomCode(shown);}
   else this.cutaway.w=0;
-  this.fill.position.set(x,y+2.4,z+.62);this.fill.intensity=(driving?.12:room?.96:.59)*Math.max(Daycycle.exposure,.35);
+  this.fill.position.set(x,y+2.4,z+.62);this.fill.intensity=(driving?.12:mix(.59,.96,open))*Math.max(Daycycle.exposure,.35);
   this.localLights.update(x,z,this.hero,!!this.lampOn,dt,driving,this.frames);
   Materials.frame(dt,time,this,x,z);if(typeof Room!=='undefined')Room.frame(dt,time,this,x,z);
   if(typeof Glow!=='undefined'){this.county.approach(x,z);Glow.frame(dt,time,this);}
@@ -14812,6 +14965,7 @@ function transitionDoor(door){
  for(const d of options)for(const a of [0,.38,-.38]){
   const x=door.x+a,z=door.z+door.sign*d;
   if(!county.valid(x,z,.34)||nearCar(x,z))continue;
+  if(county.smooth)player.through={x:player.x-x,z:player.z-z,t:0};
   Object.assign(player,{x,z,yaw:(leave?door.sign:-door.sign)>0?0:Math.PI,inv:.65,run:0,dash:0,vx:0,vz:0});
   cursor.active=false;clear();
   county.reveal(x,z,false);
@@ -16022,7 +16176,7 @@ const Blaze=(()=>{
    const dx=s.x-x,dz=s.z-z,d=hypot(dx,dz)||1,k=1-max(0,d-1.5)/(6.5*power);if(k<=0||s===car&&driving&&d<.5)continue;
    const j=k*9/handling(s).mass;
    s.vx=(s.vx||0)+dx/d*j;s.vz=(s.vz||0)+dz/d*j;s.spin=(s.spin||0)+R(-1,1)*j*.35;
-   if(typeof Parked!=='undefined'&&s.wreck)Parked.wake(s);else impact(k*9,dx/d,dz/d,0,s);
+   if(typeof Parked!=='undefined'&&s.wreck)Parked.wake(s);else{impact(k*9,dx/d,dz/d,0,s);if(typeof Flip!=='undefined')Flip.struck(s,k*9,dx/d,dz/d,null,true);}
    if(k>.45&&Math.random()<.5&&from===null)for(let n=0;n<3;n++)heat(s,.4);
   }
   // Fences, bins and signs fly; lamp posts snap.
@@ -20545,10 +20699,10 @@ const Lurk=(()=>{
  function plan(){
   sites=[];const R=rnd0(40417),r=(a,b)=>a+(b-a)*R(),pick=a=>a[a.length*R()|0];
   const add=(kind,x,z,yaw,more={})=>{sites.push({kind,x,z,yaw,k:R(),...more});};
-  const start=county.houses[0]||{x:0,z:0},far=(x,z,d)=>hypot(x-start.x,z-start.z)>d;
+  const start=county.houses[0]||{x:0,z:0},hut=county.hut||start,far=(x,z,d)=>hypot(x-start.x,z-start.z)>d&&hypot(x-hut.x,z-hut.z)>d;
   // In the homes: at most one scene each, a good third stays empty.
   county.houses.forEach((h,i)=>{
-   if(!i)return;
+   if(!i||h.log)return;
    const home=h,roll=R(),side=R();
    const list=[];for(let a=-4.4;a<=4.4;a+=.4)for(let b=-3.4;b<=3.4;b+=.4)if(county.valid(h.x+a,h.z+b,.34))list.push([h.x+a,h.z+b]);
    const depth=p=>-(p[1]-h.z)*h.sign; // how far behind the front door
@@ -20809,6 +20963,164 @@ const Lurk=(()=>{
 
 </script>
 <script>
+'use strict';
+// Cars that roll over. A vehicle that trips (sideways into deep snow, off a
+// steep bank, rammed in the flank, thrown by a blast) becomes a body in the
+// plane across its length: height, roll angle, spin and sideways speed, with
+// eight contact points at the tyres, sills and roof edges. Where it comes to
+// rest follows from the contacts: on its wheels, its side or its roof.
+// Flip.trip(s)          sideways speed (m/s) from which this class goes over
+// Flip.start(s,w,vy)    throw it: roll speed (rad/s, + lifts its left side)
+// Flip.watch(s)         after drive(): does the driven car trip?
+// Flip.struck(...)      from impact(): blows that turn a vehicle over
+// Flip.step(s,dt)       physics, also for vehicles without a driver
+// Flip.drive(dt)        at the wheel: any pedal or steering rights the car
+// Flip.right(s,dir)     push it back onto its wheels
+// Flip.pose(s,m)        after v.settle(): the model in its attitude
+const Flip=(()=>{
+ const G=11.5,F={trip,start,watch,struck,step,drive,right,pose,down};
+ const side=s=>[cos(s.yaw),-sin(s.yaw)]; // the body's +x in the world
+ const lateral=s=>{const [x,z]=side(s);return (s.vx||0)*x+(s.vz||0)*z;};
+ function shape(s){
+  const S=spec(s),h=min(handling(s).h,S.h*.55),w=S.hw,H=S.h;
+  return {S,h,k2:(w*w*1.15+H*H*.32)/2.6+.22,
+   p:[[w*.9,-h],[-w*.9,-h],[w,H*.34-h],[-w,H*.34-h],[w*.97,H*.62-h],[-w*.97,H*.62-h],[w*.74,H-h],[-w*.74,H-h]]};
+ }
+ function trip(s){const S=spec(s);return 7.4*Math.sqrt(S.hw*.9/handling(s).h);}
+ const can=s=>s&&!s.wreck&&!s.flip&&s.kind!=='sled'&&!county.roomAt(s.x,s.z);
+ function start(s,w,vy=0){
+  if(!can(s))return false;
+  const q=shape(s);s.flip={a:s.roll||0,w,y:q.h+.02,vy,t:0,still:0,rest:false,dents:0,hurt:false,help:0};
+  if(s.snow){s.snow=0;garage.get(s.id)?.userData.shedSnow?.(!(s===car&&driving));}
+  if(s===car&&driving){v.shake?.(.35);pad.rumble?.(.8,350);sound.play('hurt',0,.5);}
+  return true;
+ }
+ // Only what really trips a car: driving fast in curves on the road never does.
+ function watch(s){
+  if(s.flip||handling(s).mass>8)return;
+  const l=lateral(s),[x,z]=side(s),v0=hypot(s.vx,s.vz);
+  if(v0<4)return;
+  const road=roadDist(s.x,s.z)<4.6,bank=(ground(s.x+x*1.1,s.z+z*1.1)-ground(s.x-x*1.1,s.z-z*1.1))/2.2;
+  if(!road&&!onIce(s.x,s.z)&&abs(l)>trip(s))start(s,-Math.sign(l)*(1.5+abs(l)*.16),1.1);
+  else if(abs(bank)>.6&&v0>7)start(s,Math.sign(bank)*1.7,.8);
+ }
+ // n points from what was hit towards the vehicle, `at` along its length.
+ function struck(s,speed,nx,nz,other,blast=false){
+  if(!can(s))return;
+  const m=handling(s).mass,[x,z]=side(s),n=nx*x+nz*z,front=-(nx*sin(s.yaw)+nz*cos(s.yaw));
+  if(blast){if(m<5&&speed>4.6)start(s,-(Math.sign(n)||1)*(1.9+speed*.22),2.2+speed*.24);return;}
+  if(m>8)return;
+  if(other&&abs(n)>.72&&speed>trip(s)*1.05)start(s,-Math.sign(n)*(1.9+speed*.12),1.5+speed*.06);
+  // Nose first and off-centre at high speed: one side climbs up the obstacle.
+  else if(front>.6&&speed>14.5&&abs(n)>.16){
+   const d=Math.sign(n);if(start(s,-d*(3.1+(speed-14)*.12),2.7+(speed-14)*.1)){s.vx+=x*d*2.6;s.vz+=z*d*2.6;}
+  }
+ }
+ function hurt(s,q,f,hard,px){
+  // Roof edges and sills buckle where they strike.
+  const own=s===car&&driving;
+  if(f.dents<5&&hard>2.4){
+   f.dents++;const sd=Math.sign(px)||1,z=(f.dents%3-1)*q.S.hl*.42;
+   s.damage[sd>0?2:3]=min(1,s.damage[sd>0?2:3]+.07);
+   crushAt(s,sd*q.S.hw*.9,q.S.h*.86,z,-sd,0,min(.32,.05+hard*.03));refreshWreck(true,s);
+  }
+  if(dist(s,focus())<45){
+   const g=ground(s.x,s.z);
+   Shards.burst(s.x,g+.4,s.z,(s.vx||0)*.4,(s.vz||0)*.4,min(18,floor(5+hard*3)),f.dents<3?'glass':true);
+   if(roadDist(s.x,s.z)<4.6)Fx.sparks?.(s.x,g+.2,s.z,0,0,hard*2);
+   v.spray?.(s.x,s.z,s.vx||0,s.vz||0,14);sound.play('hurt',0,min(.6,.15+hard*.08));
+  }
+  if(own){
+   v.shake?.(min(.45,hard*.08));pad.rumble?.(min(1,.3+hard*.12),200);
+   if(!f.hurt&&hard>2.4){f.hurt=true;player.hp=max(1,player.hp-(built('vest')?4:9));player.calm=0;hit=.3;}
+  }
+ }
+ function step(s,dt){
+  const f=s.flip;if(!f)return;
+  const q=shape(s),[x,z]=side(s),ax=sin(s.yaw),az=cos(s.yaw),n=max(1,Math.ceil(dt/.004)),h=dt/n;
+  let l=lateral(s),u=(s.vx||0)*ax+(s.vz||0)*az,touch=0,moved=0;f.t+=dt;
+  const slick=roadDist(s.x,s.z)<4.4?.7:.62;
+  for(let i=0;i<n;i++){
+   f.vy-=G*h;
+   if(f.help){f.w+=(f.help*2.7-f.w)*min(1,9*h);if(cos(f.a)>.9){f.help=0;f.w*=.5;}}
+   f.y+=f.vy*h;f.a+=f.w*h;moved+=l*h;
+   const c=cos(f.a),e=sin(f.a);let deep=0;touch=0;
+   for(let k=0;k<8;k++){
+    const [px,py]=q.p[k],rx=px*c-py*e,ry=px*e+py*c,gap=f.y+ry;
+    if(gap>.012)continue;
+    touch++;deep=max(deep,-gap);
+    const vn=f.vy+f.w*rx;if(vn>=0)continue;
+    const j=-(vn<-1.2?1.16:1)*vn/(1+rx*rx/q.k2);f.vy+=j;f.w+=rx*j/q.k2;
+    const vt=l-f.w*ry,t=clamp(-vt/(1+ry*ry/q.k2),-slick*j,slick*j);if(!f.help)l+=t;f.w-=ry*t/q.k2;
+    if(k>1&&vn<-1.6)hurt(s,q,f,-vn,px);
+   }
+   f.y+=deep*.6;
+   if(touch){f.w*=1-1.1*h;u-=Math.sign(u)*min(abs(u),slick*4.2*h);}
+  }
+  s.spin=(s.spin||0)*max(0,1-1.6*dt);
+  s.vx=ax*u+x*l;s.vz=az*u+z*l;
+  const a=s.x+ax*u*dt+x*moved,b=s.z+az*u*dt+z*moved,yaw=s.yaw+s.spin*dt;
+  if(fits(a,b,yaw,s)&&land(a,b)){s.x=a;s.z=b;s.yaw=yaw;}
+  else{s.vx*=-.15;s.vz*=-.15;s.spin=0;}
+  s.speed=hypot(s.vx,s.vz);s.placed=false;s.roll=s.pitch=s.rollV=s.pitchV=0;
+  if(f.t>9)f.w*=1-min(1,2*dt);
+  const calm=touch>0&&abs(f.w)<.22&&abs(f.vy)<.3&&!f.help;
+  f.still=calm?f.still+dt:0;
+  if(f.still<.22)return;
+  if(cos(f.a)>.93){s.flip=null;s.rollV=clamp(f.w*2,-1,1);s.speed=0;return;}
+  if(!f.rest){
+   f.rest=true;s.vx=s.vz=s.spin=s.speed=0;
+   if(s===car&&driving)say(cos(f.a)<-.5?'Auf dem Dach · Lenken richtet den Wagen auf':'Auf der Seite · Lenken richtet den Wagen auf',2.6);
+  }
+ }
+ // The way back over the nearer edge, unless one is asked for.
+ function right(s,dir=0){
+  const f=s.flip;if(!f)return false;
+  f.help=dir||(sin(f.a)>0?-1:1);f.rest=false;f.still=0;f.t=0;f.vy=max(f.vy,1.4);s.placed=false;
+  if(dist(s,focus())<30)sound.play('hit',0,.4);
+  return true;
+ }
+ function drive(dt){
+  const steer=clamp(key('KeyA','ArrowLeft')-key('KeyD','ArrowRight')-sticks.move.x-pad.move.x,-1,1);
+  const pedal=max(key('KeyW','ArrowUp'),key('gas'),pad.r2,key('KeyS','ArrowDown'),key('brake'),pad.l2);
+  if(car.flip.rest&&(abs(steer)>.4||pedal>.4))right(car,cos(car.flip.a)<-.5&&abs(steer)>.4?Math.sign(steer):0);
+  step(car,dt);
+ }
+ // What shows when the wheels point at the sky: frame, axles, engine, gearbox,
+ // drive shaft, tank and exhaust. Built for a vehicle when it first goes over.
+ let steel=null;
+ function under(s){
+  const m=garage.get(s.id);if(!m||m.userData.under)return;m.userData.under=true;
+  if(!steel){steel=new T.MeshStandardMaterial({vertexColors:true,roughness:.8,metalness:.25});if(typeof Room!=='undefined')Room.wrap(steel,'metal',{size:.7,depth:1.4});}
+  const S=spec(s),L=S.hl,w=S.hw,W=handling(s).wheels,back=W[0][0],front=W[W.length-1][0],P=[],N=[],C=[],col=new T.Color(),M=new T.Matrix4(),R=new T.Matrix3(),p=new T.Vector3();
+  const add=(g,x,y,z,a,b,c,hex,rx=0,rz=0)=>{
+   g=g.index?g.toNonIndexed():g;M.compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,0,rz)),new T.Vector3(a,b,c));R.getNormalMatrix(M);col.setHex(hex);
+   for(let i=0;i<g.attributes.position.count;i++){p.fromBufferAttribute(g.attributes.position,i).applyMatrix4(M);P.push(p.x,p.y,p.z);p.fromBufferAttribute(g.attributes.normal,i).applyMatrix3(R).normalize();N.push(p.x,p.y,p.z);const k=.8+.4*Math.abs(Math.sin(i*1.7+x*9));C.push(col.r*k,col.g*k,col.b*k);}
+  };
+  const box=new T.BoxGeometry(),rod=new T.CylinderGeometry(1,1,1,9),y=(S.ride||.4)*.72,rust=0x6b4a38,iron=0x4b4f53,pale=0x7d8285;
+  for(const k of [-1,1])add(box,k*w*.46,y,0,.13,.14,L*1.72,0x3a3d40);
+  for(let i=-3;i<=3;i++)add(box,0,y+.02,i*L*.27,w*.95,.09,.1,0x3a3d40);
+  add(box,w*.02,y+.01,0,w*1.7,.03,L*1.6,0x26282a); // floor pan
+  for(const z of [back,front]){add(rod,0,y-.05,z,.055,w*1.6,.055,iron,0,Math.PI/2);add(new T.SphereGeometry(1,10,8),z===back?0:w*.18,y-.05,z,.17,.15,.19,pale);
+   for(const k of [-1,1]){add(box,k*w*.62,y-.02,z,.08,.05,1.05,rust);add(rod,k*w*.56,y+.02,z+.18,.035,.42,.035,0xa8862e,.5);}}
+  add(rod,0,y-.03,(back+front)/2,.045,abs(front-back)-.3,.045,pale,Math.PI/2);
+  add(box,0,y-.04,front*.92,w*.55,.2,.62,0x5b5f62);add(box,0,y-.05,front*.42,w*.34,.17,.7,pale);
+  add(box,-w*.34,y-.04,back*.55,w*.5,.2,.85,0x33373a);
+  add(rod,w*.3,y-.06,0,.035,L*1.5,.035,rust,Math.PI/2);add(rod,w*.3,y-.07,back*.4,.1,.75,.075,rust,Math.PI/2);
+  const g=new T.BufferGeometry();for(const [k,a] of [['position',P],['normal',N],['color',C]])g.setAttribute(k,new T.Float32BufferAttribute(a,3));
+  const mesh=new T.Mesh(g,steel);mesh.castShadow=false;mesh.receiveShadow=true;m.add(mesh);
+ }
+ function pose(s,m){
+  const f=s.flip;if(!f)return;under(s);
+  const load=garage.get(s.id)?.userData.fwPaint?.fwLoad;if(load)load.value=0; // the snow on it is gone
+  const h=shape(s).h,[x,z]=side(s),e=h*sin(f.a);
+  m.position.x+=x*e;m.position.z+=z*e;m.position.y+=f.y-h*cos(f.a);m.rotation.z+=f.a;
+ }
+ function down(s){return !!s?.flip?.rest;}
+ return F;
+})();
+
+</script><script>
 'use strict';
 const $=id=>document.getElementById(id);
 const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
@@ -21086,12 +21398,14 @@ function reset(load=false,imported=null){
  if(typeof Swarm!=='undefined'&&Swarm.on)Swarm.place();
  changeDash();redraw(.01,true);save();
 }
-// New game: indoors, in the house nearest the pickup, facing its front door.
-// The pickup waits on the street outside (house x=0, z=-13 in Pinebrook).
+// New game: indoors, in the hut west of Pinebrook (county.cabin), facing its
+// front door; the jeep waits outside.
 let homeDoor=null;
 function moveIn(){
  homeDoor=null;
- const houses=county.houses.slice().sort((a,b)=>dist(a,car)-dist(b,car));
+ // A hut of his own at the edge of town, the jeep in front of it.
+ const jeep=fleet.find(s=>s.id==='jeep'),near=jeep&&county.hut||car;if(jeep)mount(jeep);
+ const houses=county.houses.slice().sort((a,b)=>dist(a,near)-dist(b,near));
  for(const h of houses.slice(0,6))for(const d of [1.9,2.6,3.29])for(const a of [0,.8,-.8,1.6,-1.6]){
   const x=h.x+a,z=h.z+h.sign*d;
   if(county.roomAt(x,z)!==h||!county.valid(x,z,.34)||nearCar(x,z))continue;
@@ -21134,6 +21448,7 @@ function bail(){
 function enter(){
  if(!begin()||pinned()||typeof Trove!=='undefined'&&Trove.open)return;
  if(driving){
+  if(car.flip&&!car.flip.rest)return;
   if(abs(car.speed)>2.6){bail();return;}
   let spot;
   const S=spec(car),side=S.hw+.93,len=S.hl/2.62;
@@ -21156,6 +21471,7 @@ function enter(){
   const pick=county.up!=null&&Climb.above()>2.6?null:reachable();
   if(!pick&&Climb.go())return;
   if(!pick){say('Geh näher an ein Fahrzeug');return;}
+  if(pick.flip){if(pick.flip.rest)Flip.right(pick);return;}
   if(pick!==car)mount(pick);
   Climb.off();driving=true;
   // Settle into the seat: the body dips on its springs.
@@ -21336,7 +21652,7 @@ function parking(){
  // Plough trucks parked on the shoulders near town, a snowmobile by the woods.
  for(const [x,z,yaw] of [[-73,-62,0],[73,64,Math.PI],[-91,206,0]])place('plow',x,z,yaw);
  for(const [x,z] of [[22,-78],[-58,76]])place('sled',x,z,hash()*Math.PI*2);
- place('suv',-92,22,0);
+ if(county.hut)out.push({id:'jeep',kind:'suv',x:county.hut.jeep[0],z:county.hut.jeep[1],yaw:county.hut.jeep[2],variant:0});
  for(const p of snowed){
   let id='snow:'+p.kind+'@'+Math.round(p.x)+','+Math.round(p.z);
   while(out.some(o=>o.id===id))id+="'";
@@ -21387,7 +21703,7 @@ function mount(s){
 // fleet carry fewer fields, and those default.
 function revive(s,data){
  const {id,kind}=s;
- Object.assign(s,data,{id,kind,speed:0,turn:0,braking:false,vx:0,vz:0,spin:0,ax:0,ay:0,roll:0,pitch:0,rollV:0,pitchV:0,slip:0});
+ Object.assign(s,data,{id,kind,flip:null,speed:0,turn:0,braking:false,vx:0,vz:0,spin:0,ax:0,ay:0,roll:0,pitch:0,rollV:0,pitchV:0,slip:0});
  delete s.fuel; // older saves
  if(!Number.isFinite(s.trip))s.trip=0;
  if(!Array.isArray(s.damage)||s.damage.length!==4||!s.damage.every(Number.isFinite))s.damage=[0,0,0,0];
@@ -21431,7 +21747,7 @@ caseLabel=function(){
  if(door)return indoors()?'Haus verlassen':'Haus betreten';
  if(typeof Loot!=='undefined'){if(Loot.search)return '';const o=Loot.here();if(o&&nearerThanSeat(o))return Loot.label(o);}
  const s=county.up!=null&&Climb.above()>2.6?null:reachable();
- return !s?Climb.prompt():s.kind==='pickup'?'Einsteigen':'Einsteigen · '+(s.kind==='van'&&typeof Autos!=='undefined'&&Autos.on&&Autos.pick(s.kind,s.variant).name==='ambulance'?'Krankenwagen':spec(s).name);
+ return !s?Climb.prompt():s.flip?s.flip.rest?'Aufrichten':'':s.kind==='pickup'?'Einsteigen':'Einsteigen · '+(s.kind==='van'&&typeof Autos!=='undefined'&&Autos.on&&Autos.pick(s.kind,s.variant).name==='ambulance'?'Krankenwagen':spec(s).name);
 };
 // Friction coefficient of the ground and the class's tyre factor for it.
 function grip(x,z,s=null){
@@ -21452,6 +21768,7 @@ function fits(x,z,yaw,s=car){
  return true;
 }
 function drive(dt){
+ if(car.flip){Flip.drive(dt);return;}
  const C=handling(car);
  const steer=clamp(key('KeyA','ArrowLeft')-key('KeyD','ArrowRight')-sticks.move.x-pad.move.x,-1,1);
  const gas=max(key('KeyW','ArrowUp'),key('gas'),pad.r2),brake=max(key('KeyS','ArrowDown'),key('brake'),pad.l2);
@@ -21534,7 +21851,7 @@ function drive(dt){
  car.pitchV+=((pitch-car.pitch)*95-car.pitchV*10)*dt;car.pitch+=car.pitchV*dt;
  car.rollV+=((roll-car.roll)*80-car.rollV*8)*dt;car.roll+=car.rollV*dt;
  move(dt);
- bump();
+ bump();if(typeof Flip!=='undefined')Flip.watch(car);
  u=car.vx*sin(car.yaw)+car.vz*cos(car.yaw);
  const size=hypot(car.vx,car.vz);
  car.speed=(u<0?-1:1)*size;
@@ -21655,6 +21972,7 @@ const parkedNear=s=>typeof Parked==='undefined'||!Parked.list.length?fleet:[...f
 function coast(dt){
  for(const o of fleet){
   if(o===car&&driving)continue;
+  if(o.flip){if(!o.flip.rest)Flip.step(o,dt);continue;}
   const s=hypot(o.vx||0,o.vz||0),loose=o.loose&&o===car;
   if(s<.02&&abs(o.spin||0)<.02){o.vx=o.vz=o.spin=0;if(o.loose){o.loose=false;o.speed=0;}continue;}
   // Nobody at the wheel any more: it rolls on and mows down what stands there.
@@ -21746,7 +22064,7 @@ function impact(speed,nx,nz,at,s=car,height,other=null){
  if(energy>.06)[1,-1].forEach((k,i)=>{if(hypot(hit.x-k*L[0],hit.z-L[2])<reach*.8)s.lights[i]=false;});
  // A hard knock shakes a snowed-in car's load off.
  if(s.snow&&energy>.2){s.snow=0;garage.get(s.id)?.userData.shedSnow?.(!(own&&driving));}
- refreshWreck(true,s);
+ refreshWreck(true,s);if(typeof Flip!=='undefined')Flip.struck(s,speed,nx,nz,other);
  // Splinters at the contact, snow shaken off the roof.
  const g=ground(s.x,s.z);
  Shards.burst(hx,g+.7,hz,(s.vx||0)+nx*speed*.3,(s.vz||0)+nz*speed*.3,min(26,floor(4+energy*45)));
@@ -21931,6 +22249,7 @@ function beneath(u,w){
  return 0;
 }
 function walk(dt){
+ if(player.through){const p=hypot(player.through.x,player.through.z)/WALK_IN;player.phase+=p*dt*2.1;player.pace=p;player.run=mix(player.run,.62,1-Math.exp(-dt*12));player.vx=player.vz=0;return;}
  if(player.hop){Climb.fly(dt);return;}
  if(typeof Stairs!=='undefined')Stairs.enter();outlook();
  const air=!!player.air,up=county.up!=null;player.land=max(0,(player.land||0)-dt);
@@ -23504,10 +23823,19 @@ function castGesture(){
   return {held,kind:held?player.toss:f.kind,wind,sweep};
 }
 const strideNow={run:0,pace:0};
+// Through a front door he counts as inside at once; the picture shows the steps.
+function stepIn(dt,snap){
+ const w=player.through;if(!w)return;
+ w.t+=dt/WALK_IN;if(w.t>=1||snap||driving){player.through=null;return;}
+ const k=1-w.t,x=player.x+w.x*k,z=player.z+w.z*k,m=v.hero;
+ m.position.x=x;m.position.z=z;m.position.y=county.walkY(x,z)-.032;
+}
+const WALK_IN=.62;
 function redraw(dt,snap=false){
  // In a roll the body turns to where it goes and back to the aim at the end.
  const roll=rolling(),face=roll==null?player.yaw:player.yaw+wrap(Math.atan2(player.dodge.x,player.dodge.z)-player.yaw)*smooth(0,.24,roll)*(1-smooth(.78,1,roll));
  v.settle(v.hero,player.x,player.z,face);
+ stepIn(dt,snap);
  // He rolls over deep snow, he does not wade through it.
  if(roll!=null&&v.snow.surfaceAt&&county.up==null&&!county.roomAt(player.x,player.z)&&!county.porchAt(player.x,player.z))
   v.hero.position.y+=max(0,v.snow.surfaceAt(player.x,player.z)-v.snow.floorAt(player.x,player.z)-.03)*smooth(.1,.32,roll)*(1-smooth(.6,.86,roll));
@@ -23550,7 +23878,7 @@ function redraw(dt,snap=false){
  v.settle(v.truck,car.x,car.z,car.yaw,true);
  // A snowed-in car sheds its load once it gets going.
  if(car.snow&&driving&&abs(car.speed)>1.2){car.snow=0;v.truck.userData.shedSnow?.();}
- v.truck.userData.animate(car.trip,car.turn,car.braking,car.roll||0,car.pitch||0,car.rearTrip??car.trip,clock,driving);
+ v.truck.userData.animate(car.trip,car.turn,car.braking,car.roll||0,car.pitch||0,car.rearTrip??car.trip,clock,driving);if(car.flip)Flip.pose(car,v.truck);
  // Parked vehicles: only those near the view are drawn; re-seat them when moved.
  const f=focus();
  for(const s of fleet){
@@ -23559,7 +23887,7 @@ function redraw(dt,snap=false){
   if(!near&&!garage.has(s.id))continue;
   const m=garage.get(s.id);
   m.visible=near;
-  if(near&&!s.placed){v.settle(m,s.x,s.z,s.yaw,true);m.userData.animate(s.trip||0,0,false,0,0,s.rearTrip??s.trip??0);s.placed=true;}
+  if(near&&!s.placed){v.settle(m,s.x,s.z,s.yaw,true);if(s.flip)Flip.pose(s,m);m.userData.animate(s.trip||0,0,false,0,0,s.rearTrip??s.trip??0);s.placed=true;}
  }
  crowdLOD(f);WinterContact.draw(dt);if(typeof Swarm!=='undefined')Swarm.draw(dt);
  Ragdoll.sync();Shards.sync();county.topple(dt);if(typeof Mounds!=='undefined'&&v.scene)Mounds.draw();

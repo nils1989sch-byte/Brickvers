@@ -292,7 +292,7 @@ class Vista{
  // Fade a soft aperture in view space, following the actor even during camera lag.
  revealActor(){
   const center=this.focusInView=new T.Vector4();
-  const cut=this.cutaway=new T.Vector4();
+  const cut=this.cutaway=new T.Vector4(),openK=this.openK={value:1},own=new Set([Buildings.solidMat,Buildings.litMat,Buildings.deadMat]);this.county.smooth=true;
   const materials=new Set();
   for(const root of [...this.county.meshes,...this.county.batch,...(this.county.lot?this.county.lot.ready().meshes:[])]){
    if(root===this.county.batch[4])continue;
@@ -305,10 +305,10 @@ class Vista{
    mat.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     shader.uniforms.avatar={value:center};
-    shader.uniforms.cutaway={value:cut};
+    shader.uniforms.cutaway={value:cut};shader.uniforms.openK=openK;shader.uniforms.fronts={value:own.has(mat)?1:0};
     shader.vertexShader='varying vec3 obstacle;\n'+shader.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\n obstacle=mvPosition.xyz;');
-    shader.fragmentShader='varying vec3 obstacle; uniform vec4 avatar,cutaway;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
+    shader.fragmentShader='varying vec3 obstacle; uniform vec4 avatar,cutaway;uniform float openK,fronts;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
      #include <clipping_planes_fragment>
      if(cutaway.w>.5){
       // Project each exterior fragment onto the open floor along the
@@ -317,10 +317,16 @@ class Vista{
       vec2 under=local.xz-local.y;
       vec2 room=vec2(floor(cutaway.w)*.1,fract(cutaway.w)*100.)+.1;
       float t=clamp(min(room.x-under.x,room.y-under.y),0.,2.65);
-      if(local.y>-.08&&all(lessThanEqual(abs(under+t),room+.01)))discard;
+      bool column=local.y>-.08&&all(lessThanEqual(abs(under+t),room+.01));
+      // Opening and closing: the house melts away from the roof downwards.
+      if(openK>.999){if(column)discard;}
+      else if(column||fronts>.5&&local.y>-.9&&all(lessThan(abs(local.xz),room+vec2(3.2,3.4)))){
+       float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+       if(grain*.5+.5*clamp(1.-local.y/8.,0.,1.)<openK*1.01)discard;
+      }
      }
      vec3 ahead=obstacle-avatar.xyz;
-     if(ahead.z>.37){
+     if(ahead.z>.37&&(fronts<.5||openK>.999)){
       float d=length(ahead.xy)/avatar.w;
       float fade=(1.-smoothstep(.65,1.26,d))*smoothstep(.37,1.36,ahead.z);
       float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -368,6 +374,7 @@ class Vista{
   const x=p.x,z=p.z,y=this.county.standY(x,z);
   this.land.update(x,z,time);this.frames=(this.frames||0)+1;if(!this.low||this.frames%2)this.snow.flush(this.renderer);this.county.stream(x,z,this.land.uniforms);
   this.county.reveal(x,z,driving);
+  const open=this.county.ease(dt,snap),shown=this.county.openHouse||this.county.fade?.h;this.openK.value=this.county.fade?open:1;
   const room=this.county.openHouse;
   this.land.contacts.update(this.county,x,z);
   this.land.uniforms.autoPos.value.set(car.x,car.z,sin(car.yaw),cos(car.yaw));
@@ -404,7 +411,7 @@ class Vista{
   // Phones take turns: the shadow map of the sky in one frame, a lamp's in the next.
   if(this.low&&!snap)this.sun.shadow.autoUpdate=!this.sun.shadow.map||this.frames%2===0;else this.sun.shadow.autoUpdate=true;
   // Orthographic ISO: equal foreshortening on X, Y, Z. Only the scale can change.
-  const c=this.camera,k=snap?1:1-Math.exp(-dt*11);
+  const c=this.camera,k=snap?1:1-Math.exp(-dt*mix(11,3.1,smooth(0,.7,this.county.glide||0)));
   const desired=(innerWidth<innerHeight?25.5:19.5)*this.zoom*(driving?1.19:room&&!room.hall?.69:room?.86:1)*(this.county.perch?1.75:this.county.up!=null&&!this.county.upRoom&&y-ground(x,z)>3?1.18:1);
   this.frameHeight=mix(this.frameHeight,desired,k);this.frameCamera();
   const focus=this.focusPoint.set(x,y+.83,z);
@@ -435,9 +442,9 @@ class Vista{
   c.updateMatrixWorld();
   this.focusInView.set(x,y+.9,z,1).applyMatrix4(c.matrixWorldInverse);
   this.focusInView.w=driving?3.7:this.county.up!=null?.8:1.75; // up on a roof: do not cut a hole into it
-  if(room){this.cutaway.set(room.x,room.floor,room.z,1).applyMatrix4(c.matrixWorldInverse);this.cutaway.w=roomCode(room);}
+  if(shown){this.cutaway.set(shown.x,shown.floor,shown.z,1).applyMatrix4(c.matrixWorldInverse);this.cutaway.w=roomCode(shown);}
   else this.cutaway.w=0;
-  this.fill.position.set(x,y+2.4,z+.62);this.fill.intensity=(driving?.12:room?.96:.59)*Math.max(Daycycle.exposure,.35);
+  this.fill.position.set(x,y+2.4,z+.62);this.fill.intensity=(driving?.12:mix(.59,.96,open))*Math.max(Daycycle.exposure,.35);
   this.localLights.update(x,z,this.hero,!!this.lampOn,dt,driving,this.frames);
   Materials.frame(dt,time,this,x,z);if(typeof Room!=='undefined')Room.frame(dt,time,this,x,z);
   if(typeof Glow!=='undefined'){this.county.approach(x,z);Glow.frame(dt,time,this);}

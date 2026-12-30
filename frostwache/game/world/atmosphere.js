@@ -23,7 +23,7 @@ class Atmosphere {
    colorBuffer:{value:frame.texture},depthBuffer:{value:frame.depthTexture},
    weatherNoise:{value:null},clock:{value:0},waterline:{value:0},
    extent:{value:new T.Vector4()},toWorld:{value:new T.Matrix4()},
-   shelter:{value:new T.Vector4()},lampA:{value:new T.Vector3()},lampB:{value:new T.Vector3()},
+   shelter:{value:new T.Vector4()},open:{value:0},lampA:{value:new T.Vector3()},lampB:{value:new T.Vector3()},
    // Daycycle: haze colour (linear), haze density scale, lamp glow per pole,
    // AO lift threshold scale, and the camera-pan blur vector (uv) with the
    // world position of the followed subject (kept sharp).
@@ -103,7 +103,7 @@ class Atmosphere {
    fragmentShader:`
     varying vec2 coord;
     uniform sampler2D colorBuffer,depthBuffer,weatherNoise,fogBuffer;
-    uniform vec4 extent,shelter;
+    uniform vec4 extent,shelter;uniform float open;
     uniform mat4 toWorld;
     uniform float clock,waterline;
     uniform vec3 lampA,lampB,hazeColor,smear,mist;
@@ -247,7 +247,7 @@ class Atmosphere {
      }
      float warm=amber(w,lampA)*lampGlow.x+amber(w,lampB)*lampGlow.y;
      vec3 haze=hazeColor+warm*vec3(.42,.211,.093);
-     vec2 wall=abs(w.xz-shelter.xz)-vec2(floor(shelter.w)*.1+.05,fract(shelter.w)*100.+.09);float indoors=step(.5,shelter.w);
+     vec2 wall=abs(w.xz-shelter.xz)-vec2(floor(shelter.w)*.1+.05,fract(shelter.w)*100.+.09);float indoors=step(.5,shelter.w)*open;
      float outside=smoothstep(.04,1.22,max(wall.x,wall.y));
      float inside=indoors*(1.-outside);
      c=mix(c,haze,density*(1.-inside))+texture2D(fogBuffer,coord).rgb;
@@ -273,7 +273,7 @@ class Atmosphere {
   if(this.frame.samples!==samples){this.frame.samples=samples;this.frame.dispose();}
   this.frame.setSize(width,height);
   const u=this.uniforms;
-  const room=world.county.openHouse;
+  const room=world.county.openHouse||world.county.fade?.h,open=world.county.fade?world.openK.value:room?1:0;u.open.value=open;
   if(room)u.shelter.value.set(room.x,room.floor,room.z,roomCode(room));
   else u.shelter.value.w=0;
   u.clock.value=time;u.waterline.value=world.fogLevel??world.target.y-.83;
@@ -287,7 +287,7 @@ class Atmosphere {
   if(D){
    u.hazeColor.value.set(...D.haze);
    u.hazeScale.value=(1-.62*D.daylight*(1-Math.min(1,D.snowfall)))*(1+.6*(D.snowfall-.67));
-   u.liftScale.value=1+1.6*D.daylight;if(u.pocket)u.pocket.value=world.county?.openHouse?1:1.15+.95*D.daylight;
+   u.liftScale.value=1+1.6*D.daylight;if(u.pocket)u.pocket.value=mix(1.15+.95*D.daylight,1,open);
    const p=localLights.poles;
    u.lampGlow.value.set(D.lampOn(p[0].position.x,p[0].position.z)*D.exposure,D.lampOn(p[1].position.x,p[1].position.z)*D.exposure);
   }

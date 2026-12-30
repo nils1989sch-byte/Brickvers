@@ -1221,7 +1221,7 @@
     pickup:{name:'Pickup',lamp:[.757,.99,2.677],hl:2.62,hw:1.02,h:1.28},
     sedan:{name:'Limousine',lamp:[.62,.68,2.405],hl:2.44,hw:.98,h:1.38,ride:.34,dent:.9},
     wagon:{name:'Kombi',lamp:[.62,.68,2.405],hl:2.44,hw:.98,h:1.42,ride:.34,dent:.9},
-    suv:{name:'Geländewagen',lamp:[.68,.95,2.37],hl:2.5,hw:1.08,h:1.9,ride:.42,dent:1},
+    suv:{name:'Jeep',lamp:[.68,.95,2.37],hl:2.5,hw:1.08,h:1.9,ride:.42,dent:1},
     police:{name:'Streifenwagen',lamp:[.62,.68,2.405],hl:2.5,hw:.98,h:1.48,ride:.34,dent:.9,flash:2.4},
     plow:{name:'Schneepflug',lamp:[.8,1.55,2.985],hl:3.4,hw:1.52,h:2.75,ride:.52,dent:1.25,flash:1.3},
     tractor:{name:'Traktor',lamp:[.36,1.22,2.28],hl:2.25,hw:1.22,h:2.85,ride:.62,dent:.85,flash:1.1},

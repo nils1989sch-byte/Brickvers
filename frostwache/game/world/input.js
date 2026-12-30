@@ -35,6 +35,7 @@ function transitionDoor(door){
  for(const d of options)for(const a of [0,.38,-.38]){
   const x=door.x+a,z=door.z+door.sign*d;
   if(!county.valid(x,z,.34)||nearCar(x,z))continue;
+  if(county.smooth)player.through={x:player.x-x,z:player.z-z,t:0};
   Object.assign(player,{x,z,yaw:(leave?door.sign:-door.sign)>0?0:Math.PI,inv:.65,run:0,dash:0,vx:0,vz:0});
   cursor.active=false;clear();
   county.reveal(x,z,false);

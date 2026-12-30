@@ -94,7 +94,8 @@ class NightLights {
   hand.target.position.copy(hand.position).add(new T.Vector3(u*10,-1.85,v*10));
   const D=window.Daycycle,adapt=D?D.exposure:1;
   // Artificial light is authored for night eyes; by day the same lamps read weaker.
-  hand.intensity=on?(shade?shade.hall?26:14:43)*Math.max(adapt,shade?.6:.3):0;
+  const gone=this.county.fade?this.county.fade.k:shade?1:0,home=shade||this.county.fade?.h;
+  hand.intensity=on?mix(43*Math.max(adapt,.3),(home?.hall?26:14)*Math.max(adapt,.6),gone):0;
   hand.shadow.autoUpdate=on||!hand.shadow.map;
   const all=this.county.lamps,truck=this.truck;
   let pole=0,porch=0;
@@ -126,7 +127,7 @@ class NightLights {
     l.position.copy(near[i]);
     l.color.setHex(room.hall?near[i].tint||0xffc07a:[0xffae5f,0xffcf96,0xb6cfff][i]);
     l.distance=room.hall?[15,14,13][i]:[5.7,4.7,4.2][i];
-    l.intensity=(room.hall?room.glow?[11,8,6]:[26,20,15]:[2.8,2.5,1.9])[i]*Math.max(adapt,.6)*mains;
+    l.intensity=(room.hall?room.glow?[11,8,6]:[26,20,15]:[2.8,2.5,1.9])[i]*Math.max(adapt,.6)*mains*(this.county.fade?this.county.fade.k:1);
     if(room.power==='red'){l.intensity=i?0:2.2*Glow.U.mlOn.value.z;l.color.setHex(0xff2a14);l.position.set(room.x+.1,room.floor+2.1,room.z-.6);}
    }
   }

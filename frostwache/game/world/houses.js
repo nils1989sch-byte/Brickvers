@@ -8,7 +8,8 @@
   // Nobody is home: dark panes with a hint of the curtains, in which only the
   // sky, the street lamps and the torch are mirrored. Street lamps keep litMat.
   const deadMat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,map:litMat.map,color:0x1b222b,roughness:.2,metalness:.1});
-  const snow=0xf5fbff, ice=0xcadbea, trim=0xf6ebd6, iron=0x34404b, wood=0x684338;
+  let trim=0xf6ebd6;
+  const snow=0xf5fbff, ice=0xcadbea, iron=0x34404b, wood=0x684338;
   const glow=0xffc674;
   // A single, mipmapped glass atlas for the whole county. Pixel rows are
   // bottom-up. The last square is white for bare bulbs and porch lights.
@@ -85,7 +86,7 @@
   }
   const bucket=()=>({p:[],c:[],i:[],f:[]});
   // Cladding of a face, layers of facades.webp in materials.js (0: plain).
-  const CLAD={plain:0,paint:1,shake:2,brick:3,pale:4,stucco:5,worn:6,stone:7,planks:8};
+  const CLAD={plain:0,paint:1,shake:2,brick:3,pale:4,stucco:5,worn:6,stone:7,planks:8,metal:9,logs:2};
   class Builder{
     constructor(){
       this.base=bucket();this.lit=bucket();this.lit.uv=[];this.group=new T.Group();
@@ -255,12 +256,12 @@
   // Snow the wind has piled against a wall: from u0 to u1 along local x, foot
   // of the wall at z. Shared vertices keep it round.
   function drift(b,u0,u1,z,h,k){
-    const n=Math.max(4,Math.ceil((u1-u0)/.45)),m=6,g=b.base,at=g.p.length/3;
+    const n=Math.max(4,Math.ceil((u1-u0)/.45)),m=9,g=b.base,at=g.p.length/3;
     for(let i=0;i<=n;i++){
-      const u=u0+(u1-u0)*i/n,e=Math.min(1,Math.min(i,n-i)/2.4),q=e*e*(3-2*e);
-      const hi=h*1.45*q*(.66+.42*Math.sin(u*1.13+k*2.1)+.16*Math.sin(u*2.9+k)),w=.5+(1.15+.4*Math.sin(u*.9+k*3.3))*q;
+      const u=u0+(u1-u0)*i/n,e=Math.min(1,Math.min(i,n-i)/4.2),q=e*e*(3-2*e);
+      const hi=h*1.2*q*(.76+.24*Math.sin(u*.93+k*2.1)+.08*Math.sin(u*2.3+k)),w=.9+(1.5+.45*Math.sin(u*.8+k*3.3))*q;
       for(let j=0;j<=m;j++){
-        const t=j/m,y=j===m?-.12:Math.max(0,hi)*Math.pow(1-t,1.9)*(1+.12*Math.sin(u*3.7+t*5+k))+.03;
+        const t=j/m,y=j===m?-.12:Math.max(0,hi)*Math.pow(1-t,2.3)*(1+.09*Math.sin(u*2.7+t*4+k))+.05*(1-t);
         const x=u,zz=z-.02+w*t;
         g.p.push(b.x+b.cs*x+b.sn*zz,y,b.z+b.cs*zz-b.sn*x);
         C.setHex(snow).multiplyScalar(.93+.05*Math.sin(u*2.3+t*4));g.c.push(C.r,C.g,C.b);g.f.push(0);
@@ -444,6 +445,73 @@
       }
     });
   }
+  // Log hut with the floor plan of house 0: round logs crossing at the corners,
+  // a steep roof far over the walls, a stone chimney outside, firewood.
+  function cabin(){
+    return model('cabin',b=>{
+      const white=trim;trim=0x8d765c;
+      const log=0x6e5139,dark=0x54402f,cut=0xb08d62,eave=3.3,rise=3.35,rnd=i=>{const s=Math.sin(i*91.7+3.1)*4375.5;return s-Math.floor(s);};
+      clad(b,'stone',()=>b.box(0,.27,0,10.3,.56,8.3,0xffffff));
+      b.box(0,(eave+.45)/2,0,9.96,eave-.45,7.96,0x3d3027);
+      // A log along local x: ten sides, its cut ends lighter.
+      const trunk=(x0,x1,y,z,r,col,ends=true)=>{
+        const n=10,p=(x,i)=>[x,y+r*Math.cos(i/n*2*PI),z+r*Math.sin(i/n*2*PI)],L=[],R=[];
+        for(let i=0;i<n;i++){b.face(col,[p(x0,i+1),p(x1,i+1),p(x1,i),p(x0,i)]);L.push(p(x0,i));R.unshift(p(x1,i));}
+        if(ends){b.face(cut,L);b.face(cut,R);}
+      };
+      for(let i=0;i<4;i++){
+        const side=i%2,half=side?4:5,z=side?5:4;
+        b.local(0,0,i*PI/2,()=>{
+          for(let k=0,y=.7+(side?.155:0);y<eave+.05;y+=.31,k++){
+            const col=mixHex(log,k%3?dark:0x8a6a4c,.15+.5*rnd(i*31+k)),r=.172+.014*rnd(k*7+i);
+            const gaps=!side&&i===0||i===2?[[-.72,.72]]:[];
+            let from=-half-.38;for(const [g0,g1] of gaps)if(y<2.75){trunk(from,g0,y,z,r,col);from=g1;}
+            trunk(from,half+.38,y,z,r,col);
+          }
+          if(side)drift(b,-4.3,4.3,z+.12,i===1?.62:1.05,i*2.3);
+          else if(i===2)for(const s of [-1,1])drift(b,s>0?1.3:-5.3,s>0?5.3:-1.3,z+.12,.9,s+4);
+          for(const s of [-1,1]){
+            if(side&&i===3&&s>0)continue; // the chimney stands here
+            const wx=s*(side?2.16:3.06),w=side?1.02:1.3;
+            b.box(wx,1.95,z+.12,w+.34,1.5,.2,dark);
+            glass(b,wx,1.95,z+.16,w,1.18,false,0x4a5a46,!side);
+          }
+          if(i===2){door(b,z+.12,0x5a3a26);b.box(0,.263,z+.45,1.91,.488,.855,ice);}
+        });
+      }
+      // Gable ends of upright boards with a small window; purlins stick out.
+      gable(b,10,8,eave,rise,0xb39b80,.82,'planks');
+      for(const s of [-1,1])b.local(0,0,s*PI/2,()=>{
+        for(let k=-9;k<=9;k++){const x=k*.42,h=rise*(1-Math.abs(x)/4);if(h>.3)b.box(x,eave+h/2-.05,5.02,.055,h,.05,dark);}
+        if(s>0)glass(b,0,eave+1.1,5.02,.8,.8,false,dark);
+        for(const [x,y] of [[-3.7,eave+.12],[-1.9,eave+1.6],[1.9,eave+1.6],[3.7,eave+.12],[0,eave+rise-.2]])b.local(x,5.35,PI/2,()=>trunk(-.45,.45,y,0,.12,log));
+      });
+      // Chimney of field stones against the west gable.
+      clad(b,'stone',()=>{b.box(-5.5,1.6,-.6,1.05,3.2,1.75,0xffffff);b.box(-5.45,3.6,-.6,.95,1,1.3,0xffffff);b.box(-5.45,5.4,-.6,.82,3.6,.92,0xffffff);});
+      b.box(-5.45,7.2,-.6,1,.14,1.1,0x7d766c);b.box(-5.45,7.31,-.6,.98,.1,1.06,snow);b.box(-5.45,7.42,-.6,.4,.2,.45,0x2b2724);
+      door(b,4.12,0x6b2f22);
+      porch(b,3.98,4,2.931,0x5d4633);
+      // Stag's skull over the door, snowshoes and a lantern beside it.
+      b.box(0,2.83,4.25,.16,.26,.12,0xd9d0bc);for(const s of [-1,1]){b.beam(s*.06,2.9,s*.36,3.12,4.27,.035,.035,0xc9bda2);b.beam(s*.36,3.12,s*.44,3.4,4.27,.03,.03,0xc9bda2);b.beam(s*.22,3.02,s*.2,3.3,4.27,.028,.028,0xc9bda2);}
+      for(const s of [0,1])b.local(-1.36+s*.3,4.3,0,()=>{b.beam(-.1,1,-.13,1.9,0,.03,.04,0x9a7446);b.beam(.1,1,.13,1.9,0,.03,.04,0x9a7446);b.beam(-.13,1.9,.13,1.9,0,.04,.04,0x9a7446);b.beam(-.1,1,.1,1,0,.04,.04,0x9a7446);for(let k=0;k<4;k++)b.beam(-.11,1.15+k*.2,.11,1.15+k*.2,0,.02,.02,0xcbb58c);});
+      // Firewood along the east wall under the eaves, in rounds and halves.
+      b.local(5.55,-.4,PI/2,()=>{
+        for(const s of [-1,1])b.box(s*2.08,.78,.45,.09,1.5,.8,dark);
+        b.box(0,.08,.45,4.2,.1,.8,dark);
+        for(let r=0;r<8;r++)for(let k=0;k<22;k++){
+          const q=.082+.02*rnd(r*37+k),x=-1.93+k*.184+(r%2)*.08,y=.21+r*.155,c=mixHex(0x8a6a48,0x5d4633,rnd(k*5+r*11)),n=7;if(x>1.98)continue;
+          const ring=[],z=.8+.1*rnd(k*3+r*17);for(let i=0;i<n;i++)ring.push([x+q*Math.cos(i/n*2*PI),y+q*Math.sin(i/n*2*PI),z]);
+          b.face(mixHex(cut,0x8f6d47,rnd(r*13+k*7)),ring);
+          for(let i=0;i<n;i++){const [ax,ay]=ring[i],[bx,by]=ring[(i+1)%n];b.face(c,[[ax,ay,z],[ax,ay,.1],[bx,by,.1],[bx,by,z]]);}
+        }
+        b.box(0,1.5,.47,4.3,.1,.95,snow,.06);
+      });
+      // Chopping block with the axe's notch, split pieces around it.
+      b.drum(-3.4,0,7.6,.32,.3,.46,0x6b5038,11);b.drum(-3.4,.46,7.6,.29,.27,.03,cut,11);
+      for(let k=0;k<6;k++)b.local(-3.4+Math.cos(k*1.9)*.75,7.6+Math.sin(k*1.9)*.62,k*1.3,()=>b.box(0,.09,0,.42,.14,.15,k%2?cut:0x8a6a48,.3));
+      trim=white;
+    });
+  }
   function barn(){
     return model('barn',b=>{
       const red=0x9c362f,shadow=0x672622;
@@ -562,6 +630,12 @@
   }
   function streetLamp(){
     return model('street-lamp',b=>{
+      const iron=0x7d868c;b.clad=CLAD.metal;
+      // Foot plate with bolts, the hatch for the wiring, clamps, the photocell.
+      b.box(0,.03,0,.62,.06,.62,0x5f666b);for(const s of [-1,1])for(const t of [-1,1])b.drum(s*.24,.05,t*.24,.035,.035,.09,0x4c5358,6);
+      b.box(0,1.12,.125,.13,.34,.03,0x6d767c);b.box(0,1.12,.142,.02,.05,.02,0x33383c);
+      for(const y of [2.6,5.62])b.drum(0,y,0,y<3?.112:.088,y<3?.112:.088,.07,0x596066,10);
+      b.drum(0,6.86,1.45,.06,.05,.11,0x3c4247,8);b.box(0,6.6,1.2,.16,.12,.12,0x596066);
       b.drum(0,0,0,.254,.198,.727,iron,10);
       b.drum(0,.71,0,.128,.071,5.395,iron,10);
       b.drum(0,.733,0,.226,.221,.095,0x6a6860,10);
@@ -584,5 +658,5 @@
       b.local(0,0,0,()=>{for(const s of [-1,1])b.local(0,0,s*PI/2,()=>drift(b,-d/2-.2,d/2+.2,w/2,.9,s+w));b.local(0,0,PI,()=>drift(b,-w/2-.2,w/2+.2,d/2,.8,h));});
     });
   }
-  window.Buildings={litMat,deadMat,block,house,barn,silo,mailbox,fence,streetLamp,chimneyTop,palettes:palettes.length};
+  window.Buildings={solidMat,litMat,deadMat,cabin,block,house,barn,silo,mailbox,fence,streetLamp,chimneyTop,palettes:palettes.length};
 })();

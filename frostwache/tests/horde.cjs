@@ -255,23 +255,23 @@ function scenarios(){
  v.frameHeight=400;run(.1);assert.ok(enemies.includes(distant),'kept while in view');
  v.frameHeight=undefined;v.zoom=1;run(.1);assert.ok(!enemies.includes(distant),'recycled out of view');
 
- // 11. A new game starts indoors, near the pickup, at the widest zoom, with no zombie in view.
+ // 11. A new game starts indoors, in the hut by the jeep, at the widest zoom, with no zombie in view.
  delete localStorage['frostwache.maine.1'];
  for(const load of [false,true]){
   v.zoom=1;reset(load);
   const home=county.roomAt(player.x,player.z);
-  assert.ok(home&&home.x===0&&home.z===-13,'starts in the house at 0,-13');
+  assert.ok(home&&home===county.hut.home,'starts in the hut');
   assert.equal(county.openHouse,home);assert.ok(home.inside.visible&&!home.outside.visible);
-  assert.ok(!driving&&dist(player,car)<16&&car.kind==='pickup','the pickup waits outside');
+  assert.ok(!driving&&dist(player,car)<16&&car.id==='jeep','the jeep waits outside');
   assert.equal(v.zoom,ZOOM_FAR,'widest zoom at the start');
   assert.ok(enemies.length>=4,'a few zombies about');
   aim();
   for(const e of enemies){assert.ok(dist(e,player)>=24&&!seen(e,2.9),'no zombie in view at the start');}
   assert.equal(caseLabel(),'');
  }
- // Out through the front door: the pickup is a few steps away.
- Object.assign(player,{x:0,z:-13+3.4});assert.equal(caseLabel(),'Haus verlassen');
- enter();assert.ok(!county.roomAt(player.x,player.z)&&dist(player,car)<10,'outside by the pickup');
+ // Out through the front door: the jeep is a few steps away.
+ Object.assign(player,{x:county.hut.x,z:county.hut.z+3.4});assert.equal(caseLabel(),'Haus verlassen');
+ enter();assert.ok(!county.roomAt(player.x,player.z)&&dist(player,car)<12,'outside by the jeep');
  run(.05);
  for(let i=0;i<120&&!reachable();i++){player.x+=(car.x-player.x)*.05;player.z+=(car.z-player.z)*.05;}
  assert.ok(reachable()===car);

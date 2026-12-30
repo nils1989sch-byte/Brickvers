@@ -275,12 +275,14 @@ function reset(load=false,imported=null){
  if(typeof Swarm!=='undefined'&&Swarm.on)Swarm.place();
  changeDash();redraw(.01,true);save();
 }
-// New game: indoors, in the house nearest the pickup, facing its front door.
-// The pickup waits on the street outside (house x=0, z=-13 in Pinebrook).
+// New game: indoors, in the hut west of Pinebrook (county.cabin), facing its
+// front door; the jeep waits outside.
 let homeDoor=null;
 function moveIn(){
  homeDoor=null;
- const houses=county.houses.slice().sort((a,b)=>dist(a,car)-dist(b,car));
+ // A hut of his own at the edge of town, the jeep in front of it.
+ const jeep=fleet.find(s=>s.id==='jeep'),near=jeep&&county.hut||car;if(jeep)mount(jeep);
+ const houses=county.houses.slice().sort((a,b)=>dist(a,near)-dist(b,near));
  for(const h of houses.slice(0,6))for(const d of [1.9,2.6,3.29])for(const a of [0,.8,-.8,1.6,-1.6]){
   const x=h.x+a,z=h.z+h.sign*d;
   if(county.roomAt(x,z)!==h||!county.valid(x,z,.34)||nearCar(x,z))continue;
@@ -323,6 +325,7 @@ function bail(){
 function enter(){
  if(!begin()||pinned()||typeof Trove!=='undefined'&&Trove.open)return;
  if(driving){
+  if(car.flip&&!car.flip.rest)return;
   if(abs(car.speed)>2.6){bail();return;}
   let spot;
   const S=spec(car),side=S.hw+.93,len=S.hl/2.62;
@@ -345,6 +348,7 @@ function enter(){
   const pick=county.up!=null&&Climb.above()>2.6?null:reachable();
   if(!pick&&Climb.go())return;
   if(!pick){say('Geh näher an ein Fahrzeug');return;}
+  if(pick.flip){if(pick.flip.rest)Flip.right(pick);return;}
   if(pick!==car)mount(pick);
   Climb.off();driving=true;
   // Settle into the seat: the body dips on its springs.
@@ -525,7 +529,7 @@ function parking(){
  // Plough trucks parked on the shoulders near town, a snowmobile by the woods.
  for(const [x,z,yaw] of [[-73,-62,0],[73,64,Math.PI],[-91,206,0]])place('plow',x,z,yaw);
  for(const [x,z] of [[22,-78],[-58,76]])place('sled',x,z,hash()*Math.PI*2);
- place('suv',-92,22,0);
+ if(county.hut)out.push({id:'jeep',kind:'suv',x:county.hut.jeep[0],z:county.hut.jeep[1],yaw:county.hut.jeep[2],variant:0});
  for(const p of snowed){
   let id='snow:'+p.kind+'@'+Math.round(p.x)+','+Math.round(p.z);
   while(out.some(o=>o.id===id))id+="'";
@@ -576,7 +580,7 @@ function mount(s){
 // fleet carry fewer fields, and those default.
 function revive(s,data){
  const {id,kind}=s;
- Object.assign(s,data,{id,kind,speed:0,turn:0,braking:false,vx:0,vz:0,spin:0,ax:0,ay:0,roll:0,pitch:0,rollV:0,pitchV:0,slip:0});
+ Object.assign(s,data,{id,kind,flip:null,speed:0,turn:0,braking:false,vx:0,vz:0,spin:0,ax:0,ay:0,roll:0,pitch:0,rollV:0,pitchV:0,slip:0});
  delete s.fuel; // older saves
  if(!Number.isFinite(s.trip))s.trip=0;
  if(!Array.isArray(s.damage)||s.damage.length!==4||!s.damage.every(Number.isFinite))s.damage=[0,0,0,0];
@@ -620,7 +624,7 @@ caseLabel=function(){
  if(door)return indoors()?'Haus verlassen':'Haus betreten';
  if(typeof Loot!=='undefined'){if(Loot.search)return '';const o=Loot.here();if(o&&nearerThanSeat(o))return Loot.label(o);}
  const s=county.up!=null&&Climb.above()>2.6?null:reachable();
- return !s?Climb.prompt():s.kind==='pickup'?'Einsteigen':'Einsteigen · '+(s.kind==='van'&&typeof Autos!=='undefined'&&Autos.on&&Autos.pick(s.kind,s.variant).name==='ambulance'?'Krankenwagen':spec(s).name);
+ return !s?Climb.prompt():s.flip?s.flip.rest?'Aufrichten':'':s.kind==='pickup'?'Einsteigen':'Einsteigen · '+(s.kind==='van'&&typeof Autos!=='undefined'&&Autos.on&&Autos.pick(s.kind,s.variant).name==='ambulance'?'Krankenwagen':spec(s).name);
 };
 // Friction coefficient of the ground and the class's tyre factor for it.
 function grip(x,z,s=null){
@@ -641,6 +645,7 @@ function fits(x,z,yaw,s=car){
  return true;
 }
 function drive(dt){
+ if(car.flip){Flip.drive(dt);return;}
  const C=handling(car);
  const steer=clamp(key('KeyA','ArrowLeft')-key('KeyD','ArrowRight')-sticks.move.x-pad.move.x,-1,1);
  const gas=max(key('KeyW','ArrowUp'),key('gas'),pad.r2),brake=max(key('KeyS','ArrowDown'),key('brake'),pad.l2);
@@ -723,7 +728,7 @@ function drive(dt){
  car.pitchV+=((pitch-car.pitch)*95-car.pitchV*10)*dt;car.pitch+=car.pitchV*dt;
  car.rollV+=((roll-car.roll)*80-car.rollV*8)*dt;car.roll+=car.rollV*dt;
  move(dt);
- bump();
+ bump();if(typeof Flip!=='undefined')Flip.watch(car);
  u=car.vx*sin(car.yaw)+car.vz*cos(car.yaw);
  const size=hypot(car.vx,car.vz);
  car.speed=(u<0?-1:1)*size;
@@ -844,6 +849,7 @@ const parkedNear=s=>typeof Parked==='undefined'||!Parked.list.length?fleet:[...f
 function coast(dt){
  for(const o of fleet){
   if(o===car&&driving)continue;
+  if(o.flip){if(!o.flip.rest)Flip.step(o,dt);continue;}
   const s=hypot(o.vx||0,o.vz||0),loose=o.loose&&o===car;
   if(s<.02&&abs(o.spin||0)<.02){o.vx=o.vz=o.spin=0;if(o.loose){o.loose=false;o.speed=0;}continue;}
   // Nobody at the wheel any more: it rolls on and mows down what stands there.
@@ -935,7 +941,7 @@ function impact(speed,nx,nz,at,s=car,height,other=null){
  if(energy>.06)[1,-1].forEach((k,i)=>{if(hypot(hit.x-k*L[0],hit.z-L[2])<reach*.8)s.lights[i]=false;});
  // A hard knock shakes a snowed-in car's load off.
  if(s.snow&&energy>.2){s.snow=0;garage.get(s.id)?.userData.shedSnow?.(!(own&&driving));}
- refreshWreck(true,s);
+ refreshWreck(true,s);if(typeof Flip!=='undefined')Flip.struck(s,speed,nx,nz,other);
  // Splinters at the contact, snow shaken off the roof.
  const g=ground(s.x,s.z);
  Shards.burst(hx,g+.7,hz,(s.vx||0)+nx*speed*.3,(s.vz||0)+nz*speed*.3,min(26,floor(4+energy*45)));
@@ -1120,6 +1126,7 @@ function beneath(u,w){
  return 0;
 }
 function walk(dt){
+ if(player.through){const p=hypot(player.through.x,player.through.z)/WALK_IN;player.phase+=p*dt*2.1;player.pace=p;player.run=mix(player.run,.62,1-Math.exp(-dt*12));player.vx=player.vz=0;return;}
  if(player.hop){Climb.fly(dt);return;}
  if(typeof Stairs!=='undefined')Stairs.enter();outlook();
  const air=!!player.air,up=county.up!=null;player.land=max(0,(player.land||0)-dt);
@@ -2693,10 +2700,19 @@ function castGesture(){
   return {held,kind:held?player.toss:f.kind,wind,sweep};
 }
 const strideNow={run:0,pace:0};
+// Through a front door he counts as inside at once; the picture shows the steps.
+function stepIn(dt,snap){
+ const w=player.through;if(!w)return;
+ w.t+=dt/WALK_IN;if(w.t>=1||snap||driving){player.through=null;return;}
+ const k=1-w.t,x=player.x+w.x*k,z=player.z+w.z*k,m=v.hero;
+ m.position.x=x;m.position.z=z;m.position.y=county.walkY(x,z)-.032;
+}
+const WALK_IN=.62;
 function redraw(dt,snap=false){
  // In a roll the body turns to where it goes and back to the aim at the end.
  const roll=rolling(),face=roll==null?player.yaw:player.yaw+wrap(Math.atan2(player.dodge.x,player.dodge.z)-player.yaw)*smooth(0,.24,roll)*(1-smooth(.78,1,roll));
  v.settle(v.hero,player.x,player.z,face);
+ stepIn(dt,snap);
  // He rolls over deep snow, he does not wade through it.
  if(roll!=null&&v.snow.surfaceAt&&county.up==null&&!county.roomAt(player.x,player.z)&&!county.porchAt(player.x,player.z))
   v.hero.position.y+=max(0,v.snow.surfaceAt(player.x,player.z)-v.snow.floorAt(player.x,player.z)-.03)*smooth(.1,.32,roll)*(1-smooth(.6,.86,roll));
@@ -2739,7 +2755,7 @@ function redraw(dt,snap=false){
  v.settle(v.truck,car.x,car.z,car.yaw,true);
  // A snowed-in car sheds its load once it gets going.
  if(car.snow&&driving&&abs(car.speed)>1.2){car.snow=0;v.truck.userData.shedSnow?.();}
- v.truck.userData.animate(car.trip,car.turn,car.braking,car.roll||0,car.pitch||0,car.rearTrip??car.trip,clock,driving);
+ v.truck.userData.animate(car.trip,car.turn,car.braking,car.roll||0,car.pitch||0,car.rearTrip??car.trip,clock,driving);if(car.flip)Flip.pose(car,v.truck);
  // Parked vehicles: only those near the view are drawn; re-seat them when moved.
  const f=focus();
  for(const s of fleet){
@@ -2748,7 +2764,7 @@ function redraw(dt,snap=false){
   if(!near&&!garage.has(s.id))continue;
   const m=garage.get(s.id);
   m.visible=near;
-  if(near&&!s.placed){v.settle(m,s.x,s.z,s.yaw,true);m.userData.animate(s.trip||0,0,false,0,0,s.rearTrip??s.trip??0);s.placed=true;}
+  if(near&&!s.placed){v.settle(m,s.x,s.z,s.yaw,true);if(s.flip)Flip.pose(s,m);m.userData.animate(s.trip||0,0,false,0,0,s.rearTrip??s.trip??0);s.placed=true;}
  }
  crowdLOD(f);WinterContact.draw(dt);if(typeof Swarm!=='undefined')Swarm.draw(dt);
  Ragdoll.sync();Shards.sync();county.topple(dt);if(typeof Mounds!=='undefined'&&v.scene)Mounds.draw();

@@ -164,7 +164,7 @@ const Blaze=(()=>{
    const dx=s.x-x,dz=s.z-z,d=hypot(dx,dz)||1,k=1-max(0,d-1.5)/(6.5*power);if(k<=0||s===car&&driving&&d<.5)continue;
    const j=k*9/handling(s).mass;
    s.vx=(s.vx||0)+dx/d*j;s.vz=(s.vz||0)+dz/d*j;s.spin=(s.spin||0)+R(-1,1)*j*.35;
-   if(typeof Parked!=='undefined'&&s.wreck)Parked.wake(s);else impact(k*9,dx/d,dz/d,0,s);
+   if(typeof Parked!=='undefined'&&s.wreck)Parked.wake(s);else{impact(k*9,dx/d,dz/d,0,s);if(typeof Flip!=='undefined')Flip.struck(s,k*9,dx/d,dz/d,null,true);}
    if(k>.45&&Math.random()<.5&&from===null)for(let n=0;n<3;n++)heat(s,.4);
   }
   // Fences, bins and signs fly; lamp posts snap.

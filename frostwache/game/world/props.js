@@ -263,8 +263,14 @@ var Props=(() => {
   y.dome(0,1.41,.05,.17,.1,.29,snow);
  }
  function pole(y,h=8.6){
-  y.cyl(0,0,0,.17,.12,h,0x4e3d30,7);
-  y.box(0,h-.6,0,2.3,.13,.15,0x4a3a2e);
+  // Weathered pine: dark and damp at the foot, two iron bands, pegs to climb,
+  // struts under the cross-arm, the number plate and the earth wire.
+  y.cyl(0,0,0,.18,.17,.9,0x574536,11);y.cyl(0,.9,0,.17,.12,h-.9,0x7c6650,11);
+  y.box(0,h-.6,.02,2.3,.13,.15,0x7a644e);
+  for(const s of [-1,1])y.tube([s*.72,h-.63,.1],[s*.09,h-1.2,.12],.022,.022,0x5a6066,5);
+  for(const e of [h-1.25,h-2.45])y.cyl(0,e,0,.147,.147,.055,0x4d5358,11);
+  for(let i=0;i<7;i++){const s=i%2?1:-1,e=2.6+i*.42;y.tube([s*.1,e,0],[s*.29,e+.02,0],.014,.014,0x4d5358,5);}
+  y.box(0,1.75,.165,.13,.2,.012,0xb9bdb4);y.box(.075,2.2,.14,.02,4.4,.02,0x3a3d3f);
   for(const x of [-1,0,1])y.cyl(x,h-.53,0,.05,.04,.18,0x6d8291,6);
   y.box(0,h-.47,0,2.3,.06,.18,snow);
   y.cyl(.3,h-2.1,-.02,.24,.24,.6,0x65707a,8);

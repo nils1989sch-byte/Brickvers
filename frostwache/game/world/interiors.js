@@ -31,18 +31,18 @@ const Interiors=(()=>{
   const oak=0xa77853,walnut=0x694736, snow=0xeff6ff;
   const collection=()=>({xyz:[],rgb:[],normal:[],indices:[],surf:[]});
 
-  function build(style,reversed){
+  function build(style,reversed,log=false){
     const group=new T.Group(),blocks=[],loot=[],lamps=[],seats=[];
     const put=(...a)=>seats.push(a); // [slot,x,y,z,yaw,scale]
     let fin=0,grain=-1;const use=(name='plain',axis=-1)=>{fin=R?R.KIND[name]:0;grain=axis;};
     const flip=style&1?-1:1,swap=style>1?-1:1;
     const eyeZ=reversed?-1:1,eyeX=eyeZ*flip;
     group.scale.x=flip;
-    const wall=[0xc9c5aa,0xe3ceaf,0xb7c7bd,0xccc0ae][style];
-    const trim=[0xefe9d2,0xf4e8d2,0xdfdcca,0xc8ae8a][style];
-    const cloth=[0x577d81,0xa05d44,0x7d865d,0x425f7c][style];
+    const wall=log?0x9a7552:[0xc9c5aa,0xe3ceaf,0xb7c7bd,0xccc0ae][style];
+    const trim=log?0x6d5038:[0xefe9d2,0xf4e8d2,0xdfdcca,0xc8ae8a][style];
+    const cloth=log?0x8c3b2e:[0x577d81,0xa05d44,0x7d865d,0x425f7c][style];
     const rug=[0x803635,0x395b6f,0x994a38,0x803f36][style];
-    const cabinets=[0xb7bfad,0xdedacc,0x779080,0xb08359][style];
+    const cabinets=log?0x8a6646:[0xb7bfad,0xdedacc,0x779080,0xb08359][style];
     const solid=collection(),glow=collection(),walls=collection();
     const matrix=new T.Matrix4(),normalMatrix=new T.Matrix3(),q=new T.Quaternion(),rot=new T.Euler();
     const p=new T.Vector3(),scale=new T.Vector3(),color=new T.Color();
@@ -149,12 +149,16 @@ const Interiors=(()=>{
       }
       for(const [a,b] of front?[[-half,-.91],[.91,half]]:[[-half,half]]){
         const x=(a+b)*.5,l=b-a;
-        use(high&&style%2===0?'paper':'plaster');panel(x,height*.5,0,l,height,.16,wall);use('plaster');
+        if(log){ // stacked logs, seen from inside
+          use('wood',side?2:0);panel(x,height*.5,0,l,height,.12,0x5f4630);
+          for(let y=.15,i=0;y<height;y+=.3,i++)if(side)shape(round,sign*(end-.05),y,x,.3,l,.27,wall,0,false,PI/2,0,.84+.24*Math.abs(Math.sin(i*2.7+sign)));
+          else shape(round,x,y,sign*(end-.05),.3,l,.27,wall,0,false,0,PI/2,.84+.24*Math.abs(Math.sin(i*2.7+sign)));
+        }else{use(high&&style%2===0?'paper':'plaster');panel(x,height*.5,0,l,height,.16,wall);}use(log?'wood':'plaster');
         panel(x,.081,.093,l,.15,.046,trim);
         panel(x,height+.024,0,l,.06,.215,high?trim:walnut);
         const barrier=high?block:wallBlock;
         if(side)barrier(sign*end,x,.16,l);else barrier(x,sign*end,l,.16);
-        if(high){
+        if(high&&!log){
           panel(x,.44,.085,l,.54,.026,style===3?0x926649:0xa69b85);
           panel(x,.744,.105,l,.07,.07,trim);
           for(let u=a+.22;u<b;u+=.34)panel(u,.444,.12,.038,.54,.052,trim);
@@ -219,7 +223,7 @@ const Interiors=(()=>{
     for(const [a,b] of [[-3.85,-1.69],[-.17,1.08],[2.62,3.85]]){
       const z=swap*(a+b)/2,d=b-a;
       wallBlock(-1.16,z,.152,d);
-      use('plaster');box(-1.16,.393,z,.147,.786,d,wall);
+      use(log?'wood':'plaster');box(-1.16,.393,z,.147,.786,d,wall);
       use('wood');box(-1.16,.819,z,.184,.073,d+.015,walnut);use();
       box(-1.16,.079,z,.177,.14,d,trim);
       for(const end of [a,b]){
@@ -230,7 +234,7 @@ const Interiors=(()=>{
     }
     for(const [x,z,width] of [[-3.04,.245*swap,3.73],[3.47,.007,2.77]]){
       wallBlock(x,z,width,.145);
-      use('plaster');box(x,.365,z,width,.73,.147,wall);
+      use(log?'wood':'plaster');box(x,.365,z,width,.73,.147,wall);
       use('wood');box(x,.764,z,width+.02,.07,.174,walnut);use();
       box(x,.072,z,width,.138,.18,trim);
     }
@@ -456,9 +460,9 @@ const Interiors=(()=>{
     packed:[[['suitcase',.62,.1]],[['carton',1,.3],['carton',.8,.8,0,'top',0]],[['trashbag',.85,1]],[['toolbox',1,.2]],[['carton',1,-.2],['boombox',.6,.3,0,'top',0]],[['side',.85],['ukulele',1,.4,0,'top',0,-PI/2]]],
     byDoor:[[['boots',.8]],[['boots',.8],['trashbag',.6,1,.5,0,-.1]],[['suitcase',.5,.2]]]
   };
-  function make(style=0,reversed=false,seed=0){
-    const type=(style|0)&3,key=type+(reversed?4:0);
-    if(!catalog.has(key))catalog.set(key,build(type,reversed));
+  function make(style=0,reversed=false,seed=0,log=false){
+    const type=(style|0)&3,key=type+(reversed?4:0)+(log?8:0);
+    if(!catalog.has(key))catalog.set(key,build(type,reversed,log));
     const {mesh:base,blocks,loot,lamps,seats,things,swap}=catalog.get(key),mesh=base.clone();
     let h=Math.imul(seed+17,0x9e3779b1);const dice=n=>{h=Math.imul(h^h>>>15,0x2c1b3c6d);h=Math.imul(h^h>>>12,0x297a2d39)+0x6d2b79f5|0;return ((h^h>>>15)>>>0)%n;};
     const upset=seed%3===1; // one chair in three homes went over
