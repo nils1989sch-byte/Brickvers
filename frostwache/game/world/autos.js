@@ -134,7 +134,7 @@ var Autos=(()=>{
  // Role 'skin' is swapped for a per-vehicle clearcoat material in materials.js.
  const skins=new Map();
  function skin(name){
-  if(!skins.has(name)){const m=new T.MeshStandardMaterial({map:texture(name),vertexColors:true,roughness:.45});m.userData.role='skin';skins.set(name,m);}
+  if(!skins.has(name)){const m=new T.MeshStandardMaterial({map:texture(name),vertexColors:true,roughness:.45});m.userData.role='skin';if(typeof Glow!=='undefined')Glow.lit(m);skins.set(name,m);}
   return skins.get(name);
  }
  function build(name){
@@ -149,7 +149,7 @@ var Autos=(()=>{
  const LIFT={leather:2.4,couch:2.9,palm:1.4,twigs:1.6,checkout:1.4};
  function stuff(name,outside=false){
   if(!solos.has(name)){
-   const m=new T.MeshStandardMaterial({map:texture(name),roughness:.75,metalness:.1,side:T.DoubleSide});m.color.setScalar(LIFT[name]||1);solos.set(name,m);
+   const m=new T.MeshStandardMaterial({map:texture(name),roughness:.75,metalness:.1,side:T.DoubleSide});m.color.setScalar(LIFT[name]||1);if(typeof Glow!=='undefined')Glow.lit(m);solos.set(name,m);
    if(outside&&typeof Materials!=='undefined')Materials.snowify(m,{amount:'.55+.45*fwSnowCover',modelled:false});
   }
   return solos.get(name);

@@ -14,7 +14,7 @@ class NightLights {
   this.county=county;this.truck=truck;this.low=low;
   this.poles=[0,1].map(()=>spot(0xffcd86,14.2,1.034,.79,2,low?512:1024,.6));
   this.heads=[-1,1].map(()=>spot(0xe4efff,21,.37,.81,1.32,low?384:768,.23));
-  this.hand=spot(0xfff1dc,16,.412,.81,1.42,low?512:1024,.065);
+  this.hand=spot(0xfff1dc,16,.412,.81,1.42,low?768:2048,.065);
   this.hand.shadow.normalBias=.006;
   this.finishTruck();
   this.windows=Array.from({length:3},()=>{
@@ -119,13 +119,15 @@ class NightLights {
    if(pole===2&&porch===3)break;
   }
   if(room){
+   const mains=room.power?Glow.U.mlMains.value:1;
    const near=room.hall?room.lamps.slice().sort((a,b)=>hypot(a.x-x,a.z-z)-hypot(b.x-x,b.z-z)):room.lamps;
    for(let i=0;i<3;i++){
     const l=this.windows[i];
     l.position.copy(near[i]);
-    l.color.setHex(room.hall?0xffc07a:[0xffae5f,0xffcf96,0xb6cfff][i]);
+    l.color.setHex(room.hall?near[i].tint||0xffc07a:[0xffae5f,0xffcf96,0xb6cfff][i]);
     l.distance=room.hall?[15,14,13][i]:[5.7,4.7,4.2][i];
-    l.intensity=(room.hall?[26,20,15]:[4.2,3.8,2.8])[i]*Math.max(adapt,.6);
+    l.intensity=(room.hall?room.glow?[11,8,6]:[26,20,15]:[2.8,2.5,1.9])[i]*Math.max(adapt,.6)*mains;
+    if(room.power==='red'){l.intensity=i?0:2.2*Glow.U.mlOn.value.z;l.color.setHex(0xff2a14);l.position.set(room.x+.1,room.floor+2.1,room.z-.6);}
    }
   }
   if(D){

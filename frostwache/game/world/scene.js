@@ -278,7 +278,7 @@ class Vista{
    p.dayOn=on;
    this.glassOff??=new T.MeshStandardMaterial({color:0x8a8a84,roughness:.35});
    p.mesh.traverse(m=>{
-    if(m.isSprite)m.visible=on;
+    if(m.isSprite)m.visible=on&&!p.lamp.veiled;
     else if(m.isMesh&&!m.castShadow){
      if(on){if(m.userData.lit)m.material=m.userData.lit;}
      else{m.userData.lit??=m.material;m.material=this.glassOff;}
@@ -388,7 +388,9 @@ class Vista{
   const right=this.keyRight.crossVectors(this.camera.up,dir).normalize();
   const up=this.keyUp.crossVectors(dir,right);
   if(!this.focusPoint){this.focusPoint=new T.Vector3();this.roomPoint=new T.Vector3();}
-  const step=48/this.sun.shadow.mapSize.x;
+  // The mall is wider than the picture: its roof must shade all of it.
+  const span=room?.level?37:24,lens=this.sun.shadow.camera;if(lens.right!==span){lens.left=lens.bottom=-span;lens.right=lens.top=span;lens.updateProjectionMatrix();}
+  const step=2*span/this.sun.shadow.mapSize.x;
   const anchor=this.sun.target.position.set(x,y,z);
   for(const axis of [right,up]){
    const d=axis.dot(anchor);anchor.addScaledVector(axis,Math.round(d/step)*step-d);
@@ -432,6 +434,7 @@ class Vista{
   this.fill.position.set(x,y+2.4,z+.62);this.fill.intensity=(driving?.12:room?.96:.59)*Math.max(Daycycle.exposure,.35);
   this.localLights.update(x,z,this.hero,!!this.lampOn,dt,driving,this.frames);
   Materials.frame(dt,time,this,x,z);if(typeof Room!=='undefined')Room.frame(dt,time,this,x,z);
+  if(typeof Glow!=='undefined'){this.county.approach(x,z);Glow.frame(dt,time,this);}
   // Warning lights of the staged scenes: phase 0 and .5 alternate, 2 stays on.
   for(const [m,p] of this.county.blinkers||[])m.visible=p>1||(time*1.7+p)%1<.5;
   // The winter deepens: fresh snow follows from the time played alone.

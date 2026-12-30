@@ -357,3 +357,12 @@ Alle 65 Häuser und die Mall haben neue Einrichtung. Drei Bausteine teilen sich 
 Die Möbel eines Hauses entstehen erst beim ersten Betreten (`Room.furnish`), nur die letzten drei Häuser bleiben im Speicher. Die Mall setzt nach dem Einrichten den Zufallszustand fest, damit der Parkplatz davor bleibt, wie er war. Der Christbaum ist die Tanne aus flora.js ohne ihre Schneepolster.
 
 Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber in geöffneten Häusern.
+
+## Version 38: Pine Ridge Mall auf zwei Ebenen, Licht in Räumen
+
+- **Aufbau** (`mall.js`): 100 × 68 m, siebzehn Bereiche als eigene Funktionen in `zones`. Ein Bereich zeichnet mit den Werkzeugen aus `tools()` (Wand, Regal, Rollladen, Schaufenster, Puppe, Lampe, Schild …) in lokalen Koordinaten. Beim Start läuft jeder Bereich nur trocken: Kollision, Fundorte und Lampen entstehen, Geometrie nicht. Wer sich nähert (`county.approach`), löst den echten Aufbau aus, ein Bereich je Bild (`hall.raise`).
+- **Zwei Ebenen:** `hall.level(x,z)` liefert die Bodenhöhe über dem Hallenboden (0, Rampe oder 4,2 m). Es gibt je Punkt nur eine begehbare Höhe; die Galerie liegt hinten über den Schaufenstern, nicht über begehbarer Fläche. Alles, was Höhe braucht, nimmt `county.walkY`. Kollisionskörper mit `rail` sind Geländer: Der Spieler springt mit der Leertaste hinunter (climb.js), Infizierte fallen darüber (`leapRail`, `plunge` in play.js), Kugeln gehen darüber hinweg (`county.stops`).
+- **Wege der Infizierten:** `Paths` in mall.js hält ein Wegfeld vom Spieler aus, damit sie Rolltreppen und Treppe finden.
+- **Lichtkarte** (`glow.js`): Beim Betreten rechnet `Glow.prepare` je Raum eine kleine Karte aus Lampen, Wänden und Möbeln: Dauerlicht und Verschattung in einer Textur, Neon, Notlicht und Himmelslicht in der zweiten. Der Shader liest nur diese zwei Texturen, egal wie viele Lampen es gibt. So entstehen Kontaktschatten und dunkle Ecken ohne laufende Kosten. `Glow.shafts` zeichnet Lichtbahnen mit Staub, `Glow.cones` Lampenkegel, `Glow.mirror` den spiegelnden Boden.
+- **Häuser:** `h.power` folgt fest aus dem Ort des Hauses: `on`, `tired` (flackert), `dark` oder `red` (Notlicht). Häuser ohne Strom haben auch außen dunkle Fenster (`Buildings.deadMat`). Laternen, die im geöffneten Raum ins Bild hängen würden, bekommen `lamp.veiled`.
+- **Fund-IDs:** Alle 456 bisherigen Fundorte behalten ihre ID, 16 neue sind angehängt. Die Funde der Mall liegen an neuen Stellen.

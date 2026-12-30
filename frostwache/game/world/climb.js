@@ -73,10 +73,10 @@ const Climb=(()=>{
  }
  function start(o){
   const y0=feet(),rise=o.y-y0,d=hypot(o.x-player.x,o.z-player.z),up=!o.over&&!o.ladder&&rise>.3;
-  const T=o.ladder?.35+.24*abs(rise):o.over?.5:up?.4+.1*rise:.26+.1*d+.05*max(0,-rise);
+  const T=o.ladder?.35+.24*abs(rise):o.over?.5+.07*max(0,-rise):up?.4+.1*rise:.26+.1*d+.05*max(0,-rise);
   player.hop={x0:player.x,z0:player.z,y0,...o,t:0,T,arc:o.over?o.over+.12:up?.55:.16+.13*d};
   player.yaw=player.heading=o.ladder?o.ladder.yaw:Math.atan2(o.x-player.x,o.z-player.z);
-  player.inv=max(player.inv,T+.1);player.vx=player.vz=0;county.up=y0;action=played;
+  player.inv=max(player.inv,T+.1);player.vx=player.vz=0;county.up=y0;county.upRoom=o.room||null;action=played;
   sound.play('dodge',0,.7);pad.rumble?.(.12,50);
  }
  // A ladder at the player's feet (or at the roof edge beside it).
@@ -91,7 +91,19 @@ const Climb=(()=>{
   }
   return null;
  }
- const fence=()=>{if(county.up!=null)return null;const o=find(wish());return o?.over?o:null;};
+ // Over the rail of a gallery, down to the floor below.
+ function rail(angle){
+  const room=!driving&&!player.hop&&!player.air&&indoors();if(!room?.level)return null;
+  const u=sin(angle),w=cos(angle),y0=feet();let at=0;
+  for(let s=.1;s<2.2;s+=.1){
+   const x=player.x+u*s,z=player.z+w*s,o=(county.bucket(x,z,false)?.solid||[]).find(q=>abs(x-q.x)<q.w+.05&&abs(z-q.z)<q.d+.05);
+   if(o){if(!o.rail)return null;at||=s;}
+   else if(at&&free(x,z)){const y=county.walkY(x,z);return y0-y>1.2?{x:x+u*.15,z:z+w*.15,y,ground:true,over:1.08,h:1.08,room,gripAt:at+.1,gripY:y0+1.08,label:'Hinunterspringen'}:null;}
+   else if(!at&&s>.9)return null;
+  }
+  return null;
+ }
+ const fence=()=>{if(county.up!=null)return null;if(indoors()?.level)return rail(wish());const o=find(wish());return o?.over?o:null;};
  const wish=()=>{const m=controls();return hypot(m.x,m.z)<.2?player.yaw:Math.atan2(m.x,m.z);};
  // E: a ladder, or the fence ahead. True when a move started.
  function go(){
@@ -110,7 +122,7 @@ const Climb=(()=>{
   if(driving||player.tower||player.hop)return;
   if(player.air){early=clock;return;}
   if(typeof rolling==='function'&&rolling()<.86&&rolling()!=null){player.after='jump';return;}
-  const o=find(wish());
+  const o=find(wish())||rail(wish());
   if(o&&(o.over||o.h>STEP)){start(o);return;}
   jump();
  }
@@ -161,7 +173,7 @@ const Climb=(()=>{
  }
  const indoorsAt=()=>county.roomAt(player.x,player.z)&&county.valid(player.x,player.z,.3);
  function touch(s,a){
-  const hard=s!=null||!!county.roomAt(player.x,player.z)||bridge(player.x,player.z)||roadDist(player.x,player.z)<4.4,drop=a.top-(s??ground(player.x,player.z));
+  const hard=s!=null||!!county.roomAt(player.x,player.z)||bridge(player.x,player.z)||roadDist(player.x,player.z)<4.4,drop=a.top-(s??county.walkY(player.x,player.z));
   player.air=null;county.up=s;county.upRoom=null;player.land=.275;player.landDrop=drop;
   sound.play(hard?'floor':'step',0,min(1,.5+.12*drop));pad.rumble?.(min(.5,.1+.06*drop),70);
   if(s==null&&!hard){v.snow.stamp(player.x,player.z,player.yaw);v.spray(player.x,player.z,0,0,Math.ceil(5+4*drop));}
@@ -183,10 +195,11 @@ const Climb=(()=>{
   county.up=y;player.pace=player.run=0;
   if(k<1)return;
   player.hop=null;
-  const hard=!h.ground;county.up=hard?h.y:null;
+  const hard=!h.ground;county.up=hard?h.y:null;county.upRoom=null;
   player.land=.275;player.landDrop=h.ladder?.04:Math.max(.18,h.y0-h.y+.33+(h.over||0));
   sound.play(hard?'floor':'step',0,.8);pad.rumble?.(.15,60);
-  if(!hard&&!bridge(player.x,player.z)){v.snow.stamp(player.x,player.z,player.yaw);v.spray(player.x,player.z,0,0,6);}
+  if(h.room){if(h.y0-h.y>3)v.shake?.(.3);}
+  else if(!hard&&!bridge(player.x,player.z)){v.snow.stamp(player.x,player.z,player.yaw);v.spray(player.x,player.z,0,0,6);}
  }
  // A step on top of something: follow the roof line, hop off or across at the
  // rim, stop at steps too high to walk.
@@ -229,7 +242,7 @@ const Climb=(()=>{
   label=o?o.label:'';return label;
  }
  // Height above the ground zombies would have to reach.
- const above=()=>county.up==null?0:county.up-ground(player.x,player.z);
+ const above=()=>county.up==null?0:county.up-(county.upRoom?.level?county.walkY(player.x,player.z):ground(player.x,player.z));
  // Does a bullet at height y pass over whatever stands at (x,z)?
  function clears(x,z,y){
   const top=surface(x,z);if(top>=0)return y>top;

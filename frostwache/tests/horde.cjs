@@ -21,7 +21,7 @@ const context=vm.createContext({
  innerWidth:1440,innerHeight:900,getComputedStyle:()=>({display:'none'}),requestAnimationFrame(){}
 });
 vm.runInContext('window=globalThis',context);
-for(const name of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','fx','blaze','toss','parked','horde','gore','lake','climb','map','play']){
+for(const name of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','mall','gamepad','input','deform','physics','fx','blaze','toss','parked','horde','gore','lake','climb','map','play']){
  const filename=require.resolve('../game/world/'+name+'.js');
  const source=fs.readFileSync(filename,'utf8');
  vm.runInContext(name==='play'?source.replace(/boot\(\);\s*$/,''):source,context,{filename});

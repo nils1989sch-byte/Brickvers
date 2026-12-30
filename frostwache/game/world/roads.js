@@ -184,7 +184,7 @@ const Roads=(()=>{
  add('Rail Track',2,[[-1240,-70],[-1268,-62,20],[-1304,-52]],{from:'West Loop'});
  interchange();cutSegments();
  area(-720,-379,55,34.5); // mall car park
- area(-720,-434,33,21);   // mall floor
+ area(-720,-447,50,34);   // mall floor
  area(-1195,-668,5,4);    // bunker floor
 
  // Cell table: up to four nearest segments per 2 m cell (0 = none).

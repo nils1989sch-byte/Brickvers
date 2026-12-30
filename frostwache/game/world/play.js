@@ -1394,7 +1394,8 @@ function sight(u,w,range=0){
   if(e.hp>0&&d>0&&d<range&&abs(x*w-z*u)<.52+d*.018){range=d;victim=e;}
  }
  // From the lookout the shot clears its own railing and the undergrowth.
- for(let d=player.tower?range:.22;d<range;d+=.14)if(!county.valid(player.x+u*d,player.z+w*d,.04)&&!(up&&d<9&&abs(Climb.surface(player.x+u*d,player.z+w*d)-county.up)<1.3||(up||victim?.over)&&Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,threatY(victim),d/range):eye-.1*d))){range=d;victim=null;break;}
+ const aimY=victim?threatY(victim):eye;
+ for(let d=player.tower?range:.22;d<range;d+=.14)if(county.stops(player.x+u*d,player.z+w*d,mix(eye,aimY,d/range))&&!(up&&d<9&&abs(Climb.surface(player.x+u*d,player.z+w*d)-county.up)<1.3||(up||victim?.over)&&Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,threatY(victim),d/range):eye-.1*d))){range=d;victim=null;break;}
  return {range,victim,y:(victim?.over||victim?.down)?threatY(victim):county.walkY(player.x+u*range,player.z+w*range)+1};
 }
 // The axe: both hands swing it from alternating sides; the blade lands
@@ -1482,7 +1483,7 @@ function scatter(W,u,w,eye){
  const open=(a,b,range,ty,raised=false)=>{
   for(let d=player.tower?range:.3;d<range;d+=.2){
    const x=player.x+a*d,z=player.z+b*d;
-   if(!county.valid(x,z,.04)&&!(up&&d<9&&abs(Climb.surface(x,z)-county.up)<1.3||(up||raised)&&Climb.clears(x,z,mix(eye,ty,d/range))))return d;
+   if(county.stops(x,z,mix(eye,ty,d/range))&&!(up&&d<9&&abs(Climb.surface(x,z)-county.up)<1.3||(up||raised)&&Climb.clears(x,z,mix(eye,ty,d/range))))return d;
   }
   return range;
  };
@@ -1980,8 +1981,28 @@ function roam(e,dt){
  }
  e.walk=0;e.rest=range(.4,1.5);e.yaw+=range(-.6,.6);return null;
 }
+// Upstairs with the player in sight below: some simply go over the rail.
+function leapRail(e,p){
+ const y=county.walkY(e.x,e.z);if(y-county.walkY(p.x,p.z)<2.5||hypot(p.x-e.x,p.z-e.z)>13||e.crawl)return false;
+ const a=Math.atan2(p.x-e.x,p.z-e.z),u=sin(a),w=cos(a);let rail=false;
+ for(let s=.3;s<1.9;s+=.15){
+  const x=e.x+u*s,z=e.z+w*s,o=(county.bucket(x,z,false)?.solid||[]).find(q=>abs(x-q.x)<q.w+.1&&abs(z-q.z)<q.d+.1);
+  if(o){if(!o.rail)return false;rail=true;continue;}
+  if(rail&&y-county.walkY(x,z)>2.5&&county.valid(x,z,.33)){e.fall={x0:e.x,z0:e.z,y0:y,x:x+u*.2,z:z+w*.2,y:county.walkY(x,z),t:0};if(!county.valid(e.fall.x,e.fall.z,.33)){e.fall.x=x;e.fall.z=z;}e.yaw=a;return true;}
+ }
+ return false;
+}
+function plunge(e,dt){
+ const f=e.fall,T=.42;f.t+=dt;const k=min(1,f.t/T),q=max(0,(f.t-T)/.62);
+ e.x=mix(f.x0,f.x,min(1,k*.6+min(1,q)*.4));e.z=mix(f.z0,f.z,min(1,k*.6+min(1,q)*.4));e.walk=0;
+ const y=q>0?mix(f.y0+.75,f.y,min(1,q*q)):f.y0+.75*sin(k*Math.PI/2);e.lift=y-county.walkY(e.x,e.z);
+ if(q<1)return;
+ e.x=f.x;e.z=f.z;e.fall=null;e.lift=0;e.open=false;sound.play('floor',0,.9);Gore.stain(e.x,e.z,0,1,.8,.4,1,.3);
+ InfectedActs.fall?.(e);
+}
 function stride(e,dt,p,d){
  if(e.over){clamber(e,dt);return;}
+ if(e.fall){plunge(e,dt);return;}
  let goal=null;
  if(e.alert){
   e.roam=e.home=null;
@@ -2000,6 +2021,11 @@ function stride(e,dt,p,d){
      const gx=house.x+u,gz=house.z+w,out=(e.x-gx)*nx+(e.z-gz)*nz,side=abs((e.x-gx)*nz-(e.z-gz)*nx),len=hypot(e.x-gx,e.z-gz)+.6*hypot(p.x-gx,p.z-gz);
      if(len<best){best=len;const k=side>1.6||out<0?2.6:-2.5;goal={x:gx+nx*k,z:gz+nz*k};}
     }
+   }else if(house.paths&&goal===p&&d>1.8){
+    // Straight at the player where nothing is between, else down the field of
+    // distances: up the escalators, round the shelves.
+    if((e.look2=(e.look2||0)-dt)<=0){e.look2=.25+.1*random();e.open=abs(county.walkY(e.x,e.z)-county.walkY(p.x,p.z))<1&&d<14&&county.clearPath(e,p);}
+    if(!e.open){house.paths.aim(p.x,p.z);const n=house.paths.next(e.x,e.z,e.step??={});if(n){goal=n;if(e.id%4===0&&leapRail(e,p))return;}}
    }
   }else if(house&&!county.roomAt(e.x,e.z)){
    const local=(e.z-house.z)*house.sign;
@@ -2627,6 +2653,7 @@ function crowdLOD(f){
   if(e.crawl){e.prone=min(1,e.prone+.05);const k=e.prone;e.m.rotation.x=1.44*k*k;e.m.position.y+=.17*k;e.m.position.x-=.85*k*sin(e.yaw);e.m.position.z-=.85*k*cos(e.yaw);}
   else if(e.hp<=0)e.m.position.y+=.17-(e.sink||0);
   if(e.over&&e.hp>0)VaultPose.apply(e);
+  if(e.fall&&e.hp>0){e.m.position.y+=e.lift;e.m.rotation.x=min(1.2,e.fall.t*1.9);}
   WinterContact.track(e,d);
  }
 }

@@ -216,7 +216,7 @@
         const D=window.Daycycle,adapt=D?D.exposure:1;
         const lit=lamp&&D?D.lampOn(source.x,source.z):1;
         const air=adapt*adapt*(.665+.5*(D?D.snowfall:.67)+.8*Climate.now.fog+.35*Climate.now.low);
-        const power=(source?source.dim??1:1)*fade*(hand&&lights.county.openHouse?.36:1)*(kind==='tail'&&brake?1.54:1)*lit;
+        const power=(source?source.dim??1:1)*fade*(hand&&lights.county.openHouse?.36:1)*(kind==='tail'&&brake?1.54:1)*lit*(lamp&&source?.veiled?.1:1);
         if(power*air<.003){halo.visible=volume.visible=false;continue;}
         uniforms.intensity.value=power*style.power*air;
         const cosAngle=eye.z/Math.max(.01,Math.hypot(eye.x,eye.y*style.squash,eye.z));

@@ -8,8 +8,10 @@ const Interiors=(()=>{
   const matte=new T.MeshStandardMaterial({vertexColors:true,roughness:.87});
   // Wood grain, cloth, tiles and metal (room.js). `fin` names the surface of
   // everything built after it: use('wood'), use('wood',0) for grain along x.
-  const R=typeof Room!=='undefined'?Room:null;if(R)R.finish(matte);
+  const R=typeof Room!=='undefined'?Room:null;if(R)R.finish(matte);if(typeof Glow!=='undefined')Glow.lit(matte);
   const luminous=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
+  // Lamp shades go out with the mains, window panes do not.
+  if(typeof Glow!=='undefined')luminous.onBeforeCompile=s=>{s.uniforms.mlMains=Glow.U.mlMains;s.fragmentShader='uniform float mlMains;\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\nif(vColor.r>vColor.b)diffuseColor.rgb*=mix(.012,1.,mlMains);');};
   // In the cutaway the front faces are low, but all walls still have
   // their full height when viewed by a spotlight's shadow camera.
   const hidden=new T.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:T.DoubleSide});

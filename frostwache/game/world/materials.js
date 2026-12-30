@@ -372,7 +372,7 @@ var Materials=(()=>{
    if(!m.isMesh||!m.material||!m.material.isMeshStandardMaterial)return;
    if(!swap.has(m.material)){
     const key=m.material.uuid;let c=pool.get(key)?.pop();
-    if(!c){c=m.material.clone();c.onBeforeCompile=actorCompile;c.customProgramCacheKey=()=>'fw-actor';c.userData.fwBase=key;}
+    if(!c){c=m.material.clone();c.onBeforeCompile=actorCompile;c.customProgramCacheKey=()=>'fw-actor';if(typeof Glow!=='undefined')Glow.lit(c,true);c.userData.fwBase=key;}
     own.set(c,u);if(compiled.has(c))Object.assign(compiled.get(c),u);
     swap.set(m.material,c);mats.push([c,m.material]);
    }
@@ -465,7 +465,7 @@ var Materials=(()=>{
    const f=Lights.flicker(p.x,p.z,M.clock);
    if(f>=1&&p.fwDim===undefined)continue;
    if(f>=1){delete p.lamp.dim;p.fwDim=undefined;}else{p.lamp.dim=Math.max(.04,f);p.fwDim=f;}
-   if(p.dayOn)p.mesh.traverse(m=>{if(m.isSprite)m.visible=f>.3;});
+   if(p.dayOn)p.mesh.traverse(m=>{if(m.isSprite)m.visible=f>.3&&!p.lamp.veiled;});
   }
   if(typeof Fx!=='undefined')Fx.update(dt,vista);
   Lights.flush(x,z);

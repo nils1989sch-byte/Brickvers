@@ -542,5 +542,6 @@
       b.light(0,6.461,1.724,4.93);
     });
   }
-  window.Buildings={house,barn,silo,mailbox,fence,streetLamp,chimneyTop,palettes:palettes.length};
+  const deadMat=litMat.clone();deadMat.color.setScalar(.05); // windows of homes without power
+  window.Buildings={litMat,deadMat,house,barn,silo,mailbox,fence,streetLamp,chimneyTop,palettes:palettes.length};
 })();

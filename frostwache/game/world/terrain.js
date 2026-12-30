@@ -43,14 +43,14 @@ const farms=[[-337,-37],[-217,-262],[-393,240],[55,-304],[327,-245],[396,46],[33
 const lots=farms.map(([x,z])=>[x-17,z+1,naturalY(x-17,z+1)]);
 // Level ground for the landmarks: half extents, blend width, drift share.
 const sites=[
- {id:'mall',x:-720,z:-400,hw:60,hd:62,blend:45,snow:.6},
+ {id:'mall',x:-720,z:-415,hw:60,hd:77,blend:45,snow:.6,level:[-720,-400]}, // level: where its height is read
  {id:'town',x:-756,z:426,hw:122,hd:100,blend:60,snow:.5},
  {id:'bunker',x:-1195,z:-668,hw:9,hd:9,blend:12,snow:.5},
  {id:'tower',x:-236,z:946,hw:8,hd:8,blend:26,rise:2.2,snow:.6},
  {id:'church',x:-1096,z:742,hw:28,hd:22,blend:22,snow:.6},
  {id:'plane',x:-480,z:-762,hw:23,hd:21,blend:24,snow:.5}
 ];
-for(const s of sites)s.y=naturalY(s.x,s.z)+(s.rise||0);
+for(const s of sites)s.y=naturalY(...s.level||[s.x,s.z])+(s.rise||0);
 const site=id=>sites.find(s=>s.id===id);
 // Moose Lake: a wobbly ellipse of thick ice with a small wooded island.
 // lakeDist is roughly the distance to the shore in metres, negative on the

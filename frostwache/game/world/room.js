@@ -96,7 +96,7 @@ var Room=(()=>{
    // The alpha of the picture is its roughness.
    m.onBeforeCompile=s=>{Object.assign(s.uniforms,{rmSky:U.rmSky});s.fragmentShader='uniform vec3 rmSky;\n'+s.fragmentShader
     .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(diffuseColor.a,.18,1.);diffuseColor.a=1.;')
-    .replace('#include <opaque_fragment>','{float rim=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),3.);outgoingLight+=(rmSky+totalDiffuse*.5)*(.03+.12*rim)*(1.1-roughnessFactor);}\n#include <opaque_fragment>');};
+    .replace('#include <opaque_fragment>','{float rim=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),3.);outgoingLight+=(rmSky+totalDiffuse*.5)*(.03+.12*rim)*(1.1-roughnessFactor);}\n#include <opaque_fragment>');};if(typeof Glow!=='undefined')Glow.lit(m);
   }
   return mats[k];
  }
@@ -181,7 +181,7 @@ var Room=(()=>{
   if(browser){const im=new Image();im.src='assets/textures/marks.webp';im.decode().catch(()=>{}).then(()=>{map.image=im;map.needsUpdate=true;});}
   markMat=new T.MeshStandardMaterial({map,vertexColors:true,transparent:true,depthWrite:false,roughness:1,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
   // The red channel of the vertex colour carries the roughness.
-  markMat.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>','').replace('#include <roughnessmap_fragment>','float roughnessFactor=vColor.r;');};
+  markMat.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>','').replace('#include <roughnessmap_fragment>','float roughnessFactor=vColor.r;');};if(typeof Glow!=='undefined')Glow.lit(markMat);
   return markMat;
  }
  function stains(list){ // [kind,x,y,z,size,yaw,onWall]

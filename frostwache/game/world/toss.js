@@ -94,10 +94,11 @@ const Toss=(()=>{
  }
  // Anything solid at this height? Low things (fences, cars) are cleared.
  function wall(x,y,z){
-  const b=county.bucket(x,z,false);if(!b)return false;
+  const b=county.bucket(x,z,false),hall=county.roomAt(x,z);if(!b)return false;
+  const base=hall?.level?hall.floor+hall.level(x,z):null;if(base!=null&&y<base-.3)return true;
   for(const o of b.solid)if(abs(x-o.x)<o.w+.05&&abs(z-o.z)<o.d+.05){
-   const h=o.ride?spec(o.ride).h:o.low||(min(o.w,o.d)<.45&&!county.roomAt(x,z)?2.6:3.6);
-   if(y<ground(o.x,o.z)+h&&!(county.topAt?.(x,z)?.y<y+.1))return true;
+   const h=o.ride?spec(o.ride).h:o.low||(o.rail?1.1:min(o.w,o.d)<.45&&!county.roomAt(x,z)?2.6:3.6);
+   if(y<(base??ground(o.x,o.z))+(base!=null&&!o.tall&&!o.rail?1.3:h)&&!(county.topAt?.(x,z)?.y<y+.1))return true;
   }
   return false;
  }

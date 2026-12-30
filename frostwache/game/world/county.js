@@ -551,6 +551,14 @@ class County{
   inside.position.copy(outside.position);inside.rotation.y=yaw;inside.visible=false;this.scene.add(inside);
   const h={x,z,sign,style,look,outside,inside,loot:interior.loot,floor:ground(x,z)+.55,
    lamps:interior.lamps.map(([u,y,v])=>new T.Vector3(x+sign*u,ground(x,z)+y,z+sign*v))};
+  // Power: on, failing or gone. The first house keeps its light.
+  const p=this.houses.length?Props.hash(x*.61,z*.27):0;h.power=p<.48?'on':p<.68?'tired':p<.86?'dark':'red';
+  const night=h.power==='dark'||h.power==='red',tone=[[1,.62,.3],[1,.74,.45],[.62,.78,1]];
+  h.glow=night?[]:h.lamps.map((l,i)=>({x:l.x,z:l.z,y:l.y-h.floor,r:4.4,s:[1,.9,.8][i%3],c:tone[i%3],k:h.power==='tired'&&i!==1?1:0}));
+  if(h.power==='red')h.glow.push({x:x+sign*.1,z:z-sign*.6,y:2.2,r:4.6,s:.85,k:2});
+  h.panes=[];for(const s of [-1,1])h.panes.push({x:x-4.75,y:h.floor+1.5,z:z+s*2.16,w:1.05,h:1.3,yaw:Math.PI/2,n:[-1,0],floor:h.floor+.03},{x:x+s*3.06,y:h.floor+1.5,z:z-3.75,w:1.35,h:1.3,yaw:0,n:[0,-1],floor:h.floor+.03});
+  h.sky=h.panes.map(q=>({x:q.x+(q.n[0]?1.3:.3),z:q.z+(q.n[1]?1.3:.3),r:2.6,s:.8}));h.dim=night?1:.55;
+  if(night&&Buildings.deadMat)outside.traverse(m=>{if(m.isMesh&&m.material===Buildings.litMat)m.material=Buildings.deadMat;});
   this.houses.push(h);
   for(const [u,v,w,d,name,kind] of interior.blocks){this.solid(x+sign*u,z+sign*v,w,d);if(name)this.finds.push({x:x+sign*u,z:z+sign*v,w,d,name,kind,home:h});}
   this.homes.push([x,z,10,8,false]);this.lamps.push(new T.Vector3(x,.66,z+sign*5.8));
@@ -597,7 +605,7 @@ class County{
   return up&&abs(x-up.x)<3.3&&abs(z-up.z)<3.3?up.floor:this.walkY(x,z);
  }
  walkY(x,z){
-  const room=this.roomAt(x,z);if(room)return room.floor;
+  const room=this.roomAt(x,z);if(room)return room.level?room.floor+room.level(x,z):room.floor;
   const porch=this.porchAt(x,z);
   if(porch)return mix(porch.floor,ground(x,z),smooth(5.2,5.98,abs(z-porch.z)));
   return ground(x,z);
@@ -617,6 +625,23 @@ class County{
   this.openHouse=next;
   for(const p of this.perches)if(p===this.perch)p.top.visible=false;
   if(next){if(next!==old&&typeof Room!=='undefined')Room.furnish(next.inside);next.inside.visible=true;next.outside.visible=false;}
+  if(next!==old){
+   // Street lamps that would hang in the picture of the open room: a lamp at
+   // height h covers the ground h metres behind it.
+   for(const p of this.posts){const a=p.lamp.x-6.4,b=p.lamp.z-6.4;p.lamp.veiled=!!next&&abs(a-next.x)<(next.hw||5)+2.6&&abs(b-next.z)<(next.hd||4)+2.6;if(p.lamp.veiled)p.mesh.traverse(m=>{if(m.isSprite)m.visible=false;});else if(p.t<0)p.dayOn=undefined;}
+   next?.raise?.(true);if(typeof Glow!=='undefined')Glow.open(next);}
+ }
+ // Large halls are furnished shop by shop while the player is still on the way.
+ approach(x,z){
+  for(const h of this.halls)if(h.raise&&!h.done&&hypot(h.x-x,h.z-z)<150){h.done=h.raise();if(h.done&&typeof Glow!=='undefined')Glow.prepare(h);return;}
+ }
+ // Is a bullet at height y stopped at (x,z)? Rails are open; from a gallery
+ // the shot passes over low things on the floor below.
+ stops(x,z,y,r=.04){
+  const room=this.roomAt(x,z);if(!room?.level)return !this.valid(x,z,r);
+  const base=room.floor+room.level(x,z);if(y<base-.15)return true;
+  for(const o of this.bucket(x,z,false)?.solid||[])if(!o.rail&&abs(x-o.x)<o.w+r&&abs(z-o.z)<o.d+r&&(o.tall||y<base+1.5))return true;
+  return false;
  }
  clearPath(a,b){
   const n=Math.ceil(hypot(a.x-b.x,a.z-b.z)/.15);

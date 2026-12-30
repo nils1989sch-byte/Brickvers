@@ -7,7 +7,7 @@ const nodes={},g={document:{querySelector:mock,getElementById:id=>nodes[id]??=mo
  Daycycle:{time:12,days:0,set(h){this.time=h}}};
 g.window=g;const context=vm.createContext(g);
 const t0=Date.now();
-for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','gamepad','input','deform','physics','fx','blaze','toss','parked','horde','gore','lake','climb','map','play'])
+for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','county','places','mall','gamepad','input','deform','physics','fx','blaze','toss','parked','horde','gore','lake','climb','map','play'])
  vm.runInContext(fs.readFileSync(require.resolve('../game/world/'+n+'.js'),'utf8').replace(/boot\(\);\s*$/,''),context,{filename:n+'.js'});
 vm.runInContext(`
 // 1. Roads: gentle enough to drive, never in the water, all one network.
@@ -70,7 +70,7 @@ Daycycle.days=1;lurkers(by);assert(enemies.filter(e=>e.hall).length>n+20);
 {
  for(const e of enemies)scene.remove(e.m);enemies=[];mode='play';driving=false;
  Object.assign(player,{x:mall.x,z:mall.z+6,hp:100,inv:99});county.reveal(player.x,player.z,false);
- const e=spawn(mall.x+9,mall.z+30,'runner');assert(e);e.alert=true;
+ const e=spawn(mall.x+9,mall.z+mall.hd+9,'runner');assert(e);e.alert=true;
  for(let i=0;i<60*40&&county.roomAt(e.x,e.z)!==mall;i++){Horde.build(enemies);stride(e,1/60,player,dist(e,player));}
  assert.equal(county.roomAt(e.x,e.z),mall,'reaches the inside, at '+[e.x-mall.x,e.z-mall.z]);
 }
@@ -78,9 +78,9 @@ Daycycle.days=1;lurkers(by);assert(enemies.filter(e=>e.hall).length>n+20);
 {
  for(const e of enemies)scene.remove(e.m);enemies=[];spawnTimer=1e9;
  const s=fleet.find(o=>o.kind==='pickup');mount(s);driving=true;
- Object.assign(car,{x:mall.x-mall.hw-7,z:mall.z+1,yaw:Math.PI/2,speed:7,vx:7,vz:0,spin:0});
+ Object.assign(car,{x:mall.x+mall.hw+7,z:mall.z+1,yaw:-Math.PI/2,speed:7,vx:-7,vz:0,spin:0});
  pressed.add('KeyW');let i=0;
- for(;i<120*20&&car.x<mall.x-20;i++)drive(1/120);
+ for(;i<120*20&&car.x>mall.x+30;i++)drive(1/120);
  pressed.clear();for(let k=0;k<240;k++){pressed.add('Space');drive(1/120);}pressed.clear();
  assert.equal(county.roomAt(car.x,car.z),mall,'pickup is inside, at '+[car.x-mall.x,car.z-mall.z]);
  mode='play';enter();assert(!driving&&county.roomAt(player.x,player.z)===mall,'steps out inside');
