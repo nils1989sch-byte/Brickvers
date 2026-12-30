@@ -2686,6 +2686,7 @@ function castGesture(){
   const wind=smooth(0,.214,hold+age*3.1)*(1-smooth(.005,.089,age));
   return {held,kind:held?player.toss:f.kind,wind,sweep};
 }
+const strideNow={run:0,pace:0};
 function redraw(dt,snap=false){
  // In a roll the body turns to where it goes and back to the aim at the end.
  const roll=rolling(),face=roll==null?player.yaw:player.yaw+wrap(Math.atan2(player.dodge.x,player.dodge.z)-player.yaw)*smooth(0,.24,roll)*(1-smooth(.78,1,roll));
@@ -2708,8 +2709,11 @@ function redraw(dt,snap=false){
   toward:wrap((l?l.yaw:Math.atan2(h.x-h.x0,h.z-h.z0))-player.yaw),
   rungY:county.up-ladderBase,railH:l?l.y-ladderBase+.7:0,
   onRail:l?1-smooth(1-.35/h.T,1,l&&h.ground?1-k:k):0}:null;
- v.hero.userData.animate(player.phase,player.run,recoil,loading,
-  {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace,low:crouched,axe:melee?1:0,
+ // Into a roll the legs keep the stride they had: no leg kicks up from standing.
+ if(roll==null){strideNow.run=player.run;strideNow.pace=player.pace;}
+ else{const e=1-Math.exp(-dt*4);strideNow.run=mix(strideNow.run,player.run,e);strideNow.pace=mix(strideNow.pace,player.pace,e);}
+ v.hero.userData.animate(player.phase,strideNow.run,recoil,loading,
+  {forward:cos(drift),side:sin(drift),time:clock,pace:strideNow.pace,low:crouched,axe:melee?1:0,
    yaw:face,reset:snap||driving,dt,depth:player.deep||0,scatter,reloadK:roll==null?reloadK:0,
    cold:!driving&&!indoors()&&player.hp>0,wind:typeof Climate!=='undefined'?Climate.now.gale:0,
    grade:bootGrade(dt,snap),cast:roll==null?castGesture():null,
