@@ -617,6 +617,7 @@ var Places=null; // what mall.js borrows from here
  // Small stories told with the car models: tipped over, stacked, hanging over
  // the river. Placed before dress(), so everything later keeps clear.
  P.clearWoods=function(x,z,r){
+  this.tuftCells=null; // grass by cell in stream()
   for(let i=floor((x-r)/20);i<=floor((x+r)/20);i++)for(let j=floor((z-r)/20);j<=floor((z+r)/20);j++){
    const b=this.bucket(i*20,j*20,false);if(!b)continue;
    const gone=new Set();

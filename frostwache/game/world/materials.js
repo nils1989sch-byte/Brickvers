@@ -44,8 +44,8 @@ var Materials=(()=>{
  U.fwFaces={value:null};U.fwFaceReady={value:0};U.fwFace={value:FACES.map(f=>new T.Vector3(1/f[0],f[1],f[2]))};
  // Outdoors (ground.webp, art/ground.py), the same two layers each; the second
  // also holds the height. Metres per tile, normal strength.
- const GROUND=[[6.5,1],[2.7,1],[3.6,1],[2,1],[2.6,1],[2.4,1],[2.3,1],[2.6,1],[1.1,1],[2.4,1],[2,1]];
- const EARTH={cliff:1,stone:2,asphalt:3,worn:4,snow:5,gravel:6,leaves:7,concrete:8,wood:9,steel:10,rust:11};
+ const GROUND=[[6.5,1],[2.7,1],[3.6,1],[2,1],[2.6,1],[2.4,1],[2,1],[2.6,1],[1.1,1],[2.4,1]];
+ const EARTH={cliff:1,stone:2,asphalt:3,worn:4,snow:5,gravel:6,rust:7,concrete:8,wood:9,steel:10};
  U.gnTex={value:null};U.gnReady={value:0};
  function layers(src,rows,tall,done){
   const N=512,im=new Image(),dummy=new T.DataArrayTexture(new Uint8Array([128,128,128,200]),1,1,1);dummy.needsUpdate=true;
@@ -85,6 +85,11 @@ var Materials=(()=>{
   const C=T.ShaderChunk,src=C.lights_fragment_begin;
   const out=src.replace(/(getPointLightInfo\( pointLight, geometryPosition, directLight \);[\s\S]*?)(RE_Direct\( directLight,)/,'$1if ( directLight.visible ) $2');
   if(out!==src&&!src.includes('if ( directLight.visible ) RE_Direct'))C.lights_fragment_begin=out;
+ }
+ // Shadows fade out at the rim of their map instead of ending in a line.
+ {
+  const C=T.ShaderChunk,k='shadowmap_pars_fragment';
+  if(!C[k].includes('rimOut'))C[k]=C[k].replace('return shadow;','vec2 rimOut=abs(shadowCoord.xy-.5)*2.;return mix(shadow,1.,smoothstep(.9,1.,max(rimOut.x,rimOut.y)));');
  }
  const wind=k=>{const w=typeof WIND_X!=='undefined'?[WIND_X,WIND_Z]:[.985,.17];return Number(w[k]).toFixed(5);};
  const lin=hex=>{const c=new T.Color(hex);return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})`;};
@@ -257,7 +262,7 @@ var Materials=(()=>{
    }else tone*=.84+.34*broad;
    diffuseColor.rgb=b*tone;
    if(L==9){ // painted steel: rust eats in from below, along the ribs and in patches
-    vec4 r=texture(gnTex,vec3(q*.5,20.));vec3 rl=r.rgb*r.rgb;
+    vec4 r=texture(gnTex,vec3(q*.5,12.));vec3 rl=r.rgb*r.rgb;
     float eat=broad*.62+fwNoise(vec2(q.x*5.,q.y*.5))*.22+(1.-smoothstep(0.,.9,fract(q.y/2.5)*2.5))*.12+(r.r-r.b)*.9;
     float bad=smoothstep(.67,.77,eat);
     diffuseColor.rgb=mix(diffuseColor.rgb*(.9+.2*r.g),rl*1.5,bad);c.a=mix(c.a*.85,.95,bad);

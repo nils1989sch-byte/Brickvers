@@ -806,30 +806,41 @@ class County{
    add(f.type,f.x,f.y,f.z,f.s,f.ang,f.tint);
   }
   // Seed grass by cell rather than camera position so it stays rooted when streamed.
-  const saved=seed,visibleCells=[];
+  // A cell keeps its tufts: only the new rim is worked out while walking.
+  const lean=!!(this.low&&typeof v!=='undefined'&&v?.lean);
+  if(force||!this.tuftCells||this.tuftCells.size>9000||this.tuftLean!==lean){this.tuftCells=new Map();this.tuftLean=lean;}
+  const saved=seed,visibleCells=[],meadow=this.tuftCells;
   const grassRadius=min(radius,hypot(w+6,(h+6)*1.732)+3),cells=Math.ceil(grassRadius/3);
   for(let i=-cells;i<=cells;i++)for(let j=-cells;j<=cells;j++){
    const cx=(floor(x/3)+i)*3,cz=(floor(z/3)+j)*3;
-   if(hypot(cx+1.5-x,cz+1.5-z)>grassRadius||seaDist(cx,cz)<8||bank(cx,cz)<-.8||onIce(cx,cz)||cx<-1285&&railAt(cx,cz).d<3.4||this.trodden?.some(q=>hypot(cx+1.5-q[0],cz+1.5-q[1])<q[2]))continue;
-   const cy=ground(cx+1.5,cz+1.5);
-   if(!inView(cx+1.5,cy,cz+1.5,8)||abs(ground(cx+3,cz+1.5)-cy)+abs(ground(cx+1.5,cz+3)-cy)>1.05)continue; // no grass on rock faces
+   if(hypot(cx+1.5-x,cz+1.5-z)>grassRadius)continue;
+   const key=(cx/3+2000)*4000+cz/3+2000;let cell=meadow.get(key);
+   if(!cell){
+    const cy=ground(cx+1.5,cz+1.5);
+    // No grass in the water, on the tracks, on trodden ground and on rock faces.
+    const bare=seaDist(cx,cz)<8||bank(cx,cz)<-.8||onIce(cx,cz)||cx<-1285&&railAt(cx,cz).d<3.4||this.trodden?.some(q=>hypot(cx+1.5-q[0],cz+1.5-q[1])<q[2])||abs(ground(cx+3,cz+1.5)-cy)+abs(ground(cx+1.5,cz+3)-cy)>1.05;
+    meadow.set(key,cell={cx,cz,cy,bare,tufts:null});
+   }
+   const cy=cell.cy;if(cell.bare||!inView(cx+1.5,cy,cz+1.5,8))continue;
    const dx=cx+1.5-x,dz=cz+1.5-z;
-   visibleCells.push([cx,cz,max(abs(dx-dz)*.7071/w,abs(dx+dz-2*(cy-y))*.40825/h)]);
+   visibleCells.push([cell,0,max(abs(dx-dz)*.7071/w,abs(dx+dz-2*(cy-y))*.40825/h)]);
   }
   // Keep the viewport filled before spending the instance budget on its margins.
   visibleCells.sort((a,b)=>a[2]-b[2]);
-  for(const [cx,cz] of visibleCells){
+  for(const [cell] of visibleCells){
    if(this.grass.count===this.grass.instanceMatrix.count)break;
+   if(cell.tufts){for(const t of cell.tufts)add(...t);continue;}
+   const {cx,cz}=cell,tufts=cell.tufts=[];
    seed=(Math.imul(cx/3,2371743)^Math.imul(cz/3,4712111))>>>0;
    const field=abs(cz)>58||abs(cx)>96;
    let density=field?(1.5+sin(cx*.26+cz*.17)*.72+sin(cz*.44)*.42):.36;
-   for(let k=0;k<density*(this.low?typeof v!=='undefined'&&v?.lean?.45:.86:1.55);k++){
+   for(let k=0;k<density*(this.low?lean?.45:.86:1.55);k++){
     const a=cx+range(0,3),b=cz+range(0,3);
     if(roadDist(a,b)<5.55||seaDist(a,b)<9||bank(a,b)<.06||!this.valid(a,b,.12))continue;
     if(this.roomAt(a,b)||this.porchAt(a,b))continue;
     if(!field&&abs(b)<54&&random()<.62)continue;
     let s=field?range(.53,1.39):range(.29,.64);
-    add(random()<.956?4:5,a,ground(a,b)-.08,b,s,range(0,TAU),Props.hash(a,b));
+    const t=[random()<.956?4:5,a,ground(a,b)-.08,b,s,range(0,TAU),Props.hash(a,b)];tufts.push(t);add(...t);
    }
   }
   seed=saved;

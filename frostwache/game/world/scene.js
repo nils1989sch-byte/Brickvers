@@ -389,7 +389,9 @@ class Vista{
   const up=this.keyUp.crossVectors(dir,right);
   if(!this.focusPoint){this.focusPoint=new T.Vector3();this.roomPoint=new T.Vector3();}
   // The mall is wider than the picture: its roof must shade all of it.
-  const span=room?.level?37:24,lens=this.sun.shadow.camera;if(lens.right!==span){lens.left=lens.bottom=-span;lens.right=lens.top=span;lens.updateProjectionMatrix();}
+  // Outdoors the shaded square grows with the view (wide screens, zoomed out).
+  const half=this.frameHeight*.5,view=max(half*innerWidth/innerHeight,half*1.55)+3;
+  const span=room?.level?37:clamp(Math.ceil(view/4)*4,24,this.low?28:44),lens=this.sun.shadow.camera;if(lens.right!==span){lens.left=lens.bottom=-span;lens.right=lens.top=span;lens.updateProjectionMatrix();}
   const step=2*span/this.sun.shadow.mapSize.x;
   const anchor=this.sun.target.position.set(x,y,z);
   for(const axis of [right,up]){

@@ -941,13 +941,7 @@ ${Roads.glsl}
     roadCol=mix(roadCol,snowCol*mix(vec3(.8),vec3(.5,.45,.4),tyre*.75),trail);
     used*=1.-trail;puddle*=1.-trail;
     vec3 col=mix(snowCol,roadCol,asphalt);
-    // Fallen leaves and needles where the snow lies thin.
-    float muddiness=smoothstep(.54,.76,snowNoise+.04*ice.b)*smoothstep(6.,9.,d),bare=0.;
-    if(gnReady>.5&&muddiness>.01){
-     mat2 m=mat2(.41,.13,-.13,.41);vec4 c=gn(12,m*p,m);vec3 n=gn(13,m*p,m).rgb;
-     bare=smoothstep(.3,.62,muddiness*.62+(n.b-.5)*.45+(c.g-.33)*.9)*.8;
-     col=mix(col,c.rgb*c.rgb*1.25,bare);bump+=vec3(n.r-.5,0.,.5-n.g)*1.6*bare;
-    }else col=mix(col,vec3(.32,.23,.135),muddiness*.42);
+    float bare=0.;
     // Gravel shoulder between the lane and the snow.
     if(gnReady>.5&&d<7.&&trail<.5&&bankD>1.){
      mat2 m=mat2(.5,.1,-.1,.5);vec3 n=gn(11,m*p,m).rgb;

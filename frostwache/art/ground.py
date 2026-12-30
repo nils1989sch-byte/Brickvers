@@ -17,11 +17,10 @@ LAYERS={
  'worn':('worn_asphalt',.5,.3,(1,1,1)),
  'snow':('snow_02',.5,0,(1,1,1)),
  'gravel':('rocky_trail',.40,.45,(1,1,1)),
- 'leaves':('forest_leaves_03',.33,.34,(1.06,1,.93)),
+ 'rust':('rusty_metal_04',.36,.9,(1,1,1)),
  'concrete':('dirty_concrete',.5,.14,(.98,1,1.03)),
  'wood':('rough_wood',.5,.4,(1,1,1)),
  'steel':('container_side',.5,0,(1,1,1)),
- 'rust':('rusty_metal_04',.36,.9,(1,1,1)),
 }
 W=Path(sys.argv[1]);N=512;A={'User-Agent':'asset-fetch/1.0'}
 get=lambda u:urllib.request.urlopen(urllib.request.Request(u,headers=A),timeout=60).read()
