@@ -30,9 +30,11 @@ const summary=()=>({mode,driving,pos:[focus().x,focus().z],district:district(foc
 reset();
 console.log('Spawn',summary(),'entry distance',dist(player,car));
 press('KeyE');lift('KeyE');assert(driving);
-press('KeyW');step(9.8);console.log('Bridge',summary());assert(bridge(car.x,car.z));
+// A clear road: running somebody over nudges the car, and this drive holds no wheel.
+const cruise=t=>{for(let i=0;i<t*4;i++){for(let k=enemies.length;k--;)if(Math.hypot(enemies[k].x-car.x,enemies[k].z-car.z)<30&&Math.abs(enemies[k].z-car.z)<3)enemies.splice(k,1);step(.25);}};
+press('KeyW');cruise(9.75);console.log('Bridge',summary());assert(bridge(car.x,car.z));
 press('KeyM');assert.equal(mode,'map');assert.equal(pressed.size,0);const val=car.x;step(5);assert.equal(car.x,val);press('Escape');assert.equal(mode,'play');
-press('KeyW');step(14.5);console.log('Beach',summary());assert.equal(district(car.x,car.z),'Cape Haven');step(4);console.log('Water',summary());assert.equal(car.speed,0);lift('KeyW');
+press('KeyW');cruise(14.5);console.log('Beach',summary());assert.equal(district(car.x,car.z),'Cape Haven');step(4);console.log('Water',summary());assert.equal(car.speed,0);lift('KeyW');
 let atShore=car.x;press('KeyS');step(1.5);lift('KeyS');console.log('Back out',summary());assert(car.x<atShore-4);press('Space');step(1);lift('Space');press('KeyE');assert(!driving);
 console.log('Walk',summary());save();let old=JSON.stringify(summary());reset(true);assert.equal(mode,'ready');begin();assert.equal(old,JSON.stringify(summary()));
 console.log('Saved & resumed car + walk.');

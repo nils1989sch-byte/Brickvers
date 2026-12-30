@@ -252,7 +252,8 @@ var Gore=(()=>{
      vec3 tint=mix(vec3(.5,.016,.022),vec3(.13,.003,.006),core);
      tint=mix(tint,vec3(.17,.045,.035),dry*.75);
      if(surf>1.5)tint*=vec3(.8,.62,.62);
-     else if(surf>.5)tint*=vec3(.85,.7,.7);
+     // Dark asphalt swallows a dark stain: there it has to be redder to be seen.
+     else if(surf>.5)tint=mix(mix(vec3(1.7,.06,.07),vec3(.95,.02,.03),core),vec3(.42,.12,.1),dry*.75);
      // Wet glints on thick fresh blood, aligned so they read as a sheen.
      float glint=smoothstep(.62,.95,sNoise(sp*vec2(5.,9.)+vStainA.x*3.))*core*(1.-dry);
      tint+=vec3(1.1,.5,.45)*glint*.55;

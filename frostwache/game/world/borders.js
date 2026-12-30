@@ -108,7 +108,16 @@
    const h=11.2;
    for(const m of [-1,1])y.box(m*17,h/2,L-.7,5.4,h,1.6,concrete);y.box(0,3.3,L-.7,2.3,6.6,1.6,concrete);
    y.box(0,8.85,L-.7,30,4.7,1.6,concrete);y.box(0,11.35,L-.5,40.2,.5,2.3,concrete,{shade:.85});y.lump(-8,11.5,L-.4,11,.55,1.1,1);y.lump(10,11.5,L-.4,9.5,.5,1.1,2);
-   for(const m of [-1,1]){const pit=0x030406;y.box(m*7.7,3.2,L-3.4,13.6,6.8,.2,pit);for(const e of [-1,1])y.box(m*7.7+e*6.62,3.3,L-2.4,.1,6.7,2.1,pit);y.box(m*7.7,6.56,L-2.4,13.2,.1,2.1,pit);y.box(m*7.7,.11,L-2.7,13.2,.03,1.5,0x0a0c0e);
+   // A real tube behind each mouth, deeper than the eye can follow it down: walls
+   // with a dirty band, a kerb, cable tray and dead lamps, darker with every metre.
+   for(const m of [-1,1]){const c=m*7.7,D=15,N=6,d=D/N;
+    for(let k=0;k<N;k++){const w=L-.9-d*(k+.5),t=[.62,.4,.24,.13,.06,.03][k],len=d+.02;
+     for(const e of [-1,1]){y.box(c+e*6.72,3.4,w,.3,7,len,concrete,{shade:t});y.box(c+e*6.55,.75,w,.04,1.3,len,0x4a4540,{shade:t});y.box(c+e*6.3,.16,w,.55,.3,len,concrete,{shade:t*.8});y.box(c+e*6.45,5.1,w,.3,.1,len,steel,{shade:t});}
+     y.box(c,6.72,w,13.6,.3,len,concrete,{shade:t*.6});y.box(c,.125,w,13.2,.03,len,0x2a2c2e,{shade:t*1.2});
+     if(k<4)y.box(c,.145,w,.14,.02,1.3,0x9a7a2c,{shade:t});
+     if(k<4)y.box(c,6.5,w,.35,.12,1.2,0x8d9499,{shade:t});}
+    y.box(c,3.3,L-.9-D,13.8,7,.2,0x030406);
+    y.lump(c-3,.1,L-1.2,2.6,.16,1.5,0);y.lump(c+3.4,.1,L-1.5,2.9,.13,1.9,1);
     y.box(m*7.7,6.62,L+.12,13.4,.32,.3,concrete,{shade:.78});for(const e of [-1,1])y.box(m*7.7+e*6.5,3.3,L+.12,.32,6.6,.3,concrete,{shade:.78});
     y.box(m*7.7,6.9,L+.35,3,.75,.3,dark);y.box(m*1.15,3,L+.14,.12,6,.1,0x5b5e60);
     for(const e of [-3.1,3.1]){y.box(m*7.7+e,6.1,L+.3,.62,.62,.3,dark);for(const r of [-1,1])y.box(m*7.7+e,6.1,L+.47,.6,.09,.03,0x4a1512,{roll:r*PI/4});}}
@@ -117,7 +126,7 @@
   };
   const outside=bake(y=>{
    turn(y);mouth(y);const [a,b]=hill();y.piece(a,0,0,0,1,1,1,rock);y.piece(b,0,0,0,1,1,1,snow);
-   for(let i=0;i<26;i++){const u=rnd(-46,46);if(abs(u)<20.5)continue;const r=rnd(.5,1.9);y.geo(chunkOf(),u,.1,L+rnd(.4,3.4),r,r*.7,r*.85,rock,{yaw:rnd(0,6),shade:rnd(.75,1.1)});y.lump(u,.1+r*.45,L+1.8,r*.7,r*.25,r*.6,i%3);}
+   for(let i=0;i<26;i++){const u=rnd(-46,46);if(abs(u)<20.5)continue;const r=rnd(.5,1.9);const q=L+rnd(.4,3.4);if(r>.6){const [a,b]=to(u,q);this.solid(x+a,z+b,r*.85,r*.85);}y.geo(chunkOf(),u,.1,q,r,r*.7,r*.85,rock,{yaw:rnd(0,6),shade:rnd(.75,1.1)});y.lump(u,.1+r*.45,L+1.8,r*.7,r*.25,r*.6,i%3);}
   });
   const title=textPlane(name.toUpperCase(),15,1.15,{bg:'#74777a',fg:'#25282b',size:.66,glow:.3}),shut=textPlane('TUNNEL CLOSED · TURN AROUND',5.6,.8,{bg:'#0c0f12',fg:'#6b5428',size:.42,glow:.3});
   {const [a,b]=to(0,L+.13);title.position.set(a,9.3,b);title.rotation.y=yaw;outside.add(title);const [d,e]=to(7.7,L+.52);shut.position.set(d,6.9,e);shut.rotation.y=yaw;outside.add(shut);}
@@ -165,7 +174,7 @@
   // Railway: buried at both ends.
   const slide=(x,z,yaw)=>{
    for(let i=0;i<64;i++){const u=rnd(-11,11),w=rnd(-1,1)*(5.5-abs(u)*.3),r=rnd(.5,1.7),a=x+cos(yaw)*u+sin(yaw)*w,b=z-sin(yaw)*u+cos(yaw)*w,h=max(0,1.9-abs(u)*.16-abs(w)*.25)*rnd(.3,1);
-    const y=at(a,b,rnd(0,6),h);y.geo(chunkOf(),0,.1,0,r,r*.75,r*.9,rock,{pitch:rnd(-.4,.4),shade:rnd(.7,1.1)});if(i%2)y.lump(0,r*.45,0,r*.75,r*.3,r*.65,i%3);}
+    const y=at(a,b,rnd(0,6),h);y.geo(chunkOf(),0,.1,0,r,r*.75,r*.9,rock,{pitch:rnd(-.4,.4),shade:rnd(.7,1.1)});if(r>.6)this.solid(a,b,r*.8,r*.8);if(i%2)y.lump(0,r*.45,0,r*.75,r*.3,r*.65,i%3);}
    for(const u of [-8,-4,0,4,8])this.solid(x+cos(yaw)*u,z-sin(yaw)*u,2.6,2.6);
   };
   slide(-1336,-990,0);slide(-1336,-998,.3);{const p=RAIL.find(p=>p.x<-1372);if(p)slide(p.x,p.z,p.yaw);}
@@ -193,8 +202,7 @@
    // Outcrops: a few broken blocks leaning into the slope.
    const y=at(a,b,.785+rnd(-.5,.5)),S=rnd(1,2.1);
    for(let i=0,n=3+floor(rnd(0,3));i<n;i++){const r=S*rnd(.55,1.15),u=rnd(-1.5,1.5)*S,h=rnd(-.35,.45)*S-(i?0:.1),w=rnd(-.9,.5)*S;
-    y.geo(chunkOf(),u,h,w,r*1.15,r*.95,r*.9,0x5b5d60,{yaw:rnd(0,6),pitch:rnd(-.4,.4),roll:rnd(-.4,.4),shade:rnd(.7,1.08)});y.lump(u,h+r*.62,w-.1*r,r*.82,r*.34,r*.66,i%3,{coarse:true});}
-   this.solid(a,b,1.5*S,1.5*S);
+    y.geo(chunkOf(),u,h,w,r*1.15,r*.95,r*.9,0x5b5d60,{yaw:rnd(0,6),pitch:rnd(-.4,.4),roll:rnd(-.4,.4),shade:rnd(.7,1.08)});{const e=y.root?.elements;if(e){const px=a+e[0]*u+e[8]*w,pz=b+e[2]*u+e[10]*w;this.solid(px,pz,r*.9,r*.9);}}y.lump(u,h+r*.62,w-.1*r,r*.82,r*.34,r*.66,i%3,{coarse:true});}
   }
   const t=this.perches[0];if(t?.stairs)this.cache(t.x-1.2,t.z+.9,t.floor);
  };

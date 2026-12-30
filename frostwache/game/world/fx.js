@@ -3,7 +3,6 @@
 // Fx.emit(kind,x,y,z,vx,vy,vz,size) kind 'flame'|'ember'|'smoke'|'soot'|'dust'|'mist'|'ball'|'spark'|'case'
 // Fx.fire(x,y,z,dt,size)     a burning spot about `size` metres wide
 // Fx.sparks(x,y,z,nx,nz,speed)  Fx.muzzle(x,y,z,dx,dz,big)  Fx.hit(x,y,z,dx,dz,what)
-// Fx.vent(x,y,z)            where the barrel is now: it smokes on after a burst
 // Fx.explode(x,y,z,power)    Fx.scorch(x,z,size)  Fx.flare(x,y,z,color,power,time,radius)
 // Fx.update(dt,vista)        simulate, upload and request the lights;  Fx.clear()
 // Sprites are camera-facing cards of one instanced draw each: smoke below,
@@ -165,20 +164,14 @@ var Fx=(()=>{
  }
  // Light that dies away by itself.
  function flare(x,y,z,color,power,time,radius){if(flares.length<8)flares.push({x,y,z,color,power,time,left:time,radius});}
- // The breath of a shot: a jet of smoke lit by the flash, burning grains and a
- // hot case. The flash itself is drawn by gore.js, the streak by play.js.
- const barrel={t:0,at:null};
- function vent(x,y,z){if(barrel.t>0)barrel.at={x,y,z};}
+ // A shot: burning grains and a hot case, no smoke at the muzzle. The flash itself is drawn by gore.js, the streak by play.js.
  function muzzle(x,y,z,dx,dz,big=false){
   if(!ensure())return;
-  const n=big?13:4;
-  for(let i=0;i<n;i++){const f=i/n,s=R(.6,1.2)*(1+f*(big?7:4.5)),w=R(-.5,.5)*(big?1.3:.5);emit('smoke',x+dx*(.1+.5*f),y+R(-.05,.05),z+dz*(.1+.5*f),dx*s+dz*w,R(.05,.4),dz*s-dx*w,R(.1,.17)*(big?1.7:1),3,R(.6,1.1)*(big?1.5:1));}
   for(let i=0;i<(big?16:6);i++){const s=R(6,15),w=R(-.3,.3)*(big?1.3:.8);emit('spark',x+dx*.3,y,z+dz*.3,dx*s+dz*w*s,R(-.6,2.2),dz*s-dx*w*s,R(.012,.022),0,R(.07,.2));}
   emit('halo',x+dx*.35,y,z+dz*.35,0,0,0,big?2.6:1.9,big?1.5:1,.09);
-  barrel.t=Math.min(2.2,Math.max(barrel.t,.7)+(big?.6:.16));
   // Ejected to the right of the weapon (forward (dx,dz), right (-dz,dx)).
   const out=R(1.7,2.7),back=R(.2,.7);
-  emit('case',x-dx*.75-dz*.1,y+.03,z-dz*.75+dx*.1,-dz*out-dx*back,R(2,3),dx*out-dz*back,big?.042:.03,big?1:0);
+  emit('case',x-dx*.75-dz*.1,y+.03,z-dz*.75+dx*.1,-dz*out-dx*back,R(2,3),dx*out-dz*back,big?.021:.015,big?1:0);
  }
  // Where a bullet lands. what: 'snow' (also ground), 'metal', 'wood'
  function hit(x,y,z,dx,dz,what='snow'){
@@ -270,7 +263,11 @@ var Fx=(()=>{
     const floor=typeof county!=='undefined'&&county?.walkY?county.walkY(s[j],s[j+2])+.04:-99;
     s[j]+=s[j+3]*dt;s[j+1]+=s[j+4]*dt;s[j+2]+=s[j+5]*dt;
     // Hot brass draws a thread of smoke while it flies.
-    if(metal&&s[j+1]>floor+.03&&age<.75&&Math.random()<dt*38)emit('smoke',s[j],s[j+1]+.02,s[j+2],s[j+3]*.12,.12,s[j+5]*.12,R(.05,.085),3,R(.4,.75));
+if(metal&&s[j+1]>floor+.03&&age<.5){
+     // One small wisp every two centimetres of the way: together a thin thread.
+     const n=Math.min(9,Math.ceil(Math.hypot(s[j+3],s[j+4],s[j+5])*dt/.022));
+     for(let q=0;q<n;q++){const f=q/n*dt;emit('smoke',s[j]-s[j+3]*f,s[j+1]-s[j+4]*f+.01,s[j+2]-s[j+5]*f,s[j+3]*.03,.1,s[j+5]*.03,.011+.012*age,3,.5-.4*age+R(0,.12));}
+    }
     if(s[j+1]<floor){s[j+1]=floor;s[j+4]*=-.32;s[j+3]*=.45;s[j+5]*=.45;}
     const t=age/s[j+7],h=(1-t)*7,o=n*4,q=n*3;n++;
     A[o]=s[j];A[o+1]=s[j+1];A[o+2]=s[j+2];A[o+3]=s[j+8];
@@ -287,10 +284,6 @@ var Fx=(()=>{
    }
    p.g.instanceCount=n;p.mesh.visible=n>0;p.a.needsUpdate=p.b.needsUpdate=p.c.needsUpdate=true;
   }else p.mesh.visible=false;
-  if(barrel.t>0){
-   barrel.t-=dt;
-   if(barrel.at&&Math.random()<dt*(10+16*Math.min(1,barrel.t)))emit('smoke',barrel.at.x,barrel.at.y,barrel.at.z,R(-.08,.08),R(.45,.75),R(-.08,.08),R(.06,.1),3,R(.9,1.6));
-  }
   if(scars.userData.busy){
    const age=scars.userData.age,a=scars.geometry.attributes.scar;let busy=false;
    for(let i=0;i<scars.count;i++){if(age[i]>150)continue;busy=true;age[i]+=dt;a.setX(i,Math.min(1,age[i]*1.6)*Math.max(0,Math.min(1,(150-age[i])/50)));}
@@ -302,9 +295,9 @@ var Fx=(()=>{
   }
  }
  function clear(){
-  flares.length=0;barrel.t=0;if(!ready)return;
+  flares.length=0;if(!ready)return;
   for(const k in sys){const p=sys[k];for(let i=0;i<p.max;i++)p.s[i*STRIDE+6]=9;p.live=0;p.mesh.visible=false;}
   scars.count=scarNext=0;scars.userData.age.fill(1e9);scars.userData.busy=false;
  }
- return {emit,fire,sparks,muzzle,vent,hit,explode,scorch,flare,update,clear};
+ return {emit,fire,sparks,muzzle,hit,explode,scorch,flare,update,clear};
 })();

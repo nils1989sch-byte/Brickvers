@@ -4,17 +4,18 @@
 // of the model flies off as a tumbling body, bleeds and stays in the snow.
 // Who loses a leg and lives crawls on; without an arm it bites weaker.
 // Limbs.blow(e,dx,dz,force,n,head)   tear n parts off a zombie of play.js
+// Limbs.burst(e,dx,dz,force)         the whole body flies apart in a cloud of blood
 // Limbs.maim(e,dx,dz,force)          one arm or leg of a survivor
 // Limbs.fling(who,key,x,y,z,yaw,size,dx,dz,force)   a part alone (swarm.js)
 // Limbs.step(dt)  Limbs.pose(e)  Limbs.fade(e,k)  Limbs.clear()  Limbs.on
 const Limbs=(()=>{
- const T=THREE,MAX=36,LIFE=12;
+ const T=THREE,MAX=48,LIFE=12;
  // Bones of zombie.js; A is the side of -x. r: thickness of the stump.
  const PART={head:{b:[2],r:.068},armA:{b:[3,5],r:.066},armB:{b:[4,6],r:.066},foreA:{b:[5],r:.046},foreB:{b:[6],r:.046},
   legA:{b:[7,9],r:.092},legB:{b:[8,10],r:.092},shinA:{b:[9],r:.064},shinB:{b:[10],r:.064}};
  const WHOLE={foreA:'armA',foreB:'armB',shinA:'legA',shinB:'legB'},LIMB=['armA','armB','foreA','foreB','legA','legB','shinA','shinB'];
  const flying=[],pool=[],wounds=[],m4=new T.Matrix4(),at=new T.Vector3(),spinQ=new T.Quaternion(),big=new T.Vector3();
- const L={on:true,PART,flying,blow,maim,fling,step,pose,fade,clear,sever};
+ const L={on:true,PART,flying,blow,burst,maim,fling,step,pose,fade,clear,sever};
  let ball=null,flesh=null;
  const R=(a,b)=>a+(b-a)*Math.random();
  const ready=()=>L.on&&typeof Zombie!=='undefined'&&Zombie.on&&!!v?.scene;
@@ -35,7 +36,7 @@ const Limbs=(()=>{
   const m=f.m;m.geometry=P.geo;m.material=Zombie.material(who);m.castShadow=m.receiveShadow=true;m.visible=true;
   if(!f.cap)m.add(f.cap=stump(1));
   m4.copy(matrix).multiply(new T.Matrix4().makeTranslation(P.at.x,P.at.y,P.at.z)).decompose(m.position,m.quaternion,big);m.scale.copy(big);
-  f.cap.position.copy(P.joint);f.cap.scale.setScalar(PART[key].r);
+  f.cap.visible=true;f.cap.position.copy(P.joint);f.cap.scale.setScalar(PART[key].r);
   const box=P.geo.boundingBox.clone();box.min.multiplyScalar(big.x);box.max.multiplyScalar(big.x);
   // Ahead with the shot, each one a little differently, and up.
   const a=R(-.55,.55),c=cos(a),s=sin(a),k=force*R(.75,1.25)*(key==='head'?1.05:.9),x=dx*c-dz*s,z=dz*c+dx*s;
@@ -62,6 +63,35 @@ const Limbs=(()=>{
   for(let i=0;i<8&&k<n;i++)if(sever(e,LIMB[Math.random()*8|0],dx,dz,force))k++;
   if(k)sound.play('chop',0,.55);
   return k;
+ }
+ // Point-blank buckshot: nothing is left but limbs, lumps and a lot of blood.
+ function burst(e,dx,dz,force=5){
+  if(!ready()||e.hp>0||e.gone||(typeof Horde!=='undefined'&&Horde.TYPES[e.kind]?.heavy))return false;
+  const l=hypot(dx,dz)||1;dx/=l;dz/=l;
+  const g=e.m?.userData?.rig;if(!g||e.m.userData.who==null)return false;
+  e.m.updateMatrixWorld(true);g.torso.getWorldPosition(at);const x=at.x,y=at.y+.15,z=at.z,b=Gore.level;
+  for(const k of ['head','armA','armB','legA','legB']){const a=R(-1.1,1.1),c=cos(a),s=sin(a);sever(e,k,dx*c-dz*s,dz*c+dx*s,force*R(.22,.55));}
+  for(let i=0;i<9;i++)lump(x,y,z,dx,dz,force);
+  e.gone=true;g.hip.scale.setScalar(.001);g.torso.scale.setScalar(.001);
+  if(b>0){
+   for(let i=0;i<6;i++){const a=i*1.047+R(-.3,.3);Gore.spray?.(x,y,z,sin(a),cos(a),Math.round(22*b),R(2,4),.9,2.6,false);}
+   Gore.spray?.(x,y,z,dx,dz,Math.round(60*b),6.5,.7,1.8,false);
+   Gore.puff?.(x,y,z,dx,dz,1.1,Math.round(9*min(b,2)));
+   Gore.stain(x,z,dx,dz,R(1.5,1.9),R(1.3,1.6),0,.5);Gore.stain(x+dx*.9,z+dz*.9,dx,dz,R(1.6,2.1),R(.9,1.2),1,.1);
+   for(let i=0;i<11;i++){const a=i*.571+R(-.3,.3),q=R(.7,1.9),u=sin(a),w=cos(a),n=R(.9,1.8);Gore.stain(x+u*q+dx*.6,z+w*q+dz*.6,u,w,n,n*R(.35,.55),1,.06);}
+  }
+  sound.play('chop',0,1);sound.play('hit',0,.8);return true;
+ }
+ // A ragged piece of flesh.
+ function lump(x,y,z,dx,dz,force){
+  let f=pool.pop();if(!f&&flying.length>=MAX){f=flying.shift();v.scene.remove(f.m);}
+  f??={m:new T.Mesh(),cap:null};if(!ball)stump(1);
+  const m=f.m,a=R(-1.5,1.5),c=cos(a),s=sin(a),u=dx*c-dz*s,w=dz*c+dx*s,k=force*R(.35,.95),r=R(.045,.11);
+  m.geometry=ball;m.material=flesh;m.castShadow=m.receiveShadow=true;m.visible=true;if(f.cap)f.cap.visible=false;
+  m.position.set(x+R(-.12,.12),y+R(-.2,.2),z+R(-.12,.12));m.rotation.set(R(0,6),R(0,6),0);m.scale.set(r*R(.8,1.6),r*R(.5,.8),r);
+  const box=new T.Box3(new T.Vector3(-r,-r*.6,-r),new T.Vector3(r,r*.6,r));
+  f.body=Tumble.start(m,box,{x:u*k,y:R(2,4.6),z:w*k},{x:R(-9,9),y:R(-6,6),z:R(-9,9)});
+  f.dx=u;f.dz=w;f.age=R(0,3);f.drip=0;f.landed=f.rest=false;f.size=1;v.scene.add(m);flying.push(f);
  }
  function maim(e,dx,dz,force=3){
   if(!ready()||e.over||e.crawl&&Math.random()<.5)return false;

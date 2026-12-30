@@ -204,7 +204,7 @@ var Places=null; // what mall.js borrows from here
 
  // ---------- Landmarks ----------
  P.landmarks=function(){
-  const yard=new Props.Yard(40);
+  const yard=new Props.Yard(40);yard.boxes=this.boxed||(this.boxed=[]);
   const at=(x,z,yaw=0,dy=0)=>yard.at(x,ground(x,z)+dy,z,yaw);
   this.places={yard,at};this.parked=[];
   this.town(at);this.mall(at);this.bunker();this.lookout();this.cemetery(at);this.crash(at);
@@ -500,7 +500,7 @@ var Places=null; // what mall.js borrows from here
  // Bumper to bumper on all four lanes. Only the hard shoulders stay passable;
  // here and there a car broke down on them. The median opens at each exit.
  P.jam=function(){
-  const road=Roads.byName('Interstate 95'),H=Roads.HWY,yard=new Props.Yard(36);
+  const road=Roads.byName('Interstate 95'),H=Roads.HWY,yard=Object.assign(new Props.Yard(36),{boxes:this.boxed||(this.boxed=[])});
   const at=(x,z,yaw=0,dy=-.03)=>yard.at(x,ground(x,z)+dy,z,yaw);
   const spot=(t,off)=>{const p=Roads.pointAt(road,t);return [p.x+cos(p.yaw)*off,p.z-sin(p.yaw)*off,p.yaw];};
   const gate=(t,r)=>Roads.interchanges.some(e=>abs(e.t-t)<r);
@@ -648,7 +648,7 @@ var Places=null; // what mall.js borrows from here
   return null;
  };
  P.scenes=function(){
-  const yard=new Props.Yard(36),at=(x,z,yaw=0,dy=-.03)=>yard.at(x,ground(x,z)+dy,z,yaw);
+  const yard=Object.assign(new Props.Yard(36),{boxes:this.boxed||(this.boxed=[])}),at=(x,z,yaw=0,dy=-.03)=>yard.at(x,ground(x,z)+dy,z,yaw);
   const blood=0x5a0d0d,white=0xe9ecec;
   this.blinkers=[];
   const glow=(x,y,z,col,phase)=>{
@@ -926,7 +926,7 @@ var Places=null; // what mall.js borrows from here
    const m=new T.Mesh(new T.SphereGeometry(.15,8,6),new T.MeshBasicMaterial({color:new T.Color(0xff2414).multiplyScalar(2.2)})),q=new T.Group();q.add(m);this.put(q,x,z-.24,0,ground(x,z)+4.9);this.blinkers.push([m,0]);}
  };
  P.outposts=function(){
-  const yard=new Props.Yard(36);
+  const yard=Object.assign(new Props.Yard(36),{boxes:this.boxed||(this.boxed=[])});
   this.mooseLake(yard);this.derail(yard);this.rooftops(yard);this.mallRoof(yard);this.garrison(yard);
   for(const [x,z,h] of this.lateLoot||[]){const d=this.stash(x,z,h);d.y=h.floor+(h.level?.(x,z)||0);}
   // Last of all, so that every older find keeps its number.
@@ -1006,7 +1006,7 @@ var Places=null; // what mall.js borrows from here
  // with a flat roof, two homes, cars, a bus and red barrels.
  P.arena=function(X,Z){
   this.clearWoods(X,Z,78);
-  const yard=new Props.Yard(36),at=(x,z,yaw=0)=>yard.at(x,ground(x,z),z,yaw);
+  const yard=Object.assign(new Props.Yard(36),{boxes:this.boxed||(this.boxed=[])}),at=(x,z,yaw=0)=>yard.at(x,ground(x,z),z,yaw);
   this.shop({x:X,z:Z,sign:1},0);const r=this.arenaRoof=this.roofs[this.roofs.length-1];
   this.home(X-27,Z-9,0,3,this.look(X-27,Z-9,1));this.home(X+27,Z-15,0,1,this.look(X+27,Z-15,1));
   const car=(name,dx,dz,yaw,hl,hw,snow=.8)=>{const x=X+dx,z=Z+dz;if(this.lot)this.lot.add(name,x,z,yaw,{variant:floor(rnd()*60),snow});else this.top({x,z,yaw,hl,hw,h:1.45});block(this,x,z,yaw,2*hl-.25,hw);};

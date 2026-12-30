@@ -129,7 +129,7 @@ var Horde=(()=>{
   // Hordes grow with the days: a fifth more each, up to twice the size.
   const day=typeof dayCount==='function'?dayCount():0;
   const size=Math.min(typeof v!=='undefined'&&v?.low?60:96,Math.round(roll(SIZE[0],SIZE[1])*Math.min(2,1+.2*day)));
-  const members=[],leapers=day>1?3:2;
+  const members=[],leapers=Math.min(7,4+day);
   for(let n=0,tries=0;n<size&&tries<size*6;tries++){
    // A loose blob, longer across the march than along it.
    const r=Math.sqrt(random())*8,t=random()*Math.PI*2;

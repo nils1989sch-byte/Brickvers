@@ -36,13 +36,49 @@ var Autos=(()=>{
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));g.setAttribute('uv',new T.Float32BufferAttribute(U,2));
   g.setIndex(I);g.computeBoundingSphere();return g;
  }
+ // The scanned wheels carry scraps of the wheel arch and the axle, and what the
+ // body hid is missing at the top: turning, they seem to wobble. Their lower half
+ // is sound, so it is cut out, made round and mirrored upwards. Sets the true
+ // radius in `wheel`, which is also the height of the axle.
+ function trueWheel(P,N,U,I,wheel){
+  const r0=wheel[0],pts=[];
+  // Circle through the tread from four to eight o'clock and a little beyond.
+  for(let k=0;k<=24;k++){const a=Math.PI*(1.04+.92*k/24),c=Math.cos(a),q=Math.sin(a);let m=-9,b=0;for(let i=0;i<P.length;i+=3){const l=P[i+1]*q+P[i+2]*c;if(P[i+1]<r0*.1&&l>m&&Math.hypot(P[i+1],P[i+2])<r0*1.03){m=l;b=i;}}pts.push([P[b+2],P[b+1]]);}
+  // The circle through three of them that most others lie on.
+  let cz=0,cy=0,r=r0,best=-1;
+  for(let a=0;a<25;a++)for(let b=a+5;b<25;b++)for(let c=b+5;c<25;c++){
+   const [x1,y1]=pts[a],[x2,y2]=pts[b],[x3,y3]=pts[c],D=2*(x1*(y2-y3)+x2*(y3-y1)+x3*(y1-y2));if(Math.abs(D)<1e-5)continue;
+   const s1=x1*x1+y1*y1,s2=x2*x2+y2*y2,s3=x3*x3+y3*y3,z=(s1*(y2-y3)+s2*(y3-y1)+s3*(y1-y2))/D,y=(s1*(x3-x2)+s2*(x1-x3)+s3*(x2-x1))/D,R=Math.hypot(x1-z,y1-y);
+   if(R<r0*.8||R>r0*1.06||Math.abs(z)>r0*.12)continue;
+   let n=0;pts.forEach(([u,w],k)=>{n+=Math.max(0,1-Math.abs(Math.hypot(u-z,w-y)-R)/(r0*.03))*(k>5&&k<19?1.5:1);});if(n>best){best=n;cz=z;cy=y;r=R;}
+  }
+  if(!(r>r0*.75&&r<r0*1.1)){cz=cy=0;r=r0;}
+  // How wide the tyre is, seen at three and nine o'clock.
+  let lo=9,hi=-9;const xs=[];
+  for(let i=0;i<P.length;i+=3){const y=P[i+1]-cy,l=Math.hypot(y,P[i+2]-cz);if(y<r*.1&&y>-r*.6&&l>r*.84)xs.push(P[i]);}
+  xs.sort((a,b)=>a-b);lo=xs[Math.floor(xs.length*.08)]-.01;hi=xs[Math.floor(xs.length*.95)]+.03;
+  const O={P:[],N:[],U:[],C:[],I:[],G:[],W:[]},ids=new Map(),cut=(q,f)=>{const o=[];q.forEach((v,i)=>{const w=q[(i+1)%q.length],a=f(v),b=f(w);if(a>=0)o.push(v);if(a>=0!==b>=0)o.push(v.map((e,k)=>e+(w[k]-e)*a/(a-b)));});return o;};
+  const put=(v,m)=>{const id=[v[0],v[1]*m,v[2]].map(e=>Math.round(e*400)).join();if(!ids.has(id))ids.set(id,ids.size);O.P.push(v[0],v[1]*m,v[2]);O.N.push(v[3],v[4]*m,v[5]);O.U.push(v[6],v[7]);O.C.push(1,1,1);O.G.push(0);O.W.push(ids.get(id));return O.P.length/3-1;};
+  const all=[];
+  for(let i=0;i<I.length;i+=3){
+   let q=[0,1,2].map(k=>{const v=I[i+k];return [P[v*3],P[v*3+1]-cy,P[v*3+2]-cz,N[v*3],N[v*3+1],N[v*3+2],U[v*2],U[v*2+1]];});
+   for(const f of [v=>-v[1],v=>v[0]-lo,v=>hi-v[0]])if(q.length>2)q=cut(q,f);
+   if(q.length>2&&!q.some(v=>Math.hypot(v[1],v[2])>r*1.03))all.push(q);
+  }
+  for(const m of [1,-1])for(const q of all){const a=q.map(v=>put(v,m));for(let k=1;k<a.length-1;k++)m>0?O.I.push(a[0],a[k],a[k+1]):O.I.push(a[0],a[k+1],a[k]);}
+  // What still stands out or falls short of the circle.
+  const n=48,o=Array(n).fill(0),A=v=>((Math.atan2(O.P[v+2],O.P[v+1])/Math.PI/2*n)%n+n)%n;
+  for(let k=0;k<n;k++){const c=Math.cos(k/n*2*Math.PI),q=Math.sin(k/n*2*Math.PI);for(let i=0;i<O.P.length;i+=3)o[k]=Math.max(o[k],O.P[i+1]*c+O.P[i+2]*q);}
+  for(let i=0;i<O.P.length;i+=3){const a=A(i),k=Math.floor(a),f=a-k,l=r/(o[k%n]*(1-f)+o[(k+1)%n]*f);O.P[i+1]*=l;O.P[i+2]*=l;}
+  wheel[0]=r;return O;
+ }
  // One part (0 body, 1 hood, 2/3 front and rear bumper, 4 wheel) with its own
  // compact buffers. Vertices split along UV seams keep a common `weld` id, so
  // recomputed normals stay smooth after a dent.
  function part(name,k){
   const key=name+k;if(geos.has(key))return geos.get(key);
   const r=read(name),d=r.d;let a=0;for(let q=0;q<k;q++)a+=d.parts[q]*3;
-  const idx=r.i.subarray(a,a+d.parts[k]*3),map=new Map(),P=[],N=[],U=[],C=[],I=[],G=[],W=[],ids=new Map();
+  const idx=r.i.subarray(a,a+d.parts[k]*3),map=new Map(),ids=new Map();let P=[],N=[],U=[],C=[],I=[],G=[],W=[];
   const off=k===4?[-d.wheel[3],-d.wheel[0],-d.wheel[2]]:[0,0,0];
   for(const v of idx){
    if(!map.has(v)){
@@ -52,6 +88,7 @@ var Autos=(()=>{
    }
    I.push(map.get(v));
   }
+  if(k===4&&I.length)({P,N,U,C,I,G,W}=trueWheel(P,N,U,I,d.wheel));
   const g=I.length?make(P,N,U,I):null;
   if(g){g.setAttribute('color',new T.Float32BufferAttribute(C,3));g.userData.glass=Uint8Array.from(G);g.userData.weld=Uint32Array.from(W);}
   geos.set(key,g);return g;
@@ -119,6 +156,7 @@ var Autos=(()=>{
     if(abs(ref-.108)<.0006){float g=smoothstep(.77,.72,c.r/max(c.b,.004))*smoothstep(.1,.08,l);k*=1.-g;c=mix(c,vec3(.012,.018,.026),g*clamp((1.-texel.a)*2.,0.,1.));}
     c=mix(c,want*mix(.8+.2*min(l/ref,1.5),clamp(l/ref,0.,1.5),s),k);
    }
+   if(vMapUv.x<-.5&&vMapUv.x>-1.5&&!gl_FrontFacing)discard; // the dark inside is seen from inside only
    if(vMapUv.x<-.5)c=vMapUv.x<-2.5?vec3(.2,.13,.075):vMapUv.x<-1.5?vec3(.045,.042,.042):vec3(.006,.007,.009);
    diffuseColor.rgb*=c;diffuseColor.a=1.;
   }

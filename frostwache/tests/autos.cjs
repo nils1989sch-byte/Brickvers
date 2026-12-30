@@ -11,7 +11,7 @@ vm.runInContext(`(()=>{
  for(const name in Autos.D){
   const d=Autos.D[name],g=Autos.whole(name);assert(finite(g),name);g.computeBoundingBox();const b=g.boundingBox;
   assert(Math.abs(b.max.z-d.hl)<.1&&Math.abs(b.min.z+d.hl)<.1&&b.max.x<d.hw+.25&&b.min.y>-.12,name+' measures '+JSON.stringify(b));
-  assert(g.index.count/3<(d.more?11000:9000),name+' triangle budget');
+  assert(g.index.count/3<(d.more?11000:10600),name+' triangle budget');
   const s=Autos.cap(name,.19);assert(finite(s)&&(d.hl<.6||s.index.count>300),name+' snow cap');
  }
  for(const kind in Autos.KINDS){

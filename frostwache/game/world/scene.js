@@ -390,11 +390,13 @@ class Vista{
   if(!this.focusPoint){this.focusPoint=new T.Vector3();this.roomPoint=new T.Vector3();}
   // The mall is wider than the picture: its roof must shade all of it.
   // Outdoors the shaded square grows with the view (wide screens, zoomed out).
-  const half=this.frameHeight*.5,view=max(half*innerWidth/innerHeight,half*1.55)+3;
-  const span=room?.level?37:clamp(Math.ceil(view/4)*4,24,this.low?28:44),lens=this.sun.shadow.camera;if(lens.right!==span){lens.left=lens.bottom=-span;lens.right=lens.top=span;lens.updateProjectionMatrix();}
-  const step=2*span/this.sun.shadow.mapSize.x;
+  // Its two sides are measured apart: the ground in the picture reaches far up
+  // and down the screen, and where the map ended a hard edge of light ran along.
+  const half=this.frameHeight*.5,wide=half*innerWidth/innerHeight*.7071,deep=half*1.7321,lens=this.sun.shadow.camera,cap=this.low?36:56;
+  const reach=a=>room?.level?37:clamp(Math.ceil((Math.abs(a.x-a.z)*wide+Math.abs(a.x+a.z)*deep+Math.abs(a.y)*6+2)/4)*4,20,cap);
+  const sx=reach(right),sy=reach(up);if(lens.right!==sx||lens.top!==sy){lens.left=-sx;lens.right=sx;lens.bottom=-sy;lens.top=sy;lens.updateProjectionMatrix();}
   const anchor=this.sun.target.position.set(x,y,z);
-  for(const axis of [right,up]){
+  for(const [axis,step] of [[right,2*sx/this.sun.shadow.mapSize.x],[up,2*sy/this.sun.shadow.mapSize.y]]){
    const d=axis.dot(anchor);anchor.addScaledVector(axis,Math.round(d/step)*step-d);
   }
   // Keep the light 69 m out along the ray as before; the shadow camera spans 1..135 m.
@@ -408,6 +410,8 @@ class Vista{
   const focus=this.focusPoint.set(x,y+.83,z);
   if(room&&!room.hall)focus.lerp(this.roomPoint.set(room.x,room.floor+.82,room.z),.64);
   this.target.lerp(focus,k);
+  // Ground fog and drifting snow lie on the ground, whatever the player does above it.
+  this.fogLevel=mix(this.fogLevel??y,room?room.floor:ground(x,z),k);
   // Screen-space pan velocity of the camera for the motion-blur pass (uv/s).
   // The orthographic camera only translates, so one vector covers every static pixel.
   if(this.lastTarget&&dt>0&&!snap){

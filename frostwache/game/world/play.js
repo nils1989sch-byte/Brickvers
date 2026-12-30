@@ -637,7 +637,7 @@ const tyre=a=>Math.sin(1.45*Math.atan(11*a)),rearTyre=a=>1.1*Math.sin(1.1*Math.a
 function fits(x,z,yaw,s=car){
  const ax=sin(yaw),az=cos(yaw),{r,f}=probes(s);
  // Parked wrecks give way (parked.js): bump() handles them as bodies.
- for(const t of f)if(!county.valid(x+ax*t,z+az*t,r,true))return false;
+ for(const t of f)if(!county.valid(x+ax*t,z+az*t,r,true)||Cliffs.at(x+ax*t,z+az*t)&&ground(x+ax*t,z+az*t)>ground(s.x,s.z)+.6)return false;
  return true;
 }
 function drive(dt){
@@ -1135,8 +1135,10 @@ function walk(dt){
  const ahead=Math.atan2(m.x,m.z),deep=onFloor||up||!power?0:v.snow.depthAt?.(player.x+sin(ahead)*.5,player.z+cos(ahead)*.5)||0;
  player.deep=mix(player.deep||0,deep,1-Math.exp(-dt*6));
  const rate=(dash&&player.bail?player.bail.v*(1-.38*k):dash?mix(onFloor?5.6:7.6,onFloor?3.4:4.3,smooth(.4,1,k)):player.crouch&&!air?2.1:onFloor?3.5:up&&!air?mix(3.5,5.6,sprint):mix(4.15,6.5,sprint))*(1-(dash?.25:.55)*smooth(.05,.6,player.deep));
- const blend=dash?1:air?1-Math.exp(-dt*(power>0?2.6:.4)):1-Math.exp(-dt*(power>0?16:23));
+ const ds0=hypot(player.vx,player.vz);let blend=dash?1:air?1-Math.exp(-dt*(power>0?2.6:.4)):1-Math.exp(-dt*(power>0?16:23));
  const pull=!up&&!onFloor&&!air&&power>0?rate*uphill(grade(player.x,player.z,m.x/(power||1),m.z/(power||1))):rate;
+ // On the lake the feet find little hold: slow to start, slower to stop.
+ const ice=!air&&!up&&!onFloor&&!dash&&onIce(player.x,player.z);if(ice){blend=1-Math.exp(-dt*(power>0?2.3:.85));if(ds0>2.5&&random()<dt*ds0*.6)v.spray(player.x,player.z,player.vx*.2,player.vz*.2,1);}
  player.vx=mix(player.vx,m.x*pull,blend);
  player.vz=mix(player.vz,m.z*pull,blend);
  if(abs(player.vx)<.008)player.vx=0;
@@ -1322,9 +1324,9 @@ function spawnHidden(p,kind,rmin=24,rmax=62){
  return null;
 }
 function spawn(x,z,kind,marching=false,hall=null){
- if(!county.valid(x,z)||(county.roomAt(x,z)||null)!==hall||!land(x,z))return null;
- // Now and then a runner on his own is a leaper: at night, or from the second day on.
- if(!kind&&(kind=Horde.pick(isNight()))==='runner'&&!hall&&(isNight()||dayCount()>0)&&random()<.2&&typeof Leaper!=='undefined')kind='leaper';
+ if(!county.valid(x,z)||(county.roomAt(x,z)||null)!==hall||!land(x,z)||Cliffs.at(x,z))return null;
+ // Now and then a runner on his own is a leaper, more often at night and from the second day on.
+ if(!kind&&(kind=Horde.pick(isNight()))==='runner'&&!hall&&random()<(isNight()||dayCount()>0?.45:.22)&&typeof Leaper!=='undefined')kind='leaper';
  kind??='shambler';
  const K=Horde.TYPES[kind]||Horde.TYPES.shambler;
  const m=Horde.dress(Actors.person(1+floor(random()*4),typeof Zombie!=='undefined'&&Zombie.on?Zombie.pick(kind,random):undefined),kind);v.scene.add(m);
@@ -1474,6 +1476,8 @@ function fire(){
   const dead=--victim.hp<=0;
   if(dead){kill(victim);ragdoll(victim,{x:u*3.4,y:1.3,z:w*3.4});if(part)Hurt.fell(victim,part,u,w,.8);pad.rumble(.4,70);}
   else if(part)Hurt.hit(victim,part,u,w,.8);
+  // The rifle's heavier round now and then takes off what it hits, one part at a time.
+  if(typeof Limbs!=='undefined'){if(dead){if(random()<.3)Limbs.blow(victim,u,w,3,1,part==='head'?.8:.25);}else if(!heavy&&random()<.09)Limbs.maim(victim,u,w,2.6);}
   Gore.shot({x:victim.x,y:part&&!victim.over&&!victim.down&&!victim.leap&&!victim.crawl?targetY-1.1+Hurt.y(part)*victim.m.scale.x:targetY+.25,z:victim.z,dx:u,dz:w,kill:dead,indoor:!!county.roomAt(victim.x,victim.z)});
  }
  else strike(player.x+u*(range-.12),player.z+w*(range-.12),u,w,range<(W.reach||52));
@@ -1508,8 +1512,10 @@ function scatter(W,u,w,eye){
   const dead=e.hp<=0;
   if(dead){
    kill(e);ragdoll(e,{x:a*(3+5*force),y:1.4+1.6*force,z:b*(3+5*force)});
-   // Up close the load tears off several limbs, further out one at most.
-   if(typeof Limbs!=='undefined')Limbs.blow(e,a,b,2.6+3.6*force,d<4.5?2+floor(random()*3):d<9?1+floor(random()*2):random()<.6?1:0,d<4.5?.6:.45);
+   // Up close the load tears off several limbs, further out one at most; point
+   // blank it sometimes bursts the whole body.
+   if(typeof Limbs!=='undefined'&&d<5.5&&random()<(d<2.6?.42:.24)&&Limbs.burst(e,a,b,4+3*force))shake(a,b,.12);
+   else if(typeof Limbs!=='undefined')Limbs.blow(e,a,b,2.6+3.6*force,d<4.5?2+floor(random()*3):d<9?1+floor(random()*2):random()<.6?1:0,d<4.5?.6:.45);
   }else{
    county.move(e,a*force*(heavy?.25:.8),b*force*(heavy?.25:.8));if(typeof Hurt!=='undefined')Hurt.hit(e,random()<.6?'chest':Hurt.zone(e,a,b),a,b,.8+1.1*force);
    if(typeof Limbs!=='undefined'&&d<13&&random()<(heavy?.2:.5))Limbs.maim(e,a,b,2.4+2.6*force);
@@ -2073,7 +2079,7 @@ function stride(e,dt,p,d){
   // Look for the nearest open direction, its own side first: this is how they
   // find the gaps between cars.
   if(!(e.wayT>0)&&e.alert)look:for(const a of [.5,1,1.5,2])for(const s of [e.side,-e.side]){
-   const u=Math.atan2(goal.x-e.x,goal.z-e.z)+a*s,open=d=>county.valid(e.x+sin(u)*d,e.z+cos(u)*d)&&!nearCar(e.x+sin(u)*d,e.z+cos(u)*d,null,SQUEEZE);
+   const u=Math.atan2(goal.x-e.x,goal.z-e.z)+a*s,open=d=>county.valid(e.x+sin(u)*d,e.z+cos(u)*d)&&Cliffs.open(e.x,e.z,sin(u)*d,cos(u)*d)&&!nearCar(e.x+sin(u)*d,e.z+cos(u)*d,null,SQUEEZE);
    if(!open(.3)||!open(.65)||!open(1))continue;
    e.way=a*s;e.wayT=.3+.35*a;e.side=s;break look;
   }
@@ -2749,7 +2755,6 @@ function redraw(dt,snap=false){
  showSupplies();Gore.update(dt,focus());if(typeof Aim!=='undefined')Aim.update();
  if(typeof Parked!=='undefined')Parked.draw();if(typeof Toss!=='undefined'){Toss.draw();Blaze.glow();}
  v.torch.intensity=max(0,flash)*230;if(activeShot){activeShot.visible=clock-activeShot.userData.at<.17;activeShot.material.uniforms.now.value=clock;}
- if(!driving&&!gun().melee)Fx.vent?.(player.x+sin(player.yaw)*1.05,county.standY(player.x,player.z)+gunY(),player.z+cos(player.yaw)*1.05);
  if(typeof Loot!=='undefined')Loot.draw(dt);
  if(typeof Voices!=='undefined')Voices.update(dt);
  sound.setIndoors?.(!driving&&!!indoors());
@@ -2786,7 +2791,8 @@ async function rehearse(){
 // Keeps the game fluid: when frames stay slow the picture is drawn a little
 // coarser, and finer again (at most twice) after a long smooth stretch.
 const SHARP=[1,.86,.74,.63];let sharp=0,pulse=0,beats=0,calm=0,retries=2;
-function fixSharpness(k){v.fixed=k>0;v.lean=k>0&&k<.7;sharp=0;calm=pulse=beats=0;retries=2;v.sharp=k||1;v.resize();}
+function fixSharpness(k){v.fixed=k>0&&k<=1;v.best=k>1?k:1; // Ultra steps down by itself when the frames get slow
+ v.lean=k>0&&k<.7;sharp=0;calm=pulse=beats=0;retries=2;v.sharp=k||1;v.resize();}
 function steady(dt){
  if(v.soft||v.fixed||mode!=='play'||dt>.13)return;
  pulse+=dt;beats++;
@@ -2799,7 +2805,7 @@ function steady(dt){
  }
  else if(calm>=14&&sharp&&retries){sharp--;retries--;calm=0;}
  else return;
- v.sharp=SHARP[sharp];v.resize();
+ v.sharp=(v.best||1)*SHARP[sharp];v.resize();
 }
 async function boot(){
  const step=typeof Title!=='undefined'?Title.load:async()=>{};

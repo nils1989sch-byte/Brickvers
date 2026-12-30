@@ -44,8 +44,12 @@ var Hinges=(()=>{
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.computeBoundingSphere();return g;
  }
  // uv -1: black filler, -2: seats and door panels, -3: light goods (shader in autos.js).
- function solid(out,x,y,z,w,h,l,tone,inverse=false,tilt=0){
-  const g=new T.BoxGeometry(w,h,l).toNonIndexed();if(tilt)g.rotateX(tilt);const p=g.attributes.position,n=g.attributes.normal;
+ // belt: [height of the sills, width and length left at the top, shift ahead]; the
+ // walls lean inwards above it like the windows, or they would stand out of the car.
+ function solid(out,x,y,z,w,h,l,tone,inverse=false,tilt=0,belt=null){
+  const b=belt?new T.BoxGeometry(w,h,l,1,2,1):new T.BoxGeometry(w,h,l);
+  if(belt){const q=b.attributes.position;for(let i=0;i<q.count;i++){const k=q.getY(i);if(Math.abs(k)<1e-4)q.setY(i,belt[0]-y);else if(k>0)q.setXYZ(i,q.getX(i)*belt[1],k,q.getZ(i)*belt[2]+belt[3]);}}
+  const g=b.toNonIndexed();if(tilt)g.rotateX(tilt);const p=g.attributes.position,n=g.attributes.normal;
   for(let i=0;i<p.count;i+=3){const t=[0,1,2].map(k=>[p.getX(i+k)+x,p.getY(i+k)+y,p.getZ(i+k)+z,...['X','Y','Z'].map(a=>n['get'+a](i+k)*(inverse?-1:1)),tone,tone]);out.push(inverse?t.reverse():t);}
  }
  const sets=new Map();
@@ -68,8 +72,10 @@ var Hinges=(()=>{
     o.forEach(([z,y],i)=>{const [z2,y2]=o[(i+1)%o.length];pl.push([0,z2-z,-(y2-y),-(z2-z)*y+(y2-y)*z]);});
     panel(s>0?'l':'r',pl,[s*hw*.95,0,o[1][0]],'y',-s,[-s*.05,0,0]);
    }
-   const z1=C.door[2][0]+.06,z0=C.rear??-1.35,y0=C.door[0][1]-.06,w=hw*2-.2;
-   solid(inner,0,(y0+C.roof)/2-.03,(z0+z1)/2,w,C.roof-y0-.06,z1-z0,-1,true);
+   const o1=C.door,z1=C.door[2][0]+.06,z0=C.rear??-1.35,y0=C.door[0][1]-.06,w=hw*2-.2;
+   // The windscreen runs from the second to the third corner of the door.
+   const sill=o1[2][1]-.04,front=o1[3][0]-.1,rear=z0+(name==='suv'||name==='wagon'?.12:.45),top=C.roof-.1;
+   solid(inner,0,(y0+top)/2,(z0+z1)/2,w,top-y0,z1-z0,-1,true,0,[sill,name==='pickup'||name==='suv'?.74:.66,(front-rear)/(z1-z0),(front+rear)/2-(z0+z1)/2]);
    for(const s of [1,-1]){solid(inner,s*hw*.42,y0+.17,.28,hw*.62,.2,.56,-2);solid(inner,s*hw*.42,y0+.5,-.05,hw*.62,.66,.16,-2,false,-.2);}
    solid(inner,0,y0+.42,z1-.2,w-.06,.3,.3,-2);solid(inner,hw*.42,y0+.56,z1-.42,.36,.36,.03,-2,false,.5);
   }
@@ -81,7 +87,7 @@ var Hinges=(()=>{
   }
   if(C.back){
    const [z,y0,y1,w]=C.back;panel('t',[[0,0,-1,z],[0,1,0,-y0],[0,-1,0,y1],[1,0,0,w],[-1,0,0,w]],[w,0,z],'y',-1,[0,0,.05]);
-   solid(inner,0,(y0+y1)/2,z+.62,w*2-.04,y1-y0-.04,1.3,-1,true);solid(inner,-.34,y0+.2,z+.5,.7,.34,.6,-3);solid(inner,.4,y0+.16,z+.4,.5,.24,.5,-2);
+   solid(inner,0,(y0+C.roof-.12)/2,z+.62,w*2-.06,C.roof-.12-y0,1.24,-1,true,0,[1.3,.8,.94,.03]);solid(inner,-.34,y0+.2,z+.5,.7,.34,.6,-3);solid(inner,.4,y0+.16,z+.4,.5,.24,.5,-2);
   }
   if(C.gate){
    const [z,y]=C.gate,w=hw*.8;panel('t',[[0,0,-1,z],[0,1,0,-y],[1,0,0,w],[-1,0,0,w]],[0,y,z],'x',-1,[0,0,.05]);

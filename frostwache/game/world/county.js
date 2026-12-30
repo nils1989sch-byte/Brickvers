@@ -171,6 +171,8 @@ class County{
   this.dress();
   this.jam();
   this.outposts();
+  this.mallPiers?.();
+  this.crated=this.crates(this.boxed||[]);this.boxed=null;
   // From here on vehicles also stop at porches: with the yard fences
   // knockable a nose could otherwise wedge into the gap between the steps.
   // (Not during dress(), so every placement stays where it was.)
@@ -187,7 +189,7 @@ class County{
  // Street furniture, abandoned cars, yard and farm props. Uses a private
  // generator so the shared seed, and with it every supply ID, is unchanged.
  dress(){
-  const yard=new Props.Yard(40);
+  const yard=new Props.Yard(40);yard.boxes=this.boxed||(this.boxed=[]);
   let state=90217;
   const rnd=(a=0,b=1)=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return a+(b-a)*state/4294967296};
   const choose=a=>a[floor(rnd()*a.length)];
@@ -737,7 +739,7 @@ class County{
   }
   this.bucket(x,z,true).flora.push({x,z,y:ground(x,z)-.08,type,s,ang,tint:Props.hash(z*.93,x*.61)});
   if(isTree(type)){const r=type===2?.3*s:.16*s;this.solid(x,z,r,r);}
-  if(type===6&&s>1.3)this.solid(x,z,.37*s,.34*s);
+  if(type===6&&s>.62){const o=this.solid(x,z,.56*s,.46*s);if(s<1.5)o.low=.62*s;}
  }
  // free: ignore the colliders of parked vehicles, which can be pushed.
  valid(x,z,r=.32,free=false){
@@ -753,9 +755,20 @@ class County{
   }
   return true;
  }
+ // Every crate, box and block that nobody gave a collider. Runs last, so
+ // no placement changes; doorsteps and finds keep their way free.
+ crates(list){
+  let n=0;
+  for(const [x,z,yaw,hw,hd,top] of list){
+   if(!this.valid(x,z,.02)||!land(x,z)||roadDist(x,z)<1||this.porchAt(x,z)||this.items.some(d=>abs(d.x-x)<hw+.5&&abs(d.z-z)<hd+.5))continue;
+   if(this.houses.some(h=>{const u=(x-h.x)*h.sign,v=(z-h.z)*h.sign;return abs(u)<2&&v>3&&v<9;})||this.ladders.some(l=>hypot(l.x-x,l.z-z)<1.2))continue;
+   const c=abs(cos(yaw)),s=abs(sin(yaw)),k=c>.97||s>.97?1:.84,b=this.solid(x,z,(c*hw+s*hd)*k,(s*hw+c*hd)*k);if(top<1.6)b.low=top;n++;
+  }
+  return n;
+ }
  move(a,dx,dz,r=.33){
-  if(this.valid(a.x+dx,a.z,r))a.x+=dx;
-  if(this.valid(a.x,a.z+dz,r))a.z+=dz;
+  if(this.valid(a.x+dx,a.z,r)&&Cliffs.open(a.x,a.z,dx,0))a.x+=dx;
+  if(this.valid(a.x,a.z+dz,r)&&Cliffs.open(a.x,a.z,0,dz))a.z+=dz;
  }
  // A car nobody will drive again: an instance of a textured model, or the
  // merged boxes of props.js where the models are not loaded.

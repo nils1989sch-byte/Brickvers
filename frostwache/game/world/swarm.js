@@ -41,7 +41,7 @@ const Swarm=(()=>{
   for(let c=0;c<CELLS;c++){
    const x=cx(c),z=cz(c),t=county.topAt(x,z);
    if(t){fixed[c]=t.y;wallAt[c]=0;}
-   else{fixed[c]=ground(x,z)+.02;wallAt[c]=county.valid(x,z,.05)?0:1;}
+   else{fixed[c]=ground(x,z)+.02;wallAt[c]=county.valid(x,z,.05)&&!Cliffs.at(x,z)?0:1;}
   }
   // Colliders reach a little past the roof or bonnet above them: such rims
   // belong to the surface, otherwise nobody could step onto it.

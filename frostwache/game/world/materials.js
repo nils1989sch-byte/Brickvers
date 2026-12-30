@@ -44,7 +44,7 @@ var Materials=(()=>{
  U.fwFaces={value:null};U.fwFaceReady={value:0};U.fwFace={value:FACES.map(f=>new T.Vector3(1/f[0],f[1],f[2]))};
  // Outdoors (ground.webp, art/ground.py), the same two layers each; the second
  // also holds the height. Metres per tile, normal strength.
- const GROUND=[[6.5,1],[2.7,1],[3.6,1],[2,1],[2.6,1],[2.4,1],[2,1],[2.6,1],[1.1,1],[2.4,1],[1.9,1],[1.5,1]];
+ const GROUND=[[6.5,1],[2.7,1],[3.6,1],[2,1],[2.6,1],[2.4,1],[2,1],[2.6,1],[1.1,1],[2.4,1],[1.9,1],[1.5,1],[7,1]]; // the last one is the ice of terrain.js
  const EARTH={cliff:1,stone:2,asphalt:3,worn:4,snow:5,gravel:6,rust:7,concrete:8,wood:9,steel:10,paint:11,iron:12,glass:13};
  U.gnTex={value:null};U.gnReady={value:0};
  function layers(src,rows,tall,done){

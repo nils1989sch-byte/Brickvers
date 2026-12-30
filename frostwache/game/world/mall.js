@@ -718,6 +718,8 @@
   for(const [t,u,bg] of [['CINEMA 4',-41,'#1f2f52'],['FOOD COURT',25,'#29482f']])p(t,7,1.1,u,t[0]==='C'?7.6:4.05,D+.48,{bg,fg:'#ffe9c4',glow:1.1});
  }
  // The flat roof over the ground floor can be walked; the taller block is a wall.
+ // The brick piers of the gate house, solid once every car has its place.
+ P.mallPiers=function(){for(const s of [-1,1])this.solid(X+s*7.4,Z+D+1.4,3.1,1.6);};
  P.mallRoof=function(yard){
   const y=ground(X,Z)+LOWROOF+.22,T1=(u,v,hw,hl,h)=>this.top({x:X+u,z:Z+v,yaw:0,hw,hl,h,y:y-.6});
   T1(9,9,41,25,.6);T1(9,D,41.3,.3,1.0);T1(W,9,.3,25,1.0);T1(0,-25,W,9.3,5);T1(-41,9,9.3,25,5);

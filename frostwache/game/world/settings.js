@@ -144,7 +144,7 @@ const Settings=(()=>{
   ['profile','Grafikprofil',[['Akkusparen',1],['Ausgewogen',2],['Maximal',3],...(typeof v!=='undefined'&&v?.low||/Android|iPhone|iPad|Mobile/.test(navigator.userAgent)?[]:[['Ultra',4]])],2,()=>{}],
   ['touchSize','Tastengröße',[['Klein',.86],['Normal',1],['Groß',1.13],['Sehr groß',1.25]],1,()=>TouchLayout.layout()],
   ['touchOpacity','Deckkraft',[['40 %',.4],['60 %',.6],['80 %',.8],['100 %',1]],1,()=>TouchLayout.layout()],
-  ['quality','Auflösung',[['Automatisch',0],['Ultra',1.4],['Hoch',1],['Mittel',.8],['Niedrig',.62]],0,k=>fixSharpness(k)],
+  ['quality','Auflösung',[['Automatisch',0],['Ultra',1.2],['Hoch',1],['Mittel',.8],['Niedrig',.62]],0,k=>fixSharpness(k)],
   ['shadows','Schatten',[['Aus',0],['Einfach',1],['Hoch',2]],2,shadows],
   ['crowd','Zombies',[['Wenige',.6],['Normal',1],['Viele',1.4]],1,k=>{v.crowd=k;}],
   ['voices','Zombie-Laute',[['Aus',0],['Leise',.5],['Normal',1],['Laut',1.6]],1,k=>{Voices.level=k;}],
@@ -172,7 +172,7 @@ const Settings=(()=>{
  function label(b){
   const r=row(b.dataset.set);if(!r)return;
   const i=index(r);
-  const custom=r[0]==='profile'&&!(values.profile===1&&values.quality===.62&&values.shadows===0||values.profile===2&&values.quality===0&&values.shadows===2||values.profile===3&&values.quality===1&&values.shadows===2||values.profile===4&&values.quality===1.4&&values.shadows===2);
+  const custom=r[0]==='profile'&&!(values.profile===1&&values.quality===.62&&values.shadows===0||values.profile===2&&values.quality===0&&values.shadows===2||values.profile===3&&values.quality===1&&values.shadows===2||values.profile===4&&values.quality===1.2&&values.shadows===2);
   b.querySelector('b').textContent=custom?'Eigene':r[2][i][0];
   [...b.querySelectorAll('i')].forEach((e,k)=>e.classList.toggle('on',k===i));
  }
@@ -186,13 +186,13 @@ const Settings=(()=>{
   const r=row(b?.dataset?.set);if(!r)return;
   const n=r[2].length;set(r[0],r[2][(index(r)+dir+n)%n][1]);
   if(r[0]==='profile'){
-   set('quality',[0,.62,0,1,1.4][values.profile]);set('shadows',values.profile===1?0:2);
+   set('quality',[0,.62,0,1,1.2][values.profile]);set('shadows',values.profile===1?0:2);
   }
   for(const el of $('rows').children)label(el);
   store();sound.ui?.('click');
  }
  function init(){
-  let saved={};try{saved=JSON.parse(localStorage.getItem(STORE))||{};}catch{}
+  let saved={};try{saved=JSON.parse(localStorage.getItem(STORE))||{};if(saved.quality===1.4)saved.quality=1.2;}catch{}
   if(saved.blood===0)saved.gore??=0; // the older on/off switch
   if(saved.aim!=null&&saved.cross==null){saved.cross=saved.aim===1?0:1;saved.laser=saved.aim?1:0;} // one row until version 21
   const box=$('rows');box.innerHTML='';

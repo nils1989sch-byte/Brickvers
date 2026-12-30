@@ -73,7 +73,7 @@ with sync_playwright() as p:
 
     # Every horde brings two of them, of different models.
     r = run("()=>{put();const ok=Horde.start();const l=enemies.filter(e=>e.kind==='leaper');const n=[ok,l.length];Horde.reset();empty();return n;}")
-    assert r[0] and r[1] in (2, 3), r
+    assert r[0] and r[1] in (4, 5), r
     assert not errors, errors
     browser.close()
 print('Leaper: every model, scream, roll, tumble, shot in the air, grip, keys, tap, axe, kick, death, car, house and horde passed.')

@@ -113,6 +113,9 @@ var Props=(() => {
    return this;
   }
   box(x,y,z,w,h,d,col,o){
+   // Crates and the like: county.js crates() makes them solid once everything stands.
+   if(this.boxes&&!o?.lit&&!o?.pitch&&!o?.roll&&w>.4&&d>.4&&w<3&&d<3&&h>.3&&y-h/2<.35&&y+h/2>.45){
+    const e=this.root.elements;this.boxes.push([e[0]*x+e[8]*z+e[12],e[2]*x+e[10]*z+e[14],Math.atan2(e[8],e[10])+(o?.yaw||0),w/2,d/2,y+h/2]);}
    this.dim=[w,h,d];
    if(this.fine&&typeof Room!=='undefined'&&!o?.lit&&!o?.plain&&Math.min(w,h,d)>.045&&Math.max(w,h,d)>.3&&Math.max(w,h,d)<8)return this.geo(Room.chamfer(w,h,d,Math.min(w,h,d)>.3?.025:.014),x,y,z,1,1,1,col,o);
    return this.piece(boxT(),x,y,z,w,h,d,col,o);

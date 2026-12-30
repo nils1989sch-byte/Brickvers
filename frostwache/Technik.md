@@ -404,6 +404,18 @@ Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber 
 - **Oberflächen** (`art/ground.py`, `ground.webp`, terrain.js, materials.js): zehn CC0-Materialien von Poly Haven mit Farbe, Relief, Rauheit und Höhe: geschichtete Felswand, Bruchgestein, rissiger und grober Asphalt, Schnee, Schotter, fleckiger Beton, verwittertes Holz, Containerblech und Rost. Schnee liegt nach der Höhenkarte auf Kanten und in Fugen, am Straßenrand liegt Schotter. Zwei Ausschnitte der Felswand treffen sich an den Fugen, damit sich nichts wiederholt. Requisiten wissen über das Attribut `earth`, ob sie aus Stein, Beton oder Holz sind und wie die Maserung läuft. Auf dem Handy halbe Größe.
 - **Fund-IDs:** Alle bisherigen Fundorte behalten ihre ID.
 
+## Version 44: Klippen, Eis und flüssigeres Bild
+
+- **Klippen** (`Cliffs` in terrain.js): ein Bit je Quadratmeter, gebaut aus derselben Höhenkarte wie das Bild. Steiler als `LIMIT` ist für Figur, Zombies und Autos eine Wand; hinunterspringen geht nicht. Steile Hänge sind in `Relief.at` zu Stufen aus Fels gebrochen. Straßen und alle Orte bleiben erreichbar.
+- **Feste Körper:** Felsbrocken, Tunnel- und Bahnfelsen, Pfeiler der Mall. `County.crates()` läuft als Letztes und macht jede Kiste im Freien fest, der niemand einen Kollisionskörper gab (`Yard.boxes`).
+- **Eis:** fotografiertes Eis (ambientCG Ice003, CC0) in zwei Größen, leichte Spiegelung; die Figur rutscht auf dem Moose Lake (`ice` in `walk`).
+- **Räder:** `trueWheel` in autos.js schneidet die heile untere Hälfte des gescannten Rades aus, macht sie rund und spiegelt sie nach oben. Vorher drehten sich Reste der Radkästen mit.
+- **Offene Türen:** der Innenraum folgt der Kabine; die dunkle Füllung ist nur noch von innen zu sehen. **Tunnel:** 15 m begehbar aussehende Röhre hinter jedem Portal, der Eingang bleibt versperrt.
+- **Waffen:** kein Rauch an der Mündung, kleinere Hülsen mit dünnem Rauchfaden. Das Sturmgewehr trennt gelegentlich ein einzelnes Körperteil ab, die Schrotflinte lässt Zombies auf kurze Entfernung manchmal zerplatzen (`Limbs.burst`). Mehr Springer.
+- **Sonnenstrahlen** (atmosphere.js, `rays`, nur PC): zehn Blicke in die Schattenkarte je Bildpunkt in halber Auflösung, stärker bei Nebel und tiefer Sonne. Der Bodennebel richtet sich nach dem Boden (`fogLevel`), nicht nach der springenden Figur.
+- **Kein Zucken mehr:** Die Schattenkarte deckt das ganze Bild ab, die Bodengitter gehen weich ineinander über, und das zurückgeworfene Licht trifft die Tiefenkarte genau auf einem Bildpunkt (vorher wanderten feine Querstreifen über den Schnee).
+- **Leistung:** Der Boden ist der teuerste Teil des Bildes. Abseits der Straßen wird nichts mehr von der Fahrbahn berechnet, das innere Bodengitter hat weniger Punkte, Ultra rechnet mit 1,2-facher Auflösung und senkt sie bei Bedarf selbst, bei großen Bildern genügt zweifache Kantenglättung.
+
 ## Version 43: Grafik-Update
 
 - **Echte Oberflächen für alle Modelle** (`art/skin/bake.py`, `skin-data.js`, `skin.js`): Relief, Rauheit und Metall der hochaufgelösten Originale sind auf die Spielmodelle übertragen: Figur (1024), Gewehr (1024), Schrotflinte (768), Fahrzeuge, Züge und Flugzeug (640–768), zehn Zombies (512), Möbel und Pflanzen (384). Eine Textur je Modell: Normale x/y, Rauheit, Metall. Handys laden die halbe Größe.
@@ -414,4 +426,4 @@ Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber 
 - **Bild:** klarere Luft bei Sonne, kühlere Schatten, wärmere Sonne, Kontrast wie Film, Schärfe für feine Strukturen, weniger Unschärfe am Bildrand. Dunkle Bildteile bleiben vom Kontrast unberührt, damit Zombies nachts zu sehen sind.
 - **Schnee:** mehr Kristalle, dunklere Tiefe und schärfere Wände in Spuren.
 - **Einfarbiges:** Lack mit Abplatzern, Eisen und Glas draußen (`ground.webp`); `Room.wrap` gibt Weste, Trümmern, Fässern, abgetrennten Körperteilen und Gegenständen im Inventar Stoff, Leder oder Metall.
-- **Grafikprofil Ultra** (nur PC): 1,4-fache Bildauflösung. Wird das Bild im automatischen Modus zu langsam, fallen erst die Auflösung, dann das zurückgeworfene Licht und die feinen Schatten weg.
+- **Grafikprofil Ultra** (nur PC): 1,4-fache Bildauflösung (seit Version 44 1,2-fach). Wird das Bild im automatischen Modus zu langsam, fallen erst die Auflösung, dann das zurückgeworfene Licht und die feinen Schatten weg.

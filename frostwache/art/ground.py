@@ -1,10 +1,11 @@
 """python3 art/ground.py <work folder>  ->  game/assets/textures/ground.webp
 Rock, road, snow, soil, concrete and wood of the outdoors from CC0 materials of
-Poly Haven. One row of 512 px per layer, five columns: colour, then normal x,
+Poly Haven and ambientCG (cg:). One row of 512 px per layer, five columns: colour, then normal x,
 normal y, roughness and height as grey pictures. Colours are toned to a cold
 winter; same order as GROUND in materials.js."""
 import sys,json,urllib.request
 from pathlib import Path
+import io,zipfile
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from PIL import Image
@@ -23,11 +24,18 @@ LAYERS={
  'steel':('container_side',.5,0,(1,1,1)),
  'paint':('green_metal_rust',.5,0,(1,1,1)),
  'iron':('metal_plate_02',.5,.15,(1,1,1)),
+ 'ice':('cg:Ice003',.4,.75,(.95,1,1.05)),
 }
 W=Path(sys.argv[1]);N=512;A={'User-Agent':'asset-fetch/1.0'}
 get=lambda u:urllib.request.urlopen(urllib.request.Request(u,headers=A),timeout=60).read()
 def fetch(n):
-    d=W/n;d.mkdir(parents=True,exist_ok=True);j=json.loads(get('https://api.polyhaven.com/files/'+n))
+    d=W/n.replace(':','_');d.mkdir(parents=True,exist_ok=True)
+    if n.startswith('cg:'):
+        if not (d/'disp.jpg').exists():
+            z=zipfile.ZipFile(io.BytesIO(get(f'https://ambientcg.com/get?file={n[3:]}_1K-JPG.zip')))
+            for k,q in dict(col='Color',nor='NormalGL',rough='Roughness',disp='Displacement').items():(d/(k+'.jpg')).write_bytes(z.read(f'{n[3:]}_1K-JPG_{q}.jpg'))
+        return
+    j=json.loads(get('https://api.polyhaven.com/files/'+n))
     for k,names in dict(col=('Diffuse','diff','col1','col_1','coll1','col_01'),nor=('nor_gl',),rough=('Rough','rough'),ao=('AO','ao'),disp=('Displacement','disp')).items():
         m=next((x for x in names if x in j),None)
         if m and not (d/(k+'.jpg')).exists():(d/(k+'.jpg')).write_bytes(get(j[m]['1k']['jpg']['url']))
@@ -35,6 +43,7 @@ def fetch(n):
 with ThreadPoolExecutor(8) as p:list(p.map(fetch,[v[0] for v in LAYERS.values()]))
 rows=[]
 for n,(src,mean,sat,tint) in LAYERS.items():
+    src=src.replace(':','_')
     f=lambda k,m='RGB':np.asarray(Image.open(W/src/(k+'.jpg')).convert(m).resize((N,N),Image.LANCZOS)).astype(float)/255
     c=f('col');ao=f('ao','L')[...,None] if (W/src/'ao.jpg').exists() else 1
     c=c*(.35+.65*ao);grey=c@[[.3],[.59],[.11]];c=(grey*(1-sat)+c*sat)*np.array(tint)

@@ -117,7 +117,7 @@ with sync_playwright() as p:
         if(r===13)window.c1=enemies.find(e=>e.hp>0);go(20);}
       return [parts,crawl,Limbs.flying.length];}""")
     print('Limbs:', torn)
-    assert torn[0] > 15 and torn[1] >= 1 and 0 < torn[2] <= 36, torn
+    assert torn[0] > 15 and torn[1] >= 1 and 0 < torn[2] <= 48, torn
     assert run("""()=>{empty();const e=spawn(player.x,player.z+9,'shambler');Limbs.sever(e,'legA',0,1,3);e.crawl=true;e.prone=0;e.speed=.7;e.alert=true;const d=e.z-player.z;go(200);redraw(.02,true);
       const w=e.m.userData.rig.head.getWorldPosition(new T.Vector3());return d-(e.z-player.z)>1&&w.y-county.walkY(w.x,w.z)<.9;}""")
     assert run("()=>{Limbs.on=false;empty();const e=spawn(player.x,player.z+3,'shambler');player.mag=8;player.cool=0;fire();const n=e.torn?.length||0;Limbs.on=true;return n===0&&e.hp<=0}")

@@ -143,7 +143,7 @@ const Climb=(()=>{
  }
  // May the airborne player be at (x,z) with the feet at height y?
  function passes(x,z,y){
-  if(!land(x,z))return false;
+  if(!land(x,z)||Cliffs.at(x,z)&&y<ground(x,z)+.9)return false;
   if(player.air.room&&county.roomAt(x,z))return county.valid(x,z,.33);
   const c=nearCar(x,z);
   if(c&&y<ground(c.x,c.z)+spec(c).h-.45&&y<near(x,z)-.35)return false;

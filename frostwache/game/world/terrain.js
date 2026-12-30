@@ -117,7 +117,12 @@ const Relief=(()=>{
  function at(x,z){
   const q=(x-OX)/G+.5,r=(z-OZ)/G+.5,i=floor(q),j=floor(r);if(i<1||j<1||i>N-2||j>N-2)return 0;
   const u=q-i,w=r-j,a0=.5*(1-u)*(1-u),a2=.5*u*u,a1=1-a0-a2,b0=.5*(1-w)*(1-w),b2=.5*w*w,b1=1-b0-b2,k=j*N+i;
-  return b0*(a0*H[k-N-1]+a1*H[k-N]+a2*H[k-N+1])+b1*(a0*H[k-1]+a1*H[k]+a2*H[k+1])+b2*(a0*H[k+N-1]+a1*H[k+N]+a2*H[k+N+1]);
+  const A=a0*H[k-N-1]+a1*H[k-N]+a2*H[k-N+1],B=a0*H[k-1]+a1*H[k]+a2*H[k+1],C=a0*H[k+N-1]+a1*H[k+N]+a2*H[k+N+1],h=b0*A+b1*B+b2*C;
+  // Cliffs: where the mountain is steep it breaks into walls with ledges between.
+  const gz=(w-1)*A+(1-2*w)*B+w*C,gx=(u-1)*(b0*H[k-N-1]+b1*H[k-1]+b2*H[k+N-1])+(1-2*u)*(b0*H[k-N]+b1*H[k]+b2*H[k+N])+u*(b0*H[k-N+1]+b1*H[k+1]+b2*H[k+N+1]);
+  const g=(gx*gx+gz*gz)/(G*G);if(g<.27)return h;
+  const crag=smooth(.52,.68,Math.sqrt(g)),T=5.2,t=h/T+valueNoise(x/23,z/23,1)*1.7+valueNoise(x/6.1,z/6.1,2)*.34,f=t-floor(t);
+  return h+crag*T*((f<.7?.24*f/.7:.24+.76*(f-.7)/.3)-f);
  }
  return {at,build,peaks,H,N,G,OX,OZ};
 })();
@@ -137,6 +142,20 @@ function naturalY(x,z){
  return mix(clamp(coast*.122,-2,3.8),top,smooth(18,56,coast));
 }
 function ground(x,z){return bridge(x,z)?2.72:baseY(x,z)}
+// Walls of rock nobody climbs, one bit per square metre, taken from the same
+// height map the ground is drawn from. Walking is refused into a wall unless
+// the way leads down: then one slides off.
+const Cliffs=(()=>{
+ let N=0,map=null;const LIMIT=1.05;
+ function build(a,n){
+  const y=k=>(a[k*4]*256+a[k*4+1])/1024;N=n;map=new Uint8Array(n*n);
+  for(let j=1;j<n-1;j++)for(let i=1;i<n-1;i++){const k=j*n+i,x=(y(k+1)-y(k-1))/2,z=(y(k+n)-y(k-n))/2;if(x*x+z*z>LIMIT*LIMIT)map[k]=1;}
+ }
+ const at=(x,z)=>{if(!map)return false;const i=Math.round(x-WORLD.fx),j=Math.round(z-WORLD.fz);return i>0&&j>0&&i<N&&j<N&&map[j*N+i]===1&&!bridge(x,z);};
+ // May somebody step from (x,z) by (dx,dz)?
+ const open=(x,z,dx,dz)=>{const l=hypot(dx,dz);if(!map||l<1e-6)return true;const a=x+dx+dx/l*.3,b=z+dz+dz/l*.3;return !at(a,b)&&!at(x+dx,z+dz)||ground(a,b)<ground(x,z)-.25*(l+.3);};
+ return {build,at,open};
+})();
 const farms=[[-337,-37],[-217,-262],[-393,240],[55,-304],[327,-245],[396,46],[337,249],[-121,303],[-315,458],[29,464],[404,-453]];
 // Grade a level pad around rural homes so rolling fields meet the foundation.
 const lots=farms.map(([x,z])=>[x-17,z+1,naturalY(x-17,z+1)]);
@@ -676,6 +695,7 @@ function makeTerrain(scene,snow,low){
   const x=i+WORLD.fx,z=j+WORLD.fz,o=4*(i+n*j),h=Math.round((baseY(x,z)+3)*1024);
   a[o]=h>>8;a[o+1]=h&255;a[o+2]=clamp((seaDist(x,z)+18)/72)*255;a[o+3]=clamp((bank(x,z)+18)/72)*255;
  }
+ Cliffs.build(a,n);
  const elevation=new T.DataTexture(a,n,n);
  elevation.magFilter=elevation.minFilter=T.LinearFilter;elevation.needsUpdate=true;
  snow.contacts=contacts;
@@ -765,7 +785,7 @@ ${Roads.glsl}
   // Photographed rock, asphalt, snow and soil (ground.webp, materials.js).
   if(typeof Materials!=='undefined')Object.assign(shader.uniforms,{gnTex:Materials.uniforms.gnTex,gnReady:Materials.uniforms.gnReady});
   shader.vertexShader=shared+snowGLSL+`
-   varying vec3 worldV,snowSlope;varying vec2 landSlope;
+   attribute vec2 lod;varying vec3 worldV,snowSlope;varying vec2 landSlope;
    vec3 snowNow;
    // Differentiate the continuous height field instead of the triangulation.
    // Normals interpolate across LOD rings even under very low headlights.
@@ -788,14 +808,17 @@ ${Roads.glsl}
     return levelAt(e)+snowCover*(ridge+mounds*mix(.115,1.,smoothstep(3.,6.,d))+D-removal+rim-(state.r-.58*state.g)*mix(.075,.195,smoothstep(3.,5.,d)));
    }
   `+shader.vertexShader.replace('#include <begin_vertex>',`
-   vec2 p=position.xz+modelMatrix[3].xz;
+   // Towards its rim each grid melts into the coarser one around it, so nothing
+   // jumps when the grids move on with the player.
+   vec2 at=position.xz;if(lod.y>0.){vec2 off=abs(at+modelMatrix[3].xz-focusPos);at=mix(at,floor(at/lod.y+.5)*lod.y,smoothstep(lod.x*.7,lod.x*.92,max(off.x,off.y)+.5));}
+   vec2 p=at+modelMatrix[3].xz;
    float terrainY=snowSurface(p);
    snowInfo=snowNow;
-   landSlope=vec2(levelAt(landData(p+vec2(1.6,0.)))-levelAt(landData(p-vec2(1.6,0.))),levelAt(landData(p+vec2(0.,1.6)))-levelAt(landData(p-vec2(0.,1.6))))/3.2;
+   landSlope=vec2(levelAt(landData(p+vec2(1.,0.)))-levelAt(landData(p-vec2(1.,0.))),levelAt(landData(p+vec2(0.,1.)))-levelAt(landData(p-vec2(0.,1.))))/2.;
    float e=mix(.069,.29,smoothstep(7.,13.,length(p-focusPos)));
    vec2 dx=vec2(e,0.),dz=dx.yx;
    snowSlope=vec3(snowSurface(p-dx)-snowSurface(p+dx),2.*e,snowSurface(p-dz)-snowSurface(p+dz));
-   vec3 transformed=vec3(position.x,terrainY+position.y,position.z);
+   vec3 transformed=vec3(at.x,terrainY+position.y,at.y);
    worldV=vec3(p.x,terrainY,p.y);
   `);
   // Reuse visibility already computed by Three's PCF light loop. Specular
@@ -889,7 +912,9 @@ ${Roads.glsl}
     float rut=lot?.6:wide?abs(abs(mod(raw-2.9,3.7)-1.85)-.85):abs(mod(raw,1.96)-.98);
     float sand=1.-smoothstep(.39,.54,e.b+snowNoise*.046);
     float rough=(fleck.b-.5)*.19+(ice.r-.5)*.134;
-    float grooves=grain(vec2(t*.28,raw*5.2))*.41+grain(vec2(t*1.38,raw*17.))*.33+grain(vec2(t*.024,raw*2.7))*.26;
+    // Most of the picture lies away from roads: nothing of the lane is worked out there.
+    bool near=d<13.;
+    float grooves=.5;if(near)grooves=grain(vec2(t*.28,raw*5.2))*.41+grain(vec2(t*1.38,raw*17.))*.33+grain(vec2(t*.024,raw*2.7))*.26;
     float used=(1.-smoothstep(.08,.69,rut+.22*(grooves-.5)+.055*ice.g))*asphalt;
     vec3 snowCol=min(vec3(.79,.85,.94)*(.8+.3*snowNoise+rough*.75),vec3(.93));
     vec3 roadCol=mix(vec3(.054,.058,.068),vec3(.25,.266,.29),clamp(.43*grooves+.52*snowNoise+rough,0.,1.));
@@ -934,7 +959,7 @@ ${Roads.glsl}
      // Tar over the seams that the road crew once filled.
      bump+=(vec3(n.x,0.,-n.y))*2.6*asphalt;
     }
-    float puddle=smoothstep(.6,.7,grain(p*.19+3.1)*.8+aDetail*.2)*(1.-smoothstep(.22,.5,salt))*asphalt;
+    float puddle=0.;if(asphalt>0.)puddle=smoothstep(.7,.8,grain(p*.19+3.1)*.8+aDetail*.2)*(1.-smoothstep(.22,.5,salt))*asphalt;
     roadCol*=1.-.4*puddle;
     // Forest tracks: trodden snow with two darker wheel lines, no asphalt.
     float tyre=1.-smoothstep(.22,.5,abs(raw-.92)+.16*(grooves-.5));
@@ -978,9 +1003,10 @@ ${Roads.glsl}
     // Plough banks: thrown snow breaks into clods, some packed grey, and the
     // lane-side foot carries a band of grey road spray.
     float bm=bermDepth(p,d);
+    float chunk=0.,spray=0.;if(bm>.03){
     float clod=lattice4(p*2.3+5.).r*.7+lattice4(p*5.1).g*.3;
-    float chunk=smoothstep(.56,.74,clod)*smoothstep(.25,.6,bm)*(1.-hole);
-    float spray=smoothstep(.03,.3,bm)*(1.-smoothstep(4.9,6.6,d+(snowNoise-.5)*1.1))*(1.-hole)*(.55+.45*lattice4(p*1.3+9.).a);
+    chunk=smoothstep(.56,.74,clod)*smoothstep(.25,.6,bm)*(1.-hole);
+    spray=smoothstep(.03,.3,bm)*(1.-smoothstep(4.9,6.6,d+(snowNoise-.5)*1.1))*(1.-hole)*(.55+.45*lattice4(p*1.3+9.).a);}
     col=mix(col,vec3(.5,.54,.6)*(.78+.4*snowNoise),chunk*.5);
     col=mix(col,vec3(.36,.35,.34)*(.8+.5*grooves),spray*.62);
     // Contact shade where the bank meets the lane and the yards.
@@ -993,13 +1019,20 @@ ${Roads.glsl}
      vec2 wq=vec2(dot(p,vec2(${WIND_X},${WIND_Z}))/9.,dot(p,vec2(-${WIND_Z},${WIND_X}))/3.4);
      float swept=lattice4(wq+3.).r*.62+lattice4(p/21.).g*.55+snowNoise*.12;
      iceShow=(1.-smoothstep(-2.6,-.4,lakeD+snowNoise))*(1.-smoothstep(.62,.78,swept+freshSnow*.38))*(1.-.7*compression);
-     // Cracks: straight-edged plates (cell borders), a coarse and a fine net.
-     vec2 cw=(lattice4(p/7.).rg-.5)*1.6;float cv=lattice4(p/11.+2.).r;
-     float c1=plates((p+cw)/9.5),c2=plates((p-cw)/3.7+7.);
-     float crackle=(1.-smoothstep(.003,.014,c1))*.85+(1.-smoothstep(.002,.018,c2))*.5*smoothstep(.45,.72,cv)+(1.-smoothstep(.0,.09,c1))*.12;
-     vec3 iceCol=mix(vec3(.012,.05,.075),vec3(.06,.17,.21),lattice4(p/5.).g*.7+snowNoise*.3);
-     iceCol=mix(iceCol,vec3(.55,.72,.78),crackle*.75);
-     iceCol+=vec3(.12,.17,.18)*smoothstep(.86,.96,fleck.g)*smoothstep(.5,.75,cv);
+     // Photographed lake ice in two sizes, one turned, so that nothing repeats:
+     // clear dark plates, milky frost along the seams, scratches and dust.
+     vec3 iceCol=vec3(.012,.05,.075);
+     if(gnReady>.5&&iceShow>.01){
+      mat2 m1=mat2(.139,.02,-.02,.139),m2=mat2(.045,-.066,.066,.045);vec2 warp=(lattice4(p/9.).rg-.5)*.5;
+      vec4 a=gn(24,m1*(p+warp),m1),b=gn(24,m2*(p-warp),m2);vec3 n1=gn(25,m1*(p+warp),m1).rgb,n2=gn(25,m2*(p-warp),m2).rgb;
+      float cv=smoothstep(.3,.7,lattice4(p/11.+2.).r);
+      vec3 A=a.rgb*a.rgb,B=b.rgb*b.rgb;
+      iceCol=mix(A,B,.25+.5*cv)*vec3(.62,.86,1.)*1.15+max(vec3(0.),A-.3)*.5;
+      iceCol*=mix(.55,1.25,lattice4(p/17.+5.).g);
+      bump+=vec3(n1.r-.5,0.,.5-n1.g)*1.6*iceShow+vec3(n2.r-.5,0.,.5-n2.g)*1.2*iceShow;
+      // Clear plates mirror the shore a little (atmosphere.js).
+      mirror=iceShow*.3*(1.-smoothstep(.05,.3,iceCol.g));
+     }
      col=mix(col,iceCol,iceShow);snowField*=1.-iceShow;
     }
     // Frozen puddles: water gathers along the kerbs and in the wheel lines, its
@@ -1012,7 +1045,8 @@ ${Roads.glsl}
      float stones=(aDetail-.5)*.085+(fleck.r-.5)*.012;
      float open=asphalt*(1.-.95*blown)*(1.-.8*smoothstep(.25,.7,state.a));
      float level=dip+stones;
-     float damp=smoothstep(.595,.7,dip+stones*.6)*open;
+     dip-=.062;level-=.062; // only the deepest hollows still hold water
+     float damp=smoothstep(.6,.7,dip+stones*.6)*open;
      float pool=smoothstep(.684,.703,level)*open;
      float deep=smoothstep(.69,.8,dip);
      // Old grey ice holds on in patches along the snow at the roadside.
@@ -1091,13 +1125,18 @@ ${Roads.glsl}
     // Micro relief: ripples with crests across the wind and longer sastrugi
     // along it, only on untouched powder.
     float fresh=snowField*(1.-compression)*(1.-hole);
-    vec2 rq=vec2(al*2.2,ac*.45),sq=vec2(al*.42,ac*1.9);
-    float r0=lattice4(rq).b,r1=lattice4(rq+vec2(.05,0.)).b,r2=lattice4(rq+vec2(0.,.05)).b;
-    float s0=lattice4(sq+19.).g,s1=lattice4(sq+vec2(19.05,19.)).g,s2=lattice4(sq+vec2(19.,19.05)).g;
-    vec2 rg=vec2(r1-r0,r2-r0)*20.*.011,sg=vec2(s1-s0,s2-s0)*20.*.035;
-    vec2 slope=windA*(rg.x*2.2+sg.x*.42)+windC*(rg.y*.45+sg.y*1.9);
-    float c1=lattice4(p*2.3+vec2(5.05,5.)).r,c2=lattice4(p*2.3+vec2(5.,5.05)).r,c0=lattice4(p*2.3+5.).r;
-    slope+=vec2(c1-c0,c2-c0)*20.*.09*smoothstep(.1,.5,bm)*(1.-hole);
+    vec2 slope=vec2(0.);
+    if(fresh>.01){
+     vec2 rq=vec2(al*2.2,ac*.45),sq=vec2(al*.42,ac*1.9);
+     float r0=lattice4(rq).b,r1=lattice4(rq+vec2(.05,0.)).b,r2=lattice4(rq+vec2(0.,.05)).b;
+     float s0=lattice4(sq+19.).g,s1=lattice4(sq+vec2(19.05,19.)).g,s2=lattice4(sq+vec2(19.,19.05)).g;
+     vec2 rg=vec2(r1-r0,r2-r0)*20.*.011,sg=vec2(s1-s0,s2-s0)*20.*.035;
+     slope=windA*(rg.x*2.2+sg.x*.42)+windC*(rg.y*.45+sg.y*1.9);
+    }
+    if(bm>.1){
+     float c1=lattice4(p*2.3+vec2(5.05,5.)).r,c2=lattice4(p*2.3+vec2(5.,5.05)).r,c0=lattice4(p*2.3+5.).r;
+     slope+=vec2(c1-c0,c2-c0)*20.*.09*smoothstep(.1,.5,bm)*(1.-hole);
+    }
     if(gnReady>.5&&fresh>.02){ // the crust of real snow, in two turned sizes
      mat2 m1=mat2(.36,.12,-.12,.36),m2=mat2(.07,-.12,.12,.07);vec3 n1=gn(9,m1*p,m1).rgb,n2=gn(9,m2*p,m2).rgb;
      float w=smoothstep(.3,.7,ice.g*.5+broad*.5);
@@ -1164,18 +1203,18 @@ ${Roads.glsl}
  // Nested rings keep centimetre-scale detail near the player. Stitch the outer
  // edges to the next grid to prevent cracks where the sampling rate changes.
  function ring(size,inner,step,next){
-  const pos=[],indices=[],n=Math.round(size*2/step);
+  const pos=[],indices=[],lod=[],n=Math.round(size*2/step);
   for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
    let x=i*step-size,z=j*step-size;
    if(next&&abs(x)>=size-.001)z=Math.round(z/next)*next;
    if(next&&abs(z)>=size-.001)x=Math.round(x/next)*next;
-   pos.push(x,0,z);
+   pos.push(x,0,z);lod.push(size,next>1?0:next);
    if(i<n&&j<n&&(abs((i+.5)*step-size)>=inner||abs((j+.5)*step-size)>=inner)){
     let k=j*(n+1)+i;indices.push(k,k+n+1,k+1,k+1,k+n+1,k+n+2);
    }
   }
   const geo=new T.BufferGeometry();
-  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(indices);
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('lod',new T.Float32BufferAttribute(lod,2));geo.setIndex(indices);
   // Triangles sorted from the top of the picture to the bottom, so view() can
   // draw one stretch of them. The index itself never changes: sending it again
   // costs phones far more than the triangles it saves.
@@ -1190,7 +1229,7 @@ ${Roads.glsl}
   const normals=new Float32Array(pos.length);for(let i=1;i<pos.length;i+=3)normals[i]=1;geo.setAttribute('normal',new T.BufferAttribute(normals,3));
   const snowNoise=new T.Mesh(geo,mat);snowNoise.receiveShadow=true;snowNoise.frustumCulled=false;snowNoise.renderOrder=1;/* drawn after what covers it: hidden ground is never shaded */scene.add(snowNoise);patches.push(snowNoise);
  }
- ring(10,0,low?.1:.0625,.25);ring(32,10,.25,1);ring(92,32,1,4);ring(180,92,4,0);
+ ring(10,0,low?.1:.25/3,.25);ring(32,10,.25,1);ring(92,32,1,4);ring(180,92,4,0);
  const water=Ocean.make(scene,uniforms,shared);
  // Frustum culling of the ground. The three grids travel with the player, so
  // in their own coordinates the picture hardly moves: the index is rebuilt only
@@ -1226,7 +1265,7 @@ ${Roads.glsl}
  return {uniforms,contacts,view,update(x,z,clock){
   view.at=[x,z];
   snow.follow(x,z,clock);uniforms.elapsed.value=clock;uniforms.focusPos.value.set(x,z);
-  for(const p of patches)p.position.set(Math.round(x*2)*.5,0,Math.round(z*2)*.5);
+  for(const p of patches)p.position.set(Math.round(x),0,Math.round(z)); // whole metres, or the 1 m grid would sample other points and the snow would twitch
   water.position.set(Math.round(x),0,Math.round(z));water.visible=x>15 && (x>310 || Math.abs(x-river(z))<162);
  }};
 }

@@ -11,7 +11,7 @@ class Atmosphere {
   });
   const samples=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES);
   // On systems without multisampled half floats leave edges to the lens pass.
-  frame.samples=samples.includes(4)?4:samples.includes(2)?2:0;
+  frame.samples=this.most=samples.includes(4)?4:samples.includes(2)?2:0;
   // Ray-march only pixels in the projected cones at half resolution.
   // Read the resolved scene depth before combining the scattered light.
   this.volume=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
@@ -39,11 +39,13 @@ class Atmosphere {
    const half=()=>new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
    this.bounce=[half(),half()];u.bounce={value:this.bounce[1].texture};u.bouncing={value:1};u.pocket={value:2.1};
    const full='varying vec2 coord;void main(){coord=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}';
-   this.gather=new T.ShaderMaterial({depthWrite:false,depthTest:false,toneMapped:false,uniforms:u,vertexShader:full,fragmentShader:`
-    varying vec2 coord;uniform sampler2D colorBuffer,depthBuffer;uniform vec4 extent;
+   this.gather=new T.ShaderMaterial({depthWrite:false,depthTest:false,toneMapped:false,uniforms:u,vertexShader:full.replaceAll('coord','half_'),fragmentShader:`
+    varying vec2 half_;uniform sampler2D colorBuffer,depthBuffer;uniform vec4 extent;
     float depthAt(vec2 uv){return extent.z+texture2D(depthBuffer,uv).r*extent.w;}
     void main(){
-     float z=depthAt(coord);vec2 px=1./vec2(textureSize(depthBuffer,0)),m=px*extent.xy;
+     // Half-size pixels meet the depth buffer exactly between two of its rows:
+     // step onto a texel, or rounding draws lines across the picture.
+     vec2 px=1./vec2(textureSize(depthBuffer,0)),m=px*extent.xy,coord=(floor(half_/px+.02)+.5)*px;float z=depthAt(coord);
      // The nearer neighbour on each axis belongs to the same face.
      float l=z-depthAt(coord-vec2(px.x,0.)),r=depthAt(coord+vec2(px.x,0.))-z,d=z-depthAt(coord-vec2(0.,px.y)),t=depthAt(coord+vec2(0.,px.y))-z;
      vec3 n=normalize(vec3((abs(l)<abs(r)?l:r)/m.x,(abs(d)<abs(t)?d:t)/m.y,1.));
@@ -62,14 +64,36 @@ class Atmosphere {
    this.even=new T.ShaderMaterial({depthWrite:false,depthTest:false,toneMapped:false,uniforms:{src:{value:this.bounce[0].texture},depthBuffer:u.depthBuffer,extent:u.extent},vertexShader:full,fragmentShader:`
     varying vec2 coord;uniform sampler2D src,depthBuffer;uniform vec4 extent;
     void main(){
-     vec2 px=1./vec2(textureSize(src,0));float z=texture2D(depthBuffer,coord).r*extent.w;vec4 s=vec4(0.);float w=0.;
-     for(int x=0;x<4;x++)for(int y=0;y<4;y++){vec2 uv=coord+(vec2(float(x),float(y))-1.5)*px;float k=1./(.04+abs(texture2D(depthBuffer,uv).r*extent.w-z));s+=texture2D(src,uv)*k;w+=k;}
+     vec2 px=1./vec2(textureSize(src,0));vec2 on=px*.25;float z=texture2D(depthBuffer,coord+on).r*extent.w;vec4 s=vec4(0.);float w=0.;
+     for(int x=0;x<4;x++)for(int y=0;y<4;y++){vec2 uv=coord+(vec2(float(x),float(y))-1.5)*px;float k=1./(.04+abs(texture2D(depthBuffer,uv+on).r*extent.w-z));s+=texture2D(src,uv)*k;w+=k;}
      gl_FragColor=s/w;
     }`});
   }
+  // Sun shafts: ten looks into the shadow map on the way from the ground up to
+  // the eye. Where trees and walls cut the light, the mist shows its beams.
+  if(!low){
+   this.shaft=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
+   const r=this.sunny={sunMap:{value:null},sunView:{value:new T.Matrix4()},ray:{value:new T.Vector3()},toWorld:u.toWorld,extent:u.extent,depthBuffer:u.depthBuffer,waterline:u.waterline};
+   this.rays=new T.ShaderMaterial({depthWrite:false,depthTest:false,toneMapped:false,uniforms:r,vertexShader:'varying vec2 coord;void main(){coord=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:`
+    #include <packing>
+    varying vec2 coord;uniform sampler2D sunMap,depthBuffer;uniform mat4 sunView,toWorld;uniform vec4 extent;uniform vec3 ray;uniform float waterline;
+    void main(){
+     vec3 w=(toWorld*vec4((coord-.5)*extent.xy,-(extent.z+texture2D(depthBuffer,coord+.5/vec2(textureSize(depthBuffer,0))).r*extent.w),1.)).xyz;
+     float len=clamp((waterline+8.5-w.y)*1.732,0.,15.);if(len<.5){gl_FragColor=vec4(0.);return;}
+     vec2 cell=mod(floor(gl_FragCoord.xy),4.);float j=(mod(cell.x*4.+cell.y*7.+cell.x*cell.y*3.,16.)+.5)/16.,sum=0.,all=0.;
+     for(int i=0;i<10;i++){
+      vec3 q=w+.57735*len*(float(i)+j)*.1;vec3 s=(sunView*vec4(q,1.)).xyz;
+      float thick=exp(-.2*max(0.,q.y-waterline));all+=thick;
+      if(any(lessThan(s.xy,vec2(0.)))||any(greaterThan(s.xy,vec2(1.)))||s.z-.0015<unpackRGBAToDepth(texture2D(sunMap,s.xy)))sum+=thick;
+     }
+     float lit=sum/all;
+     gl_FragColor=vec4(ray*lit*mix(1.,1.-lit,.88)*1.15*smoothstep(0.,6.,len),1.);
+    }`});
+   this.spread=this.even.clone();this.spread.uniforms={src:{value:this.shaft.texture},depthBuffer:u.depthBuffer,extent:u.extent};this.spread.transparent=true;this.spread.blending=T.CustomBlending;this.spread.blendSrc=this.spread.blendDst=T.OneFactor;
+  }
   const shader=new T.ShaderMaterial({
    depthWrite:false,depthTest:false,uniforms:u,toneMapped:false,
-   defines:{...(low?{}:{BOUNCE:''}),PAIRS:low?3:5,STRIDES:low?10:24,STEP:low?'1.62':'1.215'},
+   defines:{...(low?{}:{BOUNCE:''}),PAIRS:3,STRIDES:low?10:24,STEP:low?'1.62':'1.215'},
    vertexShader:`
     varying vec2 coord;
     void main(){
@@ -244,12 +268,15 @@ class Atmosphere {
   const {renderer,scene,camera,localLights}=world;
   if(!this.frame){renderer.render(scene,camera);return;}
   const {width,height}=renderer.domElement;
+  // A picture drawn larger than the screen is smoothed by the reduction already.
+  const samples=width*height>3.1e6?Math.min(2,this.most):this.most;
+  if(this.frame.samples!==samples){this.frame.samples=samples;this.frame.dispose();}
   this.frame.setSize(width,height);
   const u=this.uniforms;
   const room=world.county.openHouse;
   if(room)u.shelter.value.set(room.x,room.floor,room.z,roomCode(room));
   else u.shelter.value.w=0;
-  u.clock.value=time;u.waterline.value=world.target.y-.83;
+  u.clock.value=time;u.waterline.value=world.fogLevel??world.target.y-.83;
   u.toWorld.value.copy(camera.matrixWorld);
   u.extent.value.set(camera.right*2,camera.top*2,camera.near,camera.far-camera.near);
   u.lampA.value.copy(localLights.poles[0].position);u.lampB.value.copy(localLights.poles[1].position);
@@ -289,6 +316,18 @@ class Atmosphere {
   camera.layers.set(1);scene.background=this.black;
   renderer.setRenderTarget(this.volume);renderer.render(scene,camera);
   scene.background=background;camera.layers.mask=mask;
+  const map=world.sun?.shadow?.map?.texture;
+  if(this.rays&&map&&D&&!room&&!world.lean&&world.sun.castShadow&&D.daylight>.05){
+   const s=world.sun,low=1-.55*Math.max(0,Math.min(1,(D.elevation-14)/30)),k=D.daylight*low*Math.min(1,s.intensity/2.2)*(.16+.48*W.fog+.4*W.low)*(1-.7*W.gale);
+   const r=this.sunny;r.sunMap.value=map;r.sunView.value.copy(s.shadow.matrix);r.ray.value.set(s.color.r,s.color.g*.95,s.color.b*.86).multiplyScalar(k);
+   if(k>.01){
+    this.shaft.setSize(this.volume.width,this.volume.height);
+    this.quad.material=this.rays;renderer.setRenderTarget(this.shaft);renderer.render(this.screen,this.camera);
+    const clear=renderer.autoClear;renderer.autoClear=false;
+    this.quad.material=this.spread;renderer.setRenderTarget(this.volume);renderer.render(this.screen,this.camera);
+    renderer.autoClear=clear;this.quad.material=this.shader;
+   }
+  }
   renderer.setRenderTarget(null);renderer.render(this.screen,this.camera);
  }
 }
