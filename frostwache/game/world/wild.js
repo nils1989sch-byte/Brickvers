@@ -165,7 +165,7 @@ var Wild=(()=>{
  }
  function puffMap(){
   const N=64,d=new Uint8Array(N*N*4),n=(x,y)=>sin(x*.21+sin(y*.17)*2.1)*.5+sin(y*.33+sin(x*.27+1)*1.7)*.35+sin((x+y)*.52)*.15;
-  for(let y=0;y<N;y++)for(let x=0;x<N;x++){const r=hypot(x-31.5,y-31.5)/32,a=max(0,1-r);d.set([255,255,255,255*min(1,max(0,a*a*(3-2*a)*(.75+.45*n(x,y))))],(y*N+x)*4);}
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){const r=hypot(x-31.5,y-31.5)/32,a=max(0,1-r);d.set([255,255,255,255*min(1,max(0,a*a*(3-2*a)*(.88+.17*n(x,y))))],(y*N+x)*4);}
   const t=new T.DataTexture(d,N,N);t.magFilter=t.minFilter=T.LinearFilter;t.needsUpdate=true;return t;
  }
  function coverMap(){
@@ -184,35 +184,35 @@ var Wild=(()=>{
   for(const s of [-1,1]){const w=new T.BufferGeometry(),v=[[.05,.23,.1],[.05,.23,-.12],[.24,.23,.12],[.24,.23,-.13],[.46,.23,.02],[.42,.23,-.15]].map(q=>[s*q[0],q[1],q[2]]),I=[0,1,2,1,3,2,2,3,4,3,5,4];w.setAttribute('position',new T.Float32BufferAttribute(I.flatMap(i=>v[i]),3));w.setAttribute('normal',new T.Float32BufferAttribute(I.flatMap(()=>[0,1,0]),3));w.toNonIndexed=()=>w;add(w,black,s);}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));g.setAttribute('color',new T.Float32BufferAttribute(C,3));g.setAttribute('limb',new T.Float32BufferAttribute(L,1));return g;
  }
- // Smooth body from cross-sections [z,y,rx,ry].
- function loft(sec,col,n=10){
-  const P=[],C=[],I=[];sec.forEach(([z,y,rx,ry],i)=>{for(let k=0;k<n;k++){const a=k/n*TAU,s=sin(a),c=cos(a);P.push(s*rx,y+c*ry,z);C.push(...col(c,i/(sec.length-1)));if(i<sec.length-1){const u=i*n+k,v=i*n+(k+1)%n;I.push(u,u+n,v,v,u+n,v+n);}}});
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('color',new T.Float32BufferAttribute(C,3));g.setIndex(I);g.computeVertexNormals();return g;
- }
- const COAT=[.135,.09,.058],PALE=[.52,.46,.38],mixc=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
- let deerParts=null;
- function deerModel(buck){
-  if(!deerParts){
-   const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.9,side:T.DoubleSide}),col=(c,t)=>mixc(COAT,PALE,max(0,min(1,(-c-.45)*2.2))),plain=()=>COAT;
-   deerParts={mat,
-    body:loft([[-.62,.98,.02,.03],[-.58,.98,.13,.16],[-.42,.98,.19,.22],[-.15,.95,.18,.21],[.15,.94,.18,.23],[.4,.98,.175,.24],[.55,1.04,.12,.19],[.62,1.1,.03,.05]],col,12),
-    neck:loft([[0,0,.105,.17],[.14,.2,.085,.13],[.24,.4,.07,.1],[.3,.55,.062,.08],[.33,.62,.02,.03]],(c,t)=>mixc(COAT,PALE,max(0,min(1,(-c-.3)*1.4))),9),
-    head:loft([[-.09,0,.02,.03],[-.05,0,.072,.075],[.06,-.02,.062,.066],[.17,-.055,.037,.04],[.25,-.075,.03,.03],[.265,-.075,.005,.006]],(c,t)=>t>.93?[.02,.02,.02]:mixc(COAT,PALE,max(0,min(1,(-c-.35)*2))),9),
-    ear:new T.SphereGeometry(1,7,5).scale(.035,.085,.014).translate(0,.07,0),
-    thigh:loft([[0,0,.075,.12],[-.2,0,.055,.08],[-.44,0,.03,.036]],plain,7).rotateX(-PI/2),
-    shin:loft([[0,0,.03,.034],[-.24,0,.02,.022],[-.46,0,.024,.028],[-.5,0,.02,.034]],(c,t)=>t>.85?[.02,.018,.016]:mixc(COAT,PALE,.12),6).rotateX(-PI/2),
-    tail:new T.SphereGeometry(1,7,5).scale(.05,.13,.03).translate(0,.1,0),horn:null};
-   for(const k of ['ear','tail']){const g=deerParts[k],n=g.attributes.position.count,c=k==='tail'?[.75,.72,.68]:COAT;g.setAttribute('color',new T.Float32BufferAttribute(Array.from({length:n},()=>c).flat(),3));}
-   const H=[];const tube=(a,b,r)=>{const g=new T.CylinderGeometry(r*.55,r,1,5),d=new T.Vector3().subVectors(b,a),l=d.length();g.scale(1,l,1);g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.divideScalar(l)));g.translate((a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);H.push(g.toNonIndexed());},v=(...q)=>new T.Vector3(...q);
-   for(const s of [-1,1]){tube(v(s*.03,.06,-.03),v(s*.13,.22,-.12),.016);tube(v(s*.13,.22,-.12),v(s*.22,.4,-.06),.013);tube(v(s*.22,.4,-.06),v(s*.2,.55,.08),.011);tube(v(s*.13,.22,-.12),v(s*.12,.36,.0),.01);tube(v(s*.22,.4,-.06),v(s*.27,.56,-.09),.009);}
-   const g=new T.BufferGeometry();for(const k of ['position','normal'])g.setAttribute(k,new T.Float32BufferAttribute(H.flatMap(q=>[...q.attributes[k].array]),3));g.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count*3).fill(.3),3));deerParts.horn=g;
+ // Deer: two rigged models (art/deer.py). The clips hold ready skin matrices, so
+ // the skeleton only blends them; without the data (Node tests) a group stands in.
+ let deerKit=null;
+ function deerModel(name,size){
+  const root=new T.Group();root.visible=false;root.scale.setScalar(size);
+  if(typeof DEER_DATA==='undefined')return {root};
+  if(!deerKit){
+   const raw=(s,K)=>{const t=atob(s),b=new Uint8Array(t.length);for(let i=0;i<b.length;i++)b[i]=t.charCodeAt(i);return new K(b.buffer);};
+   const map=new T.Texture();map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+   if(typeof Image!=='undefined'){const im=new Image();im.onload=()=>{map.image=im;map.needsUpdate=true;};im.src='assets/textures/deer.webp';}
+   deerKit={mat:new T.MeshStandardMaterial({map,roughness:.92})};
+   for(const [k,d] of Object.entries(DEER_DATA)){
+    const g=new T.BufferGeometry(),P=Float32Array.from(raw(d.p,Int16Array),v=>v/32767*d.k);
+    g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('normal',new T.BufferAttribute(raw(d.n,Int8Array),3,true));g.setAttribute('uv',new T.BufferAttribute(raw(d.uv,Uint16Array),2,true));
+    g.setAttribute('skinIndex',new T.BufferAttribute(raw(d.b,Uint8Array),4));g.setAttribute('skinWeight',new T.BufferAttribute(raw(d.w,Uint8Array),4,true));g.setIndex(new T.BufferAttribute(raw(d.i,Uint16Array),1));
+    const clips={};for(const [c,q] of Object.entries(d.clips))clips[c]={n:q.n,fps:q.fps,m:raw(q.d,Int16Array)};
+    deerKit[k]={g,clips,bones:d.bones,m:d.m/32767};
+   }
   }
-  const D=deerParts,mk=(g,p)=>{const m=new T.Mesh(g,D.mat);m.castShadow=m.receiveShadow=true;p.add(m);return m;},root=new T.Group(),trunk=new T.Group();root.add(trunk);mk(D.body,trunk);
-  const neck=new T.Group();neck.position.set(0,1.04,.44);trunk.add(neck);mk(D.neck,neck);
-  const head=new T.Group();head.position.set(0,.58,.31);neck.add(head);mk(D.head,head);for(const s of [-1,1]){const e=mk(D.ear,head);e.position.set(s*.055,.04,-.05);e.rotation.set(-.35,0,-s*.75);}if(buck)mk(D.horn,head);
-  const tail=new T.Group();tail.position.set(0,1.05,-.6);trunk.add(tail);mk(D.tail,tail);
-  const legs=[];for(const [x,z] of [[.1,.4],[-.1,.4],[.11,-.42],[-.11,-.42]]){const a=new T.Group(),b=new T.Group();a.position.set(x,.94,z);b.position.y=-.43;a.add(b);trunk.add(a);mk(D.thigh,a);mk(D.shin,b);legs.push({a,b,front:z>0});}
-  root.visible=false;return {root,trunk,neck,head,tail,legs};
+  const D=deerKit[name],bones=Array.from({length:D.bones},()=>new T.Bone()),sk=new T.Skeleton(bones),m=new T.SkinnedMesh(D.g,deerKit.mat);
+  m.bindMode='detached';m.bind(sk,new T.Matrix4());m.castShadow=m.receiveShadow=true;m.frustumCulled=false;root.add(m);
+  // The renderer asks every frame; the matrices are already there.
+  sk.update=function(){if(this.boneTexture)this.boneTexture.needsUpdate=true;};
+  return {root,skin:m,D,mats:sk.boneMatrices};
+ }
+ // Adds a clip at `at` (in frames) with weight w.
+ function mixClip(d,name,at,w){
+  const c=d.D.clips[name],B=d.D.bones*12,o=d.skin.skeleton.boneMatrices,i=((floor(at)%c.n)+c.n)%c.n,j=(i+1)%c.n,f=at-floor(at),p=w*(1-f)*d.D.m,q=w*f*d.D.m;
+  for(let b=0,r=i*B,s=j*B,k=0;b<d.D.bones;b++,k+=16)for(let y=0;y<3;y++)for(let x=0;x<4;x++,r++,s++)o[k+x*4+y]+=c.m[r]*p+c.m[s]*q;
  }
  function attach(scene){
   const low=!!scene.low,S=scene.scene,o=new T.Object3D();
@@ -240,7 +240,7 @@ var Wild=(()=>{
     transformed.x=sd*mix(.072,.045+r*cos(a),flap.y);transformed.y=mix(position.y-r*.16,position.y+r*sin(a),flap.y);transformed.z=mix(position.z*.7-r*.42,position.z,flap.y);}`);};m.customProgramCacheKey=()=>'fw-crow-'+m.type;return m;};
   const crows=inst(geo,wing(new T.MeshStandardMaterial({vertexColors:true,roughness:.42,side:T.DoubleSide})),M,true);crows.customDepthMaterial=wing(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide}));
   const birds=Array.from({length:M},()=>({on:false}));
-  const deer=[0,1,2].map(i=>{const m=deerModel(i===0);m.root.scale.setScalar(i===2?.8:1.02);S.add(m.root);return {...m,on:false,x:0,z:0,yaw:0,want:0,v:0,t:0,mode:'graze',print:0};});
+  const deer=[0,1,2].map(i=>{const m=deerModel(i?'doe':'buck',i===2?.8:1);S.add(m.root);return {...m,on:false,x:0,z:0,yaw:0,want:0,v:0,t:0,mode:'graze',print:0};});
   V={scene,low,o,fadeA,paper,bits,covers,wet,steam,K,crows,flap,birds,deer,face:new T.Quaternion().setFromEuler(new T.Euler(-Math.atan(1/Math.SQRT2),PI/4,0,'YXZ')),next:18,flock:null,last:0,col:new T.Color(),sizes:new T.Vector3(),pos:new T.Vector3(),mat:new T.Matrix4()};
  }
  function reset(){if(!V)return;for(const b of V.birds)b.on=false;for(const d of V.deer){d.on=false;d.root.visible=false;}V.flock=null;V.next=18;for(const p of W.perches)p.rest=0;}
@@ -336,13 +336,12 @@ var Wild=(()=>{
   crows.count=n;crows.instanceMatrix.needsUpdate=true;flap.needsUpdate=true;
  }
  const clearRun=(c,x,z,a)=>{for(const d of [1.2,2.6,4.2,6])if(!c.valid(x+sin(a)*d,z+cos(a)*d,.42)||abs(ground(x+sin(a)*d,z+cos(a)*d)-ground(x,z))>d*.6+.5)return d;return 9;};
- function pose(m,k,run,graze,t){
-  // Bounding gallop: hind legs push together, front legs reach, body rocks.
-  const s=sin(k),c=cos(k);m.trunk.position.y=run*(max(0,s)*.34+.02);m.trunk.rotation.x=run*c*-.17;
-  for(const [i,l] of m.legs.entries()){
-   const q=k+(l.front?.5:PI+.35)+(i%2?.28:0),u=sin(q),b=cos(q);l.a.rotation.x=run*(-u*.95+(l.front?-.05:.12));l.b.rotation.x=run*(l.front?max(0,b)*1.35:.15+max(0,b)*-1.0+.1);
-  }
-  m.neck.rotation.x=graze*1.75+run*(.32+c*.12);m.head.rotation.x=.35-graze*.35+run*.1+(1-graze)*(1-run)*.06*sin(t*1.7);m.head.rotation.y=(1-graze)*(1-run)*.5*sin(t*.6);m.tail.rotation.x=-2.6+run*2.5+.15*sin(t*8)*run;
+ function pose(d,k,run,graze,t){
+  if(!d.skin)return;
+  const o=d.skin.skeleton.boneMatrices,C=d.D.clips;o.fill(0);for(let i=15;i<o.length;i+=16)o[i]=1;
+  if(run>.002)mixClip(d,'run',k/TAU*C.run.n,run);
+  if(graze>.002)mixClip(d,'eat',t*C.eat.fps,graze);
+  const w=1-run-graze;if(w>.002)mixClip(d,'look',t*C.look.fps,w);
  }
  function herd(dt,t,x,z){
   const {deer}=V,c=V.scene.county;

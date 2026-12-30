@@ -376,3 +376,9 @@ Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber 
 - **Tiere**: Krähen sitzen auf Masten und am Boden und fliegen bei lauten Schüssen, Explosionen oder Annäherung auf (nicht beim Schalldämpfer). Bis zu drei Rehe äsen selten im Wald und flüchten im Galopp mit Spuren im Schnee. Beide lassen sich weder verletzen noch einsammeln.
 - **Orte**: drei Evakuierungsstellen (Feldbetten, Warteschlangen, Vermisstentafel, Gepäck) und acht Lager mit Zelten, Schlafsäcken und erloschenen Feuern, dazu 12 neue Funde.
 - **Autos** (hinges.js): ein Teil der verlassenen Wagen hat offene Türen, Kofferräume, Heckklappen oder Ladeklappen, aus den vorhandenen Modellen geschnitten.
+
+## Version 40: Echte Pfützen und Rehe
+
+- **Pfützen** (terrain.js, atmosphere.js): Das Wasser sammelt sich am Bordstein und in den Fahrspuren, die Kante läuft zwischen den Körnern des Asphalts, außen herum ist die Straße feucht. Klares Eis zeigt den Boden und wird zur Tiefe hin dunkel, am Ufer liegen helle Kruste und Luftbänder. Im letzten Bilddurchgang spiegeln die Pfützen, was darüber steht: Autos, Häuser, Laternen, Figuren, sonst den Himmel. Das kostet nur an Pfützen Rechenzeit; auf dem Handy mit weniger Schritten.
+- **Rehe** (`art/deer.py`, `deer-data.js`, `deer.webp`, wild.js): Hirsch und Ricke als geriggte Modelle mit Fell-Texturen (OpenGameArt, CC0), dazu ein Jungtier. Äsen, Umsehen und Galopp sind die Animationen der Modelle, weich ineinander gemischt. Das Fell ist zum Winter hin entsättigt.
+- Der Dampf über den Gullys hat kein Rautenmuster mehr.

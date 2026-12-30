@@ -33,3 +33,8 @@ facades.webp (house fronts) is made by art/facades.py from CC0 materials of
 Poly Haven (https://polyhaven.com): blue_painted_planks, roof_slates_02,
 red_bricks_04, whitewashed_brick, white_stucco, damaged_plaster,
 rustic_stone_wall_02 and weathered_plank_siding.
+
+deer.webp and world/deer-data.js are made by art/deer.py from two CC0 models of
+OpenGameArt, created for the "Wonderful World of Kelgar":
+https://opengameart.org/content/deer-female
+https://opengameart.org/content/old-deer-male

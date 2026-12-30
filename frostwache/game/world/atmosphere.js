@@ -35,7 +35,7 @@ class Atmosphere {
   this.blur=!low;
   const shader=new T.ShaderMaterial({
    depthWrite:false,depthTest:false,uniforms:u,toneMapped:false,
-   defines:{PAIRS:low?3:5},
+   defines:{PAIRS:low?3:5,STRIDES:low?10:24,STEP:low?'1.62':'1.215'},
    vertexShader:`
     varying vec2 coord;
     void main(){
@@ -97,10 +97,39 @@ class Atmosphere {
      if(peak>.51)c*=shoulder/peak;
      return mix(c,vec3(1.),.43*smoothstep(1.05,3.8,peak));
     }
+    // Puddles: the ground marks them in the alpha channel. In this fixed view a
+    // level mirror looks up along (-1,1,-1), straight up the screen and slowly
+    // away from the eye, so the reflection is a short walk through the depth.
+    vec3 mirrored(vec3 c,vec3 w,float z,float k){
+     float wave=cloud(w.xz*2.1)-.5,fine=cloud(w.xz*7.+4.)-.5;
+     // Seen this steeply, ice returns little of the sky but all of the shapes in it.
+     vec3 sky=hazeColor*(.05+.62*smoothstep(.35,.95,cloud(w.xz*.17+2.)*.75+cloud(w.xz*.6)*.25));
+     vec3 seen=sky;float len=.08,last=0.;
+     vec2 dir=vec2((wave*.05+fine*.02)/extent.x,.943/extent.y);
+     for(int i=0;i<STRIDES;i++){
+      vec2 uv=coord+dir*len;
+      if(uv.y>.998)break;
+      float gap=z+len*.3333-depthAt(uv);
+      if(gap>.03&&gap<.5+len*.5){
+       float a=last,b=len;
+       for(int j=0;j<4;j++){float m=(a+b)*.5;if(z+m*.3333-depthAt(coord+dir*m)>.03)b=m;else a=m;}
+       vec2 at=coord+dir*b;
+       // A step past an edge, not a surface: walk on.
+       if(z+b*.3333-depthAt(at)>.22+b*.1){seen=mix(seen,sky*.3,.5);last=len;len*=STEP;continue;}
+       vec2 px=vec2(.012*b)/extent.xy;
+       vec3 hit=(texture2D(colorBuffer,at).rgb*2.+texture2D(colorBuffer,at+vec2(px.x,px.y)).rgb+texture2D(colorBuffer,at-vec2(px.x,-px.y)).rgb)*.25;
+       seen=mix(hit,sky,smoothstep(.93,.995,at.y));break;
+      }
+      // Below a car: its underside is hidden from the eye, but surely dark.
+      if(gap>=.5+len*.5)seen=mix(seen,sky*.3,.5);
+      last=len;len*=STEP;
+     }
+     return c*(1.-.4*k)+min(seen,vec3(2.5))*.4*k;
+    }
     void main(){
      float z=depthAt(coord);
      vec3 w=(toWorld*vec4((coord-.5)*extent.xy,-z,1.)).xyz;
-     vec3 c=texture2D(colorBuffer,coord).rgb;
+     vec4 shot=texture2D(colorBuffer,coord);vec3 c=shot.rgb;
      // Camera motion blur while driving fast: the orthographic view only pans,
      // so static pixels share one screen velocity. The followed car moves with
      // the camera and is masked by its world-space distance.
@@ -114,6 +143,7 @@ class Atmosphere {
       }
      }
      float ao=shadow(z);
+     if(shot.a<.985)c=mirrored(c,w,z,1.-shot.a);
      float light=max(c.r,max(c.g,c.b));
      // Lamp-lit surfaces need no ambient occlusion; daylight raises the bar so
      // corners in sunlit snow still darken.
