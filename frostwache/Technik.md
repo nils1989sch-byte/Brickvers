@@ -404,9 +404,13 @@ Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber 
 - **Oberflächen** (`art/ground.py`, `ground.webp`, terrain.js, materials.js): zehn CC0-Materialien von Poly Haven mit Farbe, Relief, Rauheit und Höhe: geschichtete Felswand, Bruchgestein, rissiger und grober Asphalt, Schnee, Schotter, fleckiger Beton, verwittertes Holz, Containerblech und Rost. Schnee liegt nach der Höhenkarte auf Kanten und in Fugen, am Straßenrand liegt Schotter. Zwei Ausschnitte der Felswand treffen sich an den Fugen, damit sich nichts wiederholt. Requisiten wissen über das Attribut `earth`, ob sie aus Stein, Beton oder Holz sind und wie die Maserung läuft. Auf dem Handy halbe Größe.
 - **Fund-IDs:** Alle bisherigen Fundorte behalten ihre ID.
 
-## Version 48: Studiologo
+## Version 48: Studiologo, Welle im Tunnel, Auffahrt
 
 Vor dem Startbildschirm läuft die Animation des Studios BitCap: ein weißer Tropfen wächst, teilt sich, blinzelt mit den Augen des Capybaras, springt, schiebt die Buchstaben hoch und wird zum Kopf des Capybaras. Die Tropfen sind Abstandsfelder, die ineinanderlaufen (Umriss per Marching Squares), die Endform sind die nachgezeichneten Vektorpfade des Logos. Sie kommt einmal pro Besuch und lässt sich mit jeder Taste überspringen.
+
+**Horde im Tunnel.** Alle Verfolger benutzen jetzt die Laufbewegung mit längeren Schritten statt schnellerer Füße. Hindernisse bis 2,75 m überspringen sie aus vollem Lauf: Absprung nach Höhe der Kante, Flug mit fester Geschwindigkeit, Landung mit Stauchen; am Ende eines Dachs springen sie weiter zum nächsten. Ein Teil springt zu kurz und zieht sich hoch. Zu hören sind nur noch die vorhandenen Zombie-Aufnahmen.
+
+**Auffahrt in Kapitel 1.** Der umgekippte LKW liegt vor der falschen Rampe, Autos bilden links und rechts zwei Reihen bis zur Autobahn.
 
 ## Version 47: Eröffnung ohne Bruch, unsichtbarer Rand, neue Geräusche, Kapitel 2
 

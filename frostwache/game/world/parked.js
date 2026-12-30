@@ -7,7 +7,7 @@
 // Parked.step(dt)  Parked.draw()  Parked.reset()  Parked.save() / load(data)
 const Parked=(()=>{
  const TONS={pickup:1.9,classic:1.4,merc:1.5,scarlet:1.4,wagon:1.6,suv:2.2,police:1.8,van:2.6,ambulance:3.2,humvee:3.2,army:7,plough:6.5,bus:8,semi:8,trailer:7};
- const P={list:[],awake:new Set(),init,near,wake,step,draw,reset,save,load};
+ const P={list:[],awake:new Set(),init,near,wake,shift,step,draw,reset,save,load};
  let cells=new Map(),dirty=false,c0=null;
  const cell=(x,z)=>(floor(x/20)+100)*250+floor(z/20)+100;
  function file(s){
@@ -67,6 +67,11 @@ const Parked=(()=>{
   const f=ground(s.x+u*b,s.z+w*b),r=ground(s.x-u*b,s.z-w*b),l=ground(s.x+w*hw,s.z-u*hw),e=ground(s.x-w*hw,s.z+u*hw);
   q.x=s.x;q.z=s.z;q.yaw=s.yaw;q.y=(f+r)/2-.03;q.pitch=Math.atan2(r-f,2*b);q.roll=Math.atan2(l-e,2*hw);
   roof(s);s.moved=dirty=true;
+ }
+ // A new place for good, also after a restart (story.js).
+ function shift(s,x,z,yaw){
+  wake(s);P.awake.delete(s);Object.assign(s,{x,z,yaw,vx:0,vz:0,spin:0});follow(s);s.moved=false;const q=s.q;
+  s.home={...s.home,x,z,yaw,y:q.y,pitch:q.pitch,roll:q.roll};s.first=s.solids.map(o=>({o,x:o.x,z:o.z,w:o.w,d:o.d}));
  }
  function roof(s){
   const o=s.roof;if(!o)return;

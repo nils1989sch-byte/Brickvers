@@ -9,7 +9,7 @@
 const Voices=(()=>{
  const DIR={moan:'assets/sounds/moan.mp3',groan:'assets/sounds/groan.mp3',snarl:'assets/sounds/snarl.mp3',bark:'assets/sounds/bark.mp3',wail:'assets/sounds/wail.mp3',crowd:'assets/sounds/crowd.mp3',radio:'assets/sounds/radio.mp3',
   // Everything else: takes and loops of audio.js.
-  shoot:'assets/sounds/shoot.mp3',shotgun:'assets/sounds/shotgun.mp3',reload:'assets/sounds/reload.mp3',blast:'assets/sounds/blast.mp3',crash:'assets/sounds/crash.mp3',skid:'assets/sounds/skid.mp3',slam:'assets/sounds/slam.mp3',breaker:'assets/sounds/breaker.mp3',glass:'assets/sounds/glass.mp3',roar:'assets/sounds/roar.mp3',step1:'assets/sounds/step1.mp3',step2:'assets/sounds/step2.mp3',step3:'assets/sounds/step3.mp3',step4:'assets/sounds/step4.mp3',step5:'assets/sounds/step5.mp3',floor1:'assets/sounds/floor1.mp3',floor2:'assets/sounds/floor2.mp3',floor3:'assets/sounds/floor3.mp3',floor4:'assets/sounds/floor4.mp3',floor5:'assets/sounds/floor5.mp3',hit1:'assets/sounds/hit1.mp3',hit2:'assets/sounds/hit2.mp3',hit3:'assets/sounds/hit3.mp3',chop1:'assets/sounds/chop1.mp3',chop2:'assets/sounds/chop2.mp3',grunt1:'assets/sounds/grunt1.mp3',grunt2:'assets/sounds/grunt2.mp3',grunt3:'assets/sounds/grunt3.mp3',winter:'assets/sounds/winter.mp3',engine:'assets/sounds/engine.mp3',horde:'assets/sounds/horde.mp3',pound:'assets/sounds/pound.mp3',tunnel:'assets/sounds/tunnel.mp3',chase:'assets/sounds/chase.mp3'};
+  shoot:'assets/sounds/shoot.mp3',shotgun:'assets/sounds/shotgun.mp3',reload:'assets/sounds/reload.mp3',blast:'assets/sounds/blast.mp3',crash:'assets/sounds/crash.mp3',skid:'assets/sounds/skid.mp3',slam:'assets/sounds/slam.mp3',breaker:'assets/sounds/breaker.mp3',glass:'assets/sounds/glass.mp3',step1:'assets/sounds/step1.mp3',step2:'assets/sounds/step2.mp3',step3:'assets/sounds/step3.mp3',step4:'assets/sounds/step4.mp3',step5:'assets/sounds/step5.mp3',floor1:'assets/sounds/floor1.mp3',floor2:'assets/sounds/floor2.mp3',floor3:'assets/sounds/floor3.mp3',floor4:'assets/sounds/floor4.mp3',floor5:'assets/sounds/floor5.mp3',hit1:'assets/sounds/hit1.mp3',hit2:'assets/sounds/hit2.mp3',hit3:'assets/sounds/hit3.mp3',chop1:'assets/sounds/chop1.mp3',chop2:'assets/sounds/chop2.mp3',grunt1:'assets/sounds/grunt1.mp3',grunt2:'assets/sounds/grunt2.mp3',grunt3:'assets/sounds/grunt3.mp3',winter:'assets/sounds/winter.mp3',engine:'assets/sounds/engine.mp3',pound:'assets/sounds/pound.mp3',tunnel:'assets/sounds/tunnel.mp3',chase:'assets/sounds/chase.mp3'};
  const MOOD={idle:['moan','moan','groan','wail'],hunt:['groan','wail','snarl','snarl','bark','moan'],bite:['bark','snarl'],leap:['snarl','bark'],die:['wail','moan','groan']};
  const REACH=36,V={level:1,update,say,calls:0};
  let gap=0,count=0,look=0,near=0,side=0;
@@ -52,10 +52,17 @@ const Voices=(()=>{
   const p=listen();near=side=count=0;
   if(crowd){const c=Swarm.around(p,34);near=c.sum;count=c.n;side=c.x-c.z;}
   else for(const e of enemies)if(e.hp>0&&!e.sleep){const d=hypot(e.x-p.x,e.z-p.z);if(d<34){const w=1.6*(1-d/34)**2.2;near+=w;count++;side+=(e.x-p.x-e.z+p.z)*w;}}
-  sound.murmur?.(V.level*.62*clamp((near-2.2)/(crowd?60:15))**.7,clamp(side/(near||1)/30,-.6,.6));
+  const tube=crowd&&typeof Tube!=='undefined'&&Tube.on;
+  if(tube)sound.murmur?.(V.level*1.5*(Tube.cryof||0)**1.3,0,.35);
+  else sound.murmur?.(V.level*.62*clamp((near-2.2)/(crowd?60:15))**.7,clamp(side/(near||1)/30,-.6,.6));
   // In the mass a few stand out.
-  if(crowd&&count>3&&random()<.35*V.level)say(Swarm.pickNear(p,15)||{x:p.x+range(-14,14),z:p.z+range(-14,14)},'hunt');
+  if(tube){for(let n=0;n<2;n++)if(count>3&&random()<.75*V.level)cry(9+random()*20,n*170*random());}
+  else if(crowd&&count>3&&random()<.35*V.level)say(Swarm.pickNear(p,15)||{x:p.x+range(-14,14),z:p.z+range(-14,14)},'hunt');
  }
+ // One out of the crowd, the nearest within r metres.
+ function cry(r,wait=0,mood='hunt'){const go=()=>{const e=Swarm.on&&Swarm.pickNear(listen(),r);if(e)say(e,mood);};wait>5?setTimeout(go,wait):go();}
+ // Many at once: the moment they catch sight of him.
+ V.chorus=n=>{for(let i=0;i<n;i++)cry(34,i*130+80*random(),random()<.5?'leap':'hunt');};
  V.init=()=>sound.load?.(DIR);
  return V;
 })();

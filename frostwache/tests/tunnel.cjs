@@ -31,16 +31,16 @@ assert(Swarm.on&&Swarm.count>=1000&&eyes>20&&H.power==='off','crowd '+Swarm.coun
 let lead0=Swarm.lead();console.log('lead at the start',lead0.toFixed(1));assert(lead0>9&&lead0<34,"lead "+lead0);
 let astray=0;Swarm.each((x,y,z,st)=>{if(st<2&&(z>428.2||z<411.9)){astray++;console.log("astray",x,z);}});assert.equal(astray,0,'crowd inside the walls');
 // 4. Whoever keeps running reaches the door; whoever stands still does not live.
-const chase=(speed)=>{const w=from(P.x,P.z,(x,z)=>abs(x-Tube.ROOM.x)<.4&&z<Tube.ROOM.z+1).way;let k=0,low=99;P.inv=0;P.hp=100;
+const chase=(speed)=>{const w=from(P.x,P.z,(x,z)=>abs(x-Tube.ROOM.x)<.4&&z<Tube.ROOM.z+1).way;let k=0,low=99,sky=0;P.inv=0;P.hp=100;
  const clear=(a,b)=>{const n=Math.ceil(hypot(a[0]-b[0],a[1]-b[1])/.25);for(let i=1;i<=n;i++)if(!county.valid(mix(a[0],b[0],i/n),mix(a[1],b[1],i/n),.33))return false;return true;};
  const T0=clock;let at=[P.x,P.z],log=[];
  while(k<w.length-1&&P.hp>0&&clock-T0<120){
   let j=min(w.length-1,k+34);while(j>k+1&&!clear(at,w[j]))j-=3;j=max(j,k+1);const g=w[j],l=hypot(g[0]-at[0],g[1]-at[1]),s=min(l,speed/60);
   if(l>.001)at=[at[0]+(g[0]-at[0])/l*s,at[1]+(g[1]-at[1])/l*s];if(l<.25)k=j;else while(k<j&&hypot(w[k+1][0]-at[0],w[k+1][1]-at[1])<hypot(w[k][0]-at[0],w[k][1]-at[1]))k++;
-  [P.x,P.z]=at;P.pace=speed;clock+=1/60;tick(1/60);Story.frame(1/60);const q=Swarm.lead();low=min(low,q);if(!(log.n=(log.n||0)+1)||log.n%120===0)log.push(q.toFixed(0)+'/'+P.hp.toFixed(0));if(mode==='dead')break;}
+  [P.x,P.z]=at;P.pace=speed;clock+=1/60;tick(1/60);Story.frame(1/60);const q=Swarm.lead();low=min(low,q);sky=max(sky,Swarm.flying);if(!(log.n=(log.n||0)+1)||log.n%120===0)log.push(q.toFixed(0)+'/'+P.hp.toFixed(0));if(mode==='dead')break;}
  console.log(log.join(' '));
- return {hp:P.hp,low,t:clock-T0,k:k/w.length};};
-const r=chase(5.9);console.log('chase',JSON.stringify(r));assert(r.hp>25&&r.k>.99,'can be won '+JSON.stringify(r));assert(r.low<13,'close behind '+r.low);
+ return {hp:P.hp,low,sky,t:clock-T0,k:k/w.length};};
+const r=chase(5.9);console.log('chase',JSON.stringify(r));assert(r.hp>25&&r.k>.99,'can be won '+JSON.stringify(r));assert(r.sky>40,'they leap over the cars '+r.sky);assert(r.low<13,'close behind '+r.low);
 // 5. The door.
 assert.equal(caseLabel(),'Zuziehen');enter();assert(run(2,()=>Tube.phase==='safe'),'shuts');
 {let n=0;Swarm.each((x,y,z,st)=>{if(st<2&&z<412&&abs(x-Tube.ROOM.x)<2.4)n++;});assert.equal(n,0,'nobody in the cell');}

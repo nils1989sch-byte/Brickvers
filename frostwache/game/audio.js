@@ -4,10 +4,10 @@
 const TAKES = {
   shoot: [0, 0.62, 0.05], shotgun: [0, 0.85, 0.04], reload: [0, 0.62, 0.02], blast: [0, 1.15, 0.06],
   step: [5, 0.5, 0.09], floor: [5, 0.42, 0.07], hit: [3, 0.62, 0.12], chop: [2, 0.75, 0.08], grunt: [3, 0.55, 0.05],
-  glass: [0, 0.6, 0.08], crash: [0, 1.05, 0.02], skid: [0, 0.75, 0.03], slam: [0, 1.15, 0.02], breaker: [0, 0.9, 0.07], roar: [0, 1, 0.04]
+  glass: [0, 0.6, 0.08], crash: [0, 1.05, 0.02], skid: [0, 0.75, 0.03], slam: [0, 1.15, 0.02], breaker: [0, 0.9, 0.07]
 };
 // Seamless length of each recorded loop in seconds.
-const LOOPS = {winter: 8.5, engine: 5, horde: 9, pound: 7.2, tunnel: 8.4, chase: 47.4};
+const LOOPS = {winter: 8.5, engine: 5, pound: 7.2, tunnel: 8.4, chase: 47.4};
 
 class GameAudio {
   constructor() {
@@ -158,7 +158,7 @@ class GameAudio {
   }
 
   // The crowd under it all: 0 silent .. 1 in the middle of a horde.
-  murmur(level, pan = 0) {
+  murmur(level, pan = 0, glide = 0.9) {
     const ctx = this.ctx;
     if (!ctx) return;
     if (!this.mass) {
@@ -176,7 +176,7 @@ class GameAudio {
       src.start(0, 0.12 + Math.random() * 25);
       this.mass = {gain, stereo};
     }
-    this.mass.gain.gain.setTargetAtTime(level, ctx.currentTime, 0.9);
+    this.mass.gain.gain.setTargetAtTime(level, ctx.currentTime, glide);
     this.mass.stereo?.pan.setTargetAtTime(pan, ctx.currentTime, 0.9);
   }
 

@@ -23,7 +23,7 @@ const Swarm=(()=>{
  const F=()=>new Float32Array(MAX);
  const px=F(),py=F(),pz=F(),ox=F(),oy=F(),oz=F(),vx=F(),vy=F(),vz=F(),yaw=F(),pitch=F(),phase=F(),speed=F(),timer=F(),wait=F(),tum=F(),walkA=F(),reach=F(),size=F(),seed=F(),lit=F(),dirX=F(),dirZ=F();
  // Secondary motion only. Interpolate the 30 Hz poses just like the positions.
- const prevPhase=F(),actionPose=F(),prevPose=F();
+ const air=F(),prevAir=F(),prevPhase=F(),actionPose=F(),prevPose=F();
  const torn=new Uint8Array(MAX),state=new Uint8Array(MAX),hp=new Int8Array(MAX),coat=new Uint8Array(MAX),below=new Int16Array(MAX),slot=new Int32Array(MAX);
  // Grid: height of the standable surface, walls, bodies per cell.
  const fixed=new Float32Array(CELLS),base=new Float32Array(CELLS),wallAt=new Uint8Array(CELLS),shut=new Uint8Array(CELLS);
@@ -101,7 +101,8 @@ const Swarm=(()=>{
      if(shut[n]||k>3&&(shut[c+DX[k]]||shut[c+DZ[k]*W]))continue;
      const rise=h-height(n); // the crowd walks from n to c
      let e=d+(k<4?10:14);
-     if(rise>STEP)e+=20+min(420,rise*58|0)*dear;else if(rise>.1)e+=rise*9|0;
+     if(lane&&rise>.35&&rise<=HOP)e+=5+rise*5|0; // over the cars, not around them
+     else if(rise>STEP)e+=20+min(420,rise*58|0)*dear;else if(rise>.1)e+=rise*9|0;
      e+=crowdAt[n]*5; // a jam is worth walking around
      if(e<work[n])push(n,e);
     }
@@ -113,6 +114,9 @@ const Swarm=(()=>{
  // The chase: as fast as he can run, faster while far away, a little slower at
  // his heels, so it stays close and still can be won. A few stand in the way.
  function haste(i,d){if(i>=N-lane.strays)return speed[i]*.8;const u=.9+.2*seed[i];if(d<19&&Story.cut)return u;return lane.goal?3.4*u:(d>36?9.5:d>24?7.4:d>15?6.2:d>8?5.5:4.7)*u;}
+ // In the corridor everybody runs, except the few strays ahead of the player.
+ const runs=i=>lane?i<N-lane.strays:speed[i]>2.5;
+ const G=16,HOP=2.75; // m/s², the highest thing they jump onto in one go (a van)
  // ── Bodies ──
  // Length of the steps, the same number as in the shader: short steps come quicker.
  const stepOf=q=>.62+.62*(q*13.1%1);
@@ -130,7 +134,7 @@ const Swarm=(()=>{
   const kind=random(),big=MODEL?Zombie.giant(CREW[role(i)]):kind>.975,run=!big&&kind<.26;
   state[i]=WALK;hp[i]=big?10:run?1:2;size[i]=big?1.42:range(.93,1.07);
   speed[i]=big?1.7:run?range(2.9,4):range(1.2,2);
-  vx[i]=vy[i]=vz[i]=pitch[i]=torn[i]=wait[i]=tum[i]=walkA[i]=reach[i]=lit[i]=0;prevPhase[i]=phase[i]=random()*TAU;seed[i]=random();
+  vx[i]=vy[i]=vz[i]=pitch[i]=torn[i]=air[i]=prevAir[i]=wait[i]=tum[i]=walkA[i]=reach[i]=lit[i]=0;prevPhase[i]=phase[i]=random()*TAU;seed[i]=random();
   prevPose[i]=actionPose[i]=0;
   coat[i]=random()*COATS.length|0;yaw[i]=Math.atan2(p.x-px[i],p.z-pz[i]);slot[i]=-1;timer[i]=0;dirX[i]=sin(yaw[i]);dirZ[i]=cos(yaw[i]);
  }
@@ -187,7 +191,7 @@ const Swarm=(()=>{
   head.fill(-1);
   for(let i=0;i<N;i++){
    ox[i]=px[i];oy[i]=py[i];oz[i]=pz[i];
-   prevPhase[i]=phase[i];prevPose[i]=actionPose[i];
+   prevPhase[i]=phase[i];prevPose[i]=actionPose[i];prevAir[i]=air[i];
    if(state[i]!==WALK)continue;
    const c=cellOf(px[i],pz[i]);if(c>=0){next[i]=head[c];head[c]=i;}
   }
@@ -209,6 +213,8 @@ const Swarm=(()=>{
     continue;
    }
    alive++;
+   // Nobody comes through the wall beside the shut door.
+   if(lane?.goal&&pz[i]<lane.goal.z-.95){pz[i]=oz[i]=lane.goal.z-.8;vz[i]=0;continue;}
    const dx=p.x-px[i],dz=p.z-pz[i],d=hypot(dx,dz),dy=py0-py[i];
    // Hands on the player.
    if(!driving&&!lane?.goal&&d<1.3&&dy>-1.3&&dy<1.25&&tum[i]<=0&&!player.hop){bitten++;reach[i]=mix(reach[i],.5,.2);}
@@ -245,7 +251,9 @@ const Swarm=(()=>{
    }
    // Walking.
    const H=height(c);let mx=0,mz=0;
+   const flying=lane&&tum[i]<=0&&(vy[i]>0||py[i]>H+.25);
    if(tum[i]>0){tum[i]-=h;mx=vx[i];mz=vz[i];pitch[i]+=(.9-pitch[i])*min(1,h*6);}
+   else if(flying){mx=vx[i];mz=vz[i];pitch[i]+=(clamp(.16-vy[i]*.035,-.05,.42)-pitch[i])*min(1,h*7);} // carried by the leap
    else{
     let n=-1;
     if(d<3&&abs(dy)<.9&&d>.01){dirX[i]=dx/d;dirZ[i]=dz/d;}
@@ -254,8 +262,11 @@ const Swarm=(()=>{
      // The grid knows eight directions only. In the open they run straight at
      // the player, each with a drift of its own, so they arrive from all sides.
      if(d>3){
-      const w=(seed[i]-.5)*min(.9,9/d),a=(dx-dz*w)/d,b=(dz+dx*w)/d,c1=cellOf(px[i]+a*1.1,pz[i]+b*1.1),c2=cellOf(px[i]+a*2.2,pz[i]+b*2.2);
-      if(c1>=0&&c2>=0&&!shut[c1]&&!shut[c2]&&abs(height(c1)-H)<STEP&&abs(height(c2)-H)<STEP*1.5&&dist[c2]<dist[c]+12){ux=a;uz=b;}
+      let gx=dx,gz=dz;
+      // In the hall they come as one front from wall to wall and close in late.
+      if(lane&&!lane.goal){gz*=clamp((22-d)/16);const l=hypot(gx,gz);gx*=d/l;gz*=d/l;}
+      const w=(seed[i]-.5)*min(lane?.35:.9,9/d),a=(gx-gz*w)/d,b=(gz+gx*w)/d,c1=cellOf(px[i]+a*1.1,pz[i]+b*1.1),c2=cellOf(px[i]+a*2.2,pz[i]+b*2.2);
+      if(c1>=0&&c2>=0&&!shut[c1]&&!shut[c2]&&abs(height(c1)-H)<(lane?HOP:STEP)&&abs(height(c2)-H)<(lane?HOP:STEP*1.5)&&dist[c2]<dist[c]+12){ux=a;uz=b;}
      }
      const l=hypot(ux,uz);
      const k=min(1,h*9);dirX[i]+=(ux/l-dirX[i])*k;dirZ[i]+=(uz/l-dirZ[i])*k;
@@ -270,21 +281,22 @@ const Swarm=(()=>{
     }
     mx+=sx*4.2;mz+=sz*4.2;
     if(lane&&mx<-v0){mx=-v0;} // the many behind do not push the first ones beyond their pace
-    if(py[i]<H-.08){mx*=.24;mz*=.24;} // busy climbing
+    if(py[i]<H-.08){mx*=lane?.45:.24;mz*=lane?.45:.24;} // busy climbing
     const k=min(1,h*8);vx[i]+=(mx-vx[i])*k;vz[i]+=(mz-vz[i])*k;mx=vx[i];mz=vz[i];
     pitch[i]+=((py[i]<H-.08?.3:.1)-pitch[i])*min(1,h*8);
    }
+   if(lane&&!flying&&tum[i]<=0&&py[i]>=H-.12)leap(i,c,H,d);
    // One axis at a time past walls.
    let hit=0;
    const go=(ax,az)=>{
     const n=cellOf(px[i]+ax,pz[i]+az);
     if(n<0||n===c){px[i]+=ax;pz[i]+=az;return true;}
     if(shut[n]){hit|=1;return false;}
-    if(height(n)-py[i]>STEP){hit|=2;return false;}
+    if(height(n)-py[i]>(flying?.4:STEP)){hit|=2;return false;}
     px[i]+=ax;pz[i]+=az;return true;
    };
-   if(!go(mx*h,mz*h)){if(!go(mx*h,0))vx[i]*=.3;if(!go(0,mz*h))vz[i]*=.3;}
-   if(hit&2&&tum[i]<=0&&py[i]>=H-.1){
+   if(!go(mx*h,mz*h)){const hold=flying&&vy[i]>-1?1:.3;if(!go(mx*h,0))vx[i]*=hold;if(!go(0,mz*h))vz[i]*=hold;}
+   if(hit&2&&tum[i]<=0&&py[i]>=H-.1&&!flying){
     // Too high to climb: become a step for the others.
     reach[i]=min(1,reach[i]+h*4);
     if((wait[i]+=h)>.35+1.1*seed[i]&&stack[c]<14&&dy>.7){
@@ -293,26 +305,30 @@ const Swarm=(()=>{
      wait[i]=0;
     }
    }else{wait[i]=max(0,wait[i]-h);reach[i]+=((py[i]<H-.08?1:0)-reach[i])*min(1,h*4);}
+   // The grid is coarser than the wall: nobody stands with an arm inside it.
+   if(lane){if(pz[i]>lane.z1+.3)pz[i]=lane.z1+.3;else if(pz[i]<lane.z0-.35&&abs(px[i]-Tube.X(Tube.EXIT))>1.4)pz[i]=lane.z0-.35;}
    const g=cellOf(px[i],pz[i]),f=g<0?py[i]:height(g);
    // Actual height change distinguishes a climb from reaching up a blocked wall.
    // Negative: pushing onto a ledge. Positive: compression on landing.
    const rise=f-py[i],fall=-vy[i];
    if(py[i]>f+.02){vy[i]-=16*h;py[i]=max(f,py[i]+vy[i]*h);if(py[i]===f)vy[i]=0;}
    else if(vy[i]>0){py[i]+=vy[i]*h;vy[i]-=16*h;}
-   else{vy[i]=0;py[i]=min(f,py[i]+1.5*h);}
+   else{vy[i]=0;py[i]=min(f,py[i]+(lane?3.4:1.5)*h);}
+   {const off=lane&&tum[i]<=0&&(vy[i]>0||py[i]>f+.3)?1:0;air[i]+=(off-air[i])*(off?.34:.45);if(air[i]<.03)air[i]=0;}
    const pace=hypot(px[i]-ox[i],pz[i]-oz[i])/h;
    let pose=actionPose[i];
    if(rise>.08&&vy[i]===0&&tum[i]<=0){
     pose+=(-max(-pose,min(1,rise*2.8))-pose)*.40;
-   }else if(fall>2.6&&vy[i]===0&&rise<0){
+   }else if(fall>(lane?4.5:2.6)&&vy[i]===0&&rise<0){
     pose=min(.86,fall*.145);
    }else pose*=pose<0?.77:.71;
    actionPose[i]=abs(pose)<.002?0:pose;
    // Match the foot cycle to distance. Longer strides for actual runners.
-   const run=speed[i]>2.5;
-   phase[i]+=h*(pace*(run?3.62:5.12)/(size[i]*stepOf(seed[i]))+.8*max(0,1-pace*2));
+   const run=runs(i),step=stepOf(seed[i]);
+   // Faster means longer strides, not only quicker feet; in the air the legs pedal slowly.
+   phase[i]+=h*(run?(air[i]>.4?7:min(pace*3.62,3.4+pace*1.75))/(size[i]*max(.92,step)):pace*5.12/(size[i]*step)+.8*max(0,1-pace*2));
    walkA[i]+=(min(1,pace*(run?.40:.82))-walkA[i])*.25;
-   if(pace>.3||d<4){const a=d<2.5?Math.atan2(dx,dz):Math.atan2(vx[i],vz[i]);yaw[i]+=wrap(a-yaw[i])*min(1,h*7);}
+   if(pace>.3||d<4){const a=d<2.5?Math.atan2(dx,dz):lane?Math.atan2(dirX[i]*3+vx[i],dirZ[i]*3+vz[i]):Math.atan2(vx[i],vz[i]);yaw[i]+=wrap(a-yaw[i])*min(1,h*7);}
   }
   if(bitten&&player.inv<=0&&player.hp>0&&!driving){
    player.inv=.6;player.hp=max(0,player.hp-min(16,5+bitten*1.5)*(lane?.7:1));player.calm=0;hitFlash();
@@ -322,6 +338,28 @@ const Swarm=(()=>{
   // Trampled snow, a few feet at a time.
   for(let k=0;k<4;k++){const i=random()*N|0;if(state[i]===WALK&&abs(px[i]-p.x)<30&&abs(pz[i]-p.z)<30&&py[i]<ground(px[i],pz[i])+.2)v.snow.stamp(px[i],pz[i],yaw[i]);}
   for(const b of S.barrels)if(!b.live&&(b.t-=h)<=0){b.live=true;b.mesh.visible=true;}
+ }
+ // The wave: whoever runs at a car jumps onto it from full stride, and off its
+ // far edge again, across the gap to the next one if there is one.
+ function leap(i,c,H,d){
+  const l=hypot(vx[i],vz[i]);if(l<1.6||d<1.4&&!lane.goal)return;
+  const ux=vx[i]/l,uz=vz[i]/l,far=clamp(l*.36,.8,2.1);let up=0,down=true,at=0;
+  for(let q=.5;q<=far+1.4;q+=.45){
+   const n=cellOf(px[i]+ux*q,pz[i]+uz*q);if(n<0||shut[n])break;
+   const r=height(n)-H;
+   if(q<=.95&&r>-.55)down=false;
+   if(r>.34&&r<=HOP&&(q<=far||down)){up=r;at=q;break;}
+   if(down&&q>1.2&&r>-.4){up=.2;at=q;break;}
+  }
+  if(at&&up>=.34&&!down){
+   // Take off early enough to be above the edge when he gets there; the
+   // slower ones throw themselves at it and pull themselves up.
+   const lazy=seed[i]*7.7%1<.24,top=max(.45,lazy?up-.75:up+.12+.3*random());
+   if(at>(lazy?.95:max(.95,l*Math.sqrt(2*top/G)*.62)))return;
+   vy[i]=Math.sqrt(2*G*top);
+  }else if(down)vy[i]=at?range(3.2,4.6):range(1.4,3.4);
+  else return;
+  py[i]+=.02;wait[i]=0;
  }
  const hitFlash=()=>{hit=.39;action=played;pad.rumble?.(.83,180);sound.play('hurt');sound.play('grunt');};
  function downhill(c){
@@ -520,10 +558,11 @@ const Swarm=(()=>{
   ${MODEL?TORN:''}
   float q=look.w,dead=step(.95,pose.w),climb=max(0.,-pose.w),land=pose.w*(1.-dead)*step(0.,pose.w);
   float up=pose.z,run=step(.0001,-pose.y),move=abs(pose.y)*(1.-climb)*(1.-.7*land);
-  float len=.62+.62*fract(q*13.1),L=fract(q*5.3),lame=(L<.24?1.:L>.76?-1.:0.)*(1.-run);
+  ${MODEL?'float fly=floor(look.r/32.+.001)/31.;':'float fly=0.;'}
+  float len=.62+.62*fract(q*13.1),L=fract(q*5.3),lame=(L<.24?1.:L>.76?-1.:0.)*(1.-run);len=mix(len,max(len,.92),run);
   ${MODEL?'float k=look.g,beat=look.b;':'float ph=pose.x+.47*lame*sin(pose.x),k=sin(ph),beat=cos(ph);'}
   float swing=k*move*len,load=max(0.,k*lame)*move;
-  float drop=.072*load+.038*move*len*k*k+.35*climb+.21*land;
+  float drop=(.072*load+.038*move*len*k*k)*(1.-fly)+.35*climb+.21*land;
   vec3 z0=vec3(0.);
   if(id>9.5){if(!dir)p.y-=drop;return p;}
   if(id>5.5){
@@ -536,18 +575,22 @@ const Swarm=(()=>{
    // The front knee folds up against the chest, trailing toes push off.
    bend=mix(bend,1.03+.77*lead,climb)+1.15*land;
    thigh=mix(thigh,-.08-1.6*lead,climb)-(.51+.2*lead)*land;
+   // In flight: legs apart, the front knee high, both still pedalling.
+   thigh=mix(thigh,mix(.62,-1.28,lead)-.34*k*side,fly);bend=mix(bend,mix(.95,1.12,lead)+.3*beat*side,fly);
    if(id==7.||id==9.)p=turnX(p,dir?z0:vec3(x,uRig.x,0.),bend);
    p=turnX(p,dir?z0:vec3(x,uRig.y-.02,0.),thigh);
   }else if(id>1.5){
    float side=id<3.5?1.:-1.,sg=swing*side,x=.21*-side;
    float claw=sin(pose.x*1.3+side*1.7+q*9.);
    float M=fract(q*17.7),lo=fract(q*7.3+side*.21),rest=M<.3?1.1+.35*lo:M<.55?.05+.3*lo:M<.85?(side*(M-.7)>0.?1.35:.12+.2*lo):.45+.6*lo;
-   float stride=mix(rest-(M<.3?.08:.48)*sg,.47-.94*sg,run*move);
+   float sprint=run*move*(M<.3?.3:M<.5?.62:1.); // some keep their arms stretched out while running
+   float stride=mix(rest-(M<.3?.08:.48)*sg,.47-.94*sg,sprint);
    float lift=mix(stride,2.55+.42*claw,up)*(1.-.75*dead);
-   float elbow=mix(.28+.3*q,1.19+.23*sg,run*move)*(1.-up)+.35*up*(.5+.5*claw);
+   float elbow=mix(.28+.3*q,1.19+.23*sg,sprint)*(1.-up)+.35*up*(.5+.5*claw);
    // Arms reach on approach then straighten as the torso passes the edge.
    lift=mix(lift,1.87-.71*up+.17*side,climb)+.28*land;
    elbow=mix(elbow,.72-.45*up+.09*side,climb);
+   lift=mix(lift,1.75+.55*lo+.42*claw,fly);elbow=mix(elbow,.35+.25*claw,fly);
    if(id==3.||id==5.)p=turnX(p,dir?z0:vec3(x,uRig.z,0.),-elbow);
    p=turnX(p,dir?z0:vec3(x,uRig.w,0.),-lift);
   }else if(id>.5){
@@ -609,10 +652,10 @@ const Swarm=(()=>{
   // Use the original two vec4 attributes. The textured model has two spare
   // colour channels, so the common stride pair is evaluated once per body.
   const wave=mix(prevPhase[i],phase[i],k);
-  p[q]=wave;p[q+1]=speed[i]>2.5?-walkA[i]:walkA[i];p[q+2]=reach[i];p[q+3]=state[i]===DEAD?1:mix(prevPose[i],actionPose[i],k);
-  l[q]=MODEL?torn[i]:c.r;l[q+3]=seed[i];
+  p[q]=wave;p[q+1]=runs(i)?-walkA[i]:walkA[i];p[q+2]=reach[i];p[q+3]=state[i]===DEAD?1:mix(prevPose[i],actionPose[i],k);
+  l[q]=MODEL?torn[i]+32*Math.round(31*mix(prevAir[i],air[i],k)):c.r;l[q+3]=seed[i];
   if(MODEL){
-   const L=seed[i]*5.3%1,lame=speed[i]>2.5?0:L<.24?1:L>.76?-1:0;
+   const L=seed[i]*5.3%1,lame=runs(i)?0:L<.24?1:L>.76?-1:0;
    const ph=lame?wave+.47*lame*sin(wave):wave;
    l[q+1]=sin(ph);l[q+2]=cos(ph);
   }else{l[q+1]=c.g;l[q+2]=c.b;}
@@ -710,7 +753,7 @@ const Swarm=(()=>{
  const tallest=()=>stack.reduce((a,b)=>max(a,b),0);
  Object.assign(S,{corridor,off,seal,lead,start,scorch,survey,step,draw,shot,scatter,chop,around,pickNear,sight,blast,place,banner,tallest,AT,kill,resize,shove});
  return Object.defineProperties(S,Object.getOwnPropertyDescriptors({
-  get tris(){return [near,far].map(m=>m?.[0].geometry.index.count/3);},get count(){return N;},get alive(){return alive;},get piled(){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE)n++;return n;},
+  get tris(){return [near,far].map(m=>m?.[0].geometry.index.count/3);},get count(){return N;},get alive(){return alive;},get flying(){let n=0;for(let i=0;i<N;i++)if(state[i]===WALK&&air[i]>.5)n++;return n;},get piled(){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE)n++;return n;},
   near(x,z,r){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE&&hypot(px[i]-x,pz[i]-z)<r)n++;return n;},
   each(fn){for(let i=0;i<N;i++)fn(px[i],py[i],pz[i],state[i],i);}}));
 })();

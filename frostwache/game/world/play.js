@@ -2489,7 +2489,7 @@ function hud(force=false){
   }
  }
  txt('region',((county.perch?'AUF DEM TURM':county.roomAt(p.x,p.z)?.name||(county.roomAt(p.x,p.z)?'IM HAUS':innerWidth<600?'':'MAINE · USA'))+' · TAG '+(dayCount()+1)+' · '+clockText()+(climate()&&!v.buried?' · '+Climate.label:'')).replace(/^ · /,''));
- if(climate()){sound.setWind?.(Climate.now.gale);if(Climate.state!==sky){sky=Climate.state;if(notice<=0)say(Climate.note(),2.8);}}
+ if(climate()){sound.setWind?.(typeof Tube!=='undefined'&&Tube.on?0:Climate.now.gale);if(Climate.state!==sky){sky=Climate.state;if(notice<=0)say(Climate.note(),2.8);}}
  if($('glass'))$('glass').style.boxShadow=hit>0?'inset 0 0 90px rgba(255,32,12,'+hit*1.6+')':'none';
  if(driving){
   txt('velocity',Math.round(abs(car.speed)*3.6));
@@ -2793,7 +2793,7 @@ function redraw(dt,snap=false){
  if(typeof Loot!=='undefined')Loot.draw(dt);
  if(inTale())Story.frame(dt);
  if(typeof Voices!=='undefined')Voices.update(dt);
- sound.setIndoors?.(!driving&&!!indoors());
+ sound.setIndoors?.(!driving&&!!indoors()&&!(typeof Tube!=='undefined'&&Tube.loud?.()));
  engine.update(car.speed,driving,clamp(1-waterDist(focus().x,focus().z)/26));
  v.paint(inTale()&&Story.eye()||focus(),car,dt,clock,driving,snap,()=>{if(typeof Holo!=='undefined')Holo.update(dt);});if(typeof Trove!=='undefined')Trove.draw();if(typeof Wheel!=='undefined')Wheel.update();hud(snap);
 }

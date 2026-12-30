@@ -273,7 +273,7 @@ const Tube=(()=>{
   county.reveal(player.x,player.z,false);
   hide(true);
  }
- function leave(){S.on=false;if(typeof Swarm!=='undefined')Swarm.off?.();sound.setEcho?.(0);for(const n of ['tunnel','horde','pound','chase'])sound.loop?.(n,0);hide(false);}
+ function leave(){S.on=false;if(typeof Swarm!=='undefined')Swarm.off?.();sound.setEcho?.(0);for(const n of ['tunnel','pound','chase'])sound.loop?.(n,0);hide(false);}
  // Nothing of the outside world is to be seen from in here.
  function hide(on){v.under?.(on);}
  const door=k=>{S.shut=k;if(leaf)leaf.rotation.y=(1-k)*1.62;};
@@ -310,7 +310,7 @@ const Tube=(()=>{
    for(const e of enemies){v.scene.remove(e.m);Materials.release?.(e.m);}enemies.length=0;
    Swarm.corridor?.({x0:X(LONG)-1,x1:A+14,z0:Z-WALL-6,z1:Z+WALL+1,count:v.low?450:1150,front:S.from.x+46,barrels:[]});
   }
-  if(t>3.1&&!S.cry){S.cry=true;sound.play('roar',0,1);pad.rumble?.(.6,900);v.shake?.(.35);}
+  if(t>3.1&&!S.cry){S.cry=true;if(typeof Voices!=='undefined')Voices.chorus(7);pad.rumble?.(.6,900);v.shake?.(.35);}
   if(t>3.3){hall.alarm=min(1,hall.alarm+dt*2);for(const m of beacons)m.material=beacons.mats[1];}
   // The look back: out, hold, and home again.
   const k=smooth(2.2,3.5,t)*(1-smooth(5,6.1,t));look={x:mix(player.x,S.from.x+25,k),z:mix(player.z,Z+.5,k)};
@@ -329,6 +329,8 @@ const Tube=(()=>{
   run();
  }
  S.hurry=hurry;
+ // Open to the crowd: no wall between it and the ear.
+ S.loud=()=>S.on&&!['closing','safe'].includes(S.phase);
  const inCell=(x,z)=>abs(x-ROOM.x)<ROOM.hw&&z<Z-WALL-.45;
  S.inCell=()=>inCell(player.x,player.z);
  function near(){
@@ -355,10 +357,11 @@ const Tube=(()=>{
   if(front){front.visible=!(player.z<Z-WALL+.35&&abs(player.x-X(EXIT))<2.4);}
   // Fists on the steel: the leaf jumps in its frame, less and less.
   shake=max(0,shake-dt*2.2);if(S.phase==='safe'&&leaf){if(random()<dt*(seal<8?5:1.6)){shake=1;if(random()<.4)v.shake?.(.06);}leaf.position.x+=0;leaf.rotation.y=sin(clock*61)*.012*shake;}
-  const f=S.phase==='run'||S.phase==='roar'&&S.horde?Swarm.lead?.()??40:99,cry=S.phase==='run'||S.phase==='roar'?clamp(1.25-f/42):0;
+  const f=S.phase==='run'||S.phase==='roar'&&S.horde?Swarm.lead?.()??40:99;
+  // The user's own recordings: how much of the crowd is heard (voices.js).
+  S.cryof=S.phase==='run'||S.phase==='roar'?clamp(1.2-f/46):S.phase==='closing'||S.phase==='safe'?.55*clamp(1.1-seal/40,.25,1):0;
   sound.loop?.('winter',0,{out:true});sound.setEcho?.(S.inCell()?.25:.6);
   sound.loop?.('tunnel',S.phase==='quiet'?.75:S.phase==='safe'?.35:.2,{glide:.6});
-  sound.loop?.('horde',S.phase==='closing'||S.phase==='safe'?.12*clamp(1-seal/14)+.03:1.15*cry,{glide:S.phase==='safe'?1:.2});
   sound.loop?.('pound',S.phase==='safe'?1*clamp(1.15-seal/26,.22,1):0,{glide:.15});
   sound.loop?.('chase',S.phase==='run'?.62:S.phase==='closing'?.3:0,{glide:S.phase==='run'?.3:.8});
  }
