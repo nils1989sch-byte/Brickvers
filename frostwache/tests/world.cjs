@@ -7,7 +7,7 @@ const nodes={},g={document:{querySelector:mock,getElementById:id=>nodes[id]??=mo
  Daycycle:{time:12,days:0,set(h){this.time=h}}};
 g.window=g;const context=vm.createContext(g);
 const t0=Date.now();
-for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','wild','county','places','mall','gamepad','input','deform','physics','fx','blaze','toss','parked','horde','gore','lake','climb','map','play'])
+for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','wild','county','stairs','places','borders','mall','gamepad','input','deform','physics','fx','blaze','toss','parked','horde','gore','lake','climb','map','play'])
  vm.runInContext(fs.readFileSync(require.resolve('../game/world/'+n+'.js'),'utf8').replace(/boot\(\);\s*$/,''),context,{filename:n+'.js'});
 vm.runInContext(`
 // 1. Roads: gentle enough to drive, never in the water, all one network.
@@ -41,7 +41,7 @@ console.log('County built in',Math.round(performance.now()-start),'ms ·',Roads.
 assert(county.jamCars>250);
 {
  const road=Roads.byName('Interstate 95'),rows=[];
- Roads.walk(road,.7,(x,z,yaw)=>{if(x>WORLD.x0+6&&abs(z)<WORLD.z1-6)rows.push([x,z,yaw]);},0,road.len);
+ Roads.walk(road,.7,(x,z,yaw)=>{if(x>-1360&&z>-964&&z<WORLD.z1-6)rows.push([x,z,yaw]);},0,road.len);
  const W=18,free=(i,k)=>{const [x,z,yaw]=rows[i],o=(k-W)*.8;return county.valid(x+cos(yaw)*o,z-sin(yaw)*o,1.0);};
  const seen=new Set(),q=[];let far=0;
  for(let k=0;k<=2*W;k++)if(free(0,k)){seen.add(k);q.push([0,k]);}

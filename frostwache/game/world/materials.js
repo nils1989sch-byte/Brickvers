@@ -42,20 +42,29 @@ var Materials=(()=>{
  // roughness and normals. Metres per tile, paint of the house 0/1, normal strength.
  const FACES=[[1.28,1,.9],[3.6,0,.8],[3.5,0,.9],[2.5,0,.8],[2.6,1,.8],[2.9,.0,1],[2.6,0,1],[2.7,0,1]];
  U.fwFaces={value:null};U.fwFaceReady={value:0};U.fwFace={value:FACES.map(f=>new T.Vector3(1/f[0],f[1],f[2]))};
- if(browser&&typeof WebGL2RenderingContext!=='undefined'){
-  const N=512,rows=FACES.length,im=new Image(),dummy=new T.DataArrayTexture(new Uint8Array([128,128,128,200]),1,1,1);dummy.needsUpdate=true;U.fwFaces.value=dummy;
+ // Outdoors (ground.webp, art/ground.py), the same two layers each; the second
+ // also holds the height. Metres per tile, normal strength.
+ const GROUND=[[6.5,1],[2.7,1],[3.6,1],[2,1],[2.6,1],[2.4,1],[2.3,1],[2.6,1],[1.1,1],[2.4,1],[2,1]];
+ const EARTH={cliff:1,stone:2,asphalt:3,worn:4,snow:5,gravel:6,leaves:7,concrete:8,wood:9,steel:10,rust:11};
+ U.gnTex={value:null};U.gnReady={value:0};
+ function layers(src,rows,tall,done){
+  const N=512,im=new Image(),dummy=new T.DataArrayTexture(new Uint8Array([128,128,128,200]),1,1,1);dummy.needsUpdate=true;
   im.onload=()=>{
-   const half=/Android|iPhone|iPad|Mobile/.test(navigator.userAgent)?2:1,n=N/half,c=document.createElement('canvas');c.width=n*4;c.height=n;
+   const W=tall?5:4,half=/Android|iPhone|iPad|Mobile/.test(navigator.userAgent)?2:1,n=N/half,c=document.createElement('canvas');c.width=n*W;c.height=n;
    const g=c.getContext('2d',{willReadFrequently:true}),out=new Uint8Array(n*n*8*rows);
    for(let r=0;r<rows;r++){
-    g.drawImage(im,0,r*N,N*4,N,0,0,n*4,n);const p=g.getImageData(0,0,n*4,n).data,o=r*n*n*8,q=o+n*n*4;
+    g.drawImage(im,0,r*N,N*W,N,0,0,n*W,n);const p=g.getImageData(0,0,n*W,n).data,o=r*n*n*8,q=o+n*n*4;
     // Rows bottom-up: v runs up the wall.
-    for(let y=0;y<n;y++)for(let x=0;x<n;x++){const k=((n-1-y)*n+x)*4,i=(y*n*4+x)*4;for(let e=0;e<3;e++)out[o+k+e]=p[i+e];out[o+k+3]=p[i+n*12];out[q+k]=p[i+n*4];out[q+k+1]=p[i+n*8];out[q+k+3]=255;}
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){const k=((n-1-y)*n+x)*4,i=(y*n*W+x)*4;for(let e=0;e<3;e++)out[o+k+e]=p[i+e];out[o+k+3]=p[i+n*12];out[q+k]=p[i+n*4];out[q+k+1]=p[i+n*8];if(tall)out[q+k+2]=p[i+n*16];out[q+k+3]=255;}
    }
    const t=new T.DataArrayTexture(out,n,n,rows*2);t.wrapS=t.wrapT=T.RepeatWrapping;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true;
-   U.fwFaces.value=t;U.fwFaceReady.value=1;
+   done(t);
   };
-  im.src='assets/textures/facades.webp';
+  im.src=src;return dummy;
+ }
+ if(browser&&typeof WebGL2RenderingContext!=='undefined'){
+  U.fwFaces.value=layers('assets/textures/facades.webp',FACES.length,false,t=>{U.fwFaces.value=t;U.fwFaceReady.value=1;});
+  U.gnTex.value=layers('assets/textures/ground.webp',GROUND.length,true,t=>{U.gnTex.value=t;U.gnReady.value=1;});
  }
  if(browser){
   let loaded=0;const keys=Object.keys(SOURCES);
@@ -230,6 +239,37 @@ var Materials=(()=>{
    diffuseColor.rgb*=1.+(d.r-.5)*k;
   }`;
 
+ // Stone, concrete, asphalt and wood of the outdoors, seen from the side that
+ // faces the pixel. fwEarth: layer number and, for wood, the run of the grain.
+ const EARTH_GLSL=`
+  if(gnReady>.5&&fwEarthK>.5){
+   int L=int(fwEarthK+.5)-1;vec3 aN=abs(fwN),A,B;vec2 q;float s=1./(L==0?6.5:L==1?1.9:L==2?3.6:L==7?2.6:L==8?1.1:2.4);
+   if(L==8){A=normalize(fwEarthA+vec3(1e-4));B=normalize(cross(fwN,A)+vec3(1e-5));q=vec2(dot(fwWorld,B),dot(fwWorld,A)*.55);A=B;B=normalize(fwEarthA+vec3(1e-4));}
+   else if(aN.y>max(aN.x,aN.z)*1.15){A=vec3(1.,0.,0.);B=vec3(0.,0.,-1.);q=vec2(fwWorld.x,-fwWorld.z);}
+   else{A=normalize(vec3(fwN.z,0.,-fwN.x)+vec3(1e-5,0.,0.));B=vec3(0.,1.,0.);q=vec2(dot(fwWorld,A),fwWorld.y);}
+   vec4 c=texture(gnTex,vec3(q*s,float(L)*2.));vec3 m=texture(gnTex,vec3(q*s,float(L)*2.+1.)).rgb,lin=c.rgb*c.rgb,b=diffuseColor.rgb;
+   float broad=fwNoise(q*.45+3.)*.6+fwNoise(q*1.7)*.4;
+   float mean=L==0||L==1?.17:.25,k=L==7?1.:.92;
+   vec3 tone=mix(vec3(1.),lin/mean,k);
+   if(L==7){ // concrete: stains run down, the foot is damp and salty
+    float run=fwNoise(vec2(q.x*2.6,q.y*.16))*.65+fwNoise(q*vec2(7.,.5))*.35;
+    tone*=1.-.34*smoothstep(.45,.85,run)*(1.-aN.y);tone*=.86+.3*broad;
+   }else tone*=.84+.34*broad;
+   diffuseColor.rgb=b*tone;
+   if(L==9){ // painted steel: rust eats in from below, along the ribs and in patches
+    vec4 r=texture(gnTex,vec3(q*.5,20.));vec3 rl=r.rgb*r.rgb;
+    float eat=broad*.62+fwNoise(vec2(q.x*5.,q.y*.5))*.22+(1.-smoothstep(0.,.9,fract(q.y/2.5)*2.5))*.12+(r.r-r.b)*.9;
+    float bad=smoothstep(.67,.77,eat);
+    diffuseColor.rgb=mix(diffuseColor.rgb*(.9+.2*r.g),rl*1.5,bad);c.a=mix(c.a*.85,.95,bad);
+   }
+   #ifdef STANDARD
+    roughnessFactor=clamp(c.a*1.05,.4,1.);
+   #endif
+   vec3 nw=normalize(fwN+(A*(m.r-.5)+B*(m.g-.5))*(L==7?2.2:L==8?1.5:L==9?2.:1.7));normal=normalize(mat3(viewMatrix)*nw);
+   // Snow settles on the ledges of the stone.
+   if(L<2)fwN=normalize(mix(fwN,nw,.8)+vec3(0.,(m.b-.5)*.22,0.));
+  }else`;
+
  // ---------- chaining onto existing onBeforeCompile ----------
  const sigs=new WeakMap();
  function patch(mat,sig,fn){
@@ -256,7 +296,11 @@ var Materials=(()=>{
   const kind=kindOf(mat),amount=opts.amount||'fwSnowCover',modelled=opts.modelled??true,detail=opts.detail||'',wind=!!opts.wind;
   patch(mat,'snow'+(detail?'-'+detail:'')+(wind?'-wind':'')+'-'+modelled+amount,function(shader){
    common(shader,wind);snowLight(shader,kind);
-   const extra=detail==='house'?HOUSE_DETAIL:detail==='props'?PROPS_DETAIL:'';
+   const extra=detail==='house'?HOUSE_DETAIL:detail==='props'?EARTH_GLSL+PROPS_DETAIL:detail==='stone'?EARTH_GLSL+'{}':'';
+   if(detail==='props'||detail==='stone'){
+    shader.vertexShader=(detail==='props'?'attribute vec4 earth;':'')+'varying vec3 fwEarthA;flat varying float fwEarthK;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n '+(detail==='props'?'fwEarthK=earth.x;fwEarthA=earth.yzw/127.;':'fwEarthK=2.;fwEarthA=vec3(0.);'));
+    shader.fragmentShader='precision highp sampler2DArray;uniform sampler2DArray gnTex;uniform float gnReady;varying vec3 fwEarthA;flat varying float fwEarthK;\n'+shader.fragmentShader;
+   }
    if(detail==='house'){
     shader.vertexShader='attribute float face;flat varying float fwSkin;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n fwSkin=face;');
     shader.fragmentShader=`precision highp sampler2DArray;uniform sampler2DArray fwFaces;uniform float fwFaceReady;uniform vec3 fwFace[${FACES.length}];flat varying float fwSkin;\n`+shader.fragmentShader;
@@ -506,7 +550,7 @@ var Materials=(()=>{
   if(typeof Fx!=='undefined')Fx.update(dt,vista);
   Lights.flush(x,z);
  }
- const M={uniforms:U,snowify,windDepth,vehicle,hit,bury,release,frame,clock:0,
+ const M={uniforms:U,EARTH,snowify,windDepth,vehicle,hit,bury,release,frame,clock:0,
   // lighting.js hands over the two nearest street bulbs.
   bulbs(list){U.fwBulbs.value=list;}};
  return M;

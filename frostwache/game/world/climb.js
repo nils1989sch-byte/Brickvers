@@ -23,6 +23,8 @@ const Climb=(()=>{
   for(const s of fleet)y=max(y,roof(s,x,z));
   return y;
  }
+ // On the stairs of a tower (stairs.js) nobody jumps.
+ const treads=()=>typeof Stairs!=='undefined'&&!!Stairs.on();
  const free=(x,z)=>county.valid(x,z,.34)&&!nearCar(x,z);
  // What stands at a point: 'low' obstacles only (with height), something else, or nothing.
  function wall(x,z,r=.3){
@@ -33,7 +35,7 @@ const Climb=(()=>{
  }
  // The move open to the player towards an angle: {x,z,y,ground,h,label} or null.
  function find(angle,flying=false){
-  if(driving||player.tower||player.hop||player.air&&!flying||indoors())return null;
+  if(driving||player.hop||player.air&&!flying||indoors()||treads())return null;
   const u=sin(angle),w=cos(angle),x=player.x,z=player.z,y0=feet(),up=county.up!=null;
   // Up onto something. The spot must carry the player a little further in too.
   for(let s=.3;s<(up?2.7:1.45);s+=.1){
@@ -81,7 +83,7 @@ const Climb=(()=>{
  }
  // A ladder at the player's feet (or at the roof edge beside it).
  function ladder(){
-  if(driving||player.tower||player.hop||player.air)return null;
+  if(driving||player.hop||player.air||treads())return null;
   const up=county.up!=null;
   for(const l of county.ladders||[]){
    const [x,z]=up?[l.tx,l.tz]:[l.x,l.z];
@@ -119,7 +121,7 @@ const Climb=(()=>{
  const RISE=5.7,FALL=15;
  let early=-9;
  function press(){
-  if(driving||player.tower||player.hop)return;
+  if(driving||player.hop||treads())return;
   if(player.air){early=clock;return;}
   if(typeof rolling==='function'&&rolling()<.86&&rolling()!=null){player.after='jump';return;}
   const o=find(wish())||rail(wish());
@@ -204,6 +206,7 @@ const Climb=(()=>{
  // A step on top of something: follow the roof line, hop off or across at the
  // rim, stop at steps too high to walk.
  function walk(dx,dz){
+  if(typeof Stairs!=='undefined'&&Stairs.walk(dx,dz))return;
   const y=county.up,to=surface(player.x+dx,player.z+dz);
   if(surface(player.x,player.z)<0){settle();return;}
   if(to>=0&&to-y<=STEP&&to-y>-.9){player.x+=dx;player.z+=dz;county.up=mix(y,to,min(1,.25+abs(to-y)));return;}
@@ -224,8 +227,9 @@ const Climb=(()=>{
  function restore(){
   const high=player.high;
   delete player.hop;delete player.air;delete player.high;county.up=county.upRoom=null;
-  if(!driving&&!player.tower&&high!=null&&abs(surface(player.x,player.z)-high)<1.2){county.up=surface(player.x,player.z);return;}
-  if(driving||player.tower||county.roomAt(player.x,player.z)||county.valid(player.x,player.z,.3)&&!nearCar(player.x,player.z))return;
+  if(!driving&&high!=null&&typeof Stairs!=='undefined'){const y=Stairs.at(player.x,player.z,high);if(y!=null){county.up=y;return;}}
+  if(!driving&&high!=null&&abs(surface(player.x,player.z)-high)<1.2){county.up=surface(player.x,player.z);return;}
+  if(driving||county.roomAt(player.x,player.z)||county.valid(player.x,player.z,.3)&&!nearCar(player.x,player.z))return;
   const y=surface(player.x,player.z);
   if(y>=0)county.up=y;else settle();
  }

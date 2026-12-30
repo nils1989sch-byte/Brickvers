@@ -23,6 +23,104 @@ const waterDist=(x,z)=>min(seaDist(x,z),bank(x,z));
 // Holes in the lake ice {x,z,r}, made by lake.js.
 const iceHoles=[];
 const land=(x,z)=>!(x<-1240&&iceHoles.some(h=>hypot(h.x-x,h.z-z)<h.r))&&z>WORLD.z0&&z<WORLD.z1&&x>WORLD.x0&&(waterDist(x,z)>.65||bridge(x,z));
+// ---------- Mountains ----------
+// Hills on top of the old rolling land, baked once on a 4 m grid: single peaks
+// from a jittered lattice and a rim of mountains along the three land borders.
+// The camera always looks from the south-east, so a hill falls steeply toward
+// it and rises gently on the far side; otherwise it would hide the player.
+// Roads are graded through: smoothed along their length, level across, with
+// cuts and embankments. Towns, farms, lake, railway and river stay flat.
+const Relief=(()=>{
+ const G=4,N=520,OX=WORLD.fx-16,OZ=WORLD.fz-16,H=new Float32Array(N*N);
+ const hash=(i,j,k)=>{let h=Math.imul(i+311,374761393)^Math.imul(j+173,668265263)^Math.imul(k+7,1274126177);h=Math.imul(h^h>>>13,1274126177);return ((h^h>>>16)>>>0)/4294967296;};
+ // One peak: q = 0 at the top, 1 at the foot. u points to the camera.
+ const bump=(x,z,p)=>{
+  const dx=x-p.x,dz=z-p.z,u=(dx+dz)*.7071,w=(dx-dz)*.7071,a=u>0?p.front:p.back,q=(u/a)**2+(w/p.side)**2;
+  return q>=1?0:p.h*(1-q)**2;
+ };
+ const peak=(x,z,h,steep=1,wide=2.7)=>({x,z,h,front:h*2/steep,back:h*3.7,side:h*wide});
+ const peaks=[peak(-236,952,33,1,3),peak(-1200,-880,34,1.25),peak(-620,-800,20),peak(-1010,-700,30,1.2),peak(-930,905,33,1.15),peak(-560,900,27),peak(120,905,24),
+  peak(-1235,215,27,1.2),peak(-900,-110,24,1.15),peak(-560,-160,18),peak(-540,185,17),peak(-960,560,22),peak(-20,-820,27,1.2),peak(-1290,860,30),peak(-1190,-430,21)];
+ const near=new Map();
+ const C=200;
+ for(let i=-8;i<4;i++)for(let j=-6;j<6;j++){
+  const x=(i+.18+.64*hash(i,j,0))*C,z=(j+.18+.64*hash(i,j,1))*C,out=smooth(330,640,max(-x,abs(z)));
+  if(peaks.slice(0,15).some(p=>hypot(p.x-x,p.z-z)<120))continue;
+  peaks.push(peak(x,z,mix(8+8*hash(i,j,2),15+21*hash(i,j,2)**1.3,out),.9+.4*hash(i,j,3),2+3.4*hash(i,j,4)**2));
+ }
+ const reach=p=>max(p.back,p.side);
+ for(const p of peaks)for(let i=floor((p.x-reach(p))/C);i<=floor((p.x+reach(p))/C);i++)for(let j=floor((p.z-reach(p))/C);j<=floor((p.z+reach(p))/C);j++){const k=i*1000+j;if(!near.has(k))near.set(k,[]);near.get(k).push(p);}
+ const railX=z=>z>180?-1336-(z-180)*.42:z>-120?-1319:mix(-1319,-1337,smooth(-200,-700,z));
+ function calm(x,z){
+  let k=smooth(14,100,abs(x-river(z))-widthRiver(z))*smooth(30,150,seaDist(x,z))*smooth(4,90,max(abs(x)-99,abs(z)-82));
+  if(x>-520)for(const [a,b] of farms){const d=max(abs(x-a+5),abs(z-b));if(d<100)k*=smooth(32,100,d);}
+  // The tunnels bring their own mountain (borders.js).
+  if(x<-1290)k*=smooth(40,95,hypot(max(0,abs(z-420)-14),max(0,x+1355)));
+  if(z<-900)k*=smooth(40,95,hypot(max(0,abs(x-404)-14),max(0,z+958)));
+  for(const s of sites)if(s.id!=='tower'){const q=hypot(max(0,abs(x-s.x)-s.hw),max(0,abs(z-s.z)-s.hd));if(q<90)k*=smooth(s.blend*.5,90,q);}
+  if(x<-1180){const u=hypot((x+1340)/62,(z-622)/92);k*=smooth(1.15,1.95,u);}
+  if(z<420&&x<-1240){const d=x-railX(z);k*=d>0?smooth(8,105,d):smooth(8,46,-d);};
+  return k;
+ }
+ function raw(x,z){
+  let s=0;for(const p of near.get(floor(x/C)*1000+floor(z/C))||[]){const h=bump(x,z,p);s+=h*h*h;}
+  // The rim: wooded mountains nobody crosses.
+  const wave=.72+.28*sin(x*.021+1)*cos(z*.017)+.12*sin((x-z)*.047),rim=smooth(72,-6,min(x-WORLD.x0,z-WORLD.z0))*30+smooth(88,-6,WORLD.z1-z)*24;
+  const r=rim*wave*smooth(60,190,hypot(x+236,z-952));s+=r*r*r;
+  return Math.cbrt(s)*calm(x,z);
+ }
+ function build(){
+  const road=new Uint8Array(N*N),far=new Float32Array(N*N).fill(1e9),hw=new Float32Array(N*N).fill(1e9),from=new Float32Array(N*N);
+  // Chamfer distance; `carry` copies the value of the nearest source along.
+  const spread=(d,carry)=>{
+   const D=G*1.414;
+   for(const s of [1,-1])for(let j=1;j<N-1;j++)for(let i=1;i<N-1;i++){
+    const k=s>0?j*N+i:N*N-1-j*N-i;let b=d[k],q=k,l;
+    if((l=d[k-s]+G)<b){b=l;q=k-s;}if((l=d[k-s*N]+G)<b){b=l;q=k-s*N;}
+    if((l=d[k-s*N-1]+D)<b){b=l;q=k-s*N-1;}if((l=d[k-s*N+1]+D)<b){b=l;q=k-s*N+1;}
+    if(q!==k){d[k]=b;if(carry)carry[k]=carry[q];}
+   }
+  };
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+   const x=OX+i*G,z=OZ+j*G,k=j*N+i,a=Roads.at(x,z);if(!a||a.d>8.5)continue;
+   road[k]=1;far[k]=0;if(a.seg.cls===1||a.seg.cls===3)hw[k]=0;
+  }
+  spread(hw);
+  for(let j=0;j<N;j+=2)for(let i=0;i<N;i+=2)H[j*N+i]=raw(OX+i*G,OZ+j*G);
+  for(let j=0;j<N;j+=2)for(let i=1;i<N;i+=2)H[j*N+i]=(H[j*N+i-1]+(i+1<N?H[j*N+i+1]:H[j*N+i-1]))/2;
+  for(let j=1;j<N;j+=2)for(let i=0;i<N;i++)H[j*N+i]=(H[(j-1)*N+i]+(j+1<N?H[(j+1)*N+i]:H[(j-1)*N+i]))/2;
+  for(let k=0;k<N*N;k++)if(hw[k]<120)H[k]*=mix(.3,1,smooth(16,120,hw[k]));
+  // Grade the roads: average along the carriageway only.
+  const cells=[];for(let j=2;j<N-2;j++)for(let i=2;i<N-2;i++)if(road[j*N+i])cells.push(j*N+i);
+  const id=new Int32Array(N*N).fill(-1),n=cells.length,next=new Int32Array(n*8);cells.forEach((k,q)=>id[k]=q);
+  cells.forEach((k,q)=>[-1,1,-N,N,-N-1,-N+1,N-1,N+1].forEach((o,e)=>{const t=id[k+o];next[q*8+e]=t<0?q:t;}));
+  let a=Float32Array.from(cells,k=>H[k]),b=new Float32Array(n);
+  for(let t=0;t<220;t++){
+   for(let q=0,e=0;q<n;q++,e+=8)b[q]=(a[next[e]]+a[next[e+1]]+a[next[e+2]]+a[next[e+3]]+a[next[e+4]]+a[next[e+5]]+a[next[e+6]]+a[next[e+7]])/8;
+   [a,b]=[b,a];
+  }
+  cells.forEach((k,q)=>{from[k]=a[q];});
+  spread(far,from);
+  // Even out where the verges of two roads at different heights meet.
+  const band=[];for(let j=2;j<N-2;j++)for(let i=2;i<N-2;i++){const k=j*N+i;if(!road[k]&&far[k]<120)band.push(k);}
+  let c=from.slice();
+  for(let t=0;t<14;t++){for(const k of band)c[k]=(from[k]*2+from[k-1]+from[k+1]+from[k-N]+from[k+N])/6;for(const k of band)from[k]=c[k];}
+  for(const k of cells)H[k]=from[k];
+  for(const k of band){
+   // Rising toward the camera a slope must stay gentle.
+   const up=H[k]-from[k],w=clamp(abs(up)*2.9,16,104);
+   H[k]=mix(from[k],H[k],smooth(0,w,far[k]-3));
+  }
+  for(let t=0;t<3;t++){const o=H.slice();for(let j=1;j<N-1;j++)for(let i=1;i<N-1;i++){const k=j*N+i;if(!road[k])H[k]=(o[k]*4+o[k-1]+o[k+1]+o[k-N]+o[k+N])/8;}}
+ }
+ // Quadratic B-spline: smooth slopes from nine cells.
+ function at(x,z){
+  const q=(x-OX)/G+.5,r=(z-OZ)/G+.5,i=floor(q),j=floor(r);if(i<1||j<1||i>N-2||j>N-2)return 0;
+  const u=q-i,w=r-j,a0=.5*(1-u)*(1-u),a2=.5*u*u,a1=1-a0-a2,b0=.5*(1-w)*(1-w),b2=.5*w*w,b1=1-b0-b2,k=j*N+i;
+  return b0*(a0*H[k-N-1]+a1*H[k-N]+a2*H[k-N+1])+b1*(a0*H[k-1]+a1*H[k]+a2*H[k+1])+b2*(a0*H[k+N-1]+a1*H[k+N]+a2*H[k+N+1]);
+ }
+ return {at,build,peaks,H,N,G,OX,OZ};
+})();
 function naturalY(x,z){
  const coast=seaDist(x,z),side=bank(x,z);
  const rural=smooth(80,210,max(abs(x),abs(z)*1.6));
@@ -31,6 +129,7 @@ function naturalY(x,z){
  // Short hills near the old county edge give way to long, drivable ridges.
  if(outer>370)top=max(1.35,top)+smooth(370,590,outer)*(7+8*(.5+.5*mix(sin(.06*x)*cos(.04*z),sin(.0155*x+.6)*cos(.0135*z+.4),smooth(430,620,outer))));
  else top=max(1.35,top);
+ top+=Relief.at(x,z);
  // Level the approaches of the two outer bridges down to the deck.
  if(abs(z)>505&&abs(z)<775&&x>10&&x<420)top=mix(2.7,top,smooth(0,115,max(abs(x-river(z))-48,abs(abs(z)-640)-16)));
  top=mix(2.7,top,smooth(0,51,side));
@@ -46,10 +145,11 @@ const sites=[
  {id:'mall',x:-720,z:-415,hw:60,hd:77,blend:45,snow:.6,level:[-720,-400]}, // level: where its height is read
  {id:'town',x:-756,z:426,hw:122,hd:100,blend:60,snow:.5},
  {id:'bunker',x:-1195,z:-668,hw:9,hd:9,blend:12,snow:.5},
- {id:'tower',x:-236,z:946,hw:8,hd:8,blend:26,rise:2.2,snow:.6},
+ {id:'tower',x:-236,z:946,hw:8,hd:8,blend:22,rise:0,snow:.6},
  {id:'church',x:-1096,z:742,hw:28,hd:22,blend:22,snow:.6},
  {id:'plane',x:-480,z:-762,hw:23,hd:21,blend:24,snow:.5}
 ];
+Relief.build();
 for(const s of sites)s.y=naturalY(...s.level||[s.x,s.z])+(s.rise||0);
 const site=id=>sites.find(s=>s.id===id);
 // Moose Lake: a wobbly ellipse of thick ice with a small wooded island.
@@ -86,8 +186,12 @@ function railAt(x,z){
  }
  return best;
 }
+// Level floors of the two motorway tunnels, from the mouth to the edge.
+const floors=[{x:404,z:-996,hw:18,hd:32},{x:-1394,z:420,hw:32,hd:18}];
+for(const f of floors){const [x,z]=f.hw<f.hd?[f.x,f.z+f.hd]:[f.x+f.hw,f.z];f.y=naturalY(x,z)+Roads.rise(x,z);}
 function baseY(x,z){
  let h=naturalY(x,z)+Roads.rise(x,z);
+ if(x<-1340||z<-940)for(const f of floors){const q=max(abs(x-f.x)-f.hw,abs(z-f.z)-f.hd);if(q<16)h=mix(f.y,h,smooth(0,16,q));}
  if(x<-1240){
   const l=lakeDist(x,z);
   if(l<26)h=hypot(x-LAKE.ix,z-LAKE.iz)<LAKE.ir+1?LAKE.y+1.5*smooth(0,5,l):mix(LAKE.y,h,smooth(0,26,l));
@@ -569,7 +673,7 @@ function makeTerrain(scene,snow,low){
  // Heights, coast and river shore distance are sampled by the snow and water shaders.
  const n=WORLD.size,a=new Uint8Array(n*n*4);
  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
-  const x=i+WORLD.fx,z=j+WORLD.fz,o=4*(i+n*j),h=Math.round((baseY(x,z)+3)*2048);
+  const x=i+WORLD.fx,z=j+WORLD.fz,o=4*(i+n*j),h=Math.round((baseY(x,z)+3)*1024);
   a[o]=h>>8;a[o+1]=h&255;a[o+2]=clamp((seaDist(x,z)+18)/72)*255;a[o+3]=clamp((bank(x,z)+18)/72)*255;
  }
  const elevation=new T.DataTexture(a,n,n);
@@ -597,7 +701,7 @@ function makeTerrain(scene,snow,low){
  uniform vec3 lightsPos[6];
  uniform float elapsed,dayExposure;
  vec4 landData(vec2 p){return texture2D(elevation,(p-vec2(${WORLD.fx-.5},${WORLD.fz-.5}))/${WORLD.size}.0);}
- float levelAt(vec4 e){return dot(e.rg,vec2(256.,1.))*255./2048.-3.;}
+ float levelAt(vec4 e){return dot(e.rg,vec2(256.,1.))*255./1024.-3.;}
  uniform float freshSnow;
  float grain(vec2 p){return texture2D(randMap,p/256.).r;}
 ${Roads.glsl}
@@ -658,10 +762,10 @@ ${Roads.glsl}
  const mat=new T.MeshPhongMaterial({color:0xffffff,specular:0x0b111a,shininess:48});
  mat.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,uniforms);
-  // Asphalt detail map from materials.js (CC0, ambientCG), sampled only on roads.
-  if(typeof Materials!=='undefined')Object.assign(shader.uniforms,{fwAsphalt:Materials.uniforms.fwAsphalt,fwDetailReady:Materials.uniforms.fwDetailReady});
+  // Photographed rock, asphalt, snow and soil (ground.webp, materials.js).
+  if(typeof Materials!=='undefined')Object.assign(shader.uniforms,{gnTex:Materials.uniforms.gnTex,gnReady:Materials.uniforms.gnReady});
   shader.vertexShader=shared+snowGLSL+`
-   varying vec3 worldV,snowSlope;
+   varying vec3 worldV,snowSlope;varying vec2 landSlope;
    vec3 snowNow;
    // Differentiate the continuous height field instead of the triangulation.
    // Normals interpolate across LOD rings even under very low headlights.
@@ -687,6 +791,7 @@ ${Roads.glsl}
    vec2 p=position.xz+modelMatrix[3].xz;
    float terrainY=snowSurface(p);
    snowInfo=snowNow;
+   landSlope=vec2(levelAt(landData(p+vec2(1.6,0.)))-levelAt(landData(p-vec2(1.6,0.))),levelAt(landData(p+vec2(0.,1.6)))-levelAt(landData(p-vec2(0.,1.6))))/3.2;
    float e=mix(.069,.29,smoothstep(7.,13.,length(p-focusPos)));
    vec2 dx=vec2(e,0.),dz=dx.yx;
    snowSlope=vec3(snowSurface(p-dx)-snowSurface(p+dx),2.*e,snowSurface(p-dz)-snowSurface(p+dz));
@@ -725,7 +830,7 @@ ${Roads.glsl}
      directLight.color*=1.+carSpot*(1.14*(1.-nDotL)+.92*used+.54*asphalt);
     }
     $2`);
-  shader.fragmentShader=shared+snowGLSL+'varying vec3 worldV,snowSlope;uniform sampler2D fwAsphalt;uniform float fwDetailReady;\n'+shader.fragmentShader
+  shader.fragmentShader='precision highp sampler2DArray;uniform sampler2DArray gnTex;uniform float gnReady;\n'+shared+snowGLSL+'varying vec3 worldV,snowSlope;varying vec2 landSlope;\nvec2 dPx,dPy;vec4 gn(int l,vec2 q,mat2 m){return textureGrad(gnTex,vec3(q,float(l)),m*dPx,m*dPy);}mat2 gs(float s){return mat2(s,0.,0.,s);}\n'+shader.fragmentShader
    .replace('#include <lights_phong_pars_fragment>',`
     #include <lights_phong_pars_fragment>
     // Snow lighting: wrap diffuse and a blue scatter term for light that
@@ -757,7 +862,7 @@ ${Roads.glsl}
     float faceDirection=1.;
    `)
    .replace('#include <map_fragment>',`
-    vec2 p=worldV.xz;vec4 e=landData(p);
+    vec2 p=worldV.xz;vec4 e=landData(p);dPx=dFdx(p);dPy=dFdy(p);vec3 bump=vec3(0.);
     vec4 fleck=texture2D(randMap,p*.192);
     vec4 ice=texture2D(randMap,p*.025);
     float broad=grain(p*.54);
@@ -818,8 +923,17 @@ ${Roads.glsl}
     roadCol=mix(roadCol,vec3(.94,.64,.26),line*wear);
     // Grain of the asphalt, and shallow slush puddles in the dips of
     // ploughed, unsalted lanes: darker, and almost mirror-like (see wet below).
-    float aDetail=fwDetailReady>.5?texture2D(fwAsphalt,p*.42).r:.5;
-    roadCol*=1.+(aDetail-.5)*.55;
+    // Two photographs in turn: cracked old lanes and coarse, worn stretches.
+    float aDetail=.5,aRough=.8;
+    if(gnReady>.5&&d<5.6&&trail<.99){
+     float old=smoothstep(.42,.6,grain(p*.071+9.)*.7+grain(p*.31)*.3);
+     mat2 m1=mat2(.27,.055,-.055,.27),m2=mat2(.33,.36,-.36,.33);vec2 q1=m1*p,q2=m2*p;
+     vec4 a1=gn(4,q1,m1),a2=gn(6,q2,m2);vec3 n1=gn(5,q1,m1).rgb,n2=gn(7,q2,m2).rgb,a=mix(a1.rgb*a1.rgb,a2.rgb*a2.rgb,old)*3.9,n=mix(n1,n2,old)-.5;
+     aDetail=clamp(dot(a,vec3(.16)),0.,1.);aRough=mix(a1.a,a2.a,old);
+     roadCol*=mix(vec3(1.),a,.92)*vec3(1.02,1.,.98);
+     // Tar over the seams that the road crew once filled.
+     bump+=(vec3(n.x,0.,-n.y))*2.6*asphalt;
+    }
     float puddle=smoothstep(.6,.7,grain(p*.19+3.1)*.8+aDetail*.2)*(1.-smoothstep(.22,.5,salt))*asphalt;
     roadCol*=1.-.4*puddle;
     // Forest tracks: trodden snow with two darker wheel lines, no asphalt.
@@ -827,8 +941,19 @@ ${Roads.glsl}
     roadCol=mix(roadCol,snowCol*mix(vec3(.8),vec3(.5,.45,.4),tyre*.75),trail);
     used*=1.-trail;puddle*=1.-trail;
     vec3 col=mix(snowCol,roadCol,asphalt);
-    float muddiness=smoothstep(.54,.76,snowNoise+.04*ice.b)*smoothstep(6.,9.,d);
-    col=mix(col,vec3(.32,.23,.135),muddiness*.42);
+    // Fallen leaves and needles where the snow lies thin.
+    float muddiness=smoothstep(.54,.76,snowNoise+.04*ice.b)*smoothstep(6.,9.,d),bare=0.;
+    if(gnReady>.5&&muddiness>.01){
+     mat2 m=mat2(.41,.13,-.13,.41);vec4 c=gn(12,m*p,m);vec3 n=gn(13,m*p,m).rgb;
+     bare=smoothstep(.3,.62,muddiness*.62+(n.b-.5)*.45+(c.g-.33)*.9)*.8;
+     col=mix(col,c.rgb*c.rgb*1.25,bare);bump+=vec3(n.r-.5,0.,.5-n.g)*1.6*bare;
+    }else col=mix(col,vec3(.32,.23,.135),muddiness*.42);
+    // Gravel shoulder between the lane and the snow.
+    if(gnReady>.5&&d<7.&&trail<.5&&bankD>1.){
+     mat2 m=mat2(.5,.1,-.1,.5);vec3 n=gn(11,m*p,m).rgb;
+     float g=smoothstep(3.95,4.3,d+snowNoise*.2)*(1.-smoothstep(4.5,5.4,d+(snowNoise-.5)*1.8))*(1.-asphalt)*smoothstep(.36,.62,n.b*.5+snowNoise*.55)*(1.-.8*blown);
+     if(g>.01){vec4 c=gn(10,m*p,m);col=mix(col,c.rgb*c.rgb*1.05,g*.85);bump+=vec3(n.r-.5,0.,.5-n.g)*1.8*g;bare=max(bare,g);}
+    }
     // Winter beach (Cape Haven): dark wet sand where the swash runs, a wrack
     // line of kelp and frozen spray at the high-water mark, dry sand with
     // blown snow above it, and the snow cover creeping down almost to the tide.
@@ -849,10 +974,12 @@ ${Roads.glsl}
     // River banks keep their snow down to a dark band of wet gravel and ice
     // at the waterline (below it the water shader draws the bed).
     float bankWet=1.-smoothstep(-.1,.45,bankD+(snowNoise-.5)*.5);
-    col=mix(col,vec3(.15,.145,.135)*(.7+.6*fleck.b),bankWet);
+    vec3 bankCol=vec3(.15,.145,.135)*(.7+.6*fleck.b);
+    if(gnReady>.5&&bankWet>.01){mat2 m=gs(.45);vec4 c=gn(10,m*p,m);vec3 n=gn(11,m*p,m).rgb;bankCol=c.rgb*c.rgb*.95;bump+=vec3(n.r-.5,0.,.5-n.g)*2.*bankWet;}
+    col=mix(col,bankCol,bankWet);
     float D=snowInfo.x,removal=snowInfo.y;
     float shoreSnow=max(bchSnow,smoothstep(.0,1.,bankD)*(1.-smoothstep(.39,.52,e.b))*(1.-sand));
-    float snowField=max(snowInfo.z*(1.-sand),shoreSnow*(1.-bankWet))*(1.-asphalt);
+    float snowField=max(snowInfo.z*(1.-sand),shoreSnow*(1.-bankWet))*(1.-asphalt)*(1.-.9*bare);
     float hole=smoothstep(.04,.45,removal);
     // Plough banks: thrown snow breaks into clods, some packed grey, and the
     // lane-side foot carries a band of grey road spray.
@@ -933,6 +1060,39 @@ ${Roads.glsl}
     float gust=smoothstep(.35,.95,.5+.5*sin(elapsed*.37+al*.013+ac*.004));
     float spin=smoothstep(.6,.93,lattice4(vec2(al*.21-elapsed*1.5,ac*1.6)).g)*gust;
     col=mix(col,vec3(.93,.96,1.),spin*.2*snowField);
+    // Steep flanks: the snow slides off and layered rock shows. The steep sides
+    // all face the camera, so one projection does: across the view and up the slope.
+    float steep=length(landSlope),rock=0.;vec3 rockN=vec3(0.);
+    if(steep>.44&&d>7.){
+     vec2 q=vec2((p.x-p.y)*.7071,worldV.y*.9-(p.x+p.y)*.5);
+     mat2 k=mat2(.7071,-.5,-.7071,-.5);vec2 kx=k*dPx+vec2(0.,dFdx(worldV.y)*.9),ky=k*dPy+vec2(0.,dFdy(worldV.y)*.9);
+     vec4 big=lattice4(q*vec2(.13,.24)+3.),mid1=lattice4(q*vec2(.62,1.15)+7.);
+     vec4 c=vec4(.4,.4,.4,.8),c2=c;vec3 n=vec3(.5),n2=n;
+     if(gnReady>.5){
+      // Two views of the big wall, one mirrored and larger, meet along the
+      // joints of the stone, so the photo never repeats; finer stone over both.
+      vec2 w=mat2(.995,.1,-.1,.995)*q/9.7,u=vec2(-q.x,q.y)/15.3+vec2(.37,.21),f=q/2.6+.13;
+      c=textureGrad(gnTex,vec3(w,0.),kx/9.7,ky/9.7);n=textureGrad(gnTex,vec3(w,1.),kx/9.7,ky/9.7).rgb;
+      vec4 cb=textureGrad(gnTex,vec3(u,0.),kx/15.3,ky/15.3);vec3 nb=textureGrad(gnTex,vec3(u,1.),kx/15.3,ky/15.3).rgb;nb.r=1.-nb.r;
+      float s=smoothstep(.44,.56,lattice4(q/8.+41.).b+(nb.b-n.b)*.22);c=mix(c,cb,s);n=mix(n,nb,s);
+      c2=textureGrad(gnTex,vec3(f,2.),kx/2.6,ky/2.6);n2=textureGrad(gnTex,vec3(f,3.),kx/2.6,ky/2.6).rgb;
+     }
+     // Rock breaks through where it stands out; snow keeps the ledges and gaps.
+     float patchy=big.r*.55+big.g*.25+mid1.r*.2;
+     float lie=smoothstep(.56,.78,n.g+(.5-n.b)*.35+(n2.g-.5)*.5+(mid1.b-.5)*.3+(.85-steep)*.3);
+     rock=smoothstep(.5,.6,steep*.62+patchy*.5-.12+(n.b-.5)*.2+(n2.b-.5)*.08)*smoothstep(7.,11.,d);
+     if(rock>.01){
+      vec3 stone=c.rgb*c.rgb*mix(vec3(1.),c2.rgb*c2.rgb*5.6,.55);
+      stone=mix(vec3(dot(stone,vec3(.3,.55,.15))),stone,.35)*mix(.5,1.22,smoothstep(.1,.62,n.b));
+      stone*=mix(vec3(.78,.84,.92),vec3(1.2,1.16,1.1),big.b);                       // colder and warmer beds
+      stone=mix(stone,stone*vec3(.72,.8,.55),smoothstep(.6,.8,big.a*.6+mid1.g*.4)*.5);   // lichen
+      stone*=1.-.35*smoothstep(.5,.8,lattice4(vec2(q.x*1.3,q.y*.1)+31.).r);             // meltwater
+      rock*=1.-.96*lie;
+      col=mix(col,stone,rock);snowField*=1.-rock;
+      vec2 g=(n.rg-.5)*3.2+(n2.rg-.5)*1.5;
+      rockN=(vec3(.7071,0.,-.7071)*g.x+vec3(-.45,.77,-.45)*g.y)*rock;
+     }
+    }
     diffuseColor.rgb=col;
     // Micro relief: ripples with crests across the wind and longer sastrugi
     // along it, only on untouched powder.
@@ -944,7 +1104,13 @@ ${Roads.glsl}
     vec2 slope=windA*(rg.x*2.2+sg.x*.42)+windC*(rg.y*.45+sg.y*1.9);
     float c1=lattice4(p*2.3+vec2(5.05,5.)).r,c2=lattice4(p*2.3+vec2(5.,5.05)).r,c0=lattice4(p*2.3+5.).r;
     slope+=vec2(c1-c0,c2-c0)*20.*.09*smoothstep(.1,.5,bm)*(1.-hole);
-    vec3 snowN=normalize(normalize(snowSlope)-vec3(slope.x,0.,slope.y)*max(fresh,smoothstep(.1,.5,bm)*(1.-hole))+vec3(fleck.x-.5,0.,fleck.z-.5)*.6*state.g);
+    if(gnReady>.5&&fresh>.02){ // the crust of real snow, in two turned sizes
+     mat2 m1=mat2(.36,.12,-.12,.36),m2=mat2(.07,-.12,.12,.07);vec3 n1=gn(9,m1*p,m1).rgb,n2=gn(9,m2*p,m2).rgb;
+     float w=smoothstep(.3,.7,ice.g*.5+broad*.5);
+     vec2 a=(n1.rg-.5)*mix(.5,1.15,w)+(n2.rg-.5)*.55;bump+=vec3(a.x,0.,-a.y)*fresh;
+     diffuseColor.rgb*=mix(vec3(1.),vec3(.9,.94,1.)+vec3(.18,.13,.07)*(n1.b*.6+n2.b*.4),fresh);
+    }
+    vec3 snowN=normalize(normalize(snowSlope)-vec3(slope.x,0.,slope.y)*max(fresh,smoothstep(.1,.5,bm)*(1.-hole))+vec3(fleck.x-.5,0.,fleck.z-.5)*.6*state.g+rockN+bump);
     snowAmt=snowField;
     snowThin=clamp(state.g*1.3+hole*.6+.12,0.,1.)*snowField;
     snowAO=1.-.5*hole;
@@ -1025,24 +1191,41 @@ ${Roads.glsl}
   const normals=new Float32Array(pos.length);for(let i=1;i<pos.length;i+=3)normals[i]=1;geo.setAttribute('normal',new T.BufferAttribute(normals,3));
   const snowNoise=new T.Mesh(geo,mat);snowNoise.receiveShadow=true;snowNoise.frustumCulled=false;snowNoise.renderOrder=1;/* drawn after what covers it: hidden ground is never shaded */scene.add(snowNoise);patches.push(snowNoise);
  }
- ring(10,0,low?.1:.0625,.25);ring(32,10,.25,1);ring(92,32,1,0);
+ ring(10,0,low?.1:.0625,.25);ring(32,10,.25,1);ring(92,32,1,4);ring(180,92,4,0);
  const water=Ocean.make(scene,uniforms,shared);
  // Frustum culling of the ground. The three grids travel with the player, so
  // in their own coordinates the picture hardly moves: the index is rebuilt only
  // when the zoom or the offset of the camera changes. dx,dy,dz: middle of the
  // picture relative to the player's spot on the ground; w,h: half its size.
 
+ // On a mountain the picture reaches far down the other side: every stretch of
+ // rows is tested with the heights of the land there.
+ const STEP=6,BANDS=62,low_=new Float32Array(BANDS),high_=new Float32Array(BANDS),seen={x:1e9,z:0,w:0};
+ function survey(x,z,w){
+  if(hypot(x-seen.x,z-seen.z)<1.5&&abs(w-seen.w)<1)return;Object.assign(seen,{x,z,w});const y=ground(x,z),far=min(120,w*1.1+4);
+  for(let b=0;b<BANDS;b++){
+   const r=(b-BANDS/2+.5)*STEP;let l=1e9,h=-1e9;
+   for(let i=-3;i<=3;i++){const s=i/3*far*.7071,q=ground(x+r/2+s,z+r/2-s)-y;l=min(l,q);h=max(h,q);}
+   low_[b]=l-1.2;high_[b]=h+1.2;
+  }
+ }
  function view(dx,dy,dz,w,h){
-  // 8 m: offset 3.5, slopes and the step of the grid.
-  const mid=dx+dz-2*dy,far=(h*1.05+8)/.40825;view.sent=0;
+  // 3 m: the step of the grid.
+  const mid=dx+dz-2*dy,far=(h*1.05+3)/.40825;view.sent=0;let r0=1e9,r1=-1e9;
+  if(view.at){
+   survey(view.at[0],view.at[1],w);
+   for(let b=0;b<BANDS;b++){const r=(b-BANDS/2+.5)*STEP;if(r-2*high_[b]<=mid+far+STEP&&r-2*low_[b]>=mid-far-STEP){r0=min(r0,r-STEP);r1=max(r1,r+STEP);}}
+  }
+  if(r0>r1){r0=mid-far-12;r1=mid+far+12;}
   for(const {geo,order,starts} of tiles){
    let a=0,b=order.length;
-   if(!view.all){while(a<b&&order[a]<mid-far)a++;while(b>a&&order[b-1]>mid+far)b--;}
+   if(!view.all){while(a<b&&order[a]<r0)a++;while(b>a&&order[b-1]>r1)b--;}
    const from=starts[a]??0,to=b<order.length?starts[b]:geo.index.count;
    geo.setDrawRange(from,max(0,to-from));view.sent+=max(0,to-from)/3;
   }
  }
  return {uniforms,contacts,view,update(x,z,clock){
+  view.at=[x,z];
   snow.follow(x,z,clock);uniforms.elapsed.value=clock;uniforms.focusPos.value.set(x,z);
   for(const p of patches)p.position.set(Math.round(x*2)*.5,0,Math.round(z*2)*.5);
   water.position.set(Math.round(x),0,Math.round(z));water.visible=x>15 && (x>310 || Math.abs(x-river(z))<162);

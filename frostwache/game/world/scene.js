@@ -214,7 +214,7 @@ class Vista{
   Daycycle.bind(T);
   const scene=this.scene=new T.Scene();
   scene.background=new T.Color(0x111f34);
-  const camera=this.camera=new T.OrthographicCamera(-16,16,10,-10,.1,135);
+  const camera=this.camera=new T.OrthographicCamera(-16,16,10,-10,-70,205);
   this.yaw=Math.PI/4;this.frameHeight=19.5;this.target=new T.Vector3();camera.userData.subject=this.target;this.zoom=1;
   this.resize();
   scene.fog=new T.Fog(0x1b2b48,38,86);

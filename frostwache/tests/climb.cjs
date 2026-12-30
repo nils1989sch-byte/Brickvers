@@ -7,7 +7,7 @@ const nodes={},g={document:{querySelector:mock,getElementById:id=>nodes[id]??=mo
  Daycycle:{time:12,days:0,set(h){this.time=h}}};
 g.window=g;const context=vm.createContext(g);
 const t0=Date.now();
-for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','wild','county','places','mall','gamepad','input','deform','physics','fx','blaze','toss','parked','horde','gore','lake','climb','map','play'])
+for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','wild','county','stairs','places','borders','mall','gamepad','input','deform','physics','fx','blaze','toss','parked','horde','gore','lake','climb','map','play'])
  vm.runInContext(fs.readFileSync(require.resolve('../game/world/'+n+'.js'),'utf8').replace(/boot\(\);\s*$/,''),context,{filename:n+'.js'});
 vm.runInContext(`
 const dt=1/60,I=Roads.byName('Interstate 95');
@@ -33,7 +33,7 @@ for(const off of [-8.45,-4.75,4.75,8.45]){
  assert(full/n>.8,'lane '+off+' filled '+(full/n).toFixed(2));
 }
 for(const [name,x,z] of spots)assert.equal(district(x,z),name);
-assert.equal(spots.length,typeof Wild==='undefined'?2:5,'camps found their meadow');
+assert.equal(spots.filter(s=>!/Tunnel|sperre/.test(s[0])).length,typeof Wild==='undefined'?2:5,'camps found their meadow');
 // 3. Climbing.
 const place=(x,z,yaw=0)=>{Climb.off();Object.assign(player,{x,z,yaw,vx:0,vz:0,tower:false,hp:100,inv:0,dash:0,rest:0});driving=false;mode='play';};
 const settleHop=()=>{let i=0;while(player.hop&&i++<300)walk(dt);assert(!player.hop,'the move ends');};

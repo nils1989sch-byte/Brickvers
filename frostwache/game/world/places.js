@@ -379,44 +379,9 @@ var Places=null; // what mall.js borrows from here
  };
 
  P.lookout=function(){
-  const s=site('tower'),H=11.2,x=s.x,z=s.z,y0=ground(x,z);
-  const g=bake(y=>{
-   for(const a of [-1,1])for(const b of [-1,1]){y.tube([a*3,0,b*3],[a*2.1,H,b*2.1],.2,.17,wood,6);y.cyl(a*3,0,b*3,.42,.4,.3,concrete,8);}
-   for(let k=0;k<3;k++){
-    const h0=.4+k*3.6,h1=h0+3.5,r0=3-.9*h0/H,r1=3-.9*h1/H;
-    for(const q of [-1,1]){
-     y.tube([-r0,h0,q*r0],[r1,h1,q*r1],.07,.07,wood,5);y.tube([r0,h0,q*r0],[-r1,h1,q*r1],.07,.07,wood,5);
-     y.tube([q*r0,h0,-r0],[q*r1,h1,r1],.07,.07,wood,5);y.tube([q*r0,h0,r0],[q*r1,h1,-r1],.07,.07,wood,5);
-     y.box(0,h1,q*r1,r1*2,.14,.14,wood);y.box(q*r1,h1,0,.14,.14,r1*2,wood);
-    }
-   }
-   // Zigzag stairs inside the frame.
-   for(let k=0;k<3;k++)for(let i=0;i<13;i++){
-    const t=i/12,d=k%2?-1:1;
-    y.box((t-.5)*3*d,.3+k*3.65+t*3.5,k%2?.8:-.8,.3,.07,1.1,0x7d5b42);
-   }
-   // Deck with railing and the low half of the cabin.
-   y.box(0,H,0,6.4,.22,6.4,0x7d5b42);for(let i=-7;i<=7;i++)y.box(i*.42,H+.115,0,.38,.03,6.3,0x8a674c,{shade:.85+.1*((i*7)%3)});
-   for(const q of [-1,1]){for(const h of [.55,1]){y.box(0,H+h,q*3.1,6.3,.07,.08,wood);y.box(q*3.1,H+h,0,.08,.07,6.3,wood);}for(let i=-3;i<=3;i++){y.box(i,H+.55,q*3.1,.09,1,.09,wood);y.box(q*3.1,H+.55,i,.09,1,.09,wood);}
-    y.lump(q*2.9,H+.05,rnd(-1,1),.4,.2,1.6,1);}
-   y.box(-1.9,H+.55,-2.2,1.5,.08,.7,wood);y.box(-1.9,H+.75,-2.2,.4,.3,.3,0x39423c);y.cyl(-1.4,H+.6,-2.2,.18,.18,.07,0xc9a14a,10);
-   y.box(2,H+.3,-2.2,.9,.4,.9,0x5a6a3e);
-  });
-  // Roof and window band: hidden while the player stands up here.
-  const top=bake(y=>{
-   for(const a of [-1,1])for(const b of [-1,1])y.box(a*2.2,H+1.5,b*2.2,.16,2.8,.16,wood);
-   for(const q of [-1,1]){
-    y.box(0,H+.7,q*2.2,4.4,1.1,.1,0x5f7466);y.box(q*2.2,H+.7,0,.1,1.1,4.4,0x5f7466);
-    y.box(0,H+1.8,q*2.2,4.2,1,.05,q>0?warm:0x1a2836,{lit:q>0,shade:1.2});y.box(q*2.2,H+1.8,0,.05,1,4.2,q>0?warm:0x1a2836,{lit:q>0,shade:1.2});
-    for(let i=-1;i<=1;i++){y.box(i*1.1,H+1.8,q*2.24,.07,1.1,.07,wood);y.box(q*2.24,H+1.8,i*1.1,.07,1.1,.07,wood);}
-   }
-   y.box(0,H+2.95,0,5.8,.16,5.8,0x3b3533);
-   y.root.makeRotationY(PI/4);y.cyl(0,H+3,0,4.1,.15,1.5,0x3b3533,4);y.cyl(0,H+3.14,0,3.9,.2,1.5,snow,4);y.root.identity();
-   y.tube([0,H+4.4,0],[0,H+6.6,0],.04,.03,steel,5);y.ball(0,H+6.6,0,.1,.1,.1,0xff3020,{lit:true,shade:2});
-  });
-  this.put(g,x,z,0,y0).userData.reach=30;this.put(top,x,z,0,y0).userData.reach=30;
-  for(const a of [-1,1])for(const b of [-1,1])this.solid(x+a*3,z+b*3,.35,.35);
-  this.perches.push({x,z,r:2.75,floor:y0+H+.13,top,name:'Lookout Hill'});
+  const s=site('tower'),x=s.x,z=s.z;
+  rnd();rnd(); // two draws of the former tower: everything after it stays put
+  this.fireTower(bake);
   this.homes.push([x,z,7,7,false]);
   this.lamps.push(new T.Vector3(x,.66,z+4.6));
   // Ranger's cabin at the foot, and a crate by the stove.
@@ -966,6 +931,7 @@ var Places=null; // what mall.js borrows from here
   // Last of all, so that every older find keeps its number.
   if(typeof Wild!=='undefined')Wild.place(this,yard,{tent,barrier,textPlane,spots,bake,at:(x,z,yaw=0)=>yard.at(x,ground(x,z),z,yaw)});
   if(this.lot&&typeof Hinges!=='undefined')Hinges.open(this,(x,z,yaw)=>{const y=yard.at(x,ground(x,z),z,yaw);y.box(0,.15,0,.62,.28,.42,0x35566e);y.box(0,.31,0,.1,.04,.24,0x222222);y.lump(0,.29,0,.3,.05,.2,0);y.ball(.75,.05,.2,.34,.07,.22,0x8a6d3b);});
+  if(typeof Stairs!=='undefined'&&this.borders)this.borders(yard,{tent,barrier,textPlane,spots,bake,block});
   for(const m of yard.meshes()){m.visible=false;this.scene.add(m);this.meshes.push(m);}
  };
  // ---------- Army, camps and rubbish (gear-data.js) ----------

@@ -203,7 +203,7 @@ function reset(load=false,imported=null){
  if(typeof Lurk!=='undefined')Lurk.reset();
  WinterContact.clear();
  player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,kills:0,found:0,hordes:0,shots:0,phase:0,run:0,cool:0,inv:0,dash:0,rest:0,calm:0,crouch:false,low:0,swing:null,weapon:'rifle',mag:WEAPONS.rifle.mag,spare:WEAPONS.shotgun.mag,reload:0,gifts:[],seen:[]};
- county.perch=null;fresh.clear();dawn=0;if(!load&&daycycle())Daycycle.days=0;
+ if(county.perch)county.perch.top.visible=true;county.perch=null;fresh.clear();dawn=0;if(!load&&daycycle())Daycycle.days=0;
  let loaded=false;
  if(typeof Parked!=='undefined')Parked.reset();
  freshFleet();
@@ -225,7 +225,8 @@ function reset(load=false,imported=null){
    player.mag=sane(player.mag,WEAPONS[firearm()]);player.spare=sane(data.player.spare,otherGun());player.reload=0;
    loaded=true;
    // Saved up on the fire lookout: still standing there.
-   if(player.tower){const t=county.perches.find(q=>dist(q,player)<4.2);county.perch=t||null;player.tower=!!t;}
+   if(player.tower){const t=county.perches.find(q=>dist(q,player)<4.6);if(t)Object.assign(player,{x:t.x,z:t.z+t.r-.9,high:t.floor});}
+   delete player.tower;
    for(const k of ['kills','found','hordes','shots'])if(!Number.isFinite(player[k]))player[k]=0;
    if(!Number.isFinite(player.hp)||player.hp<=0)player.hp=100;
    // Saves from before the fleet hold only the pickup as car; a vehicle no
@@ -336,7 +337,6 @@ function enter(){
   car.pitchV-=.35;sound.play('door',0,.5);pad.rumble(.12,50);
  }else{
   if(player.hop||player.air||rolling()!=null)return;
-  if(county.up==null&&climb())return;
   if((Climb.ladder()||county.up!=null&&Climb.above()>2.6)&&Climb.go())return;
   const door=county.up==null&&county.doorAt(player.x,player.z);
   if(door){transitionDoor(door);return;}
@@ -356,25 +356,19 @@ function enter(){
  county.reveal(focus().x,focus().z,driving);clear();changeDash();save();
 }
 // ── The fire lookout ────────────────────────────────────────────────────────
-// Up on the deck nothing can reach the player; the view shows every landmark.
-const tower=()=>county.perches.find(p=>dist(p,player)<4.6);
-function climb(){
- const p=county.perch||tower();
- if(!p)return false;
- if(player.tower){
-  for(let i=0;i<16;i++){
-   const a=i*TAU/16,x=p.x+sin(a)*4.4,z=p.z+cos(a)*4.4;
-   if(!county.valid(x,z,.4)||nearCar(x,z))continue;
-   Object.assign(player,{x,z,tower:false,vx:0,vz:0,inv:1});county.perch=null;p.top.visible=true;break;
-  }
- }else{
-  Object.assign(player,{x:p.x,z:p.z+1.2,tower:true,vx:0,vz:0});county.perch=p;
-  const fresh=places.filter(([name])=>!player.seen.includes(name));
-  for(const [name] of fresh)player.seen.push(name);
-  say(fresh.length?'Weiter Blick · '+fresh.length+' Orte auf der Karte markiert':'Weiter Blick über Oak County',3);
- }
- sound.play('floor',0,.8);clear();save();return true;
+// Stairs lead up to the deck (stairs.js); the wide view marks every landmark.
+function outlook(){
+ const p=county.up!=null&&!player.air?county.perches.find(p=>abs(p.x-player.x)<p.r&&abs(p.z-player.z)<p.r&&abs(county.up-p.floor)<.3)||null:null;
+ if(p===county.perch)return;
+ if(county.perch)county.perch.top.visible=true;
+ county.perch=p;if(!p)return;
+ const fresh=places.filter(([name])=>!player.seen.includes(name));
+ for(const [name] of fresh)player.seen.push(name);
+ say(fresh.length?'Weiter Blick · '+fresh.length+' Orte auf der Karte markiert':'Weiter Blick über Oak County',3);save();
 }
+// How steep it goes up (+) or down (-) ahead.
+const grade=(x,z,u,w)=>(ground(x+u*.7,z+w*.7)-ground(x-u*.2,z-w*.2))/.9;
+const uphill=g=>g>0?1/(1+1.15*max(0,g-.1)):1+.18*min(.5,-g);
 // ── Vehicles ────────────────────────────────────────────────────────────────
 // Every drivable vehicle has its own state (pose, damage, lamps) in
 // `fleet`; `car` is the one currently driven or last driven. Models live in
@@ -620,9 +614,7 @@ function nearerThanSeat(o){
 }
 caseLabel=function(){
  if(driving)return 'Aussteigen';
- if(player.tower)return 'Hinunterklettern';
  if(player.hop)return '';
- if(county.up==null&&tower())return 'Turm besteigen';
  if(Climb.ladder())return Climb.ladder().label;
  const door=county.up==null&&county.doorAt(player.x,player.z);
  if(door)return indoors()?'Haus verlassen':'Haus betreten';
@@ -711,6 +703,9 @@ function drive(dt){
   // Capped so a pickup can always rock itself out of a plough bank.
   belly=min(belly,.55);
  }
+ // The hill pulls: slower up, faster down; gentle roads and the brake hold the car.
+ const hill=(ground(car.x+ax*1.6,car.z+az*1.6)-ground(car.x-ax*1.6,car.z-az*1.6))/3.2;
+ if(abs(hill)>.05&&!park&&(push||abs(u)>.4))au-=(hill-.05*Math.sign(hill))*9.81*.6;
  const drag=(push||stop?.25+(road?0:C.sink):road?C.drag[0]:C.drag[1])+.0012*u*u+(u>limit?4:0)+belly*9;
  au-=Math.sign(u)*min(abs(u)/dt,drag);
  car.spin+=(C.a*(fxF*sd+fyF*cd)-C.b*fyR)/C.k2*dt;
@@ -1096,7 +1091,7 @@ const rolling=()=>player.dash>0&&!player.hop&&!player.air&&!driving?1-player.das
 function tumbled(k,dt){
  const {x:u,z:w}=player.dodge,x=player.x,z=player.z,was=k-dt/ROLL,at=q=>was<q&&k>=q;
  player.low=mix(player.low,.85*smooth(.6,.85,k),1-Math.exp(-dt*24)); // comes up crouched
- const hard=player.tower||county.up!=null||county.roomAt(x,z)||county.porchAt(x,z)||bridge(x,z);
+ const hard=county.up!=null||county.roomAt(x,z)||county.porchAt(x,z)||bridge(x,z);
  if(at(.3)||at(.74)){sound.play(hard?'floor':'step',0,at(.3)?.85:.55);pad.rumble?.(.22,60);}
  if(!hard&&k>.2&&k<.8){
   if(floor(k*18)!==floor(was*18))v.snow.press?.(x,z);
@@ -1106,7 +1101,7 @@ function tumbled(k,dt){
  if(typeof Swarm!=='undefined'&&Swarm.on){if(Swarm.shove(x,z,u,w))shake(u,w,.06);return;}
  for(const e of enemies){
   const dx=e.x-x,dz=e.z-z;
-  if(e.hp<=0||e.down||e.over||e.crawl||e.leap||dx*dx+dz*dz>.72||Horde.TYPES[e.kind]?.heavy||abs(county.walkY(e.x,e.z)-county.standY(x,z))>.7)continue;
+  if(e.hp<=0||e.down||e.over||e.crawl||e.leap||dx*dx+dz*dz>.72||Horde.TYPES[e.kind]?.heavy||abs(feetY(e)-county.standY(x,z))>.7)continue;
   InfectedActs.fall(e);if(!e.down)continue;
   const s=dx*w-dz*u<0?-1:1;county.move(e,(u*.6+w*s)*.28,(w*.6-u*s)*.28);
   sound.play('hurt',0,.4);pad.rumble?.(.4,70);shake(u,w,.1);
@@ -1126,6 +1121,7 @@ function beneath(u,w){
 }
 function walk(dt){
  if(player.hop){Climb.fly(dt);return;}
+ if(typeof Stairs!=='undefined')Stairs.enter();outlook();
  const air=!!player.air,up=county.up!=null;player.land=max(0,(player.land||0)-dt);
  if(player.bail&&!(player.dash>0)){const b=player.bail;if(--b.n>0){b.v*=.62;player.dash=ROLL;}else player.bail=null;}
  const k=rolling(),dash=k!=null,m=dash?player.dodge:controls(),power=clamp(hypot(m.x,m.z));
@@ -1140,15 +1136,13 @@ function walk(dt){
  player.deep=mix(player.deep||0,deep,1-Math.exp(-dt*6));
  const rate=(dash&&player.bail?player.bail.v*(1-.38*k):dash?mix(onFloor?5.6:7.6,onFloor?3.4:4.3,smooth(.4,1,k)):player.crouch&&!air?2.1:onFloor?3.5:up&&!air?mix(3.5,5.6,sprint):mix(4.15,6.5,sprint))*(1-(dash?.25:.55)*smooth(.05,.6,player.deep));
  const blend=dash?1:air?1-Math.exp(-dt*(power>0?2.6:.4)):1-Math.exp(-dt*(power>0?16:23));
- player.vx=mix(player.vx,m.x*rate,blend);
- player.vz=mix(player.vz,m.z*rate,blend);
+ const pull=!up&&!onFloor&&!air&&power>0?rate*uphill(grade(player.x,player.z,m.x/(power||1),m.z/(power||1))):rate;
+ player.vx=mix(player.vx,m.x*pull,blend);
+ player.vz=mix(player.vz,m.z*pull,blend);
  if(abs(player.vx)<.008)player.vx=0;
  if(abs(player.vz)<.008)player.vz=0;
  const ox=player.x,oz=player.z;
- if(player.tower&&county.perch){
-  const q=county.perch;
-  player.x=clamp(player.x+player.vx*dt,q.x-q.r,q.x+q.r);player.z=clamp(player.z+player.vz*dt,q.z-q.r,q.z+q.r);
- }else if(air)Climb.glide(player.vx*dt,player.vz*dt,dt);
+ if(air)Climb.glide(player.vx*dt,player.vz*dt,dt);
  else if(up)Climb.walk(player.vx*dt,player.vz*dt);
  else{
   if(dash&&!player.under&&k<.7&&!county.valid(player.x+m.x*.12,player.z+m.z*.12,.33))player.under=beneath(m.x,m.z);
@@ -1157,7 +1151,7 @@ function walk(dt){
    if(player.under<.02)player.under=0;else player.dash=max(player.dash,ROLL*.3);
   }else county.move(player,player.vx*dt,player.vz*dt);
  }
- if(!player.tower&&!up&&nearCar(player.x,player.z,null,SQUEEZE)){
+ if(!up&&nearCar(player.x,player.z,null,SQUEEZE)){
   if(!nearCar(ox,player.z,null,SQUEEZE))player.x=ox;
   else if(!nearCar(player.x,oz,null,SQUEEZE))player.z=oz;
   else{player.x=ox;player.z=oz;}
@@ -1181,7 +1175,7 @@ function walk(dt){
    const lead=Actors.footLead(pace),offset=step%2?-.11:.11;
    const facing=cos(angle-player.yaw)<0?angle+Math.PI:angle;
    const fx=player.x+offset*cos(facing)+lead*sin(angle),fz=player.z-offset*sin(facing)+lead*cos(angle);
-   const hard=player.tower||up||county.roomAt(fx,fz)||county.porchAt(fx,fz);
+   const hard=up||county.roomAt(fx,fz)||county.porchAt(fx,fz);
    sound.play(hard?'floor':'step',offset,.25+.54*clamp(pace/4));
    if(!hard){
     v.snow.stamp(fx,fz,facing);
@@ -1191,7 +1185,7 @@ function walk(dt){
  }
  if(!!onFloor!==!!indoors())sound.play('door',0,.75);
  county.reveal(player.x,player.z,false);
- if(player.x<WORLD.x0+.3||player.z<WORLD.z0+.3||player.z>WORLD.z1-.3)say('Grenze von Oak County');
+ if(player.x<WORLD.x0+.3||player.z<WORLD.z0+.3||player.z>WORLD.z1-.3)say('Sperrgebiet · hier geht es nicht weiter');
 }
 // Reload: R, □ or the touch button, and by itself when the trigger is pulled
 // on an empty magazine. Takes reloadTime() seconds (counted down in tick); the
@@ -1222,8 +1216,14 @@ function aim(){
   player.yaw=v.yaw+Math.atan2(pad.aim.x,pad.aim.y*Math.sqrt(3));
  }else if(!auto&&cursor.active){
   ray.setFromCamera(new T.Vector2(cursor.x/innerWidth*2-1,1-cursor.y/innerHeight*2),v.camera);
-  aimPlane.constant=-county.walkY(player.x,player.z)-1.04;
-  if(ray.ray.intersectPlane(aimPlane,aimPoint))player.yaw=Math.atan2(aimPoint.x-player.x,aimPoint.z-player.z);
+  // On a slope the ground under the cursor is higher or lower than here.
+  let gy=county.up!=null?ground(player.x,player.z):county.walkY(player.x,player.z),hit=true;
+  if(county.up!=null&&Climb.above()<3)gy=county.up;
+  for(let i=0;i<5&&hit;i++){
+   aimPlane.constant=-gy-1.04;hit=!!ray.ray.intersectPlane(aimPlane,aimPoint);
+   if(county.openHouse||!hit)break;const y=ground(aimPoint.x,aimPoint.z);if(abs(y-gy)<.1)break;gy=mix(gy,y,.7);
+  }
+  if(hit)player.yaw=Math.atan2(aimPoint.x-player.x,aimPoint.z-player.z);
  }else if(!auto&&sticks.fire.id!=null){
   player.yaw=v.yaw+Math.atan2(sticks.fire.x,sticks.fire.y*Math.sqrt(3));
  }
@@ -1381,25 +1381,26 @@ function shake(dx,dz,amount){
 const hush=()=>built('silencer')&&(player.weapon||'rifle')==='rifle';
 // What a shot along (u,w) meets first: a zombie (victim), an obstacle or nothing
 // within range. y is the height there. Used by fire() and the laser (aim.js).
+const feetY=e=>e.stair?e.stair.y:county.walkY(e.x,e.z);
 function threatY(e){
  if(e.sleep)return county.walkY(e.x,e.z)+Lurk.height(e)*e.m.scale.x;
  if(e.down){
   const k=e.down.k;
-  return county.walkY(e.x,e.z)+(1.1-.83*smooth(0,.15,k)*(1-smooth(.34,.91,k)))*e.m.scale.x;
+  return feetY(e)+(1.1-.83*smooth(0,.15,k)*(1-smooth(.34,.91,k)))*e.m.scale.x;
  }
- return e.over?e.over.y+.18*e.over.scale:county.walkY(e.x,e.z)+1.1;
+ return e.over?e.over.y+.18*e.over.scale:feetY(e)+1.1;
 }
 function sight(u,w,range=0){
  const W=gun(),up=county.up!=null&&Climb.above()>.5,eye=county.standY(player.x,player.z)+gunY();
  if(typeof Swarm!=='undefined'&&Swarm.on)return Swarm.sight(player.x,eye,player.z,u,w,W.reach||62);
- let victim=null;range=W.reach||(player.tower?74:up?62:52);
+ let victim=null;range=W.reach||(county.perch?74:up?62:52);
  for(const e of enemies){
   const x=e.x-player.x,z=e.z-player.z,d=x*u+z*w;
   if(e.hp>0&&d>0&&d<range&&abs(x*w-z*u)<.52+d*.018){range=d;victim=e;}
  }
  // From the lookout the shot clears its own railing and the undergrowth.
  const aimY=victim?threatY(victim):eye;
- for(let d=player.tower?range:.22;d<range;d+=.14)if(county.stops(player.x+u*d,player.z+w*d,mix(eye,aimY,d/range))&&!(up&&d<9&&abs(Climb.surface(player.x+u*d,player.z+w*d)-county.up)<1.3||(up||victim?.over)&&Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,threatY(victim),d/range):eye-.1*d))){range=d;victim=null;break;}
+ for(let d=county.perch&&!victim?.stair?range:.22;d<range;d+=.14)if((d>2&&ground(player.x+u*d,player.z+w*d)>mix(eye,aimY,d/range)+.3)||county.stops(player.x+u*d,player.z+w*d,mix(eye,aimY,d/range))&&!(up&&d<9&&abs(Climb.surface(player.x+u*d,player.z+w*d)-county.up)<1.3||(up||victim?.over)&&Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,threatY(victim),d/range):eye-.1*d))){range=d;victim=null;break;}
  return {range,victim,y:(victim?.over||victim?.down||victim?.sleep)?threatY(victim):county.walkY(player.x+u*range,player.z+w*range)+1};
 }
 // The axe: both hands swing it from alternating sides; the blade lands
@@ -1430,7 +1431,7 @@ function chop(s={}){
  if(typeof Swarm!=='undefined'&&Swarm.on)n=Swarm.chop(player.x,y+gunY(),player.z,u,w,W);
  else for(const e of enemies){
   const x=e.x-player.x,z=e.z-player.z,d=hypot(x,z);
-  if(e.hp>0&&d<W.reach+(built('blade')?.35:0)&&(d<.5||(x*u+z*w)/d>(s.leap?-.35:.3))&&abs(county.walkY(e.x,e.z)-y)<1.7&&(county.up!=null||county.clearPath(e,player)))hits.push([d,e,x/(d||1),z/(d||1)]);
+  if(e.hp>0&&d<W.reach+(built('blade')?.35:0)&&(d<.5||(x*u+z*w)/d>(s.leap?-.35:.3))&&abs(feetY(e)-y)<1.7&&(county.up!=null||county.clearPath(e,player)))hits.push([d,e,x/(d||1),z/(d||1)]);
  }
  hits.sort((a,b)=>a[0]-b[0]);
  for(const [,e,x,z] of hits.slice(0,W.most)){
@@ -1442,7 +1443,7 @@ function chop(s={}){
    wake(e);county.move(e,x*(big?.8:.4),z*(big?.8:.4));
    if(big&&!heavy)InfectedActs.fall(e);else if(typeof Hurt!=='undefined')Hurt.hit(e,player.side>0?'armB':'armA',a,b,1.25);
   }
-  Gore.shot({x:e.x,y:county.walkY(e.x,e.z)+1.2,z:e.z,dx:a,dz:b,kill:dead,indoor:!!county.roomAt(e.x,e.z)});
+  Gore.shot({x:e.x,y:feetY(e)+1.2,z:e.z,dx:a,dz:b,kill:dead,indoor:!!county.roomAt(e.x,e.z)});
  }
  if(s.leap){v.spray(player.x+u*.7,player.z+w*.7,u*1.5,w*1.5,18);shake(u,w,.22);pad.rumble(.8,150);if(county.up==null&&!county.roomAt(player.x,player.z))v.snow.press?.(player.x+u*.8,player.z+w*.8,.4);}
  if(n){sound.play('chop');pad.rumble(big?.95:.6,big?150:90);shake(u,w,big?.32:.16);slowmo=max(slowmo,big?.075:.035);return;}
@@ -1485,7 +1486,7 @@ function fire(){
 function scatter(W,u,w,eye){
  const from=new T.Vector3(player.x+u*.6,eye,player.z+w*.6),up=county.up!=null&&Climb.above()>.5,hits=[];
  const open=(a,b,range,ty,raised=false)=>{
-  for(let d=player.tower?range:.3;d<range;d+=.2){
+  for(let d=county.perch?range:.3;d<range;d+=.2){
    const x=player.x+a*d,z=player.z+b*d;
    if(county.stops(x,z,mix(eye,ty,d/range))&&!(up&&d<9&&abs(Climb.surface(x,z)-county.up)<1.3||(up||raised)&&Climb.clears(x,z,mix(eye,ty,d/range))))return d;
   }
@@ -2053,7 +2054,7 @@ function stride(e,dt,p,d){
  // Stragglers hurry to their place in the horde.
  const hurry=e.alert?1:e.horde?gl>4?1.35:1:.58;
  // A limp and a lurch show in the pace and the line as well.
- const g=e.gait,x=e.x,z=e.z,step=e.speed*hurry*(e.lame>played?.55:1)*dt*(g?1+g.surge*sin(e.phase*(g.limp?1:2)):1);
+ const g=e.gait,x=e.x,z=e.z,step=e.speed*hurry*(e.lame>played?.55:1)*uphill(grade(e.x,e.z,sin(e.yaw),cos(e.yaw)))*dt*(g?1+g.surge*sin(e.phase*(g.limp?1:2)):1);
  if(g?.weave&&gl>2.5)e.yaw+=g.weave*sin(clock*1.3+g.o)*dt;
  county.move(e,step*sin(e.yaw),step*cos(e.yaw));
  if(nearCar(e.x,e.z,driving?car:null,SQUEEZE)){e.x=x;e.z=z;}
@@ -2147,14 +2148,14 @@ function hostiles(dt){
   if(e.stagger>0||e.down||e.bash||e.listen?.t<.14)e.acc=0;
   else{
    e.acc+=dt;
-   if(e.acc>=(d<24?0:d<45?1/30:1/12)){stride(e,e.acc,p,d);e.acc=0;}
+   if(e.acc>=(d<24?0:d<45?1/30:1/12)){const s=typeof Stairs!=='undefined'&&Stairs.hunt(e,e.acc,p);if(!s)stride(e,e.acc,e.foot&&e.alert&&county.up!=null?e.foot:p,e.foot?9:d);if(county.up==null)e.foot=null;e.acc=0;}
   }
   if(driving){
    if(abs(e.x-car.x)<7&&abs(e.z-car.z)<7&&inside(car,e.x,e.z)){
     if(abs(car.speed)>3.2){runOver(e);continue;}
     const len=max(.01,d);county.move(e,(e.x-p.x)*dt*3/len,(e.z-p.z)*dt*3/len);
    }
-  }else if(!e.down&&!e.over&&e.stagger<=0&&d<(county.up!=null&&!player.air?1.75:1.38)&&!player.tower&&e.cool<0&&player.inv<=0&&(player.air?Climb.above()<.55&&county.clearPath(e,player):county.up!=null?Climb.above()<1.75:county.clearPath(e,player))){
+  }else if(!e.down&&!e.over&&e.stagger<=0&&d<(county.up!=null&&!player.air?1.75:1.38)&&e.cool<0&&player.inv<=0&&(e.stair?Stairs.reaches(e):player.air?Climb.above()<.55&&county.clearPath(e,player):county.up!=null?Climb.above()<1.75:county.clearPath(e,player))){
    pad.rumble(.83,180);
    const last=e.biteStyle;
    e.biteStyle={kind:last?(last.kind+1)%3:e.id%3,side:last?-last.side:e.id%2?1:-1};
@@ -2185,7 +2186,7 @@ function hostiles(dt){
 // Supply crates heal (+35) and count towards the crates found; collected ones
 // stay marked in the save, so every crate is a one-off.
 function collect(){
- if(driving||player.tower)return;
+ if(driving)return;
  for(const g of county.gifts||[]){
   if(player.gifts.includes(g.id)||dist(player,g)>1.6||indoors()!==g.home)continue;
   player.gifts.push(g.id);player.mag=magSize();player.spare=magSize(otherGun());player.reload=0;player.hp=100;
@@ -2419,8 +2420,6 @@ function hint(){
  const over=(s,S,text)=>({text,x:mix(player.x,s.x,.6),y:ground(s.x,s.z)+S.h+.35,z:mix(player.z,s.z,.6)});
  if(driving&&abs(car.speed)>2.6&&isPhone())return {text:'Abspringen',x:car.x,y:ground(car.x,car.z)+spec(car).h+.9,z:car.z};
  if(driving)return abs(car.speed)>1?null:{text:label,x:car.x,y:ground(car.x,car.z)+spec(car).h+.5,z:car.z};
- if(player.tower)return at('Runter',player.x,player.z,2.5);
- if(county.up==null&&tower())return at('Besteigen',player.x,player.z,2.5);
  const l=Climb.ladder();if(l)return at(/hinauf/.test(label)?'Hinauf':'Runter',player.x,player.z,2.5);
  const door=county.up==null&&county.doorAt(player.x,player.z);
  if(door)return at(indoors()?'Verlassen':'Betreten',door.x,door.z,2.5);
@@ -2457,7 +2456,7 @@ function hud(force=false){
    act.style.setProperty('--x',clamp((hintAt.x+1)*innerWidth/2,70,innerWidth-70).toFixed(1)+'px');act.style.setProperty('--y',clamp((1-hintAt.y)*innerHeight/2,50,innerHeight-50).toFixed(1)+'px');
   }
  }
- txt('region',((player.tower?'AUF DEM TURM':county.roomAt(p.x,p.z)?.name||(county.roomAt(p.x,p.z)?'IM HAUS':innerWidth<600?'':'MAINE · USA'))+' · TAG '+(dayCount()+1)+' · '+clockText()+(climate()?' · '+Climate.label:'')).replace(/^ · /,''));
+ txt('region',((county.perch?'AUF DEM TURM':county.roomAt(p.x,p.z)?.name||(county.roomAt(p.x,p.z)?'IM HAUS':innerWidth<600?'':'MAINE · USA'))+' · TAG '+(dayCount()+1)+' · '+clockText()+(climate()?' · '+Climate.label:'')).replace(/^ · /,''));
  if(climate()){sound.setWind?.(Climate.now.gale);if(Climate.state!==sky){sky=Climate.state;if(notice<=0)say(Climate.note(),2.8);}}
  if($('glass'))$('glass').style.boxShadow=hit>0?'inset 0 0 90px rgba(255,32,12,'+hit*1.6+')':'none';
  if(driving){
@@ -2644,7 +2643,7 @@ function crowdLOD(f){
   if(e.rag){if(e.m.userData.skin)e.m.userData.skin.frustumCulled=false;continue;} // its limbs leave the root
   const d=dist(e,f);
   if(cam){
-   viewSphere.center.set(e.x,e.over?e.over.y:county.walkY(e.x,e.z)+.9,e.z); // not m.position: that is stale while hidden
+   viewSphere.center.set(e.x,e.over?e.over.y:feetY(e)+.9,e.z); // not m.position: that is stale while hidden
    const seen=viewSphere.center.y===viewSphere.center.y&&viewBox.intersectsSphere(viewSphere)&&!(e.sleep&&Lurk.hidden(e));
    if(e.m.visible!==seen)e.m.visible=seen;
    if(!seen){e.pose=0;continue;}
@@ -2659,6 +2658,7 @@ function crowdLOD(f){
   e.m.rotation.x=e.hp<=0?min(1.48,e.dead*6):0;
   if(e.crawl){e.prone=min(1,e.prone+.05);const k=e.prone;e.m.rotation.x=1.44*k*k;e.m.position.y+=.17*k;e.m.position.x-=.85*k*sin(e.yaw);e.m.position.z-=.85*k*cos(e.yaw);}
   else if(e.hp<=0)e.m.position.y+=.17-(e.sink||0);
+  if(e.stair&&e.hp>0)e.m.position.y=e.stair.y;
   if(e.over&&e.hp>0)VaultPose.apply(e);
   if(e.fall&&e.hp>0){e.m.position.y+=e.lift;e.m.rotation.x=min(1.2,e.fall.t*1.9);}
   WinterContact.track(e,d);
@@ -2667,7 +2667,7 @@ function crowdLOD(f){
 // The support plane is sampled just once per frame, in world space.
 const soleGrade={x:0,z:0};
 function bootGrade(dt,reset){
-  if(driving||player.tower||county.up!=null||county.roomAt(player.x,player.z)){
+  if(driving||county.up!=null||county.roomAt(player.x,player.z)){
     soleGrade.x=soleGrade.z=0;return null;
   }
   const {x,z}=player,r=.275;
@@ -2691,7 +2691,7 @@ function redraw(dt,snap=false){
  const roll=rolling(),face=roll==null?player.yaw:player.yaw+wrap(Math.atan2(player.dodge.x,player.dodge.z)-player.yaw)*smooth(0,.24,roll)*(1-smooth(.78,1,roll));
  v.settle(v.hero,player.x,player.z,face);
  // He rolls over deep snow, he does not wade through it.
- if(roll!=null&&v.snow.surfaceAt&&!player.tower&&county.up==null&&!county.roomAt(player.x,player.z)&&!county.porchAt(player.x,player.z))
+ if(roll!=null&&v.snow.surfaceAt&&county.up==null&&!county.roomAt(player.x,player.z)&&!county.porchAt(player.x,player.z))
   v.hero.position.y+=max(0,v.snow.surfaceAt(player.x,player.z)-v.snow.floorAt(player.x,player.z)-.03)*smooth(.1,.32,roll)*(1-smooth(.6,.86,roll));
  const drift=player.heading-face;
  const h=player.hop,air=player.air,l=h?.ladder,melee=gun().melee;
@@ -2710,7 +2710,7 @@ function redraw(dt,snap=false){
   onRail:l?1-smooth(1-.35/h.T,1,l&&h.ground?1-k:k):0}:null;
  v.hero.userData.animate(player.phase,player.run,recoil,loading,
   {forward:cos(drift),side:sin(drift),time:clock,pace:player.pace,low:crouched,axe:melee?1:0,
-   yaw:face,reset:snap||driving||player.tower,dt,depth:player.deep||0,scatter,reloadK:roll==null?reloadK:0,
+   yaw:face,reset:snap||driving,dt,depth:player.deep||0,scatter,reloadK:roll==null?reloadK:0,
    cold:!driving&&!indoors()&&player.hp>0,wind:typeof Climate!=='undefined'?Climate.now.gale:0,
    grade:bootGrade(dt,snap),cast:roll==null?castGesture():null,
    hit:hit>0?hit:0,hurt:1-smooth(15,55,player.hp),aiming:!!onTarget,firing:liveShot,

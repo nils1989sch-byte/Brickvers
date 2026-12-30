@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert'),THREE=require('../game/world/three.min.js');
-const sources=['roads','terrain','actors','materials','flora','props','houses','interiors','wild','county','places','mall','gamepad','input','deform','physics','fx','blaze','toss','parked','horde','gore','lake','climb','map','play']
+const sources=['roads','terrain','actors','materials','flora','props','houses','interiors','wild','county','stairs','places','borders','mall','gamepad','input','deform','physics','fx','blaze','toss','parked','horde','gore','lake','climb','map','play']
  .map(k=>fs.readFileSync(require.resolve('../game/world/'+k+'.js'),'utf8')).join('\n').replace(/boot\(\);\s*$/,'');
 const events={},nodes={},listeners={};
 function addEventListener(name,fn){
@@ -192,15 +192,11 @@ save();reset(true);
 assert.equal(player.gifts.length,2,'finds are saved');
 assert.equal(player.found,county.items.filter(d=>!d.roof).length);
 assert(county.items.every(d=>d.collected||d.roof));
-// Fire lookout: climb, shoot from it, nothing bites, climb down.
+// Fire lookout: saves from the time of the ladder still stand on the deck.
 {
- const p=county.perches[0];Object.assign(player,{x:p.x,z:p.z+4});
- assert.equal(caseLabel(),'Turm besteigen');press('KeyE');lift('KeyE');
- assert(player.tower&&county.standY(player.x,player.z)>ground(p.x,p.z)+10&&county.walkY(p.x,p.z)<ground(p.x,p.z)+1&&player.seen.length>=5);
- press('KeyW');for(let i=0;i<600;i++)walk(dt);lift('KeyW');
- assert(abs(player.x-p.x)<=p.r+1e-6&&abs(player.z-p.z)<=p.r+1e-6,'stays on the deck');
- save();reset(true);assert(player.tower&&county.perch===p);begin();
- press('KeyE');lift('KeyE');assert(!player.tower&&!county.perch&&county.valid(player.x,player.z,.33));
+ const p=county.perches[0];Object.assign(player,{x:p.x,z:p.z+1.2,tower:true});save();reset(true);begin();
+ assert(!player.tower&&abs(county.standY(player.x,player.z)-p.floor)<.01,'up on the deck');walk(dt);assert(county.perch===p&&player.seen.length>=5);
+ save();reset(true);assert(abs(county.up-p.floor)<.01,'saved up there');begin();Object.assign(player,{x:p.x+9,z:p.z+9});county.up=null;walk(dt);assert(!county.perch&&p.top.visible);
 }
 console.log('Walked into and out of',county.houses.length,'houses. Reached, collected and restored',player.found,'supplies.');
 `;

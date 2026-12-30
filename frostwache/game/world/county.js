@@ -812,7 +812,7 @@ class County{
    const cx=(floor(x/3)+i)*3,cz=(floor(z/3)+j)*3;
    if(hypot(cx+1.5-x,cz+1.5-z)>grassRadius||seaDist(cx,cz)<8||bank(cx,cz)<-.8||onIce(cx,cz)||cx<-1285&&railAt(cx,cz).d<3.4||this.trodden?.some(q=>hypot(cx+1.5-q[0],cz+1.5-q[1])<q[2]))continue;
    const cy=ground(cx+1.5,cz+1.5);
-   if(!inView(cx+1.5,cy,cz+1.5,8))continue;
+   if(!inView(cx+1.5,cy,cz+1.5,8)||abs(ground(cx+3,cz+1.5)-cy)+abs(ground(cx+1.5,cz+3)-cy)>1.05)continue; // no grass on rock faces
    const dx=cx+1.5-x,dz=cz+1.5-z;
    visibleCells.push([cx,cz,max(abs(dx-dz)*.7071/w,abs(dx+dz-2*(cy-y))*.40825/h)]);
   }

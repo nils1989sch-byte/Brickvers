@@ -21,6 +21,9 @@
  // Branches sway in the wind (materials.js); rocks share the snow layer only.
  const stillMat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
  if(typeof Materials!=='undefined'){Materials.snowify(mat,{wind:true,amount:'fwSnowCover*.55',modelled:'tinted'});Materials.snowify(stillMat);}
+ // Boulders wear the photographed stone of ground.webp.
+ const stoneMat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+ if(typeof Materials!=='undefined')Materials.snowify(stoneMat,{detail:'stone'});
  let seed,pos,norm,col,idx,tex;
  function rnd(a=0,b=1) {
    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
@@ -182,7 +185,7 @@
      cached.set(key,g);
      pos=norm=col=idx=tex=null;
    }
-   const m=new T.Mesh(cached.get(key),key===6?stillMat:mat);
+   const m=new T.Mesh(cached.get(key),key===6?stoneMat:mat);
    m.castShadow=key!==4;m.receiveShadow=true;
    return m;
  }

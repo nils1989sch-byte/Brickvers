@@ -40,18 +40,29 @@ var Props=(() => {
  // Small deterministic hash for colour jitter, independent of world seeds.
  const hash=(a,b)=>{const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s)};
 
+ // What a colour stands for outdoors (layers of ground.webp in materials.js).
+ const earth=new Map([[0x55585b,1],[0x54575a,2],[0x6b6a66,2],[0x5b5d60,2]]);
+ function earthOf(hex){
+  if(!earth.has(hex)){
+   const r=hex>>16&255,g=hex>>8&255,b=hex&255,hi=Math.max(r,g,b),lo=Math.min(r,g,b),l=(hi+lo)/510,s=hi-lo<1?0:(hi-lo)/(255*(1-Math.abs(2*l-1)));
+   const hue=hi===lo?0:hi===r?60*((g-b)/(hi-lo)):hi===g?60*(2+(b-r)/(hi-lo)):60*(4+(r-g)/(hi-lo));
+   earth.set(hex,s<.1&&l>.41&&l<.74?8:hi===r&&hue>=18&&hue<=40&&s>.12&&s<.52&&l>.17&&l<.62?9:0);
+  }
+  return earth.get(hex);
+ }
  // Growable float buffers for positions, normals and colours.
  class Buf{
   constructor(){this.p=new Float32Array(768);this.n=new Float32Array(768);this.c=new Float32Array(768);this.n3=0;}
   reserve(k){
    if(this.f&&(this.n3+k)/3*4>this.f.length){const a=new Uint8Array(Math.max(this.f.length*2,(this.n3+k)/3*4));a.set(this.f);this.f=a;}
+   if(this.e&&(this.n3+k)/3*4>this.e.length){const a=new Int8Array(Math.max(this.e.length*2,(this.n3+k)/3*4));a.set(this.e);this.e=a;}
    if(this.n3+k<=this.p.length)return;
    const size=Math.max(this.p.length*2,this.n3+k);
    for(const key of ['p','n','c']){const a=new Float32Array(size);a.set(this[key].subarray(0,this.n3));this[key]=a;}
   }
  }
  class Yard{
-  constructor(cell=24){this.cell=cell;this.chunks=new Map();this.root=new T.Matrix4();this.tris=0;this.fine=false;this.fin=0;this.grain=-1;this.dim=null;}
+  constructor(cell=24){this.cell=cell;this.chunks=new Map();this.root=new T.Matrix4();this.tris=0;this.fine=false;this.fin=0;this.grain=-1;this.dim=null;this.layer=null;}
   // Indoors (`fine`): surfaces of room.js and softened edges. use('wood',0): grain along x.
   use(name='plain',grain=-1){this.fin=typeof Room!=='undefined'?Room.KIND[name]:0;this.grain=grain;return this;}
   // Place the local frame of the next object: +Z forward, yaw like Object3D.rotation.y.
@@ -68,7 +79,13 @@ var Props=(() => {
    C.setHex(col).multiplyScalar(shade);
    const p=t.p,n=t.n;
    if(this.fine&&!b.f)b.f=new Uint8Array(1024);
+   if(!this.fine&&b===this.chunk.solid&&!b.e)b.e=new Int8Array(1024);
    b.reserve(p.length);
+   if(b.e){
+    const k=this.layer??earthOf(col);let q=[0,0,0];
+    if(k===9){const m=M.elements,l=[0,4,8].map(o=>Math.hypot(m[o],m[o+1],m[o+2])),o=l[0]>l[1]&&l[0]>l[2]?0:l[1]>l[2]?1:2;q=[0,1,2].map(e=>Math.round(m[o*4+e]/(l[o]||1)*127));}
+    for(let i=b.n3/3*4,e=(b.n3+p.length)/3*4;i<e;i+=4){b.e[i]=k;b.e[i+1]=q[0];b.e[i+2]=q[1];b.e[i+3]=q[2];}
+   }
    if(this.fine&&!lit){
     const [w,h,d]=this.dim||[1,1,1],g=this.grain>=0?this.grain:w>h&&w>d?0:h>d?1:2,k=this.tris*37%251,l=this.tris*91%241;
     for(let i=b.n3/3*4,e=(b.n3+p.length)/3*4;i<e;i+=4){b.f[i]=this.fin;b.f[i+1]=g;b.f[i+2]=k;b.f[i+3]=l;}
@@ -130,6 +147,7 @@ var Props=(() => {
     g.setAttribute('normal',new T.BufferAttribute(b.n.slice(0,b.n3),3));
     g.setAttribute('color',new T.BufferAttribute(b.c.slice(0,b.n3),3));
     if(this.fine&&mat!==litMat)g.setAttribute('surf',new T.BufferAttribute((b.f||new Uint8Array(b.n3/3*4)).slice(0,b.n3/3*4),4));
+    if(b.e&&mat===solidMat)g.setAttribute('earth',new T.BufferAttribute(b.e.slice(0,b.n3/3*4),4));
     g.computeBoundingSphere();
     const m=new T.Mesh(g,mat);m.position.set(ch.cx,0,ch.cz);
     m.castShadow=mat!==litMat;m.receiveShadow=true;m.userData.props=true;

@@ -221,7 +221,7 @@ var Leaper=(()=>{
  const away=(e,p=player)=>hypot(p.x-e.x,p.z-e.z);
  const flatCar=(x,z)=>nearCar(x,z,null,.3);
  // Someone he can jump at: on foot, outside, on the ground and not rolling.
- const prey=()=>!driving&&!player.hop&&!player.air&&!player.tower&&county.up==null&&player.hp>0&&!indoors();
+ const prey=()=>!driving&&!player.hop&&!player.air&&county.up==null&&player.hp>0&&!indoors();
  const fit=e=>e.hp>0&&!e.leap&&!e.rag&&!e.crawl&&!e.over&&!e.down&&!e.bash&&!(e.stagger>0)&&!(e.rest>played);
  function open(e){
   if(abs(county.walkY(e.x,e.z)-county.walkY(player.x,player.z))>.6||county.roomAt(e.x,e.z)||!county.clearPath(e,player))return false;

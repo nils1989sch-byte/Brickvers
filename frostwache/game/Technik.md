@@ -395,3 +395,11 @@ Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber 
   - Aus dunklen Zimmern: steht hinten im Haus und kommt kurz nach dem Eintreten.
   - Eingefroren im Schnee: mitten im Schritt erstarrt, manche bis zur Hüfte eingeschneit. Ein Teil taut auf, wenn man nah herankommt, die übrigen sind tot. Treffer lassen Eis splittern.
 - Wer geduckt ohne Licht schleicht, kommt an den meisten vorbei. Schläfer erscheinen nie im Bild, fehlen auf der Karte, zählen nicht zur Menge und sind je Ort einmal am Tag da. Auf dem Handy sind höchstens sechs zugleich in der Nähe, sonst zwölf.
+
+## Version 42: Hügel, Felswände und das Ende der Karte
+
+- **Relief** (terrain.js, `Relief`): Rund um Städte, Straßen, Fluss und See erheben sich bis zu 50 m hohe Hügel, nach Westen, Norden und Süden die Berge. Die Hänge zur Kamera hin sind steil und felsig, die abgewandten flach, damit die Figur nie hinter dem Boden verschwindet. Die Straßen sind in die Hänge eingeebnet. Bergauf gehen Figur und Infizierte langsamer, Autos spüren die Steigung.
+- **Feuerwachturm** (borders.js, stairs.js): Die acht Treppen führen Stufe für Stufe hinauf, frei begehbar. Oben gibt es den weiten Blick, eine kleine Wachstube und einen Fund. Infizierte steigen einzeln hintereinander nach. Alte Spielstände auf dem Turm bleiben oben.
+- **Kartenrand** (borders.js): Die Autobahn endet im Westen und Norden an gesperrten Tunneln, in deren Röhren die Autoschlange verschwindet (nicht betretbar). Im Süden steht eine Militärsperre aus Containern, Panzersperren und Stacheldraht, die Bahn liegt unter Felsstürzen, dazwischen verläuft der Zaun des Sperrgebiets.
+- **Oberflächen** (`art/ground.py`, `ground.webp`, terrain.js, materials.js): elf CC0-Materialien von Poly Haven mit Farbe, Relief, Rauheit und Höhe: geschichtete Felswand, Bruchgestein, rissiger und grober Asphalt, Schnee, Schotter, Laub, fleckiger Beton, verwittertes Holz, Containerblech und Rost. Schnee liegt nach der Höhenkarte auf Kanten und in Fugen, Laub schaut durch dünnen Schnee, am Straßenrand liegt Schotter. Zwei Ausschnitte der Felswand treffen sich an den Fugen, damit sich nichts wiederholt. Requisiten wissen über das Attribut `earth`, ob sie aus Stein, Beton oder Holz sind und wie die Maserung läuft. Auf dem Handy halbe Größe.
+- **Fund-IDs:** Alle bisherigen Fundorte behalten ihre ID.

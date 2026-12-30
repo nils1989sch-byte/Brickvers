@@ -651,7 +651,7 @@ const Swarm=(()=>{
  function place(){
   const r=county.arenaRoof;
   for(const e of enemies){v.scene.remove(e.m);Materials.release?.(e.m);}
-  enemies=[];Climb.off();driving=false;county.perch=null;target=null;
+  enemies=[];Climb.off();driving=false;if(county.perch)county.perch.top.visible=true;county.perch=null;target=null;
   Object.assign(player,{x:r.x+1,z:r.z+2,yaw:.8,heading:.8,tower:false,hp:100,inv:2,gifts:county.gifts.map(g=>g.id),kills:0,frag:6,molotov:6});
   player.mag=magSize();player.spare=magSize(otherGun());county.up=Climb.surface(player.x,player.z);county.upRoom=null;
   const plow=fleet.find(s=>s.kind==='plow'),pick=fleet[0];

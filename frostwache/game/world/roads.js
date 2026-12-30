@@ -178,7 +178,7 @@ const Roads=(()=>{
  add('Oak Lane',0,[[-370,110],[-290,152,60],[-210,88,60],[-150,150,60],[-82,132]],{from:'Mill Road',to:'Birch Lane'});
  add('Hollow Lane',0,[[-370,-150],[-285,-115,60],[-195,-190,60],[-82,-196]],{from:'Mill Road',to:'Birch Lane'});
  // Forest tracks: up to the fire lookout, and one that ends in the trees.
- add('Lookout Trail',2,[[-250,740],[-262,820,45],[-205,872,45],[-236,930]],{from:R9});
+ add('Lookout Trail',2,[[-250,740],[-322,782,30],[-178,826,26],[-306,868,26],[-172,908,24],[-236,930]],{from:R9});
  add('Hunter Trail',2,[[-1045,-305],[-1140,-330,55],[-1185,-450,70],[-1110,-560,60],[-1158,-640]],{from:I95});
  add('Lake Track',2,[[-1200,622],[-1252,628,20],[-1274,640]],{from:'Lake Road'});
  add('Rail Track',2,[[-1240,-70],[-1268,-62,20],[-1304,-52]],{from:'West Loop'});

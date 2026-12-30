@@ -34,6 +34,12 @@ Poly Haven (https://polyhaven.com): blue_painted_planks, roof_slates_02,
 red_bricks_04, whitewashed_brick, white_stucco, damaged_plaster,
 rustic_stone_wall_02 and weathered_plank_siding.
 
+ground.webp (rock, roads, snow, soil, concrete, wood outdoors) is made by
+art/ground.py from CC0 materials of Poly Haven (https://polyhaven.com):
+marble_cliff_03, rock_face_03, asphalt_02, worn_asphalt, snow_02, rocky_trail,
+forest_leaves_03, dirty_concrete, rough_wood, container_side and
+rusty_metal_04.
+
 deer.webp and world/deer-data.js are made by art/deer.py from two CC0 models of
 OpenGameArt, created for the "Wonderful World of Kelgar":
 https://opengameart.org/content/deer-female

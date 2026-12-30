@@ -108,7 +108,7 @@ const Blaze=(()=>{
    }
    B.lit=lit;
    for(const s of [...fleet,...(typeof Parked!=='undefined'?Parked.list:[])])if(abs(s.x-focus().x)<50&&abs(s.z-focus().z)<50&&nearFire(s))heat(s,h);
-   if(!driving&&!player.tower&&hot(player.x,player.z,county.standY(player.x,player.z))&&player.inv<=0){
+   if(!driving&&hot(player.x,player.z,county.standY(player.x,player.z))&&player.inv<=0){
     player.hp=max(0,player.hp-15*h);player.calm=0;
     if(ouch<=0){ouch=.55;hit=.3;action=played;pad.rumble?.(.5,120);sound.play('hurt',0,.5);}
     if(!player.hp){dialog('dead');sound.play('loss');return;}

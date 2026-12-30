@@ -4,7 +4,7 @@ const fs=require('fs'),vm=require('vm'),assert=require('assert'),path=require('p
 const src=fs.readFileSync(path.join(__dirname,'world.cjs'),'utf8').split('\n');
 const pre=src.slice(0,src.findIndex(l=>l.startsWith('for(const n of'))).join('\n').replace(/\.\.\/game/g,root+'/game');
 const context=new Function('require','process',pre+';return context;')(require,process);context.atob=atob;
-for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','deer-data','wild','county','places','mall','gamepad','input','deform','physics','fx','blaze','toss','parked','horde','gore','lake','climb','map','play'])
+for(const n of ['roads','terrain','actors','materials','flora','props','houses','interiors','deer-data','wild','county','stairs','places','borders','mall','gamepad','input','deform','physics','fx','blaze','toss','parked','horde','gore','lake','climb','map','play'])
  vm.runInContext(fs.readFileSync(root+'/game/world/'+n+'.js','utf8').replace(/boot\(\);\s*$/,''),context,{filename:n+'.js'});
 context.assert=assert;
 vm.runInContext(`{
