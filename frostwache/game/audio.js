@@ -253,7 +253,7 @@ class GameAudio {
       wind1: 6.7, wind2: 8.3, distant: 19.8,
       shoot: 0.87, hush: 0.3, alarm: 0.9, shotgun: 1.25, empty: 0.13, reload: 1.4, step: 0.3, floor: 0.36, door: 0.94, growl: 1.24,
       hit: 0.32, swing: 0.4, chop: 0.5, hurt: 0.6, dodge: 0.56, pickup: 0.39,
-      caw: 0.55, flutter: 1.1, snort: 0.4, glass: 0.7, ignite: 0.9, toss: 0.3, pin: 0.22, burn: 3.1, ice: 1.9, blast: 2.3, wave: 1.16, win: 1.65, loss: 2.4
+      pound: 0.42, gnaw: 0.6, caw: 0.55, flutter: 1.1, snort: 0.4, glass: 0.7, ignite: 0.9, toss: 0.3, pin: 0.22, burn: 3.1, ice: 1.9, blast: 2.3, wave: 1.16, win: 1.65, loss: 2.4
     }[name];
     if (!seconds) return null;
     const buffer = this.ctx.createBuffer(1, Math.ceil(hz * seconds), hz);
@@ -456,6 +456,16 @@ class GameAudio {
         thump(0, 0.4, 136, 43, 0.47);
         band(0, 0.21, 587, 0.75, 0.79);
         voice(0.39, 0.012, 144, 0.34);
+        break;
+      case 'pound': // a fist on a big pane: the flat blow, the glass that hums
+        thump(0, 0.19, 148, 58, 0.62);
+        band(0, 0.09, 620, 1.1, 0.5);
+        band(0.012, 0.34, 212, 9, 0.42, 0.003, 4);
+        band(0.02, 0.22, 2750, 7, 0.09, 0.002, 6);
+        break;
+      case 'gnaw': // wet, tearing
+        for (const [at, f, p] of [[0, 540, 0.42], [0.09, 1150, 0.2], [0.2, 420, 0.5], [0.31, 1500, 0.17], [0.36, 610, 0.34], [0.47, 880, 0.2]])
+          band(at + Math.random() * 0.02, 0.085, f, 1.6, p, 0.012, 3.2);
         break;
       case 'caw': { // two hoarse syllables of a crow
         const f0 = 430 + Math.random() * 90;

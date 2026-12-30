@@ -12,7 +12,7 @@ const Hurt=(()=>{
  const H=1/120,HEIGHT={head:1.62,chest:1.32,belly:1.02,armA:1.36,armB:1.36,legA:.5,legB:.5},side=z=>z.endsWith('A')?-1:1;
  const F=['tx','ty','tz','hx','hy','hz','a','b'],LIMIT=[.95,.95,.7,.95,.8,.7,1.5,1.5];
  function zone(e,u,w,off=0,low=0){
-  if(e.crawl||e.down||e.over||e.leap)return 'chest';
+  if(e.crawl||e.down||e.over||e.leap||e.sleep)return 'chest';
   if(abs(off)>.17){
    // The hit is beside his middle, on (w,-u): which shoulder is that?
    const x=-off*(w*cos(e.yaw)+u*sin(e.yaw));return x<0?'armA':'armB';
@@ -20,7 +20,7 @@ const Hurt=(()=>{
   const r=random()+low*.25;return r<.2?'head':r<.48?'chest':r<.72?'belly':random()<.5?'legA':'legB';
  }
  function hit(e,z,u,w,force=1){
-  if(e.crawl||e.down||e.over||e.leap||e.hp<=0)return;
+  if(e.crawl||e.down||e.over||e.leap||e.sleep||e.hp<=0)return;
   const h=e.hurt??={tx:0,ty:0,tz:0,hx:0,hy:0,hz:0,a:0,b:0,v:[0,0,0,0,0,0,0,0],knee:0,kv:0,leg:1,at:clock},V=h.v,j=()=>.75+.5*random();
   if(clock-h.at>.3)h.at=clock;
   // The blow in his own frame: f pushes him forwards, r to his +x side.

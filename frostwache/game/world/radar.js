@@ -84,7 +84,7 @@ const Radar=(()=>{
   if(typeof Toss!=='undefined')for(const d of Toss.caches)if(d.back<played&&!(d.home&&d.home!==county.openHouse)&&inside(d.x,d.z,1))put(d.x,d.z,()=>gem(d.x,d.z,'#a8d07a','#628a3c',1.4));
   if(typeof Blaze!=='undefined')for(const q of Blaze.cells)if((q.x*5|0)%2&&inside(q.x,q.z))put(q.x,q.z,()=>{const x=px(q.x,q.z),y=py(q.x,q.z),h=(5+3*Math.sin(clock*17+q.x*9))*1.4;quad('#ff8a2a',[x-3,y],[x,y-h],[x+3,y]);});
   const foes=typeof Swarm!=='undefined'&&Swarm.on?Swarm.blips:enemies;let m=0;
-  for(const e of foes)if(e.hp>0&&inside(e.x,e.z)&&m++<260)put(e.x,e.z,()=>{const x=px(e.x,e.z),y=py(e.x,e.z);c.strokeStyle='#ff4a3c';c.lineWidth=foes.length>120?2.6:4;c.beginPath();c.moveTo(x,y-2);c.lineTo(x,y-(foes.length>120?7:10));c.stroke();if(foes.length<=120){c.fillStyle='#ffb3a8';c.beginPath();c.arc(x,y-12.5,2.6,0,TAU);c.fill();}});
+  for(const e of foes)if(e.hp>0&&!e.sleep&&inside(e.x,e.z)&&m++<260)put(e.x,e.z,()=>{const x=px(e.x,e.z),y=py(e.x,e.z);c.strokeStyle='#ff4a3c';c.lineWidth=foes.length>120?2.6:4;c.beginPath();c.moveTo(x,y-2);c.lineTo(x,y-(foes.length>120?7:10));c.stroke();if(foes.length<=120){c.fillStyle='#ffb3a8';c.beginPath();c.arc(x,y-12.5,2.6,0,TAU);c.fill();}});
   put(me.x,me.z,()=>{
    const yaw_=look,l=4.4,o=(f,q)=>[px(me.x+sin(yaw_)*f+cos(yaw_)*q,me.z+cos(yaw_)*f-sin(yaw_)*q),py(me.x+sin(yaw_)*f+cos(yaw_)*q,me.z+cos(yaw_)*f-sin(yaw_)*q,3.4)];
    c.fillStyle='rgba(0,0,0,.4)';c.beginPath();c.ellipse(CX,CY,10,6,0,0,TAU);c.fill();

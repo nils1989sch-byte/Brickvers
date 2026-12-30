@@ -398,15 +398,15 @@ var Props=(() => {
   y.box(0,.22,1.7,.95,.42,.07,col);
   y.dome(0,.48,0,.6,.16,1.6,snow);
  }
- // Yard light display: a cone-shaped string of bulbs (spiral tree).
+ // Yard display from the last Christmas: a spiral of bulbs, dead like the mains.
  function lightTree(y,h=1.8,warm=false){
   y.cyl(0,0,0,.025,.02,h,0x2a2a2a,4);
   for(let i=0;i<42;i++){
    const t=i/42,a=t*TAU*4.5,r=(1-t)*h*.36;
    const col=warm?0xffcf86:[0xff3b2f,0x35e06a,0x3d7bff,0xffb43a][i%4];
-   y.box(Math.cos(a)*r,t*h+.05,Math.sin(a)*r,.06,.07,.06,col,{lit:true,shade:2});
+   y.box(Math.cos(a)*r,t*h+.05,Math.sin(a)*r,.06,.07,.06,col,{shade:.55});
   }
-  y.box(0,h+.08,0,.14,.14,.14,0xffe08a,{lit:true,shade:2.2,yaw:.785});
+  y.box(0,h+.08,0,.14,.14,.14,0xb89a50,{yaw:.785});
  }
 
 
@@ -431,22 +431,24 @@ var Props=(() => {
   y.lump(0,0,1.25,2.2,.3,.6,2);
   return [[0,0,1.85,.95]];
  }
+ // The buildings have no power: same panes, dark glass; signs keep their colour.
+ function pane(y,x,yy,z,w,h,shade,col=0x141e28,face=0){y.box(x,yy,z,face?.03:w,h,face?w:.03,col===warm?0x141e28:col);}
  function snackShack(y,col=0x8f3a2e){
   const w=3.4,d=2.8,h=2.5;
   y.box(0,.08,0,w+.3,.16,d+.3,0x6b6863);
   y.box(0,h/2+.16,0,w,h,d,col);
   // Big service window with a counter and striped awning.
-  litPane(y,0,1.55,d/2+.02,2.4,1.1,1.6);
+  pane(y,0,1.55,d/2+.02,2.4,1.1,1.6);
   for(const x of [-.6,.6])y.box(x,1.55,d/2+.04,.05,1.1,.03,0x2a2a2a);
   y.box(0,.98,d/2+.2,2.6,.08,.4,0xd8d0c0);
   for(let i=0;i<8;i++)y.box(-1.47+i*.42,2.35,d/2+.45,.42,.06,.9,i%2?0xf2efe8:0xb3261e,{pitch:.35});
   y.lump(0,2.48,d/2+.45,1.6,.14,.4,0);
-  for(const s of [-1,1])litPane(y,s*(w/2+.02),1.6,.2,.9,.8,1.3,warm,1);
+  for(const s of [-1,1])pane(y,s*(w/2+.02),1.6,.2,.9,.8,1.3,warm,1);
   y.box(0,h+.24,0,w+.4,.16,d+.4,0x3b3533);
   y.lump(0,h+.3,0,w*.58,.42,d*.62,2);
   // Roof sign, lit from inside.
   y.box(0,h+.95,-.3,2.6,.7,.14,0x2a2a2a);
-  litPane(y,0,h+.95,-.21,2.4,.52,1.8,0xffe0a0);
+  pane(y,0,h+.95,-.21,2.4,.52,1.8,0xffe0a0);
   for(const s of [-1,1])y.box(s*1,h+.5,-.3,.06,.4,.06,0x2a2a2a);
   y.box(w/2+.5,.6,.5,.6,1.1,.6,0x2a5a8a);y.lump(w/2+.5,1.15,.5,.33,.14,.33,1);
   return [[0,0,w/2+.15,d/2+.15],[w/2+.5,.5,.35,.35]];
@@ -457,28 +459,28 @@ var Props=(() => {
   y.box(0,.1,-4,kw+.3,.2,kd+.3,0x6b6863);
   y.box(0,1.45,-4,kw,2.7,kd,0xd9d4c8);
   y.box(0,2.6,-4+kd/2+.03,kw,.35,.05,0x1f5f3a);
-  litPane(y,-.9,1.35,-4+kd/2+.02,2.6,1.4,1.6);
-  y.box(1.55,1.15,-4+kd/2+.02,1,2.1,.03,0x3a3a3a);litPane(y,1.55,1.4,-4+kd/2+.04,.7,1.3,1.2);
-  for(const s of [-1,1])litPane(y,s*(kw/2+.02),1.5,-4,1.4,.9,1.2,warm,1);
+  pane(y,-.9,1.35,-4+kd/2+.02,2.6,1.4,1.6);
+  y.box(1.55,1.15,-4+kd/2+.02,1,2.1,.03,0x3a3a3a);pane(y,1.55,1.4,-4+kd/2+.04,.7,1.3,1.2);
+  for(const s of [-1,1])pane(y,s*(kw/2+.02),1.5,-4,1.4,.9,1.2,warm,1);
   y.box(0,2.85,-4,kw+.2,.2,kd+.2,0x3b3533);y.lump(0,2.92,-4,kw*.56,.4,kd*.6,1);
   // Canopy on four columns, lit underside.
   for(const s of [-1,1])for(const e of [-1,1])y.box(s*3.4,2.05,2.5+e*2,.3,4.1,.3,0xe8e4da);
   y.box(0,4.25,2.5,9.2,.45,6.6,0xe8e4da);
   y.box(0,4.48,2.5,9.25,.12,6.65,0x1f5f3a);
   y.lump(0,4.5,2.5,4.7,.45,3.4,2);
-  for(let i=-1;i<=1;i++)for(const e of [-1,1])y.box(i*2.6,4.01,2.5+e*1.6,1.6,.03,.7,0xfff3dc,{lit:true,shade:1.7});
+  for(let i=-1;i<=1;i++)for(const e of [-1,1])y.box(i*2.6,4.01,2.5+e*1.6,1.6,.03,.7,0x8f918e);
   for(const s of [-1,1]){
    y.box(s*1.8,.12,2.5,1,.25,2.8,0x8d8f90);
    for(const e of [-1,1]){
     y.box(s*1.8,.95,2.5+e*.7,.55,1.4,.4,0xc8c4bc);
-    y.box(s*1.8,1.25,2.5+e*.7+e*.21,.4,.3,.02,0x7ad0ff,{lit:true,shade:.8});
+    y.box(s*1.8,1.25,2.5+e*.7+e*.21,.4,.3,.02,0x10191f);
     y.box(s*1.8,1.67,2.5+e*.7,.6,.06,.45,snow);
    }
   }
   // Price sign on a pole beside the lot.
   y.box(5.6,2.5,4.8,.18,5,.18,0x6c7176);
   y.box(5.6,4.6,4.8,1.6,1.3,.25,0x1f5f3a);
-  litPane(y,5.6,4.5,4.94,1.3,.85,1.4,0xffe7b0);
+  pane(y,5.6,4.5,4.94,1.3,.85,1.4,0xffe7b0);
   y.lump(5.6,5.24,4.8,.85,.14,.2,0);
   return [[0,-4,kw/2+.15,kd/2+.15],[-3.4,.5,.2,.2],[3.4,.5,.2,.2],[-3.4,4.5,.2,.2],[3.4,4.5,.2,.2],[-1.8,2.5,.55,1.4],[1.8,2.5,.55,1.4],[5.6,4.8,.15,.15]];
  }

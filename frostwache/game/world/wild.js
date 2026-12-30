@@ -229,7 +229,7 @@ var Wild=(()=>{
   W.manholes.forEach((m,i)=>{o.position.set(m.x,m.y+.012,m.z);o.rotation.set(0,m.ph*TAU,0);o.scale.setScalar(1);o.updateMatrix();covers.setMatrixAt(i,o.matrix);});covers.count=W.manholes.length;
   const wg=new T.CircleGeometry(1,24).rotateX(-PI/2),wet=inst(wg,new T.MeshStandardMaterial({color:0x07090c,roughness:.12,transparent:true,opacity:.62,depthWrite:false,alphaMap:(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),q=g.createRadialGradient(32,32,6,32,32,32);q.addColorStop(0,'#fff');q.addColorStop(.55,'#bbb');q.addColorStop(1,'#000');g.fillStyle=q;g.fillRect(0,0,64,64);return new T.CanvasTexture(c);})(),polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),max(1,W.manholes.length));
   W.manholes.forEach((m,i)=>{o.position.set(m.x,m.y+.006,m.z);o.scale.set(1.1+.3*m.k,1,.95+.2*m.k);o.updateMatrix();wet.setMatrixAt(i,o.matrix);});wet.count=W.manholes.length;wet.receiveShadow=true;
-  const K=low?9:16,sg=plane(1,1),fadeA=new T.InstancedBufferAttribute(new Float32Array(K*5),1),sm=new T.MeshBasicMaterial({map:puffMap(),transparent:true,opacity:.62,depthWrite:false,fog:false});sg.setAttribute('fade',fadeA);
+  const K=low?9:16,sg=plane(1,1),fadeA=new T.InstancedBufferAttribute(new Float32Array(K*5),1),sm=new T.MeshBasicMaterial({map:puffMap(),transparent:true,opacity:.7,depthWrite:false,fog:false});sg.setAttribute('fade',fadeA);
   sm.onBeforeCompile=s=>{s.vertexShader='attribute float fade;varying float vFade;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vFade=fade;');s.fragmentShader='varying float vFade;\n'+s.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n diffuseColor.a*=vFade;');};sm.customProgramCacheKey=()=>'fw-steam';
   const steam=inst(sg,sm,K*5);steam.renderOrder=2;steam.setColorAt(0,new T.Color(1,1,1));
   // Crows.
@@ -281,11 +281,21 @@ var Wild=(()=>{
   for(const [a,b,c,ph,s] of list){
    let lamp=0;if(day>.2)for(const l of V.scene.county.posts||[]){const d=hypot(l.x-a,l.z-c);if(d<11&&!(l.t>=0))lamp=max(lamp,1-d/11);}
    const e=.62-.5*day;col.setRGB(e+lamp*.4*day,e*1.02+lamp*.27*day,e*1.07+lamp*.13*day);
+   // A cold breath out of the cover: wide flat veils that well up a hand's
+   // breadth, creep outwards over the street and thin out. Embers keep a thin smoke.
+   const cold=s>.6;
    for(let i=0;i<K;i++){
-    const f=(t*(.13+.05*g)+i/K+ph)%1,r=(.32+f*1.5)*s,fade=min(1,f*9)*(1-f)*(1-f);
-    const w=f*f*(1.5+3.5*g);
-    pos.set(a+WIND[0]*w+.2*sin(t*.8+i*1.9)*f,b+.05+(1-(1-f)*(1-f))*2.9*s*(1-.35*g),c+WIND[1]*w+.22*cos(t*.7+i*2.3)*f);
-    sizes.set(r*1.15,r*1.25,1);mat.compose(pos,face,sizes);steam.setMatrixAt(k,mat);steam.setColorAt(k,col);V.fadeA.setX(k++,fade);
+    const f=(t*(cold?.055+.05*g:.13+.05*g)+i/K+ph)%1,q=i*2.4+ph*9;
+    if(cold){
+     const out=(.05+1.05*f)*s,w=f*f*(.7+3.2*g),h=(.16+.42*sin(min(1,f*1.7)*PI*.5)+.12*sin(q*1.7)*f)*(1-.4*g),r=(.55+1.3*f)*s,a0=q+.35*sin(t*.23+i);
+     pos.set(a+cos(a0)*out*.8+WIND[0]*w+.1*sin(t*.5+i),b+h,c+sin(a0)*out*.8+WIND[1]*w+.1*cos(t*.43+i*2));
+     sizes.set(r*1.6,r*.82,1);V.fadeA.setX(k,min(1,f*7)*(1-f)*(.62+.2*sin(t*.6+q)));
+    }else{
+     const r=(.32+f*1.5)*s,w=f*f*(1.5+3.5*g);
+     pos.set(a+WIND[0]*w+.2*sin(t*.8+i*1.9)*f,b+.05+(1-(1-f)*(1-f))*2.9*s*(1-.35*g),c+WIND[1]*w+.22*cos(t*.7+i*2.3)*f);
+     sizes.set(r*1.15,r*1.25,1);V.fadeA.setX(k,min(1,f*9)*(1-f)*(1-f));
+    }
+    mat.compose(pos,face,sizes);steam.setMatrixAt(k,mat);steam.setColorAt(k++,col);
    }
   }
   V.fadeA.needsUpdate=true;steam.count=k;steam.instanceMatrix.needsUpdate=true;if(steam.instanceColor)steam.instanceColor.needsUpdate=true;

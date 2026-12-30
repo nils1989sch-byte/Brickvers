@@ -186,7 +186,7 @@ const Holo=(()=>{
   for(const f of fleet)if(f!==car)shape(f,poly(4,.13,.08,Math.PI/4),C.car,1.4,.75,800);
   if(!driving){shape(car,poly(4,.3,.1,Math.PI/4),C.car,2.4,1);pen.line(at_(car),at_(car),C.car,1.6,1,0,[0,.1,0],[0,1.2,0]);}
   const foes=typeof Swarm!=='undefined'&&Swarm.on?Swarm.blips:enemies;
-  let n=0;for(const e of foes)if(e.hp>0&&n++<900)pen.line(at_(e),at_(e),C.foe,3,1,0,[0,.05,0],[0,.42,0]);
+  let n=0;for(const e of foes)if(e.hp>0&&!e.sleep&&n++<900)pen.line(at_(e),at_(e),C.foe,3,1,0,[0,.05,0],[0,.42,0]);
   const h=Horde.marker();if(h)for(const r of [.8,1.15])shape(h,poly(28,r),C.foe,2.2,.95);
   // You: an arrow the way you face, visible once the map is moved.
   const yaw=driving?car.yaw:player.yaw,s=Math.sin(yaw),k=Math.cos(yaw),o=(f,q)=>[s*f+k*q,.12,k*f-s*q];

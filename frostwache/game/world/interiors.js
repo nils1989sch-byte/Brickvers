@@ -470,7 +470,7 @@ const Interiors=(()=>{
     });
     // Everything from room-data.js as one mesh, built when the door opens.
     if(R&&R.browser)mesh.userData.furnish=()=>{
-      const list=[],marks=[],screens=[];
+      const list=[],marks=[];
       for(const [slot,x,y,z,yaw=0,fit=0,k=1] of things){
         const options=PICK[slot],set=options?options[dice(options.length)]:[[slot,1]];let top=0;
         set.forEach(([name,s,turn=0,dx=0,dy=0,dz=0,tilt=0,roll=0],i)=>{
@@ -478,7 +478,6 @@ const Interiors=(()=>{
           let f=s*k;if(fit&&!i)f=slot==='gothicbed'?1.13:Math.min(s,fit/Math.max(b[3]-b[0],slot==='coffee'?0:b[5]-b[2]));
           if(!i)top=b[4]*f;const lift=dy==='top'?top:dy,wall=slot==='wall'?-(b[4]*f)/2:0,lying=Math.abs(tilt)>1?-b[2]*f:0;
           list.push([name,x+dx*c+dz*n,floor+y+lift+wall+lying,z-dx*n+dz*c,yaw+turn,f,tilt,roll,name==='wine'?0x7d6a60:0xffffff]);
-          if(name==='tv1'||name==='tv2')if(seed%4===0)screens.push(['noise',x+(name==='tv1'?-.1:0)*f,floor+y+b[4]*f*(name==='tv1'?.42:.56),z+b[5]*f+.004,(name==='tv1'?.36:.31)*f,(name==='tv1'?.27:.23)*f,yaw]);
         });
       }
       const y=floor+.03,mark=(k,x,z,size,yaw=dice(63)/10)=>marks.push([k,x,y+marks.length*.0006,z,size,yaw]);
@@ -490,7 +489,7 @@ const Interiors=(()=>{
         const x=[.2,.35,.1][dice(3)],z=[.4,-1.7,1.9][dice(3)];mark('pool',x,z,1.35);mark('drops',x+.5,z-.5,1);
         mark('drag',.1,z+1.35>3?z-1.25:z+1.25,1.7,PI/2);if(dice(2))mark('steps',.45,z+1,1.5,PI/2+.2);
       }else if(dice(3)===0)mark('drops',-3.0,1.75*swap,1);
-      return [...R.set(list),...R.stains(marks),...R.screens(screens)];
+      return [...R.set(list),...R.stains(marks)];
     };
     return {mesh,blocks:blocks.map(b=>b.slice()),loot:loot.map(b=>b.slice()),lamps:lamps.map(b=>b.slice())};
   }

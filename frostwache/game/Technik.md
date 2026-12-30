@@ -382,3 +382,16 @@ Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber 
 - **Pfützen** (terrain.js, atmosphere.js): Das Wasser sammelt sich am Bordstein und in den Fahrspuren, die Kante läuft zwischen den Körnern des Asphalts, außen herum ist die Straße feucht. Klares Eis zeigt den Boden und wird zur Tiefe hin dunkel, am Ufer liegen helle Kruste und Luftbänder. Im letzten Bilddurchgang spiegeln die Pfützen, was darüber steht: Autos, Häuser, Laternen, Figuren, sonst den Himmel. Das kostet nur an Pfützen Rechenzeit; auf dem Handy mit weniger Schritten.
 - **Rehe** (`art/deer.py`, `deer-data.js`, `deer.webp`, wild.js): Hirsch und Ricke als geriggte Modelle mit Fell-Texturen (OpenGameArt, CC0), dazu ein Jungtier. Äsen, Umsehen und Galopp sind die Animationen der Modelle, weich ineinander gemischt. Das Fell ist zum Winter hin entsättigt.
 - Der Dampf über den Gullys hat kein Rautenmuster mehr.
+
+## Version 41: Verlassene Häuser und Infizierte, die warten
+
+- **Kein Strom** (houses.js, county.js, places.js, props.js, interiors.js): Fenster, Lichterketten, Verandalampen, Läden, Tankstellen, Scheunen und Bildschirme sind aus, kein Schornstein raucht mehr. Die Scheiben sind dunkles Glas, in dem sich Laternen und Taschenlampe spiegeln. Innen bleiben Mond- oder Tageslicht durch die Fenster und die Taschenlampe. Straßenlaternen, Feuer und die Notbeleuchtung der Mall leuchten weiter.
+- **Gullys** (wild.js): flacher, langsamer Nebel, der aus dem Deckel quillt und etwa kniehoch über die Straße kriecht, statt einer Dampfsäule.
+- **Schläfer** (lurk.js): sechs Szenen an festen Orten.
+  - An Wänden zusammengesunken: in Häusern, außen an Hauswänden, in der Mall. Sie wachen von Schritten, Schüssen oder der Taschenlampe im Gesicht auf und stemmen sich hoch.
+  - Scheinbar tot unter dem Esstisch: reagiert nicht auf Lärm, erst auf Nähe oder wenn man gerade vorbei ist, und zieht sich dann hervor.
+  - Vor Schaufenstern: schlägt mit den Fäusten gegen die Scheibe, man hört es, blutige Handabdrücke bleiben.
+  - Über einem Körper kauernd: frisst, hebt den Kopf, steht auf.
+  - Aus dunklen Zimmern: steht hinten im Haus und kommt kurz nach dem Eintreten.
+  - Eingefroren im Schnee: mitten im Schritt erstarrt, manche bis zur Hüfte eingeschneit. Ein Teil taut auf, wenn man nah herankommt, die übrigen sind tot. Treffer lassen Eis splittern.
+- Wer geduckt ohne Licht schleicht, kommt an den meisten vorbei. Schläfer erscheinen nie im Bild, fehlen auf der Karte, zählen nicht zur Menge und sind je Ort einmal am Tag da. Auf dem Handy sind höchstens sechs zugleich in der Nähe, sonst zwölf.

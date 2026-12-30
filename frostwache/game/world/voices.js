@@ -28,7 +28,7 @@ const Voices=(()=>{
   gap-=dt;look-=dt;
   const crowd=typeof Swarm!=='undefined'&&Swarm.on;
   if(!crowd)for(const e of enemies){
-   if(e.hp<=0)continue;
+   if(e.hp<=0||e.sleep)continue;
    // It has just noticed the player.
    if(e.alert!==e.told){if(e.alert&&e.told!==undefined&&gap<=0&&random()<.55){say(e,'hunt');e.moan=range(2,5);}e.told=e.alert;}
    e.moan=(e.moan??range(.5,9))-dt;
@@ -38,7 +38,7 @@ const Voices=(()=>{
   if(look>0)return;look=.35;
   const p=listen();near=side=count=0;
   if(crowd){const c=Swarm.around(p,34);near=c.sum;count=c.n;side=c.x-c.z;}
-  else for(const e of enemies)if(e.hp>0){const d=hypot(e.x-p.x,e.z-p.z);if(d<34){const w=1-d/34;near+=w;count++;side+=(e.x-p.x-e.z+p.z)*w;}}
+  else for(const e of enemies)if(e.hp>0&&!e.sleep){const d=hypot(e.x-p.x,e.z-p.z);if(d<34){const w=1-d/34;near+=w;count++;side+=(e.x-p.x-e.z+p.z)*w;}}
   sound.murmur?.(V.level*.62*clamp((near-2.2)/(crowd?60:15))**.7,clamp(side/(near||1)/30,-.6,.6));
   // In the mass a few stand out.
   if(crowd&&count>3&&random()<.35*V.level)say(Swarm.pickNear(p,15)||{x:p.x+range(-14,14),z:p.z+range(-14,14)},'hunt');

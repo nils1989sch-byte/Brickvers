@@ -226,15 +226,15 @@ var Places=null; // what mall.js borrows from here
    y.root.makeRotationY(front);
    y.box(0,h/2,0,w-.06,h,d-.06,cols[i]);y.box(0,h+.3,0,w+.3,.6,d+.3,cols[i],{shade:.72});y.box(0,h+.62,0,w-.5,.06,d-.5,0x3a3c3f);
    y.box(0,.2,0,w+.2,.4,d+.2,concrete);
-   // Shop front: lit windows, some boarded up, a recessed door.
+   // Shop front: dark windows, some boarded up, a recessed door.
    for(const u of [-5.7,-2.9,2.9,5.7]){
-    y.box(u,1.55,d/2+.02,2.3,1.9,.05,(u+i)%2>0?warm:0x1a2836,{lit:(u+i)%2>0,shade:1.2});
+    y.box(u,1.55,d/2+.02,2.3,1.9,.05,0x1a2836);
     if(rnd()<.5)for(let q=0;q<3;q++)y.box(u+rnd(-.1,.1),1+q*.55,d/2+.1,2.5,.24,.06,wood,{roll:rnd(-.12,.12)});
    }
    y.box(0,1.35,d/2+.04,1.4,2.3,.06,0x2e2622);
    y.box(0,2.75,d/2+.7,w-1,.12,1.4,red,{pitch:.18});y.lump(0,2.8,d/2+.7,w*.46,.16,.7,i);
-   if(h>5)for(const s of [-1,1])for(const u of [-5.2,-1.8,1.8,5.2])y.box(u,4.9,s*(d/2+.02),1.2,1.4,.05,rnd()<.35?warm:0x1a2836,{lit:rnd()<.35,shade:1.1});
-   for(const s of [-1,1])for(const v of [-3,0,3])y.box(s*(w/2+.02),1.8,v,.05,1.2,1.1,rnd()<.3?warm:0x1a2836,{lit:true,shade:.9});
+   if(h>5)for(const s of [-1,1])for(const u of [-5.2,-1.8,1.8,5.2])y.box(u,4.9,s*(d/2+.02),1.2,1.4,.05,(rnd(),rnd(),0x1a2836));
+   for(const s of [-1,1])for(const v of [-3,0,3])y.box(s*(w/2+.02),1.8,v,.05,1.2,1.1,(rnd(),0x1a2836));
    for(const s of [-1,1])y.lump(s*(w/2+.2),-.05,0,.8,.7,d*.5,i+1);
   });
   // Roof scene in world orientation, so the letters read from the camera.
@@ -247,20 +247,19 @@ var Places=null; // what mall.js borrows from here
   });
   for(const m of bake(y=>{y.box(0,h+.66,-.6,13.4,.05,5.4,0x34373a);letters(y,'HELP',0,h+.72,-.6,4.2);},'paint').children.slice())g.add(m);
   if(typeof Buildings!=='undefined'&&Buildings.block){const s=['brick','stucco','pale','brick'][i];const b=Buildings.block(w,h,d,s,s==='stucco'?0xb9b29a:0xffffff);b.rotation.y=front;g.add(b);}
-  const label=textPlane(names[i],5.4,1.15,{bg:'#20262b',fg:'#ffd9a0',glow:1.15});label.position.set(0,3.55,sign*(d/2+.1));label.rotation.y=front;
+  const label=textPlane(names[i],5.4,1.15,{bg:'#20262b',fg:'#cfc2a4',glow:.32});label.position.set(0,3.55,sign*(d/2+.1));label.rotation.y=front;
   g.add(label);for(const m of top.children.slice())g.add(m);
   // A sign on a bracket, creaking in the wind.
   if(typeof Wild!=='undefined'){
    const u=7.1,v=sign*(d/2+.95),sw=new T.Group();
    for(const m of bake(y=>{y.tube([u,4.02,sign*(d/2)],[u,4.02,sign*(d/2+1.7)],.03,.03,0x2a2d30,6);y.tube([u,4.5,sign*(d/2)],[u,4.04,sign*(d/2+1.2)],.018,.018,0x2a2d30,5);}).children.slice())g.add(m);
    for(const m of bake(y=>{for(const s of [-1,1])y.tube([0,0,s*.45],[0,-.2,s*.45],.012,.012,0x2a2d30,4);y.box(0,-.62,0,.07,.84,1.24,0x5b4530);y.box(0,-.18,0,.1,.05,1.26,snow);}).children.slice())sw.add(m);
-   for(const f of [1,-1]){const p=textPlane(['EAT','LAW','FOOD','REST'][i],1.1,.7,{bg:['#7a2a1e','#23415c','#2d5a3a','#6a4a1e'][i],fg:'#f2e6c8',size:.62,glow:.75});p.position.set(f*.04,-.62,0);p.rotation.y=f*PI/2;sw.add(p);}
+   for(const f of [1,-1]){const p=textPlane(['EAT','LAW','FOOD','REST'][i],1.1,.7,{bg:['#7a2a1e','#23415c','#2d5a3a','#6a4a1e'][i],fg:'#f2e6c8',size:.62,glow:.32});p.position.set(f*.04,-.62,0);p.rotation.y=f*PI/2;sw.add(p);}
    sw.position.set(u,4,v);g.add(sw);const h=Wild.hang(this,sw,1.4,'z');h.x=x+u;h.z=z+v;
   }
   this.put(g,x,z).userData.reach=34;
   this.roofs.push({x,z,hw:w/2,hd:d/2});this.top({x,z,yaw:0,hl:d/2+.12,hw:w/2+.12,h:h+.65});
   this.solid(x,z,w/2,d/2);this.homes.push([x,z,w,d,false]);
-  this.lamps.push(new T.Vector3(x,.66,z+sign*(d/2+1.4)));
   this.stash(x+7.2,z+sign*(d/2+1.6));
  };
  P.town=function(at){
@@ -446,7 +445,7 @@ var Places=null; // what mall.js borrows from here
    y.box(0,.25,d/2+3.7,3,.4,1.3,0x8b8e90);y.lump(-3.4,0,d/2+1.6,1.8,.7,1.6,1);y.lump(3.2,0,d/2+1.6,1.6,.6,1.6,2);
   });
   this.put(g,x,z,0,y0).userData.reach=36;this.solid(x,z,4.7,8.2);this.solid(x,z+9.5,1.8,1.7);
-  this.homes.push([x,z,9,18,false]);this.lamps.push(new T.Vector3(x,.66,z+12));
+  this.homes.push([x,z,9,18,false]);
   // Graves in loose rows; some lie open.
   for(let i=0;i<8;i++)for(let j=0;j<6;j++){
    const a=s.x+1+i*3.3+rnd(-.3,.3),b=s.z-14+j*5.2+rnd(-.3,.3);

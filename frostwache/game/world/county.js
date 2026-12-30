@@ -128,7 +128,7 @@ class County{
    for(let x of [-410,-298,-138,114,275,432,500])this.item(x,z+6);
   }
   for(let [x,z] of farms){
-   this.put(Buildings.barn(),x,z);this.lamps.push(new T.Vector3(x,.79,z+8.64));this.solid(x,z,6.2,7.76);this.homes.push([x,z,12,15,true]);
+   this.put(Buildings.barn(),x,z);this.solid(x,z,6.2,7.76);this.homes.push([x,z,12,15,true]);
    this.put(Buildings.silo(),x+10,z-3);this.solid(x+10,z-3,2,2);
    this.home(x-17,z+1,0,1,this.look(x,z,.5));
    for(let i=0;i<4;i++){this.item(x-5+i*4,z+10+range(0,3),i);this.plant(1,x-25,z-9+i*6,.96);}
@@ -295,10 +295,7 @@ class County{
     const [a,b]=W(choose([-1,1])*rnd(2.9,4.6),rnd(4.4,4.8));
     if(!this.porchAt(a,b)&&free(a,b,0,6,1))this.plant(8,a,b,rnd(.6,.9),rnd(0,TAU));
    }
-   if(rnd()<(farm?.8:.55)){
-    const [cx,cy,cz]=Buildings.chimneyTop(h.style);
-    smoke.push([x+sign*cx,ground(x,z)+cy,z+sign*cz,rnd()]);
-   }
+   if(rnd()<(farm?.8:.55))rnd(); // no fire burns in any of these homes
   }
 
   // Utility poles carry sagging lines along every road; skip junctions and water.
@@ -334,9 +331,10 @@ class County{
    const x=j*17+8.5+off+rnd(-1.2,1.2),zz=z+rnd(-.4,.4);
    if(free(x,zz,.4,6.5,1.6))this.plant(2,x,zz,rnd(.62,.86),rnd(0,TAU));
   }
-  // Roadside businesses and shelters with warm windows at the junctions.
+  // Roadside businesses and shelters with dark windows at the junctions.
   const scratch=new Props.Yard(24);
-  const building=(fn,x,z,yaw,lamp,...args)=>{
+  this.kiosks=[]; // shop windows: {x,z,yaw} on the glass
+  const building=(fn,x,z,yaw,pane,...args)=>{
    const c=cos(yaw),sn=sin(yaw),rects=fn(scratch.at(0,0,0),...args);scratch.meshes();
    const world=rects.map(([u,v,hw,hd])=>[x+u*c+v*sn,z+v*c-u*sn,abs(sn)>.5?hd:hw,abs(sn)>.5?hw:hd]);
    // Fell the woods on the lot first; put them back if the lot is unusable.
@@ -356,14 +354,13 @@ class County{
     if(!free(a+i,b+k,.15,6.4,1.5))return restore();
    fn(at(x,z,yaw),...args);
    for(const [a,b,hw,hd] of world)this.solid(a,b,hw,hd);
-   // y below 1 tags a porch-style light (lighting.js hangs it at 2.3 m).
-   if(lamp)this.lamps.push(new T.Vector3(x+lamp[0]*c+lamp[2]*sn,.66,z+lamp[2]*c-lamp[0]*sn));
+   if(pane){const [u,v,a=0]=pane;this.kiosks.push({x:x+u*c+v*sn,z:z+v*c-u*sn,yaw:yaw+a});}
    return true;
   };
-  building(Props.gasStation,104,-17.5,0,[0,0,2.5]);
-  building(Props.gasStation,381,295,Math.PI,[0,0,2.5]);
-  building(Props.gasStation,-386,-17,0,[0,0,2.5]);
-  building(Props.snackShack,-99,15.5,Math.PI,[0,0,2.2],0x8f3a2e);
+  building(Props.gasStation,104,-17.5,0,[-.9,-2.13]);
+  building(Props.gasStation,381,295,Math.PI,[-2.55,-4,-Math.PI/2]);
+  building(Props.gasStation,-386,-17,0,[-.9,-2.13]);
+  building(Props.snackShack,-99,15.5,Math.PI,[-1.75,.2,-Math.PI/2],0x8f3a2e);
   building(Props.snackShack,350,-14,0,[0,0,2.2],0x2f5a6e);
   building(Props.snackShack,-354,267,0,[0,0,2.2],0x6f6a3a);
   for(const [x,z,yaw] of [[-30,-8.9,0],[46,9.3,Math.PI],[-60,9.3,Math.PI],[-379,30,Math.PI/2],[96,-160,-Math.PI/2],[-130,-9,0],[260,9.3,Math.PI],[-200,-271,0],[120,289,Math.PI],[475,-120,-Math.PI/2]])
@@ -552,17 +549,13 @@ class County{
   inside.position.copy(outside.position);inside.rotation.y=yaw;inside.visible=false;this.scene.add(inside);
   const h={x,z,sign,style,look,outside,inside,loot:interior.loot,floor:ground(x,z)+.55,
    lamps:interior.lamps.map(([u,y,v])=>new T.Vector3(x+sign*u,ground(x,z)+y,z+sign*v))};
-  // Power: on, failing or gone. The first house keeps its light.
-  const p=this.houses.length?Props.hash(x*.61,z*.27):0;h.power=p<.48?'on':p<.68?'tired':p<.86?'dark':'red';
-  const night=h.power==='dark'||h.power==='red',tone=[[1,.62,.3],[1,.74,.45],[.62,.78,1]];
-  h.glow=night?[]:h.lamps.map((l,i)=>({x:l.x,z:l.z,y:l.y-h.floor,r:4.4,s:[1,.9,.8][i%3],c:tone[i%3],k:h.power==='tired'&&i!==1?1:0}));
-  if(h.power==='red')h.glow.push({x:x+sign*.1,z:z-sign*.6,y:2.2,r:4.6,s:.85,k:2});
+  // The town is abandoned: no home has power, only sky light and the torch.
+  h.power='dark';h.glow=[];
   h.panes=[];for(const s of [-1,1])h.panes.push({x:x-4.75,y:h.floor+1.5,z:z+s*2.16,w:1.05,h:1.3,yaw:Math.PI/2,n:[-1,0],floor:h.floor+.03},{x:x+s*3.06,y:h.floor+1.5,z:z-3.75,w:1.35,h:1.3,yaw:0,n:[0,-1],floor:h.floor+.03});
-  h.sky=h.panes.map(q=>({x:q.x+(q.n[0]?1.3:.3),z:q.z+(q.n[1]?1.3:.3),r:2.6,s:.8}));h.dim=night?1:.55;
-  if(night&&Buildings.deadMat)outside.traverse(m=>{if(m.isMesh&&m.material===Buildings.litMat)m.material=Buildings.deadMat;});
+  h.sky=h.panes.map(q=>({x:q.x+(q.n[0]?1.3:.3),z:q.z+(q.n[1]?1.3:.3),r:2.6,s:.8}));h.dim=1;
   this.houses.push(h);
   for(const [u,v,w,d,name,kind] of interior.blocks){this.solid(x+sign*u,z+sign*v,w,d);if(name)this.finds.push({x:x+sign*u,z:z+sign*v,w,d,name,kind,home:h});}
-  this.homes.push([x,z,10,8,false]);this.lamps.push(new T.Vector3(x,.66,z+sign*5.8));
+  this.homes.push([x,z,10,8,false]);
  }
  roomAt(x,z){
   return this.houses.find(h=>abs(h.x-x)<5.05&&abs(h.z-z)<4.12)||this.halls.find(h=>abs(h.x-x)<h.hw&&abs(h.z-z)<h.hd);

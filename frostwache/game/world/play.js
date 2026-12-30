@@ -200,6 +200,7 @@ function storySnapshot(){
 }
 function reset(load=false,imported=null){
  if(typeof Wild!=='undefined')Wild.reset();
+ if(typeof Lurk!=='undefined')Lurk.reset();
  WinterContact.clear();
  player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,kills:0,found:0,hordes:0,shots:0,phase:0,run:0,cool:0,inv:0,dash:0,rest:0,calm:0,crouch:false,low:0,swing:null,weapon:'rifle',mag:WEAPONS.rifle.mag,spare:WEAPONS.shotgun.mag,reload:0,gifts:[],seen:[]};
  county.perch=null;fresh.clear();dawn=0;if(!load&&daycycle())Daycycle.days=0;
@@ -1334,6 +1335,7 @@ function spawn(x,z,kind,marching=false,hall=null){
  return e;
 }
 function kill(e){
+ if(e.sleep)Lurk.died(e);
  e.hp=0;e.killed=true;e.m.visible=true;player.kills++;killPop=.35;action=played;sound.play('hit',0,.45);e.walk=0;if(typeof Voices!=='undefined'&&random()<.4)Voices.say(e,'die');
 }
 // A ragdoll while the budget allows (physics.js simulates eight); past it the
@@ -1380,6 +1382,7 @@ const hush=()=>built('silencer')&&(player.weapon||'rifle')==='rifle';
 // What a shot along (u,w) meets first: a zombie (victim), an obstacle or nothing
 // within range. y is the height there. Used by fire() and the laser (aim.js).
 function threatY(e){
+ if(e.sleep)return county.walkY(e.x,e.z)+Lurk.height(e)*e.m.scale.x;
  if(e.down){
   const k=e.down.k;
   return county.walkY(e.x,e.z)+(1.1-.83*smooth(0,.15,k)*(1-smooth(.34,.91,k)))*e.m.scale.x;
@@ -1397,7 +1400,7 @@ function sight(u,w,range=0){
  // From the lookout the shot clears its own railing and the undergrowth.
  const aimY=victim?threatY(victim):eye;
  for(let d=player.tower?range:.22;d<range;d+=.14)if(county.stops(player.x+u*d,player.z+w*d,mix(eye,aimY,d/range))&&!(up&&d<9&&abs(Climb.surface(player.x+u*d,player.z+w*d)-county.up)<1.3||(up||victim?.over)&&Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,threatY(victim),d/range):eye-.1*d))){range=d;victim=null;break;}
- return {range,victim,y:(victim?.over||victim?.down)?threatY(victim):county.walkY(player.x+u*range,player.z+w*range)+1};
+ return {range,victim,y:(victim?.over||victim?.down||victim?.sleep)?threatY(victim):county.walkY(player.x+u*range,player.z+w*range)+1};
 }
 // The axe: both hands swing it from alternating sides; the blade lands
 // after BITE seconds and hits everybody close in front (chop).
@@ -1657,11 +1660,11 @@ function vault(e,gx,gz){
 const InfectedActs=(()=>{
  let nextDent=-1,lastTime=-1;
  function hear(e,p){
-  if(e.hp<=0||e.crawl||e.down||e.over||e.bash)return;
+  if(e.hp<=0||e.crawl||e.down||e.over||e.bash||e.sleep)return;
   e.listen={x:p.x,z:p.z,t:0,side:e.id%2?1:-1};
  }
  function fall(e){
-  if(e.hp<=0||e.down||e.crawl||e.over)return;
+  if(e.hp<=0||e.down||e.crawl||e.over||e.sleep)return;
   e.down={t:0,k:0,side:e.id%2?1:-1,T:range(2.15,3.05)+(e.kind==='brute'?.48:0)};
   e.walk=0;e.bash=null;e.listen=null;e.acc=0;e.pose=0;
   e.tripAfter=played+range(7,12);e.wayT=0;e.jam=0;
@@ -1839,7 +1842,7 @@ const InfectedActs=(()=>{
    if(arm.fore)at(arm.fore,w,-.26-.84*pull,0,-arm.s*(.12+.31*snap));
   }
  }
- return {hear,fall,climb,tick,pose};
+ return {hear,fall,climb,tick,pose,prone:recovery};
 })();
 
 const VaultPose=(()=>{
@@ -2097,9 +2100,9 @@ function hostiles(dt){
  const p=focus();
  spawnTimer-=dt;
  if(spawnTimer<=0){
-  lurkers(p);discover(p);newDay();
+  lurkers(p);if(typeof Lurk!=='undefined')Lurk.scan(p);discover(p);newDay();
   let alive=0;
-  for(const e of enemies)if(e.hp>0&&!e.horde)alive++;
+  for(const e of enemies)if(e.hp>0&&!e.horde&&!e.sleep)alive++;
   // Refill quickly while far below the crowd size, then trickle.
   const short=crowd(p)-alive;
   spawnTimer=(driving?.6:1.2)*(short>10?.5:1);
@@ -2123,6 +2126,8 @@ function hostiles(dt){
   e.cool-=dt;e.stagger-=dt;e.think-=dt;
   if(e.leap){if(driving&&e.leap.k!=='pin'&&abs(car.speed)>3.2&&inside(car,e.x,e.z))runOver(e);continue;}
   const d=dist(e,p),K=Horde.TYPES[e.kind]||Horde.TYPES.shambler;
+  // Collapsed, feeding, frozen ...: lurk.js has him until he is on his feet.
+  if(e.sleep&&Lurk.tick(e,dt,d,heard)){if(driving&&abs(car.speed)>3.2&&abs(e.x-car.x)<7&&abs(e.z-car.z)<7&&inside(car,e.x,e.z))runOver(e);continue;}
   if(flash>0&&d<(hush()?6.5:29))wake(e);
   // A noise nearby (car alarm, screamer) draws it away from the player.
   // Noise draws it, but whoever sees the player hunts the player: checked with
@@ -2631,7 +2636,7 @@ const WinterContact=(()=>{
 })();
 
 function crowdLOD(f){
- frameNo++;
+ frameNo++;if(typeof Lurk!=='undefined')Lurk.show();
  const cam=v.camera;
  if(cam){cam.updateMatrixWorld();viewBox.setFromProjectionMatrix(viewMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));}
  for(const e of enemies){
@@ -2640,7 +2645,7 @@ function crowdLOD(f){
   const d=dist(e,f);
   if(cam){
    viewSphere.center.set(e.x,e.over?e.over.y:county.walkY(e.x,e.z)+.9,e.z); // not m.position: that is stale while hidden
-   const seen=viewSphere.center.y===viewSphere.center.y&&viewBox.intersectsSphere(viewSphere);
+   const seen=viewSphere.center.y===viewSphere.center.y&&viewBox.intersectsSphere(viewSphere)&&!(e.sleep&&Lurk.hidden(e));
    if(e.m.visible!==seen)e.m.visible=seen;
    if(!seen){e.pose=0;continue;}
   }
@@ -2649,6 +2654,7 @@ function crowdLOD(f){
   if(e.cast!==cast){e.cast=cast;e.m.traverse(o=>{if(o.isMesh)o.castShadow=cast;});}
   v.settle(e.m,e.x,e.z,e.yaw);
   const every=e.over||e.hp<=0||e.hurt||d<18?1:d<32?2:4;
+  if(e.sleep&&e.hp>0){Lurk.draw(e,d,(frameNo+e.id)%every===0);continue;}
   if(!e.pose||(frameNo+e.id)%every===0){e.go=mix(e.go??0,e.walk>.001?1:0,.22*every);e.m.userData.animate(e.phase,e.go,e.cool>1?1:0,0,clock,e,d);if(e.crawl)Limbs.pose(e);else InfectedActs.pose(e);if(e.hurt)Hurt.pose(e);e.pose=1;}
   e.m.rotation.x=e.hp<=0?min(1.48,e.dead*6):0;
   if(e.crawl){e.prone=min(1,e.prone+.05);const k=e.prone;e.m.rotation.x=1.44*k*k;e.m.position.y+=.17*k;e.m.position.x-=.85*k*sin(e.yaw);e.m.position.z-=.85*k*cos(e.yaw);}
@@ -2800,7 +2806,7 @@ async function boot(){
   v.gpu=window.CinemaGPU?await CinemaGPU.create(display):null;
   if(!v.gpu)display.remove();else document.body.classList.add("with-gpu");
   await step();
-  county=v.county;Atlas.init(county);if(typeof Parked!=='undefined')Parked.init(county);if(typeof Loot!=='undefined')Loot.init(county);if(typeof Toss!=='undefined')Toss.init(county);Gore.init(v);Aim.init(v);Holo.init(v);Wheel.init(v);bind();reset(true);if(typeof Settings!=='undefined')Settings.init();StoryFiles.init();
+  county=v.county;Atlas.init(county);if(typeof Lurk!=='undefined')Lurk.init();if(typeof Parked!=='undefined')Parked.init(county);if(typeof Loot!=='undefined')Loot.init(county);if(typeof Toss!=='undefined')Toss.init(county);Gore.init(v);Aim.init(v);Holo.init(v);Wheel.init(v);bind();reset(true);if(typeof Settings!=='undefined')Settings.init();StoryFiles.init();
   await step();await rehearse();await step();
   $('loader').hidden=true;last=performance.now();
   const start=/[?&]start=(\w+)/.exec(location.search)?.[1];

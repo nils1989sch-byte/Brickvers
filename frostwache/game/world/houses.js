@@ -5,6 +5,9 @@
   const T=THREE, PI=Math.PI, C=new T.Color(), cache=new Map();
   const solidMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.92,side:T.DoubleSide});
   const litMat=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false,side:T.DoubleSide,map:windowAtlas()});
+  // Nobody is home: dark panes with a hint of the curtains, in which only the
+  // sky, the street lamps and the torch are mirrored. Street lamps keep litMat.
+  const deadMat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,map:litMat.map,color:0x1b222b,roughness:.2,metalness:.1});
   const snow=0xf5fbff, ice=0xcadbea, trim=0xf6ebd6, iron=0x34404b, wood=0x684338;
   const glow=0xffc674;
   // A single, mipmapped glass atlas for the whole county. Pixel rows are
@@ -143,8 +146,8 @@
       sprite.position.set(this.x+this.cs*x+this.sn*z,y,this.z+this.cs*z-this.sn*x);
       this.group.add(sprite);
     }
-    finish(){
-      for(const [b,mat] of [[this.base,solidMat],[this.lit,litMat]]){
+    finish(power){
+      for(const [b,mat] of [[this.base,solidMat],[this.lit,power?litMat:deadMat]]){
         if(!b.i.length)continue;
         const geo=new T.BufferGeometry();
         geo.setAttribute('position',new T.Float32BufferAttribute(b.p,3));
@@ -166,7 +169,7 @@
     if(!dressed&&typeof Materials!=='undefined'){dressed=true;Materials.snowify(solidMat,{detail:'house'});}
     if(!cache.has(key)){
       const b=new Builder();build(b);
-      const g=b.finish();g.name=key;cache.set(key,g);
+      const g=b.finish(key==='street-lamp');g.name=key;cache.set(key,g);
     }
     return cache.get(key).clone();
   }
@@ -581,6 +584,5 @@
       b.local(0,0,0,()=>{for(const s of [-1,1])b.local(0,0,s*PI/2,()=>drift(b,-d/2-.2,d/2+.2,w/2,.9,s+w));b.local(0,0,PI,()=>drift(b,-w/2-.2,w/2+.2,d/2,.8,h));});
     });
   }
-  const deadMat=litMat.clone();deadMat.color.setScalar(.05); // windows of homes without power
   window.Buildings={litMat,deadMat,block,house,barn,silo,mailbox,fence,streetLamp,chimneyTop,palettes:palettes.length};
 })();
