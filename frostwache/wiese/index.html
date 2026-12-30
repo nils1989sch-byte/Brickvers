@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>STILL HERE – Testwiese</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#26301d;color:#f4f1e6;font:500 13px/1.3 "Barlow Condensed","Arial Narrow",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+canvas{position:fixed;inset:0;display:block}
+#head{position:fixed;left:max(20px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top));pointer-events:none;text-shadow:0 1px 3px #0009}
+#head strong{display:block;font-size:20px;letter-spacing:.02em}#fps{opacity:.85;font-variant-numeric:tabular-nums}
+#bar{position:fixed;right:max(16px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:70vw}
+button{font:inherit;color:inherit;background:#1a2113b8;border:0;border-radius:6px;padding:0 12px;min-height:40px;cursor:pointer}button b{font-weight:700;color:#ffd98a;margin-left:4px}button:hover{background:#2a351ee0}button:focus-visible{outline:2px solid #ffd98a;outline-offset:2px}
+#hint{position:fixed;left:max(20px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));opacity:.85;pointer-events:none;text-shadow:0 1px 3px #0009}
+#names{position:fixed;inset:0;pointer-events:none;overflow:hidden}#names span{position:absolute;left:0;top:0;white-space:nowrap;background:#1a2113c9;border-radius:4px;padding:2px 7px}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:#26301d;font-size:18px;transition:opacity .6s}#load.gone{opacity:0;pointer-events:none}
+.t{display:none}@media(pointer:coarse){.t{display:inline}.k{display:none}}@media(max-width:560px){#bar{top:auto;bottom:max(44px,calc(env(safe-area-inset-bottom) + 34px));left:14px;right:14px;max-width:none;justify-content:flex-start}}
+</style></head><body>
+<div id="names"></div>
+<div id="head"><strong>Testwiese</strong><span id="fps"></span></div>
+<div id="bar"><button id="time">Licht <b></b></button><button id="grass">Gras <b></b></button><button id="wind">Wind <b></b></button><button id="nameit">Namen <b></b></button></div>
+<div id="hint"><span class="k">WASD laufen, Umschalt rennen, Mausrad zoomen</span><span class="t">Ziehen zum Laufen, zwei Finger zum Zoomen</span></div>
+<div id="load">Die Wiese wächst …</div>
+<script src="../game/world/three.min.js"></script>
+<script src="../game/world/autos-data.js"></script>
+<script src="../game/world/autos.js"></script>
+<script src="../game/world/zombie-data.js"></script>
+<script src="../game/world/zombie.js"></script>
+<script src="../game/world/actors.js"></script>
+<script src="ruin.js"></script>
+<script src="plants-data.js"></script>
+<script src="wiese.js"></script>
+</body></html>
