@@ -191,7 +191,7 @@ var Autos=(()=>{
  function stuff(name,outside=false){
   if(!solos.has(name)){
    const m=new T.MeshStandardMaterial({map:texture(name),roughness:.75,metalness:.1,side:T.DoubleSide});m.color.setScalar(LIFT[name]||1);if(typeof Skin!=='undefined')Skin.on(m,name);if(typeof Glow!=='undefined')Glow.lit(m);solos.set(name,m);
-   if(outside&&typeof Materials!=='undefined')Materials.snowify(m,{amount:'(.55+.45*fwSnowCover)*smoothstep(.15,.45,fwBody)',modelled:false,body:true});
+   if(outside&&typeof Materials!=='undefined')Materials.snowify(m,{amount:'fwDry*(.55+.45*fwSnowCover)*smoothstep(.15,.45,fwBody)',modelled:false,body:true});
   }
   return solos.get(name);
  }
@@ -248,7 +248,7 @@ var Autos=(()=>{
    if(vast)mat.shadowSide=T.BackSide; // no shadow stripes on the wings
    mat.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',REPAINT('vColor',d.lum.toFixed(3))).replace('#include <color_fragment>','');};
    mat.customProgramCacheKey=()=>'auto-'+d.lum;
-   if(typeof Materials!=='undefined')Materials.snowify(mat,{amount:'(.55+.45*fwSnowCover)*smoothstep(.15,.45,fwBody)',modelled:false,body:true});
+   if(typeof Materials!=='undefined')Materials.snowify(mat,{amount:'fwDry*(.55+.45*fwSnowCover)*smoothstep(.15,.45,fwBody)',modelled:false,body:true});
    t.body=new T.InstancedMesh(whole(name),mat,n);t.body.instanceColor=new T.InstancedBufferAttribute(new Float32Array(n*3),3);
    // The airliner is too large for the height grid: it throws its own shadow
    // and carries only the snow of the shader.
@@ -270,7 +270,7 @@ var Autos=(()=>{
     const hinged=c.open&&Hinges.stream(this,c,o.matrix,[col.r,col.g,col.b]);
     if(hinged){t.shell.setMatrixAt(t.shell.count++,o.matrix);if(c.open.t&&hinged.cap){if(c.snow>.12)hinged.cap.setMatrixAt(hinged.cap.count++,o.matrix);continue;}}
     else{const i=t.body.count++;t.body.setMatrixAt(i,o.matrix);t.body.instanceColor.setXYZ(i,col.r,col.g,col.b);if(t.shell!==t.body)t.shell.setMatrixAt(t.shell.count++,o.matrix);}
-    const lie=c.snow+(typeof freshSnow!=='undefined'?freshSnow*1.4:0);
+    const lie=c.bare?0:c.snow+(typeof freshSnow!=='undefined'?freshSnow*1.4:0);
     if(lie>.12&&t.caps.length&&!(Math.abs(c.roll)>1)){const m=t.caps[lie>.75?1:0];m.setMatrixAt(m.count++,o.matrix);}
    }
    for(const m of this.meshes){m.visible=m.count>0;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}

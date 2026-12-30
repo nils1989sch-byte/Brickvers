@@ -82,7 +82,9 @@ class DriveAudio {
     else if(this.gear===1 && v<7.2) this.gear=0;
     const pitch=1+v*[.211,.119,.078][this.gear]+load*.155;
     this.motor.rate.setTargetAtTime(pitch,now,.135);
-    this.motor.volume.setTargetAtTime(driving?.096+.002*v+.048*load:0,now,.12);
+    // The recorded engine carries the sound, the made-up one adds the revs.
+    const real=this.audio.loop?.('engine',driving?.2+.006*v+.09*load:0,{rate:.62+.2*pitch,glide:.12})?.45:1;
+    this.motor.volume.setTargetAtTime(driving?(.096+.002*v+.048*load)*real:0,now,.12);
     this.motor.cutoff.setTargetAtTime(360+v*16+load*392,now,.12);
     this.road.rate.setTargetAtTime(.72+v*.035,now,.072);
     this.road.volume.setTargetAtTime(driving?.125*Math.sqrt(v/26):0,now,.085);

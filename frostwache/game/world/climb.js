@@ -34,7 +34,9 @@ const Climb=(()=>{
   return low;
  }
  // The move open to the player towards an angle: {x,z,y,ground,h,label} or null.
- function find(angle,flying=false){
+ // In story mode nothing leads over the invisible edge.
+ function find(angle,flying=false){const r=seek(angle,flying);return r&&typeof Story!=='undefined'&&Story.on&&!Story.allowed(r.x,r.z,.9)?null:r;}
+ function seek(angle,flying){
   if(driving||player.hop||player.air&&!flying||indoors()||treads())return null;
   const u=sin(angle),w=cos(angle),x=player.x,z=player.z,y0=feet(),up=county.up!=null;
   // Up onto something. The spot must carry the player a little further in too.

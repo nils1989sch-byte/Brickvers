@@ -254,7 +254,7 @@ class SnowGL{
   });
   const mesh=new T.Mesh(g,mat);
   mesh.frustumCulled=false;mesh.renderOrder=4;
-  scene.add(mesh);
+  scene.add(mesh);this.mesh=mesh;
  }
  update(world,time,gpu){
   const u=this.uniforms,{width,height}=world.renderer.domElement;

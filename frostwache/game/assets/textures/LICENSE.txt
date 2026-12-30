@@ -45,3 +45,7 @@ deer.webp and world/deer-data.js are made by art/deer.py from two CC0 models of
 OpenGameArt, created for the "Wonderful World of Kelgar":
 https://opengameart.org/content/deer-female
 https://opengameart.org/content/old-deer-male
+
+tunnel.webp (walls and road of the tunnel) is made by art/tunnel.py from CC0
+materials of Poly Haven (https://polyhaven.com): long_white_tiles,
+wet_mossy_concrete_wall, worn_mossy_plasterwall and worn_asphalt.

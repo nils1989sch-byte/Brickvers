@@ -404,6 +404,14 @@ Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber 
 - **Oberflächen** (`art/ground.py`, `ground.webp`, terrain.js, materials.js): zehn CC0-Materialien von Poly Haven mit Farbe, Relief, Rauheit und Höhe: geschichtete Felswand, Bruchgestein, rissiger und grober Asphalt, Schnee, Schotter, fleckiger Beton, verwittertes Holz, Containerblech und Rost. Schnee liegt nach der Höhenkarte auf Kanten und in Fugen, am Straßenrand liegt Schotter. Zwei Ausschnitte der Felswand treffen sich an den Fugen, damit sich nichts wiederholt. Requisiten wissen über das Attribut `earth`, ob sie aus Stein, Beton oder Holz sind und wie die Maserung läuft. Auf dem Handy halbe Größe.
 - **Fund-IDs:** Alle bisherigen Fundorte behalten ihre ID.
 
+## Version 47: Eröffnung ohne Bruch, unsichtbarer Rand, neue Geräusche, Kapitel 2
+
+- **Eröffnung:** Fahrt, Ausweichen, Überschlag und Aussteigen laufen als eine Szene ab. Weg und Richtung sind geglättet, der Überschlag übernimmt Tempo und Drehung aus dem Schleudern. E überspringt bis nach dem Unfall.
+- **Rand:** Keine Zäune mehr. `Story.wall` hält nur den Spieler auf und lässt ihn am Rand entlanggleiten; Zombies kommen auch von außerhalb. Die andere Fahrbahn versperrt ein umgekippter Lastwagen. Zur Mitte hin werden die Gruppen größer, auf der Autobahn zieht Bodennebel auf.
+- **Geräusche:** 34 neue Aufnahmen für Waffen, Schritte, Treffer, Unfall, Motor, Wind und Tunnel. Zombiestimmen werden mit der Entfernung leiser und dumpfer, auch während sie laufen. Im Tunnel liegt ein Hall auf allem.
+- **Kapitel 2:** 566 m Tunnel bis zum Notausgang. In der Mitte fällt das Licht Abschnitt für Abschnitt aus, dann kommen am PC 1150 Infizierte (am Handy 450) von hinten. Das Wegfeld der Horde rechnet dafür auf einem langen Gitter statt auf dem Quadrat der Arena. Ihr Tempo hängt vom Abstand ab, damit sie nah bleiben und die Flucht trotzdem gelingt.
+- **Tunnelwände:** Fliesen, nasser Beton, Putz und Asphalt sind Fotomaterialien von Poly Haven (CC0). Ruß, Wasserläufe, Rost, abgefallene Fliesen, Öl und Pfützen rechnet der Shader aus dem Ort, deshalb wiederholt sich nichts sichtbar.
+
 ## Version 46: Story-Modus, Kapitel 1
 
 - **Eröffnung:** Der Jeep fährt von selbst durch den Schneefall, im Radio läuft der Funkspruch (`radio.mp3`, mit künstlicher Stimme erzeugt, Untertitel nach Zeitmarken). Danach lenkt der Spieler selbst. Überspringen mit E, Enter, Klick oder A.

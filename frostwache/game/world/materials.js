@@ -29,7 +29,8 @@ var Materials=(()=>{
   shingles:'assets/textures/shingles.jpg',bricks:'assets/textures/bricks.jpg',rust:'assets/textures/rust.jpg'
  };
  const U={
-  fwSnowCover:{value:.6},fwClock:{value:0},fwWind:{value:new T.Vector3(.985,.7,.17)},fwDetailReady:{value:0},
+  fwSnowCover:{value:.6},fwDry:{value:1}, // fwDry 0: no snow on vehicles (tunnel)
+  fwClock:{value:0},fwWind:{value:new T.Vector3(.985,.7,.17)},fwDetailReady:{value:0},
   // Noise of the ground shader (terrain.js), so all snow has the same grain.
   fwRand:{value:null},fwLattice:{value:null},
   fwAsphalt:{value:null},fwSiding:{value:null},fwShingles:{value:null},fwBricks:{value:null},fwRust:{value:null},
@@ -122,7 +123,7 @@ var Materials=(()=>{
    vec3 off=vec3(sway.x,-.2*bend*bend/max(h,.5),sway.y);
    transformed+=(off*fwB)/fwS2;
   }`;
- const FRAG_HEAD=`varying vec3 fwWorld,fwLocal;uniform float fwSnowCover,fwClock,fwDetailReady;
+ const FRAG_HEAD=`varying vec3 fwWorld,fwLocal;uniform float fwSnowCover,fwClock,fwDetailReady,fwDry;
   float fwHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
   float fwNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
    return mix(mix(fwHash(i),fwHash(i+vec2(1.,0.)),f.x),mix(fwHash(i+vec2(0.,1.)),fwHash(i+1.),f.x),f.y);}
@@ -321,6 +322,9 @@ var Materials=(()=>{
  }
  const GLINT_OUT='#include <opaque_fragment>';
 
+ // Weeks in the tunnel: dust settled on top, dirt up from the sills, streaks.
+ const GRIME=`if(fwDry<.5){float g1=fwNoise(fwWorld.xz*1.3+fwWorld.y),g2=fwNoise(fwWorld.xz*6.+fwWorld.y*4.),up=clamp(fwN.y,0.,1.),dirt=clamp(.3+.38*up+.22*(g1-.45)+.16*(g2-.5)+.3*(1.-smoothstep(.2,.9,fwLocal.y)),0.,.9);
+  diffuseColor.rgb=mix(diffuseColor.rgb*.82,vec3(.15,.132,.108)*(.6+.8*g2),dirt);roughnessFactor=mix(roughnessFactor,.96,dirt);}`;
  function snowify(mat,opts={}){
   if(!mat||sigs.get(mat)?.includes('snow'))return mat;
   const kind=kindOf(mat),amount=opts.amount||'fwSnowCover',modelled=opts.modelled??true,detail=opts.detail||'',wind=!!opts.wind;
@@ -340,7 +344,7 @@ var Materials=(()=>{
     shader.fragmentShader=`precision highp sampler2DArray;uniform sampler2DArray fwFaces;uniform float fwFaceReady;uniform vec3 fwFace[${FACES.length}];flat varying float fwSkin;\n`+shader.fragmentShader;
    }
    shader.fragmentShader=shader.fragmentShader
-    .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+WORLD_N+extra+snowBlock(amount,kind,modelled))
+    .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+WORLD_N+extra+(opts.body?GRIME:'')+snowBlock(amount,kind,modelled))
     .replace('#include <opaque_fragment>',GLINT_OUT);
   });
   if(wind)mat.userData.fwWind=true;
@@ -584,7 +588,7 @@ var Materials=(()=>{
   if(typeof Fx!=='undefined')Fx.update(dt,vista);
   Lights.flush(x,z);
  }
- const M={uniforms:U,EARTH,snowify,windDepth,vehicle,hit,bury,release,frame,clock:0,
+ const M={uniforms:U,layers,EARTH,snowify,windDepth,vehicle,hit,bury,release,frame,clock:0,
   // lighting.js hands over the two nearest street bulbs.
   bulbs(list){U.fwBulbs.value=list;}};
  return M;

@@ -114,17 +114,17 @@ const Flip=(()=>{
  const lowest=(q,a)=>{let y=1e9;for(const [px,py] of q.p)y=min(y,px*sin(a)+py*cos(a));return y;};
  // The roll angle at which its flank lies flat; d 1: on its left (+x), -1: on its right.
  function flat(q,d){const [,y2]=q.p[2],[x4,y4]=q.p[4];return -d*(Math.PI/2+Math.atan((x4-q.p[2][0])/(y4-y2)));}
- function tumble(s,{x,z,dist,T,turns=1}){
+ function tumble(s,{x,z,dist,T,turns=1,spin=0}){
   const q=shape(s),[a,b]=side(s),d=Math.sign(x*a+z*b)||1;
-  s.flip={a:s.roll||0,w:0,y:q.h,vy:0,t:0,still:0,rest:false,dents:0,hurt:false,help:0,stage:{x:s.x,z:s.z,dx:x,dz:z,dist,T,yaw:s.yaw,a0:s.roll||0,to:flat(q,d)-d*TAU*turns,hits:0}};
+  s.flip={a:s.roll||0,w:0,y:q.h,vy:0,t:0,still:0,rest:false,dents:0,hurt:false,help:0,stage:{x:s.x,z:s.z,dx:x,dz:z,dist,T,yaw:s.yaw,a0:s.roll||0,to:flat(q,d)-d*TAU*turns,hits:0,spin:spin*T}};
  }
  function staged(s,dt){
   const f=s.flip,g=f.stage,q=shape(s);f.t+=dt;
-  const k=min(1,f.t/g.T),e=1-(1-k)**2.1,a=g.a0+(g.to-g.a0)*e,rock=sin(k*21)*.09*smooth(.55,.8,k)*(1-k)*2;
-  s.x=g.x+g.dx*g.dist*e;s.z=g.z+g.dz*g.dist*e;s.yaw=g.yaw+.16*sin(k*2.4);const u=g.dist*2.1*(1-k)**1.1/g.T;s.vx=g.dx*u;s.vz=g.dz*u;s.speed=u;
+  const k=min(1,f.t/g.T),e=1-(1-k)**2.1,r=1-(1-k)**2.1*(1+2.1*k*(1-k)**2),a=g.a0+(g.to-g.a0)*r,rock=sin(k*21)*.09*smooth(.55,.8,k)*(1-k)*2;
+  s.x=g.x+g.dx*g.dist*e;s.z=g.z+g.dz*g.dist*e;s.yaw=g.yaw+g.spin*(1-(1-k)**4)/4+.16*(1-cos(k*2.4))*.5;const u=g.dist*2.1*(1-k)**1.1/g.T;s.vx=g.dx*u;s.vz=g.dz*u;s.speed=u;
   f.a=a+rock;f.y=-lowest(q,f.a)+abs(sin(2*a))*.42*(1-k)*smooth(0,.1,k);s.placed=false;s.roll=s.pitch=0;
   const n=floor(abs(a)/(Math.PI/2)+.12);if(n>g.hits){g.hits=n;hurt(s,q,f,7*(1-k)+2,-Math.sign(a));}
-  if(k>=1){f.stage=null;f.rest=true;s.vx=s.vz=s.speed=0;}
+  if(k>=1){f.stage=null;f.rest=true;s.vx=s.vz=s.speed=s.spin=0;}
  }
  function lay(s,d=1){const q=shape(s),a=flat(q,d);s.flip={a,w:0,y:-lowest(q,a),vy:0,t:0,still:1,rest:true,dents:5,hurt:true,help:0};s.placed=false;return s.flip;}
  // The way back over the nearer edge, unless one is asked for.

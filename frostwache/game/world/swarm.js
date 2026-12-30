@@ -15,7 +15,9 @@
 // Swarm.step(dt)  replaces hostiles();  Swarm.draw(dt)  upload for the frame
 // Swarm.shot(...) bullets;  Swarm.blast(x,y,z)  explosion
 const Swarm=(()=>{
- const AT={x:-140,z:-710},HALF=66,CELL=.6,W=Math.round(2*HALF/CELL),CELLS=W*W;
+ const AT={x:-140,z:-710},HALF=66,CELL=.6,CELLS=Math.round(2*HALF/CELL)**2;
+ // The grid: the square of the arena, or a long corridor (story, chapter 2).
+ let W=Math.round(2*HALF/CELL),ROWS=W,X0=AT.x-HALF,Z0=AT.z-HALF,lane=null,surveyed=null;
  const MAX=1600,LAYER=.56,STEP=.95,HZ=1/30;
  const WALK=0,PILE=1,DEAD=2,GONE=3;
  const F=()=>new Float32Array(MAX);
@@ -29,26 +31,28 @@ const Swarm=(()=>{
  const crowdAt=new Uint8Array(CELLS),head=new Int16Array(CELLS),next=new Int16Array(MAX);
  let dist=new Int32Array(CELLS),work=new Int32Array(CELLS);
  const FAR=1e8,DX=[1,-1,0,0,1,1,-1,-1],DZ=[0,0,1,-1,1,-1,1,-1],DI=DX.map((d,i)=>d+DZ[i]*W);
+ const grid=(w,rows,x,z)=>{W=w;ROWS=rows;X0=x;Z0=z;for(let i=0;i<8;i++)DI[i]=DX[i]+DZ[i]*W;stack.fill(0);top.fill(-1);head.fill(-1);dist.fill(FAR);busy=false;};
+ // Whom they want: the player, or the door he is behind.
+ const prey=()=>lane?.goal||focus();
  const S={on:false,adapt:true,wanted:0,barrels:[],blips:[]};
  let N=0,built=false,acc=0,near=null,far=null,all=[],epoch={x:0,z:0,y:0},open=0,time=0,slow=0,alive=0,grown=0;
- const X0=AT.x-HALF,Z0=AT.z-HALF;
- const cellOf=(x,z)=>{const i=floor((x-X0)/CELL),j=floor((z-Z0)/CELL);return i<1||j<1||i>=W-1||j>=W-1?-1:i+j*W;};
+ const cellOf=(x,z)=>{const i=floor((x-X0)/CELL),j=floor((z-Z0)/CELL);return i<1||j<1||i>=W-1||j>=ROWS-1?-1:i+j*W;};
  const cx=c=>X0+(c%W+.5)*CELL,cz=c=>Z0+(floor(c/W)+.5)*CELL;
  const height=c=>base[c]+stack[c]*LAYER;
 
  // ── Grid ──
  function survey(){
-  for(let c=0;c<CELLS;c++){
+  for(let c=0;c<W*ROWS;c++){
    const x=cx(c),z=cz(c),t=county.topAt(x,z);
    if(t){fixed[c]=t.y;wallAt[c]=0;}
-   else{fixed[c]=ground(x,z)+.02;wallAt[c]=county.valid(x,z,.05)&&!Cliffs.at(x,z)?0:1;}
+   else{fixed[c]=(lane?county.walkY(x,z):ground(x,z)+.02);wallAt[c]=county.valid(x,z,.05)&&!Cliffs.at(x,z)?0:1;}
   }
   // Colliders reach a little past the roof or bonnet above them: such rims
   // belong to the surface, otherwise nobody could step onto it.
   for(let pass=0;pass<2;pass++){
    const rim=[];
-   for(let j=1;j<W-1;j++)for(let i=1;i<W-1;i++){
-    const c=i+j*W;if(!wallAt[c]||county.roomAt(cx(c),cz(c)))continue;
+   for(let j=1;j<ROWS-1;j++)for(let i=1;i<W-1;i++){
+    const c=i+j*W;if(!wallAt[c]||!lane&&county.roomAt(cx(c),cz(c)))continue;
     let y=-1;for(let k=0;k<8;k++){const d=c+DI[k];if(!wallAt[d]&&fixed[d]>ground(cx(d),cz(d))+.7)y=max(y,fixed[d]);}
     if(y>0)rim.push([c,y]);
    }
@@ -58,7 +62,7 @@ const Swarm=(()=>{
  // Drivable vehicles move, so they are laid over the grid at every search.
  function overlay(){
   base.set(fixed);shut.set(wallAt);
-  for(const s of fleet){
+  if(!lane)for(const s of fleet){
    if(abs(s.x-AT.x)>HALF-6||abs(s.z-AT.z)>HALF-6)continue;
    const V=spec(s),y=ground(s.x,s.z)+V.h,u=sin(s.yaw),w=cos(s.yaw),r=V.hl+.5;
    for(let x=s.x-r;x<=s.x+r;x+=CELL)for(let z=s.z-r;z<=s.z+r;z+=CELL){
@@ -76,7 +80,7 @@ const Swarm=(()=>{
   for(let i=0;i<N;i++)if(state[i]===WALK){const c=cellOf(px[i],pz[i]);if(c>=0&&crowdAt[c]<6)crowdAt[c]++;}
   for(const b of buckets)b.length=0;
   queued=0;level=0;busy=true;
-  const p=focus(),c=cellOf(p.x,p.z);
+  const p=prey(),c=cellOf(p.x,p.z);
   if(c<0){busy=false;return;}
   if(shut[c]){shut[c]=0;}
   // Nobody climbs over a house to reach someone standing in the snow.
@@ -91,7 +95,7 @@ const Swarm=(()=>{
     if(d!==work[c])continue;
     budget--;
     const h=height(c),i=c%W,j=(c/W)|0;
-    if(i<2||j<2||i>W-3||j>W-3)continue;
+    if(i<2||j<2||i>W-3||j>ROWS-3)continue;
     for(let k=0;k<8;k++){
      const n=c+DI[k];
      if(shut[n]||k>3&&(shut[c+DX[k]]||shut[c+DZ[k]*W]))continue;
@@ -106,14 +110,20 @@ const Swarm=(()=>{
   }
   if(!queued){const t=dist;dist=work;work=t;busy=false;pause=.18;open++;}
  }
+ // The chase: as fast as he can run, faster while far away, a little slower at
+ // his heels, so it stays close and still can be won. A few stand in the way.
+ function haste(i,d){if(i>=N-lane.strays)return speed[i]*.8;const u=.9+.2*seed[i];if(d<19&&Story.cut)return u;return lane.goal?3.4*u:(d>36?9.5:d>24?7.4:d>15?6.2:d>8?5.5:4.7)*u;}
  // ── Bodies ──
  // Length of the steps, the same number as in the shader: short steps come quicker.
  const stepOf=q=>.62+.62*(q*13.1%1);
  function spawn(i,first){
-  const p=focus();
+  const p=prey();
   for(let k=0;k<40;k++){
-   const a=random()*TAU,r=first?17+45*Math.sqrt(random()):range(44,63),x=(first?p.x:AT.x)+sin(a)*r,z=(first?p.z:AT.z)+cos(a)*r,c=cellOf(x,z);
-   if(c<0||wallAt[c]||stack[c]||fixed[c]>ground(x,z)+.5||!county.valid(x,z,.4)||!first&&k<26&&inSight(x,z,1))continue;
+   const a=random()*TAU,r=first?17+45*Math.sqrt(random()):range(44,63);let x=(first?p.x:AT.x)+sin(a)*r,z=(first?p.z:AT.z)+cos(a)*r;
+   // In the corridor they come out of the dark behind him, densest in front.
+   if(lane){x=first?lane.front+lane.deep*random()**1.4:max(p.x+48,lane.front)+range(0,22);z=mix(lane.z0,lane.z1,random());}
+   const c=cellOf(x,z);
+   if(c<0||wallAt[c]||stack[c]||fixed[c]>ground(x,z)+.5||!county.valid(x,z,lane?.2:.4)||!first&&k<26&&inSight(x,z,1))continue;
    px[i]=ox[i]=x;pz[i]=oz[i]=z;py[i]=oy[i]=base[c]||fixed[c];
    break;
   }
@@ -165,14 +175,14 @@ const Swarm=(()=>{
   if(player.kills%40===0&&typeof Toss!=='undefined')Toss.give(player.kills%80?'frag':'molotov',1);
  }
  function release(){ // the player went elsewhere: the heap comes apart from the top
-  const p=focus(),y=driving?ground(p.x,p.z):county.standY(p.x,p.z);
+  const p=prey(),y=driving?ground(p.x,p.z):county.standY(p.x,p.z);
   if(hypot(p.x-epoch.x,p.z-epoch.z)<5&&abs(y-epoch.y)<1.6)return;
   epoch={x:p.x,z:p.z,y};
   for(let i=0;i<N;i++)if(state[i]===PILE)timer[i]=range(.3,1.6);
  }
  function simulate(h){
   time+=h;
-  const p=focus(),py0=driving?ground(p.x,p.z):county.standY(p.x,p.z);
+  const p=prey(),py0=driving?ground(p.x,p.z):county.standY(p.x,p.z);
   if(busy)dig(9000);else if((pause-=h)<=0){release();search();}
   head.fill(-1);
   for(let i=0;i<N;i++){
@@ -201,7 +211,7 @@ const Swarm=(()=>{
    alive++;
    const dx=p.x-px[i],dz=p.z-pz[i],d=hypot(dx,dz),dy=py0-py[i];
    // Hands on the player.
-   if(!driving&&d<1.3&&dy>-1.3&&dy<1.25&&tum[i]<=0&&!player.hop){bitten++;reach[i]=mix(reach[i],.5,.2);}
+   if(!driving&&!lane?.goal&&d<1.3&&dy>-1.3&&dy<1.25&&tum[i]<=0&&!player.hop){bitten++;reach[i]=mix(reach[i],.5,.2);}
    // The vehicle ploughs through whatever stands in its way.
    if(abs(px[i]-car.x)<8&&abs(pz[i]-car.z)<8){
     const a=(px[i]-car.x)*cu+(pz[i]-car.z)*cw,b=(px[i]-car.x)*cw-(pz[i]-car.z)*cu;
@@ -250,7 +260,7 @@ const Swarm=(()=>{
      const l=hypot(ux,uz);
      const k=min(1,h*9);dirX[i]+=(ux/l-dirX[i])*k;dirZ[i]+=(uz/l-dirZ[i])*k;
     }
-    const v0=d<.8&&abs(dy)<1?0:speed[i]*(1+.12*sin(time*1.7+seed[i]*40));
+    const v0=d<.8&&abs(dy)<1?0:(lane?haste(i,d):speed[i])*(1+.12*sin(time*1.7+seed[i]*40));
     mx=dirX[i]*v0;mz=dirZ[i]*v0;
     // Elbow room, read from the cells around.
     let sx=0,sz=0,m=0;
@@ -259,6 +269,7 @@ const Swarm=(()=>{
      if(q>.36||abs(py[i]-py[o])>1.1)continue;const l=Math.sqrt(q)+.001,f=1-l/.6;sx+=ax/l*f;sz+=az/l*f;m++;
     }
     mx+=sx*4.2;mz+=sz*4.2;
+    if(lane&&mx<-v0){mx=-v0;} // the many behind do not push the first ones beyond their pace
     if(py[i]<H-.08){mx*=.24;mz*=.24;} // busy climbing
     const k=min(1,h*8);vx[i]+=(mx-vx[i])*k;vz[i]+=(mz-vz[i])*k;mx=vx[i];mz=vz[i];
     pitch[i]+=((py[i]<H-.08?.3:.1)-pitch[i])*min(1,h*8);
@@ -304,7 +315,7 @@ const Swarm=(()=>{
    if(pace>.3||d<4){const a=d<2.5?Math.atan2(dx,dz):Math.atan2(vx[i],vz[i]);yaw[i]+=wrap(a-yaw[i])*min(1,h*7);}
   }
   if(bitten&&player.inv<=0&&player.hp>0&&!driving){
-   player.inv=.6;player.hp=max(0,player.hp-min(16,5+bitten*1.5));player.calm=0;hitFlash();
+   player.inv=.6;player.hp=max(0,player.hp-min(16,5+bitten*1.5)*(lane?.7:1));player.calm=0;hitFlash();
    if(!player.hp){dialog('dead');sound.play('loss');}
   }
   if(typeof Voices==='undefined'&&random()<h*min(5,alive/250))sound.play('growl',random()*2-1,.16+.2*random());
@@ -312,7 +323,7 @@ const Swarm=(()=>{
   for(let k=0;k<4;k++){const i=random()*N|0;if(state[i]===WALK&&abs(px[i]-p.x)<30&&abs(pz[i]-p.z)<30&&py[i]<ground(px[i],pz[i])+.2)v.snow.stamp(px[i],pz[i],yaw[i]);}
   for(const b of S.barrels)if(!b.live&&(b.t-=h)<=0){b.live=true;b.mesh.visible=true;}
  }
- const hitFlash=()=>{hit=.39;action=played;pad.rumble?.(.83,180);sound.play('hurt');};
+ const hitFlash=()=>{hit=.39;action=played;pad.rumble?.(.83,180);sound.play('hurt');sound.play('grunt');};
  function downhill(c){
   let b=-1,m=dist[c];
   if(m>=FAR)return -1;
@@ -627,7 +638,7 @@ const Swarm=(()=>{
   // Too much for this machine: fewer bodies rather than a slide show.
   if(S.adapt&&mode==='play'&&dt>0){
    slow=clamp(slow+(dt>1/27?dt*(dt>.08?4:1):-dt*1.5),0,4);
-   if(slow>=3.5&&N>400){resize(max(400,Math.round(N*.8/50)*50));slow=0;say('Menge an den Rechner angepasst: '+N,3);}
+   if(slow>=3.5&&N>400){resize(max(400,Math.round(N*.8/50)*50));slow=0;if(!lane)say('Menge an den Rechner angepasst: '+N,3);}
   }
  }
  function resize(n){
@@ -644,9 +655,37 @@ const Swarm=(()=>{
  }
  function start(n=1500){
   S.on=true;S.wanted=n;
-  if(!built){built=true;S.barrels=county.arena(AT.x,AT.z);survey();recruit();}
+  lane=null;if(!S.arena){S.arena=true;S.kegs=county.arena(AT.x,AT.z);}
+  S.barrels=S.kegs;if(surveyed!=='arena'){grid(Math.round(2*HALF/CELL),Math.round(2*HALF/CELL),AT.x-HALF,AT.z-HALF);survey();surveyed='arena';}
+  if(!built){built=true;recruit();}
   reset();
  }
+ // The tunnel of the story: a corridor from x0 to x1, the crowd from `front`
+ // (metres of x) to the east, the last few ahead of the player.
+ function corridor({x0,x1,z0,z1,count,front}){
+  S.on=true;S.wanted=count;S.barrels=[];lane={front,deep:min(80,x1-front-4),z0:z0+6.6,z1:z1-1.4,goal:null,strays:9};
+  if(surveyed!=='tunnel'){grid(Math.round((x1-x0)/CELL),Math.round((z1-z0)/CELL),x0,z0);survey();surveyed='tunnel';}
+  if(!built){built=true;recruit();}
+  stack.fill(0);top.fill(-1);base.set(fixed);shut.set(wallAt);N=0;acc=slow=time=0;busy=false;pause=0;dist.fill(FAR);
+  epoch={x:player.x,z:player.z,y:county.standY(player.x,player.z)};
+  resize(count);
+  for(let i=N-lane.strays,k=0;i<N;i++,k++)for(let q=0;q<60;q++){
+   const x=player.x-34-k*24-random()*12,z=mix(lane.z0,lane.z1,random());if(x<Tube.X(Tube.EXIT-14)||!county.valid(x,z,.4)||inSight(x,z,2))continue;
+   px[i]=ox[i]=x;pz[i]=oz[i]=z;py[i]=oy[i]=county.walkY(x,z);speed[i]=range(1,1.7);hp[i]=1;break;
+  }
+  search();while(busy)dig(1e6);
+ }
+ function off(){if(!lane&&!S.on)return;S.on=false;lane=null;N=0;S.blips.length=0;for(const m of all){m.count=0;m.visible=false;}}
+ // The door falls shut: nobody inside, nobody in the frame, all want to it.
+ function seal(o){
+  if(!lane)return;const c0=o.cell;
+  for(let i=0;i<N;i++){if(state[i]>=DEAD)continue;
+   if(abs(px[i]-c0.x)<c0.hw&&abs(pz[i]-c0.z)<c0.hd||abs(px[i]-o.x)<o.hw&&abs(pz[i]-o.z)<o.hd){kill(i,range(-1,1),1,3);Gore.splat?.(px[i],pz[i],0,1,.8);}}
+  for(let c=0;c<W*ROWS;c++)if(abs(cx(c)-o.x)<o.hw+.3&&abs(cz(c)-o.z)<o.hd)wallAt[c]=1;
+  surveyed=null;lane.goal=o.goal;pause=0;busy=false;
+ }
+ // Metres from the player to the foremost of the crowd (0.95 quantile left out).
+ const lead=()=>{let m=99;if(!lane)return m;for(let i=0;i<N-lane.strays;i++)if(state[i]<DEAD){const d=px[i]-player.x;if(d<m&&d>-6)m=d;}return max(0,m);};
  // Called at the end of reset(): everybody and everything back to its place.
  function place(){
   const r=county.arenaRoof;
@@ -669,7 +708,7 @@ const Swarm=(()=>{
  const banner=()=>'HORDE '+alive.toLocaleString('de-DE');
  // Tallest heap, for tests and curiosity.
  const tallest=()=>stack.reduce((a,b)=>max(a,b),0);
- Object.assign(S,{start,scorch,survey,step,draw,shot,scatter,chop,around,pickNear,sight,blast,place,banner,tallest,AT,kill,resize,shove});
+ Object.assign(S,{corridor,off,seal,lead,start,scorch,survey,step,draw,shot,scatter,chop,around,pickNear,sight,blast,place,banner,tallest,AT,kill,resize,shove});
  return Object.defineProperties(S,Object.getOwnPropertyDescriptors({
   get tris(){return [near,far].map(m=>m?.[0].geometry.index.count/3);},get count(){return N;},get alive(){return alive;},get piled(){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE)n++;return n;},
   near(x,z,r){let n=0;for(let i=0;i<N;i++)if(state[i]===PILE&&hypot(px[i]-x,pz[i]-z)<r)n++;return n;},

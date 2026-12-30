@@ -27,7 +27,7 @@ with sync_playwright() as p:
         page.keyboard.press('Escape')
         wait("mode==='play'")
         page.keyboard.press('e')
-        wait("!Story.cut&&driving")
+        wait("!Story.cut&&!driving&&Story.cp===1")
         assert page.evaluate("!document.body.classList.contains('in-cut')&&!sound.held")
         # A note: read it, close it, find it again in the pause menu.
         page.evaluate("Story.start(3);Object.assign(player,{x:Story.NOTES[0].x+.9,z:Story.NOTES[0].z,inv:99})")
@@ -51,8 +51,23 @@ with sync_playwright() as p:
         assert page.inner_text('#playTale').lower() == 'story fortsetzen' and page.is_visible('#taleNew')
         page.click('#playTale')
         wait("Story.on&&!Story.cut&&!driving&&Story.cp===3&&mode==='play'&&player.kills===4")
-        # The end of the chapter leads back to the menu.
+        # The end of the first chapter leads on into the tunnel, without a menu.
         page.evaluate("{const q=Story.route[Story.route.length-2];Object.assign(player,{x:q.x,z:q.z,inv:99})}")
+        wait("Story.chapter===2&&!Story.cut&&Tube.phase==='quiet'&&county.openHouse===Tube.hall")
+        assert page.evaluate("player.kills===4&&Story.saved().chapter===2&&v.buried&&$('taleEnd').hidden")
+        # The lights go out, E cuts the scene short, the door shuts, the way on.
+        page.evaluate("Object.assign(player,{x:Tube.X(Tube.EVENT+1),z:420,inv:99})")
+        wait("Story.cut==='roar'")
+        wait("Swarm.on")
+        page.keyboard.press('e')
+        wait("!Story.cut&&Tube.phase==='run'&&Swarm.count>=400")
+        page.evaluate("Object.assign(player,{x:Tube.ROOM.x+.4,z:411,inv:99})")
+        wait("Tube.near()==='door'")
+        page.keyboard.press('e')
+        wait("Tube.phase==='safe'&&Tube.near()===null")
+        page.evaluate("Object.assign(player,{x:Tube.ROOM.x-.75,z:Tube.ROOM.z-Tube.ROOM.hd+.7})")
+        wait("Tube.near()==='way'")
+        page.keyboard.press('e')
         wait("Story.cut==='end'")
         wait("!$('taleEnd').hidden")
         page.click('#taleHome')

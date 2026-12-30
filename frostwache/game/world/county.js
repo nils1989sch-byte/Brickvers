@@ -833,6 +833,7 @@ class County{
    return abs(dx-dz)*.7071<w+margin&&abs((dx+dz-2*(b-y))*.40825)<h+margin;
   };
   this.lotView=inView;this.lot?.stream(inView);
+  if(this.buried){for(const m of this.meshes)m.visible=false;for(const m of this.batch)m.count=0;return;} // in the tunnel
   let entries=[],dummy=new T.Object3D();
   const span=Math.ceil((radius+15)/20);
   for(let i=-span;i<=span;i++)for(let j=-span;j<=span;j++){

@@ -13,7 +13,7 @@ with sync_playwright() as p:
     page.goto(os.environ.get('URL', 'http://127.0.0.1:3000/') + '?start=spiel&quality=low')
     page.wait_for_function("typeof mode!=='undefined'&&mode==='ready'", timeout=60000, polling=100)
     page.evaluate("()=>{window.requestAnimationFrame=()=>0;spawnTimer=1e9;Horde.state.timer=1e9;enemies.length=0;mode='play';sound.unlock();}")
-    page.wait_for_function("sound.records?.size===7", timeout=20000, polling=100)
+    page.wait_for_function("sound.records?.size===41", timeout=20000, polling=100)
     length = page.evaluate("sound.records.get('crowd').duration")
     assert length > 29.85, f'the loop needs its overlap: {length}'
 
@@ -24,7 +24,7 @@ with sync_playwright() as p:
     assert len(gaits) == 8 and len({g[0] for g in gaits}) >= 7 and len({round(g[1], 2) for g in gaits}) >= 5, gaits
 
     # What leaves the speakers: only voices, the breeze is taken out.
-    page.evaluate('''()=>{sound.outdoor.gain.cancelScheduledValues(0);for(const b of sound.breeze)b.src.stop();
+    page.evaluate('''()=>{sound.outdoor.gain.cancelScheduledValues(0);for(const b of sound.breeze)b.src.stop();sound.loops.get('winter')?.src.stop();
       window.ear=sound.ctx.createAnalyser();ear.fftSize=8192;sound.outdoor.connect(ear);sound._source=()=>null;
       window.hear=()=>{const a=new Float32Array(8192);ear.getFloatTimeDomainData(a);return Math.sqrt(a.reduce((s,x)=>s+x*x,0)/8192);};}''')
 
@@ -46,6 +46,12 @@ with sync_playwright() as p:
     page.wait_for_timeout(1500)
     off = page.evaluate('hear()')
     assert off < on * .2, (on, off)
+
+    # Close is loud, far is faint, and a voice swells while its owner comes nearer.
+    near = run('''()=>{const l=[1,3,6,10,15,25,40].map(Voices.loud);const e={x:player.x+18,z:player.z,kind:'shambler'};let src=null;const real=sound.voice.bind(sound);sound.voice=(...a)=>src=real(...a);
+      sound.speaking=0;Voices.level=1;Voices.say(e,'hunt');sound.voice=real;const a=src.mix.gain.value;e.x=player.x+2;const keep=enemies.splice(0);window.swell=src;window.was=a;Voices.update(.05);enemies.push(...keep);return l;}''')
+    assert all(a > b for a, b in zip(near, near[1:])) and near[1] > near[3] * 3.5 and near[0] > near[4] * 10 and near[-1] == 0, near
+    page.wait_for_function('swell.mix.gain.value>was*5', timeout=5000)
 
     # Both hands stay on the shaft: at rest, running, crouched and all through a blow.
     grip = run('''()=>{Voices.level=0;enemies.length=0;swap('axe');v.settle(v.hero,player.x,player.z,0);

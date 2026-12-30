@@ -254,6 +254,8 @@ class Vista{
   const D=Daycycle,scene=this.scene;
   this.sun.color.setRGB(...D.keyColor);this.sun.intensity=D.keyIntensity;
   this.sky.color.setRGB(...D.skyColor);this.sky.groundColor.setRGB(...D.groundColor);this.sky.intensity=D.hemi;
+  // In the tunnel a little light from lamps out of sight, red once the alarm runs.
+  if(this.buried){const a=(this.county.openHouse?.alarm||0)*(.5+.5*Glow.U.mlOn.value.z);this.sky.color.setRGB(mix(.42,1,a),mix(.5,.2,a),mix(.6,.16,a));this.sky.intensity=D.hemi*mix(2.1,2.6,a);}
   // Heavier snowfall pulls the fog in; daylight lets the eye see further.
   const thick=1+.5*(D.snowfall-.67)+.3*Climate.now.fog,reach=1+.28*D.daylight;
   scene.fog.color.setRGB(...D.fog);scene.fog.near=38*reach/thick;scene.fog.far=86*reach/thick;
@@ -367,6 +369,8 @@ class Vista{
   this.puffs=new T.Points(geo,new T.PointsMaterial({color:0xe9f1ff,size:.068,transparent:true,opacity:.74,depthWrite:false}));
   this.puffs.frustumCulled=false;this.scene.add(this.puffs);
  }
+ // Below the mountain (tunnel.js): no snow, no fields, no sky.
+ under(on){for(const m of this.land.patches)m.visible=!on;this.flakes.mesh.visible=!on;this.buried=this.county.buried=!!on;this.county.last.x=1e9;Materials.uniforms.fwDry.value=on?0:1;}
  spray(x,z,dx,dz,count){
   for(let i=0;i<count&&this.motes.length<300;i++)this.motes.push({x,y:ground(x,z)+.045,z,dx:dx+range(-1.6,1.6),dz:dz+range(-1.6,1.6),dy:range(.35,2.66),t:range(.22,.6)});
  }
@@ -442,7 +446,7 @@ class Vista{
   c.updateMatrixWorld();
   this.focusInView.set(x,y+.9,z,1).applyMatrix4(c.matrixWorldInverse);
   this.focusInView.w=driving?3.7:this.county.up!=null?.8:1.75; // up on a roof: do not cut a hole into it
-  if(shown){this.cutaway.set(shown.x,shown.floor,shown.z,1).applyMatrix4(c.matrixWorldInverse);this.cutaway.w=roomCode(shown);}
+  if(shown&&!shown.tube){this.cutaway.set(shown.x,shown.floor,shown.z,1).applyMatrix4(c.matrixWorldInverse);this.cutaway.w=roomCode(shown);}
   else this.cutaway.w=0;
   this.fill.position.set(x,y+2.4,z+.62);this.fill.intensity=(driving?.12:mix(.59,.96,open))*Math.max(Daycycle.exposure,.35);
   this.localLights.update(x,z,this.hero,!!this.lampOn,dt,driving,this.frames);

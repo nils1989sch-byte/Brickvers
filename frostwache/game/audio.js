@@ -1,5 +1,14 @@
 /* Original sound effects. Render each sound into a small mono buffer once.
    The browser handles resampling, variable playback speed and spatial mixing. */
+// Recorded one-shots: [takes (0: a single file), loudness, spread of the pitch].
+const TAKES = {
+  shoot: [0, 0.62, 0.05], shotgun: [0, 0.85, 0.04], reload: [0, 0.62, 0.02], blast: [0, 1.15, 0.06],
+  step: [5, 0.5, 0.09], floor: [5, 0.42, 0.07], hit: [3, 0.62, 0.12], chop: [2, 0.75, 0.08], grunt: [3, 0.55, 0.05],
+  glass: [0, 0.6, 0.08], crash: [0, 1.05, 0.02], skid: [0, 0.75, 0.03], slam: [0, 1.15, 0.02], breaker: [0, 0.9, 0.07], roar: [0, 1, 0.04]
+};
+// Seamless length of each recorded loop in seconds.
+const LOOPS = {winter: 8.5, engine: 5, horde: 9, pound: 7.2, tunnel: 8.4, chase: 47.4};
+
 class GameAudio {
   constructor() {
     this.ctx = null;
@@ -30,6 +39,24 @@ class GameAudio {
     limiter.release.value = 0.17;
     master.gain.value = 0;
     master.connect(limiter).connect(ctx.destination);
+    // The hall of a long tunnel, faded in by setEcho().
+    this.echo = ctx.createGain();
+    this.echo.gain.value = 0;
+    if (ctx.createConvolver) {
+      const room = ctx.createConvolver(), n = Math.round(ctx.sampleRate * 2.6), tail = ctx.createBuffer(2, n, ctx.sampleRate);
+      for (let c = 0; c < 2; c++) {
+        const d = tail.getChannelData(c);
+        let low = 0;
+        for (let i = 0; i < n; i++) {
+          const t = i / ctx.sampleRate;
+          low += (0.5 - 0.42 * Math.min(1, t / 1.6)) * (Math.random() * 2 - 1 - low);
+          d[i] = t < 0.018 ? 0 : low * Math.exp(-t * 2.5);
+        }
+      }
+      room.buffer = tail;
+      master.connect(this.echo).connect(room).connect(limiter);
+    }
+    this.loops = new Map();
     // Keep the outside world audible behind closed walls. Close sounds like
     // boots, the latch and voices stay on the unfiltered master.
     this.outdoor = ctx.createGain();
@@ -66,6 +93,8 @@ class GameAudio {
         this.records.set(name, await this.ctx.decodeAudioData(bytes));
       } catch (e) { console.warn('Ton fehlt: ' + name, e); }
     }));
+    // The recorded wind takes over; the made-up breeze only moves underneath.
+    if (this.records.has('winter')) { const w = this.wind ?? 0; this.wind = undefined; this.setWind(w); }
   }
 
   // One recorded voice; at most seven at a time. bright: lowpass in Hz (distance),
@@ -78,12 +107,14 @@ class GameAudio {
     src.playbackRate.value = rate;
     tone.type = 'lowpass';
     tone.frequency.value = bright;
-    gain.gain.value = Math.min(1.6, volume);
+    gain.gain.value = Math.min(1.9, volume);
+    src.mix = {tone: tone.frequency, gain: gain.gain, pan: null};
     src.connect(tone).connect(gain);
     let end = gain;
     if (ctx.createStereoPanner) {
       end = ctx.createStereoPanner();
       end.pan.value = pan;
+      src.mix.pan = end.pan;
       gain.connect(end);
     }
     end.connect(close ? this.master : this.outdoor);
@@ -91,6 +122,39 @@ class GameAudio {
     src.onended = () => { this.speaking--; end.disconnect(); };
     src.start();
     return src;
+  }
+
+  // A recorded loop that keeps running once it was heard: level 0 silent .. 1,
+  // rate for engines. Returns false while the recording is missing.
+  loop(name, level, {rate = 1, glide = 0.25, out = false} = {}) {
+    const ctx = this.ctx, buffer = this.records?.get(name);
+    if (!ctx || !buffer) return false;
+    let l = this.loops.get(name);
+    if (!l) {
+      if (!(level > 0.001)) return true;
+      const src = ctx.createBufferSource(), gain = ctx.createGain();
+      src.buffer = buffer;
+      src.loop = true;
+      // The file repeats its first and last 0.2 s, so the seam is anywhere.
+      src.loopStart = 0.15;
+      src.loopEnd = 0.15 + LOOPS[name];
+      gain.gain.value = 0;
+      src.connect(gain).connect(out ? this.outdoor : this.master);
+      src.start(0, 0.15);
+      this.loops.set(name, l = {src, gain});
+    }
+    l.src.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.12);
+    l.gain.gain.setTargetAtTime(level, ctx.currentTime, glide);
+    // Music starts from its beginning the next time.
+    if (level <= 0 && name === 'chase') { l.src.stop(ctx.currentTime + 5 * glide); this.loops.delete(name); }
+    return true;
+  }
+
+  // 0 outside .. 1 deep in a tunnel.
+  setEcho(value) {
+    if (!this.ctx || Math.abs(value - (this._echo ?? 0)) < 0.01) return;
+    this._echo = value;
+    this.echo.gain.setTargetAtTime(value * 0.85, this.ctx.currentTime, 0.3);
   }
 
   // The crowd under it all: 0 silent .. 1 in the middle of a horde.
@@ -144,8 +208,9 @@ class GameAudio {
   setWind(value) {
     if (!this.ctx || !this.breeze || Math.abs(value - (this.wind ?? -1)) < 0.02) return;
     this.wind = value;
+    const real = this.loop('winter', 0.16 + 0.75 * value, {rate: 0.94 + 0.2 * value, glide: 0.8, out: true}) ? 0.3 : 1;
     for (const b of this.breeze) if (b) {
-      b.gain.gain.setTargetAtTime(0.7 + 1.9 * value, this.ctx.currentTime, 0.8);
+      b.gain.gain.setTargetAtTime((0.7 + 1.9 * value) * real, this.ctx.currentTime, 0.8);
       b.src.playbackRate.setTargetAtTime(0.95 + 0.4 * value, this.ctx.currentTime, 0.8);
     }
   }
@@ -207,7 +272,7 @@ class GameAudio {
   play(name, pan = 0, volume = 1) {
     if (this.muted || this.paused || !this.ctx || volume <= 0) return;
     const now = this.ctx.currentTime;
-    const interval = {growl: 0.41, step: 0.095, floor: 0.095, door: 0.43, hit: 0.036, empty: 0.14, hurt: 0.14}[name] || 0.022;
+    const interval = {growl: 0.41, step: 0.095, floor: 0.095, door: 0.43, hit: 0.036, empty: 0.14, hurt: 0.14, grunt: 0.9}[name] || 0.022;
     if (now - (this.last.get(name) ?? -1) < interval) return;
     this.last.set(name, now);
     // The recorded voices replace the made-up growl once they are loaded.
@@ -217,7 +282,35 @@ class GameAudio {
       return;
     }
     const variation = {shoot: 0.07, reload: 0.01, step: 0.21, floor: 0.11, door: 0.06, growl: 0.26}[name] ?? 0.09;
+    // Recorded sounds first: another take than the last one, never quite alike.
+    const set = TAKES[name];
+    if (set && this.records?.has(set[0] ? name + 1 : name)) {
+      let key = name;
+      if (set[0]) {
+        const n = 1 + (((this._take ||= {})[name] ?? 0) + Math.floor(Math.random() * (set[0] - 1))) % set[0];
+        this._take[name] = n;
+        key += n;
+      }
+      this._emit(this.records.get(key), pan, volume * set[1], 1 + set[2] * (Math.random() * 2 - 1));
+      return;
+    }
     this._source(name, pan, volume, 1 + variation * (Math.random() * 2 - 1));
+  }
+
+  _emit(buffer, pan, volume, rate, loop = false) {
+    const ctx = this.ctx, src = ctx.createBufferSource(), gain = ctx.createGain(), bus = loop ? this.outdoor : this.master;
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    src.loop = loop;
+    gain.gain.value = Math.min(1.5, volume);
+    src.connect(gain);
+    if (ctx.createStereoPanner && pan) {
+      const stereo = ctx.createStereoPanner();
+      stereo.pan.value = Math.max(-1, Math.min(1, pan));
+      gain.connect(stereo).connect(bus);
+    } else gain.connect(bus);
+    src.start();
+    return {src, gain};
   }
 
   _source(name, pan, volume, rate, loop = false) {
@@ -231,21 +324,7 @@ class GameAudio {
     if (!this.clips.has(key)) this.clips.set(key, this._render(name, this.board));
     const buffer = this.clips.get(key);
     if (!buffer) return;
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    src.playbackRate.value = rate;
-    src.loop = loop;
-    const gain = ctx.createGain();
-    gain.gain.value = Math.min(1.5, volume);
-    src.connect(gain);
-    const bus = loop ? this.outdoor : this.master;
-    if (ctx.createStereoPanner && pan) {
-      const stereo = ctx.createStereoPanner();
-      stereo.pan.value = Math.max(-1, Math.min(1, pan));
-      gain.connect(stereo).connect(bus);
-    } else gain.connect(bus);
-    src.start();
-    return {src, gain};
+    return this._emit(buffer, pan, volume, rate, loop);
   }
 
   _render(name, board = 0) {

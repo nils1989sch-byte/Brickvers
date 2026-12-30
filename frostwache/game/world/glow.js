@@ -169,7 +169,7 @@ var Glow=(()=>{
   const s=Math.sin(time*.61)+Math.sin(time*1.37+2)+Math.sin(time*.23+1),stutter=s>1.55?(Math.sin(time*47)*Math.sin(time*31+1)>-.1?.12:.9):s<-2.05?.05:1;
   const f=stutter*(.96+.04*Math.sin(time*90));
   U.mlMains.value=!current?.power||current.power==='on'?1:current.power==='tired'?f:0;
-  on.x=exp;on.y=f*exp;on.z=(.62+.38*Math.sin(time*2.1))*exp;
+  on.x=exp;on.y=current?.power==='off'?0:f*exp;on.z=(.62+.38*Math.sin(time*2.1))*exp*(current?.alarm??1);
   if(D){
    const k=D.keyIntensity;U.mlSky.value.setRGB(...D.keyColor).multiplyScalar(.1+.16*k).lerp(new T.Color(...D.skyColor).multiplyScalar(.5),.45);
    beam.dir.value.set(D.key.x,Math.max(D.key.y,.12),D.key.z).normalize();

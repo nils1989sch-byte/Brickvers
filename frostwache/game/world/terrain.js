@@ -22,7 +22,9 @@ const bridge=(x,z)=>{
 const waterDist=(x,z)=>min(seaDist(x,z),bank(x,z));
 // Holes in the lake ice {x,z,r}, made by lake.js.
 const iceHoles=[];
-const land=(x,z)=>!(x<-1240&&iceHoles.some(h=>hypot(h.x-x,h.z-z)<h.r))&&z>WORLD.z0&&z<WORLD.z1&&x>WORLD.x0&&(waterDist(x,z)>.65||bridge(x,z));
+// The tunnel of the story's second chapter lies west of the map.
+const TUBE={x0:-2082,x1:-1428,z0:404,z1:436};
+const land=(x,z)=>x<TUBE.x1&&x>TUBE.x0&&z>TUBE.z0&&z<TUBE.z1||!(x<-1240&&iceHoles.some(h=>hypot(h.x-x,h.z-z)<h.r))&&z>WORLD.z0&&z<WORLD.z1&&x>WORLD.x0&&(waterDist(x,z)>.65||bridge(x,z));
 // ---------- Mountains ----------
 // Hills on top of the old rolling land, baked once on a 4 m grid: single peaks
 // from a jittered lattice and a rim of mountains along the three land borders.
@@ -208,6 +210,7 @@ function railAt(x,z){
 // Level floors of the two motorway tunnels, from the mouth to the edge.
 const floors=[{x:404,z:-996,hw:18,hd:32},{x:-1394,z:420,hw:32,hd:18}];
 for(const f of floors){const [x,z]=f.hw<f.hd?[f.x,f.z+f.hd]:[f.x+f.hw,f.z];f.y=naturalY(x,z)+Roads.rise(x,z);}
+floors.push({x:-1758,z:420,hw:330,hd:18,y:floors[1].y});
 function baseY(x,z){
  let h=naturalY(x,z)+Roads.rise(x,z);
  if(x<-1340||z<-940)for(const f of floors){const q=max(abs(x-f.x)-f.hw,abs(z-f.z)-f.hd);if(q<16)h=mix(f.y,h,smooth(0,16,q));}
@@ -365,6 +368,7 @@ const spots=[];
 // integer part, depth/100 in the fraction. Homes are 5.05 x 4.06.
 const roomCode=r=>floor((r.hall?r.hw:5.05)*10)+(r.hall?r.hd:4.06)/100;
 function district(x,z){
+ if(x<TUBE.x1&&z>TUBE.z0&&z<TUBE.z1)return 'Moose Ridge';
  if(seaDist(x,z)<35)return 'Cape Haven';
  if(bank(x,z)<25)return 'Elk River';
  if(abs(x)<99&&abs(z)<82)return 'Pinebrook';
@@ -1262,7 +1266,7 @@ ${Roads.glsl}
    geo.setDrawRange(from,max(0,to-from));view.sent+=max(0,to-from)/3;
   }
  }
- return {uniforms,contacts,view,update(x,z,clock){
+ return {uniforms,contacts,view,patches,update(x,z,clock){
   view.at=[x,z];
   snow.follow(x,z,clock);uniforms.elapsed.value=clock;uniforms.focusPos.value.set(x,z);
   for(const p of patches)p.position.set(Math.round(x),0,Math.round(z)); // whole metres, or the 1 m grid would sample other points and the snow would twitch

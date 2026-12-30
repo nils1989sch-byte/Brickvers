@@ -275,7 +275,7 @@ function reset(load=false,imported=null){
    if(!county.roomAt(x,z)&&!county.porchAt(x,z))v.snow.stamp(x,z,a,false);
   }
  }
- if(typeof Swarm!=='undefined'&&Swarm.on)Swarm.place();
+ if(typeof Swarm!=='undefined'&&Swarm.on&&!inTale())Swarm.place();
  if(inTale()){Story.place();county.reveal(focus().x,focus().z,driving);}
  changeDash();redraw(.01,true);save();
 }
@@ -625,6 +625,7 @@ function nearerThanSeat(o){
 caseLabel=function(){
  if(inTale()&&(Story.cut||driving))return '';
  if(inTale()&&Story.here())return 'Lesen';
+ if(inTale()&&Story.gate())return {door:'Zuziehen',way:'Weiter'}[Story.gate()];
  if(driving)return 'Aussteigen';
  if(player.hop)return '';
  if(Climb.ladder())return Climb.ladder().label;
@@ -1145,11 +1146,11 @@ function walk(dt){
  if(sprint&&!m.analog&&power)crouch(false); // Shift gets up and runs
  player.low=mix(player.low||0,player.crouch&&!air&&!dash?1:0,1-Math.exp(-dt*11));
  if(dash)tumbled(k,dt);
- if(onFloor)sprint=0; // no stamina: sprint as long as you like
+ if(onFloor&&!onFloor.tube)sprint=0; // no stamina: sprint as long as you like
  // Deep powder slows the next step (measured ahead, so trodden furrows are quick again).
  const ahead=Math.atan2(m.x,m.z),deep=onFloor||up||!power?0:v.snow.depthAt?.(player.x+sin(ahead)*.5,player.z+cos(ahead)*.5)||0;
  player.deep=mix(player.deep||0,deep,1-Math.exp(-dt*6));
- const rate=(dash&&player.bail?player.bail.v*(1-.38*k):dash?mix(onFloor?5.6:7.6,onFloor?3.4:4.3,smooth(.4,1,k)):player.crouch&&!air?2.1:onFloor?3.5:up&&!air?mix(3.5,5.6,sprint):mix(4.15,6.5,sprint))*(1-(dash?.25:.55)*smooth(.05,.6,player.deep));
+ const rate=(dash&&player.bail?player.bail.v*(1-.38*k):dash?mix(onFloor?5.6:7.6,onFloor?3.4:4.3,smooth(.4,1,k)):player.crouch&&!air?2.1:onFloor&&!onFloor.tube?3.5:up&&!air?mix(3.5,5.6,sprint):mix(4.15,6.5,sprint))*(1-(dash?.25:.55)*smooth(.05,.6,player.deep));
  const ds0=hypot(player.vx,player.vz);let blend=dash?1:air?1-Math.exp(-dt*(power>0?2.6:.4)):1-Math.exp(-dt*(power>0?16:23));
  const pull=!up&&!onFloor&&!air&&power>0?rate*uphill(grade(player.x,player.z,m.x/(power||1),m.z/(power||1))):rate;
  // On the lake the feet find little hold: slow to start, slower to stop.
@@ -1201,8 +1202,9 @@ function walk(dt){
   }
  }
  if(!!onFloor!==!!indoors())sound.play('door',0,.75);
- if(inTale()&&!Story.allowed(player.x,player.z,1.1)&&Story.allowed(ox,oz,1.1)){player.x=ox;player.z=oz;player.vx=player.vz=0;}
+ if(inTale())Story.wall(ox,oz);
  county.reveal(player.x,player.z,false);
+ if(inTale())return;
  if(player.x<WORLD.x0+.3||player.z<WORLD.z0+.3||player.z>WORLD.z1-.3)say('Sperrgebiet · hier geht es nicht weiter');
 }
 // Reload: R, □ or the touch button, and by itself when the trigger is pulled
@@ -2181,7 +2183,7 @@ function hostiles(dt){
    pad.rumble(.83,180);
    const last=e.biteStyle;
    e.biteStyle={kind:last?(last.kind+1)%3:e.id%3,side:last?-last.side:e.id%2?1:-1};
-   e.cool=1.4;player.inv=.65;player.hp=max(0,player.hp-K.bite*(built('vest')?.5:1)*(e.crawl?.5:e.torn?.length?.7:1));if(typeof Voices!=='undefined')Voices.say(e,'bite');player.calm=0;hit=.39;action=played;sound.play('hurt');
+   sound.play('grunt');e.cool=1.4;player.inv=.65;player.hp=max(0,player.hp-K.bite*(built('vest')?.5:1)*(e.crawl?.5:e.torn?.length?.7:1));if(typeof Voices!=='undefined')Voices.say(e,'bite');player.calm=0;hit=.39;action=played;sound.play('hurt');
    if(!player.hp){dialog('dead');sound.play('loss');return;}
   }
   if(e.alert&&d<15)action=played;
@@ -2294,7 +2296,7 @@ function dialog(type,flat=false){
  if(!pad.active)$(mode==='dead'?'again':'resume').focus?.({preventScroll:true});
 }
 // Start screen: the game itself or the horde mode (?start=spiel|horde skips it).
-let hordeSize=1500,taleFrom=null; // taleFrom 0: the story from its beginning
+let hordeSize=1500,taleFrom=null,tale2=1; // taleFrom 0: the story from its beginning
 function showMenu(){
  mode='menu';padRow=0;$('hud').hidden=true;sound.pause(true);Title.show(played>5);
 }
@@ -2304,7 +2306,7 @@ function choose(what){
  // Let the browser paint the notice before the arena is built.
  mode='loading';
  const step=typeof Title!=='undefined'?Title.load:async()=>{};
- step().then(()=>{if(what==='story')Story.start(taleFrom);else Swarm.start(hordeSize);$('loader').hidden=true;last=performance.now();});
+ step().then(()=>{if(what==='story')Story.start(taleFrom,tale2);else Swarm.start(hordeSize);$('loader').hidden=true;last=performance.now();});
 }
 function resume(){
  if(mode==='menu'||mode==='dead'||mode==='loading'||mode==='play'||mode==='ready')return;
@@ -2423,7 +2425,7 @@ function bind(){
  if($('toMenu'))$('toMenu').onclick=()=>{save();const u=location.href.replace(/([?&])start=[^&#]*/,'$1');if(u===location.href)location.reload();else location.href=u;};
  if($('pauseGuide'))$('pauseGuide').onclick=()=>Controls.show();
  if($('playNew'))$('playNew').onclick=()=>{const b=$('playNew');if(b.dataset.confirm){delete b.dataset.confirm;reset();choose('spiel');}else{b.dataset.confirm='yes';b.textContent='Wirklich neu?';}};
- if($('playTale')){$('playTale').onclick=()=>{taleFrom=null;choose('story');};$('taleNew').onclick=()=>{taleFrom=0;choose('story');};}
+ if($('playTale')){$('playTale').onclick=()=>{taleFrom=null;choose('story');};$('taleNew').onclick=()=>{taleFrom=0;tale2=1;choose('story');};}
  if($('note')){$('noteClose').onclick=()=>Story.close();$('noteNext').onclick=()=>Story.next();$('note').onpointerdown=e=>{if(e.target===$('note'))Story.close();};$('taleSkip').onclick=()=>Story.skip();$('taleHome').onclick=()=>$('toMenu').onclick();$('pauseNotes').onclick=()=>Story.journal();}
  if($('playStory'))$('playStory').onclick=()=>choose('spiel');
  if($('playHorde'))$('playHorde').onclick=()=>choose('horde');
@@ -2448,7 +2450,8 @@ function hint(){
  const over=(s,S,text)=>({text,x:mix(player.x,s.x,.6),y:ground(s.x,s.z)+S.h+.35,z:mix(player.z,s.z,.6)});
  if(driving&&abs(car.speed)>2.6&&isPhone())return {text:'Abspringen',x:car.x,y:ground(car.x,car.z)+spec(car).h+.9,z:car.z};
  if(driving)return abs(car.speed)>1?null:{text:label,x:car.x,y:ground(car.x,car.z)+spec(car).h+.5,z:car.z};
- if(label==='Lesen'){const n=Story.here();return {text:label,x:n.x,y:ground(n.x,n.z)+n.y+.55,z:n.z};}
+ if(label==='Zuziehen'||label==='Weiter'&&inTale())return {text:label,...Tube.spot()};
+ if(label==='Lesen'){const n=Story.here();return {text:label,x:n.x,y:(n.y0??ground(n.x,n.z))+n.y+.55,z:n.z};}
  const l=Climb.ladder();if(l)return at(/hinauf/.test(label)?'Hinauf':'Runter',player.x,player.z,2.5);
  const door=county.up==null&&county.doorAt(player.x,player.z);
  if(door)return at(indoors()?'Verlassen':'Betreten',door.x,door.z,2.5);
@@ -2471,7 +2474,7 @@ function hud(force=false){
  if($('hpBar'))$('hpBar').style.width=hp+'%';document.documentElement?.style?.setProperty('--hp',(hp/100).toFixed(3));
  $('kills')?.classList.toggle('pop',killPop>0);
  const banner=$('horde');
- if(banner){const label=typeof Swarm!=='undefined'&&Swarm.on?Swarm.banner():Horde.banner();txt('horde',label);banner.classList.toggle('on',!!label);}
+ if(banner){const label=inTale()?'':typeof Swarm!=='undefined'&&Swarm.on?Swarm.banner():Horde.banner();txt('horde',label);banner.classList.toggle('on',!!label);}
  // Nothing going on for a while: the HUD may fade back.
  $('hud').classList.toggle('calm',played-action>8&&!Horde.busy()&&player.hp>=100);
  if($('toast'))$('toast').style.opacity=notice>0&&!(typeof Trove!=='undefined'&&Trove.open)?'1':'0';
@@ -2485,7 +2488,7 @@ function hud(force=false){
    act.style.setProperty('--x',clamp((hintAt.x+1)*innerWidth/2,70,innerWidth-70).toFixed(1)+'px');act.style.setProperty('--y',clamp((1-hintAt.y)*innerHeight/2,50,innerHeight-50).toFixed(1)+'px');
   }
  }
- txt('region',((county.perch?'AUF DEM TURM':county.roomAt(p.x,p.z)?.name||(county.roomAt(p.x,p.z)?'IM HAUS':innerWidth<600?'':'MAINE · USA'))+' · TAG '+(dayCount()+1)+' · '+clockText()+(climate()?' · '+Climate.label:'')).replace(/^ · /,''));
+ txt('region',((county.perch?'AUF DEM TURM':county.roomAt(p.x,p.z)?.name||(county.roomAt(p.x,p.z)?'IM HAUS':innerWidth<600?'':'MAINE · USA'))+' · TAG '+(dayCount()+1)+' · '+clockText()+(climate()&&!v.buried?' · '+Climate.label:'')).replace(/^ · /,''));
  if(climate()){sound.setWind?.(Climate.now.gale);if(Climate.state!==sky){sky=Climate.state;if(notice<=0)say(Climate.note(),2.8);}}
  if($('glass'))$('glass').style.boxShadow=hit>0?'inset 0 0 90px rgba(255,32,12,'+hit*1.6+')':'none';
  if(driving){
@@ -2792,7 +2795,7 @@ function redraw(dt,snap=false){
  if(typeof Voices!=='undefined')Voices.update(dt);
  sound.setIndoors?.(!driving&&!!indoors());
  engine.update(car.speed,driving,clamp(1-waterDist(focus().x,focus().z)/26));
- v.paint(focus(),car,dt,clock,driving,snap,()=>{if(typeof Holo!=='undefined')Holo.update(dt);});if(typeof Trove!=='undefined')Trove.draw();if(typeof Wheel!=='undefined')Wheel.update();hud(snap);
+ v.paint(inTale()&&Story.eye()||focus(),car,dt,clock,driving,snap,()=>{if(typeof Holo!=='undefined')Holo.update(dt);});if(typeof Trove!=='undefined')Trove.draw();if(typeof Wheel!=='undefined')Wheel.update();hud(snap);
 }
 function frame(now){
  if(typeof Settings!=='undefined'&&Settings.values.profile===1&&now-last<32){requestAnimationFrame(frame);return;}
@@ -2855,7 +2858,7 @@ async function boot(){
   await step();await rehearse();await step();
   $('loader').hidden=true;last=performance.now();
   const start=/[?&]start=(\w+)/.exec(location.search)?.[1];
-  if(start==='story'){const cp=/[?&]cp=(\d)/.exec(location.search)?.[1];taleFrom=cp==null?null:+cp;choose('story');}
+  if(start==='story'){const cp=/[?&]cp=(\d)/.exec(location.search)?.[1];taleFrom=cp==null?null:+cp;tale2=/[?&]ch=2/.test(location.search)?2:1;choose('story');}
   else if(start==='horde'){hordeSize=clamp(+(/[?&]n=(\d+)/.exec(location.search)?.[1])||1500,50,1600);choose('horde');}
   else if(start!=='spiel'&&$('menu'))showMenu();
   requestAnimationFrame(frame);
