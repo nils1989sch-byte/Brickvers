@@ -1159,7 +1159,7 @@ class GameAudio {
       wind1: 6.7, wind2: 8.3, distant: 19.8,
       shoot: 0.87, hush: 0.3, alarm: 0.9, shotgun: 1.25, empty: 0.13, reload: 1.4, step: 0.3, floor: 0.36, door: 0.94, growl: 1.24,
       hit: 0.32, swing: 0.4, chop: 0.5, hurt: 0.6, dodge: 0.56, pickup: 0.39,
-      caw: 0.55, flutter: 1.1, snort: 0.4, glass: 0.7, ignite: 0.9, toss: 0.3, pin: 0.22, burn: 3.1, ice: 1.9, blast: 2.3, wave: 1.16, win: 1.65, loss: 2.4
+      pound: 0.42, gnaw: 0.6, caw: 0.55, flutter: 1.1, snort: 0.4, glass: 0.7, ignite: 0.9, toss: 0.3, pin: 0.22, burn: 3.1, ice: 1.9, blast: 2.3, wave: 1.16, win: 1.65, loss: 2.4
     }[name];
     if (!seconds) return null;
     const buffer = this.ctx.createBuffer(1, Math.ceil(hz * seconds), hz);
@@ -1362,6 +1362,16 @@ class GameAudio {
         thump(0, 0.4, 136, 43, 0.47);
         band(0, 0.21, 587, 0.75, 0.79);
         voice(0.39, 0.012, 144, 0.34);
+        break;
+      case 'pound': // a fist on a big pane: the flat blow, the glass that hums
+        thump(0, 0.19, 148, 58, 0.62);
+        band(0, 0.09, 620, 1.1, 0.5);
+        band(0.012, 0.34, 212, 9, 0.42, 0.003, 4);
+        band(0.02, 0.22, 2750, 7, 0.09, 0.002, 6);
+        break;
+      case 'gnaw': // wet, tearing
+        for (const [at, f, p] of [[0, 540, 0.42], [0.09, 1150, 0.2], [0.2, 420, 0.5], [0.31, 1500, 0.17], [0.36, 610, 0.34], [0.47, 880, 0.2]])
+          band(at + Math.random() * 0.02, 0.085, f, 1.6, p, 0.012, 3.2);
         break;
       case 'caw': { // two hoarse syllables of a crow
         const f0 = 430 + Math.random() * 90;
@@ -1589,6 +1599,9 @@ class DriveAudio {
   const T=THREE, PI=Math.PI, C=new T.Color(), cache=new Map();
   const solidMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.92,side:T.DoubleSide});
   const litMat=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false,side:T.DoubleSide,map:windowAtlas()});
+  // Nobody is home: dark panes with a hint of the curtains, in which only the
+  // sky, the street lamps and the torch are mirrored. Street lamps keep litMat.
+  const deadMat=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,map:litMat.map,color:0x1b222b,roughness:.2,metalness:.1});
   const snow=0xf5fbff, ice=0xcadbea, trim=0xf6ebd6, iron=0x34404b, wood=0x684338;
   const glow=0xffc674;
   // A single, mipmapped glass atlas for the whole county. Pixel rows are
@@ -1727,8 +1740,8 @@ class DriveAudio {
       sprite.position.set(this.x+this.cs*x+this.sn*z,y,this.z+this.cs*z-this.sn*x);
       this.group.add(sprite);
     }
-    finish(){
-      for(const [b,mat] of [[this.base,solidMat],[this.lit,litMat]]){
+    finish(power){
+      for(const [b,mat] of [[this.base,solidMat],[this.lit,power?litMat:deadMat]]){
         if(!b.i.length)continue;
         const geo=new T.BufferGeometry();
         geo.setAttribute('position',new T.Float32BufferAttribute(b.p,3));
@@ -1750,7 +1763,7 @@ class DriveAudio {
     if(!dressed&&typeof Materials!=='undefined'){dressed=true;Materials.snowify(solidMat,{detail:'house'});}
     if(!cache.has(key)){
       const b=new Builder();build(b);
-      const g=b.finish();g.name=key;cache.set(key,g);
+      const g=b.finish(key==='street-lamp');g.name=key;cache.set(key,g);
     }
     return cache.get(key).clone();
   }
@@ -2165,7 +2178,6 @@ class DriveAudio {
       b.local(0,0,0,()=>{for(const s of [-1,1])b.local(0,0,s*PI/2,()=>drift(b,-d/2-.2,d/2+.2,w/2,.9,s+w));b.local(0,0,PI,()=>drift(b,-w/2-.2,w/2+.2,d/2,.8,h));});
     });
   }
-  const deadMat=litMat.clone();deadMat.color.setScalar(.05); // windows of homes without power
   window.Buildings={litMat,deadMat,block,house,barn,silo,mailbox,fence,streetLamp,chimneyTop,palettes:palettes.length};
 })();
 
@@ -5503,15 +5515,15 @@ var Props=(() => {
   y.box(0,.22,1.7,.95,.42,.07,col);
   y.dome(0,.48,0,.6,.16,1.6,snow);
  }
- // Yard light display: a cone-shaped string of bulbs (spiral tree).
+ // Yard display from the last Christmas: a spiral of bulbs, dead like the mains.
  function lightTree(y,h=1.8,warm=false){
   y.cyl(0,0,0,.025,.02,h,0x2a2a2a,4);
   for(let i=0;i<42;i++){
    const t=i/42,a=t*TAU*4.5,r=(1-t)*h*.36;
    const col=warm?0xffcf86:[0xff3b2f,0x35e06a,0x3d7bff,0xffb43a][i%4];
-   y.box(Math.cos(a)*r,t*h+.05,Math.sin(a)*r,.06,.07,.06,col,{lit:true,shade:2});
+   y.box(Math.cos(a)*r,t*h+.05,Math.sin(a)*r,.06,.07,.06,col,{shade:.55});
   }
-  y.box(0,h+.08,0,.14,.14,.14,0xffe08a,{lit:true,shade:2.2,yaw:.785});
+  y.box(0,h+.08,0,.14,.14,.14,0xb89a50,{yaw:.785});
  }
 
 
@@ -5536,22 +5548,24 @@ var Props=(() => {
   y.lump(0,0,1.25,2.2,.3,.6,2);
   return [[0,0,1.85,.95]];
  }
+ // The buildings have no power: same panes, dark glass; signs keep their colour.
+ function pane(y,x,yy,z,w,h,shade,col=0x141e28,face=0){y.box(x,yy,z,face?.03:w,h,face?w:.03,col===warm?0x141e28:col);}
  function snackShack(y,col=0x8f3a2e){
   const w=3.4,d=2.8,h=2.5;
   y.box(0,.08,0,w+.3,.16,d+.3,0x6b6863);
   y.box(0,h/2+.16,0,w,h,d,col);
   // Big service window with a counter and striped awning.
-  litPane(y,0,1.55,d/2+.02,2.4,1.1,1.6);
+  pane(y,0,1.55,d/2+.02,2.4,1.1,1.6);
   for(const x of [-.6,.6])y.box(x,1.55,d/2+.04,.05,1.1,.03,0x2a2a2a);
   y.box(0,.98,d/2+.2,2.6,.08,.4,0xd8d0c0);
   for(let i=0;i<8;i++)y.box(-1.47+i*.42,2.35,d/2+.45,.42,.06,.9,i%2?0xf2efe8:0xb3261e,{pitch:.35});
   y.lump(0,2.48,d/2+.45,1.6,.14,.4,0);
-  for(const s of [-1,1])litPane(y,s*(w/2+.02),1.6,.2,.9,.8,1.3,warm,1);
+  for(const s of [-1,1])pane(y,s*(w/2+.02),1.6,.2,.9,.8,1.3,warm,1);
   y.box(0,h+.24,0,w+.4,.16,d+.4,0x3b3533);
   y.lump(0,h+.3,0,w*.58,.42,d*.62,2);
   // Roof sign, lit from inside.
   y.box(0,h+.95,-.3,2.6,.7,.14,0x2a2a2a);
-  litPane(y,0,h+.95,-.21,2.4,.52,1.8,0xffe0a0);
+  pane(y,0,h+.95,-.21,2.4,.52,1.8,0xffe0a0);
   for(const s of [-1,1])y.box(s*1,h+.5,-.3,.06,.4,.06,0x2a2a2a);
   y.box(w/2+.5,.6,.5,.6,1.1,.6,0x2a5a8a);y.lump(w/2+.5,1.15,.5,.33,.14,.33,1);
   return [[0,0,w/2+.15,d/2+.15],[w/2+.5,.5,.35,.35]];
@@ -5562,28 +5576,28 @@ var Props=(() => {
   y.box(0,.1,-4,kw+.3,.2,kd+.3,0x6b6863);
   y.box(0,1.45,-4,kw,2.7,kd,0xd9d4c8);
   y.box(0,2.6,-4+kd/2+.03,kw,.35,.05,0x1f5f3a);
-  litPane(y,-.9,1.35,-4+kd/2+.02,2.6,1.4,1.6);
-  y.box(1.55,1.15,-4+kd/2+.02,1,2.1,.03,0x3a3a3a);litPane(y,1.55,1.4,-4+kd/2+.04,.7,1.3,1.2);
-  for(const s of [-1,1])litPane(y,s*(kw/2+.02),1.5,-4,1.4,.9,1.2,warm,1);
+  pane(y,-.9,1.35,-4+kd/2+.02,2.6,1.4,1.6);
+  y.box(1.55,1.15,-4+kd/2+.02,1,2.1,.03,0x3a3a3a);pane(y,1.55,1.4,-4+kd/2+.04,.7,1.3,1.2);
+  for(const s of [-1,1])pane(y,s*(kw/2+.02),1.5,-4,1.4,.9,1.2,warm,1);
   y.box(0,2.85,-4,kw+.2,.2,kd+.2,0x3b3533);y.lump(0,2.92,-4,kw*.56,.4,kd*.6,1);
   // Canopy on four columns, lit underside.
   for(const s of [-1,1])for(const e of [-1,1])y.box(s*3.4,2.05,2.5+e*2,.3,4.1,.3,0xe8e4da);
   y.box(0,4.25,2.5,9.2,.45,6.6,0xe8e4da);
   y.box(0,4.48,2.5,9.25,.12,6.65,0x1f5f3a);
   y.lump(0,4.5,2.5,4.7,.45,3.4,2);
-  for(let i=-1;i<=1;i++)for(const e of [-1,1])y.box(i*2.6,4.01,2.5+e*1.6,1.6,.03,.7,0xfff3dc,{lit:true,shade:1.7});
+  for(let i=-1;i<=1;i++)for(const e of [-1,1])y.box(i*2.6,4.01,2.5+e*1.6,1.6,.03,.7,0x8f918e);
   for(const s of [-1,1]){
    y.box(s*1.8,.12,2.5,1,.25,2.8,0x8d8f90);
    for(const e of [-1,1]){
     y.box(s*1.8,.95,2.5+e*.7,.55,1.4,.4,0xc8c4bc);
-    y.box(s*1.8,1.25,2.5+e*.7+e*.21,.4,.3,.02,0x7ad0ff,{lit:true,shade:.8});
+    y.box(s*1.8,1.25,2.5+e*.7+e*.21,.4,.3,.02,0x10191f);
     y.box(s*1.8,1.67,2.5+e*.7,.6,.06,.45,snow);
    }
   }
   // Price sign on a pole beside the lot.
   y.box(5.6,2.5,4.8,.18,5,.18,0x6c7176);
   y.box(5.6,4.6,4.8,1.6,1.3,.25,0x1f5f3a);
-  litPane(y,5.6,4.5,4.94,1.3,.85,1.4,0xffe7b0);
+  pane(y,5.6,4.5,4.94,1.3,.85,1.4,0xffe7b0);
   y.lump(5.6,5.24,4.8,.85,.14,.2,0);
   return [[0,-4,kw/2+.15,kd/2+.15],[-3.4,.5,.2,.2],[3.4,.5,.2,.2],[-3.4,4.5,.2,.2],[3.4,4.5,.2,.2],[-1.8,2.5,.55,1.4],[1.8,2.5,.55,1.4],[5.6,4.8,.15,.15]];
  }
@@ -7920,7 +7934,7 @@ const Interiors=(()=>{
     });
     // Everything from room-data.js as one mesh, built when the door opens.
     if(R&&R.browser)mesh.userData.furnish=()=>{
-      const list=[],marks=[],screens=[];
+      const list=[],marks=[];
       for(const [slot,x,y,z,yaw=0,fit=0,k=1] of things){
         const options=PICK[slot],set=options?options[dice(options.length)]:[[slot,1]];let top=0;
         set.forEach(([name,s,turn=0,dx=0,dy=0,dz=0,tilt=0,roll=0],i)=>{
@@ -7928,7 +7942,6 @@ const Interiors=(()=>{
           let f=s*k;if(fit&&!i)f=slot==='gothicbed'?1.13:Math.min(s,fit/Math.max(b[3]-b[0],slot==='coffee'?0:b[5]-b[2]));
           if(!i)top=b[4]*f;const lift=dy==='top'?top:dy,wall=slot==='wall'?-(b[4]*f)/2:0,lying=Math.abs(tilt)>1?-b[2]*f:0;
           list.push([name,x+dx*c+dz*n,floor+y+lift+wall+lying,z-dx*n+dz*c,yaw+turn,f,tilt,roll,name==='wine'?0x7d6a60:0xffffff]);
-          if(name==='tv1'||name==='tv2')if(seed%4===0)screens.push(['noise',x+(name==='tv1'?-.1:0)*f,floor+y+b[4]*f*(name==='tv1'?.42:.56),z+b[5]*f+.004,(name==='tv1'?.36:.31)*f,(name==='tv1'?.27:.23)*f,yaw]);
         });
       }
       const y=floor+.03,mark=(k,x,z,size,yaw=dice(63)/10)=>marks.push([k,x,y+marks.length*.0006,z,size,yaw]);
@@ -7940,7 +7953,7 @@ const Interiors=(()=>{
         const x=[.2,.35,.1][dice(3)],z=[.4,-1.7,1.9][dice(3)];mark('pool',x,z,1.35);mark('drops',x+.5,z-.5,1);
         mark('drag',.1,z+1.35>3?z-1.25:z+1.25,1.7,PI/2);if(dice(2))mark('steps',.45,z+1,1.5,PI/2+.2);
       }else if(dice(3)===0)mark('drops',-3.0,1.75*swap,1);
-      return [...R.set(list),...R.stains(marks),...R.screens(screens)];
+      return [...R.set(list),...R.stains(marks)];
     };
     return {mesh,blocks:blocks.map(b=>b.slice()),loot:loot.map(b=>b.slice()),lamps:lamps.map(b=>b.slice())};
   }
@@ -8186,7 +8199,7 @@ var Wild=(()=>{
   W.manholes.forEach((m,i)=>{o.position.set(m.x,m.y+.012,m.z);o.rotation.set(0,m.ph*TAU,0);o.scale.setScalar(1);o.updateMatrix();covers.setMatrixAt(i,o.matrix);});covers.count=W.manholes.length;
   const wg=new T.CircleGeometry(1,24).rotateX(-PI/2),wet=inst(wg,new T.MeshStandardMaterial({color:0x07090c,roughness:.12,transparent:true,opacity:.62,depthWrite:false,alphaMap:(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),q=g.createRadialGradient(32,32,6,32,32,32);q.addColorStop(0,'#fff');q.addColorStop(.55,'#bbb');q.addColorStop(1,'#000');g.fillStyle=q;g.fillRect(0,0,64,64);return new T.CanvasTexture(c);})(),polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}),max(1,W.manholes.length));
   W.manholes.forEach((m,i)=>{o.position.set(m.x,m.y+.006,m.z);o.scale.set(1.1+.3*m.k,1,.95+.2*m.k);o.updateMatrix();wet.setMatrixAt(i,o.matrix);});wet.count=W.manholes.length;wet.receiveShadow=true;
-  const K=low?9:16,sg=plane(1,1),fadeA=new T.InstancedBufferAttribute(new Float32Array(K*5),1),sm=new T.MeshBasicMaterial({map:puffMap(),transparent:true,opacity:.62,depthWrite:false,fog:false});sg.setAttribute('fade',fadeA);
+  const K=low?9:16,sg=plane(1,1),fadeA=new T.InstancedBufferAttribute(new Float32Array(K*5),1),sm=new T.MeshBasicMaterial({map:puffMap(),transparent:true,opacity:.7,depthWrite:false,fog:false});sg.setAttribute('fade',fadeA);
   sm.onBeforeCompile=s=>{s.vertexShader='attribute float fade;varying float vFade;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vFade=fade;');s.fragmentShader='varying float vFade;\n'+s.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n diffuseColor.a*=vFade;');};sm.customProgramCacheKey=()=>'fw-steam';
   const steam=inst(sg,sm,K*5);steam.renderOrder=2;steam.setColorAt(0,new T.Color(1,1,1));
   // Crows.
@@ -8238,11 +8251,21 @@ var Wild=(()=>{
   for(const [a,b,c,ph,s] of list){
    let lamp=0;if(day>.2)for(const l of V.scene.county.posts||[]){const d=hypot(l.x-a,l.z-c);if(d<11&&!(l.t>=0))lamp=max(lamp,1-d/11);}
    const e=.62-.5*day;col.setRGB(e+lamp*.4*day,e*1.02+lamp*.27*day,e*1.07+lamp*.13*day);
+   // A cold breath out of the cover: wide flat veils that well up a hand's
+   // breadth, creep outwards over the street and thin out. Embers keep a thin smoke.
+   const cold=s>.6;
    for(let i=0;i<K;i++){
-    const f=(t*(.13+.05*g)+i/K+ph)%1,r=(.32+f*1.5)*s,fade=min(1,f*9)*(1-f)*(1-f);
-    const w=f*f*(1.5+3.5*g);
-    pos.set(a+WIND[0]*w+.2*sin(t*.8+i*1.9)*f,b+.05+(1-(1-f)*(1-f))*2.9*s*(1-.35*g),c+WIND[1]*w+.22*cos(t*.7+i*2.3)*f);
-    sizes.set(r*1.15,r*1.25,1);mat.compose(pos,face,sizes);steam.setMatrixAt(k,mat);steam.setColorAt(k,col);V.fadeA.setX(k++,fade);
+    const f=(t*(cold?.055+.05*g:.13+.05*g)+i/K+ph)%1,q=i*2.4+ph*9;
+    if(cold){
+     const out=(.05+1.05*f)*s,w=f*f*(.7+3.2*g),h=(.16+.42*sin(min(1,f*1.7)*PI*.5)+.12*sin(q*1.7)*f)*(1-.4*g),r=(.55+1.3*f)*s,a0=q+.35*sin(t*.23+i);
+     pos.set(a+cos(a0)*out*.8+WIND[0]*w+.1*sin(t*.5+i),b+h,c+sin(a0)*out*.8+WIND[1]*w+.1*cos(t*.43+i*2));
+     sizes.set(r*1.6,r*.82,1);V.fadeA.setX(k,min(1,f*7)*(1-f)*(.62+.2*sin(t*.6+q)));
+    }else{
+     const r=(.32+f*1.5)*s,w=f*f*(1.5+3.5*g);
+     pos.set(a+WIND[0]*w+.2*sin(t*.8+i*1.9)*f,b+.05+(1-(1-f)*(1-f))*2.9*s*(1-.35*g),c+WIND[1]*w+.22*cos(t*.7+i*2.3)*f);
+     sizes.set(r*1.15,r*1.25,1);V.fadeA.setX(k,min(1,f*9)*(1-f)*(1-f));
+    }
+    mat.compose(pos,face,sizes);steam.setMatrixAt(k,mat);steam.setColorAt(k++,col);
    }
   }
   V.fadeA.needsUpdate=true;steam.count=k;steam.instanceMatrix.needsUpdate=true;if(steam.instanceColor)steam.instanceColor.needsUpdate=true;
@@ -8500,7 +8523,7 @@ class County{
    for(let x of [-410,-298,-138,114,275,432,500])this.item(x,z+6);
   }
   for(let [x,z] of farms){
-   this.put(Buildings.barn(),x,z);this.lamps.push(new T.Vector3(x,.79,z+8.64));this.solid(x,z,6.2,7.76);this.homes.push([x,z,12,15,true]);
+   this.put(Buildings.barn(),x,z);this.solid(x,z,6.2,7.76);this.homes.push([x,z,12,15,true]);
    this.put(Buildings.silo(),x+10,z-3);this.solid(x+10,z-3,2,2);
    this.home(x-17,z+1,0,1,this.look(x,z,.5));
    for(let i=0;i<4;i++){this.item(x-5+i*4,z+10+range(0,3),i);this.plant(1,x-25,z-9+i*6,.96);}
@@ -8667,10 +8690,7 @@ class County{
     const [a,b]=W(choose([-1,1])*rnd(2.9,4.6),rnd(4.4,4.8));
     if(!this.porchAt(a,b)&&free(a,b,0,6,1))this.plant(8,a,b,rnd(.6,.9),rnd(0,TAU));
    }
-   if(rnd()<(farm?.8:.55)){
-    const [cx,cy,cz]=Buildings.chimneyTop(h.style);
-    smoke.push([x+sign*cx,ground(x,z)+cy,z+sign*cz,rnd()]);
-   }
+   if(rnd()<(farm?.8:.55))rnd(); // no fire burns in any of these homes
   }
 
   // Utility poles carry sagging lines along every road; skip junctions and water.
@@ -8706,9 +8726,10 @@ class County{
    const x=j*17+8.5+off+rnd(-1.2,1.2),zz=z+rnd(-.4,.4);
    if(free(x,zz,.4,6.5,1.6))this.plant(2,x,zz,rnd(.62,.86),rnd(0,TAU));
   }
-  // Roadside businesses and shelters with warm windows at the junctions.
+  // Roadside businesses and shelters with dark windows at the junctions.
   const scratch=new Props.Yard(24);
-  const building=(fn,x,z,yaw,lamp,...args)=>{
+  this.kiosks=[]; // shop windows: {x,z,yaw} on the glass
+  const building=(fn,x,z,yaw,pane,...args)=>{
    const c=cos(yaw),sn=sin(yaw),rects=fn(scratch.at(0,0,0),...args);scratch.meshes();
    const world=rects.map(([u,v,hw,hd])=>[x+u*c+v*sn,z+v*c-u*sn,abs(sn)>.5?hd:hw,abs(sn)>.5?hw:hd]);
    // Fell the woods on the lot first; put them back if the lot is unusable.
@@ -8728,14 +8749,13 @@ class County{
     if(!free(a+i,b+k,.15,6.4,1.5))return restore();
    fn(at(x,z,yaw),...args);
    for(const [a,b,hw,hd] of world)this.solid(a,b,hw,hd);
-   // y below 1 tags a porch-style light (lighting.js hangs it at 2.3 m).
-   if(lamp)this.lamps.push(new T.Vector3(x+lamp[0]*c+lamp[2]*sn,.66,z+lamp[2]*c-lamp[0]*sn));
+   if(pane){const [u,v,a=0]=pane;this.kiosks.push({x:x+u*c+v*sn,z:z+v*c-u*sn,yaw:yaw+a});}
    return true;
   };
-  building(Props.gasStation,104,-17.5,0,[0,0,2.5]);
-  building(Props.gasStation,381,295,Math.PI,[0,0,2.5]);
-  building(Props.gasStation,-386,-17,0,[0,0,2.5]);
-  building(Props.snackShack,-99,15.5,Math.PI,[0,0,2.2],0x8f3a2e);
+  building(Props.gasStation,104,-17.5,0,[-.9,-2.13]);
+  building(Props.gasStation,381,295,Math.PI,[-2.55,-4,-Math.PI/2]);
+  building(Props.gasStation,-386,-17,0,[-.9,-2.13]);
+  building(Props.snackShack,-99,15.5,Math.PI,[-1.75,.2,-Math.PI/2],0x8f3a2e);
   building(Props.snackShack,350,-14,0,[0,0,2.2],0x2f5a6e);
   building(Props.snackShack,-354,267,0,[0,0,2.2],0x6f6a3a);
   for(const [x,z,yaw] of [[-30,-8.9,0],[46,9.3,Math.PI],[-60,9.3,Math.PI],[-379,30,Math.PI/2],[96,-160,-Math.PI/2],[-130,-9,0],[260,9.3,Math.PI],[-200,-271,0],[120,289,Math.PI],[475,-120,-Math.PI/2]])
@@ -8924,17 +8944,13 @@ class County{
   inside.position.copy(outside.position);inside.rotation.y=yaw;inside.visible=false;this.scene.add(inside);
   const h={x,z,sign,style,look,outside,inside,loot:interior.loot,floor:ground(x,z)+.55,
    lamps:interior.lamps.map(([u,y,v])=>new T.Vector3(x+sign*u,ground(x,z)+y,z+sign*v))};
-  // Power: on, failing or gone. The first house keeps its light.
-  const p=this.houses.length?Props.hash(x*.61,z*.27):0;h.power=p<.48?'on':p<.68?'tired':p<.86?'dark':'red';
-  const night=h.power==='dark'||h.power==='red',tone=[[1,.62,.3],[1,.74,.45],[.62,.78,1]];
-  h.glow=night?[]:h.lamps.map((l,i)=>({x:l.x,z:l.z,y:l.y-h.floor,r:4.4,s:[1,.9,.8][i%3],c:tone[i%3],k:h.power==='tired'&&i!==1?1:0}));
-  if(h.power==='red')h.glow.push({x:x+sign*.1,z:z-sign*.6,y:2.2,r:4.6,s:.85,k:2});
+  // The town is abandoned: no home has power, only sky light and the torch.
+  h.power='dark';h.glow=[];
   h.panes=[];for(const s of [-1,1])h.panes.push({x:x-4.75,y:h.floor+1.5,z:z+s*2.16,w:1.05,h:1.3,yaw:Math.PI/2,n:[-1,0],floor:h.floor+.03},{x:x+s*3.06,y:h.floor+1.5,z:z-3.75,w:1.35,h:1.3,yaw:0,n:[0,-1],floor:h.floor+.03});
-  h.sky=h.panes.map(q=>({x:q.x+(q.n[0]?1.3:.3),z:q.z+(q.n[1]?1.3:.3),r:2.6,s:.8}));h.dim=night?1:.55;
-  if(night&&Buildings.deadMat)outside.traverse(m=>{if(m.isMesh&&m.material===Buildings.litMat)m.material=Buildings.deadMat;});
+  h.sky=h.panes.map(q=>({x:q.x+(q.n[0]?1.3:.3),z:q.z+(q.n[1]?1.3:.3),r:2.6,s:.8}));h.dim=1;
   this.houses.push(h);
   for(const [u,v,w,d,name,kind] of interior.blocks){this.solid(x+sign*u,z+sign*v,w,d);if(name)this.finds.push({x:x+sign*u,z:z+sign*v,w,d,name,kind,home:h});}
-  this.homes.push([x,z,10,8,false]);this.lamps.push(new T.Vector3(x,.66,z+sign*5.8));
+  this.homes.push([x,z,10,8,false]);
  }
  roomAt(x,z){
   return this.houses.find(h=>abs(h.x-x)<5.05&&abs(h.z-z)<4.12)||this.halls.find(h=>abs(h.x-x)<h.hw&&abs(h.z-z)<h.hd);
@@ -9270,7 +9286,8 @@ var Places=null; // what mall.js borrows from here
    g.fillStyle=fg;g.font='bold '+Math.round(128*size)+'px Arial';g.textAlign='center';g.textBaseline='middle';
    g.fillText(text,c.width/2,68,c.width*.92);
    const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-   const m=new T.MeshBasicMaterial({map});m.color.setScalar(glow);
+   // Below .5 the sign has no light of its own.
+   const m=glow<.5?new T.MeshStandardMaterial({map,roughness:.8}):new T.MeshBasicMaterial({map});if(glow>=.5)m.color.setScalar(glow);
    signs.set(key,[new T.PlaneGeometry(w,h),m]);
   }
   return new T.Mesh(...signs.get(key));
@@ -9451,15 +9468,15 @@ var Places=null; // what mall.js borrows from here
    y.root.makeRotationY(front);
    y.box(0,h/2,0,w-.06,h,d-.06,cols[i]);y.box(0,h+.3,0,w+.3,.6,d+.3,cols[i],{shade:.72});y.box(0,h+.62,0,w-.5,.06,d-.5,0x3a3c3f);
    y.box(0,.2,0,w+.2,.4,d+.2,concrete);
-   // Shop front: lit windows, some boarded up, a recessed door.
+   // Shop front: dark windows, some boarded up, a recessed door.
    for(const u of [-5.7,-2.9,2.9,5.7]){
-    y.box(u,1.55,d/2+.02,2.3,1.9,.05,(u+i)%2>0?warm:0x1a2836,{lit:(u+i)%2>0,shade:1.2});
+    y.box(u,1.55,d/2+.02,2.3,1.9,.05,0x1a2836);
     if(rnd()<.5)for(let q=0;q<3;q++)y.box(u+rnd(-.1,.1),1+q*.55,d/2+.1,2.5,.24,.06,wood,{roll:rnd(-.12,.12)});
    }
    y.box(0,1.35,d/2+.04,1.4,2.3,.06,0x2e2622);
    y.box(0,2.75,d/2+.7,w-1,.12,1.4,red,{pitch:.18});y.lump(0,2.8,d/2+.7,w*.46,.16,.7,i);
-   if(h>5)for(const s of [-1,1])for(const u of [-5.2,-1.8,1.8,5.2])y.box(u,4.9,s*(d/2+.02),1.2,1.4,.05,rnd()<.35?warm:0x1a2836,{lit:rnd()<.35,shade:1.1});
-   for(const s of [-1,1])for(const v of [-3,0,3])y.box(s*(w/2+.02),1.8,v,.05,1.2,1.1,rnd()<.3?warm:0x1a2836,{lit:true,shade:.9});
+   if(h>5)for(const s of [-1,1])for(const u of [-5.2,-1.8,1.8,5.2])y.box(u,4.9,s*(d/2+.02),1.2,1.4,.05,(rnd(),rnd(),0x1a2836));
+   for(const s of [-1,1])for(const v of [-3,0,3])y.box(s*(w/2+.02),1.8,v,.05,1.2,1.1,(rnd(),0x1a2836));
    for(const s of [-1,1])y.lump(s*(w/2+.2),-.05,0,.8,.7,d*.5,i+1);
   });
   // Roof scene in world orientation, so the letters read from the camera.
@@ -9472,20 +9489,19 @@ var Places=null; // what mall.js borrows from here
   });
   for(const m of bake(y=>{y.box(0,h+.66,-.6,13.4,.05,5.4,0x34373a);letters(y,'HELP',0,h+.72,-.6,4.2);},'paint').children.slice())g.add(m);
   if(typeof Buildings!=='undefined'&&Buildings.block){const s=['brick','stucco','pale','brick'][i];const b=Buildings.block(w,h,d,s,s==='stucco'?0xb9b29a:0xffffff);b.rotation.y=front;g.add(b);}
-  const label=textPlane(names[i],5.4,1.15,{bg:'#20262b',fg:'#ffd9a0',glow:1.15});label.position.set(0,3.55,sign*(d/2+.1));label.rotation.y=front;
+  const label=textPlane(names[i],5.4,1.15,{bg:'#20262b',fg:'#cfc2a4',glow:.32});label.position.set(0,3.55,sign*(d/2+.1));label.rotation.y=front;
   g.add(label);for(const m of top.children.slice())g.add(m);
   // A sign on a bracket, creaking in the wind.
   if(typeof Wild!=='undefined'){
    const u=7.1,v=sign*(d/2+.95),sw=new T.Group();
    for(const m of bake(y=>{y.tube([u,4.02,sign*(d/2)],[u,4.02,sign*(d/2+1.7)],.03,.03,0x2a2d30,6);y.tube([u,4.5,sign*(d/2)],[u,4.04,sign*(d/2+1.2)],.018,.018,0x2a2d30,5);}).children.slice())g.add(m);
    for(const m of bake(y=>{for(const s of [-1,1])y.tube([0,0,s*.45],[0,-.2,s*.45],.012,.012,0x2a2d30,4);y.box(0,-.62,0,.07,.84,1.24,0x5b4530);y.box(0,-.18,0,.1,.05,1.26,snow);}).children.slice())sw.add(m);
-   for(const f of [1,-1]){const p=textPlane(['EAT','LAW','FOOD','REST'][i],1.1,.7,{bg:['#7a2a1e','#23415c','#2d5a3a','#6a4a1e'][i],fg:'#f2e6c8',size:.62,glow:.75});p.position.set(f*.04,-.62,0);p.rotation.y=f*PI/2;sw.add(p);}
+   for(const f of [1,-1]){const p=textPlane(['EAT','LAW','FOOD','REST'][i],1.1,.7,{bg:['#7a2a1e','#23415c','#2d5a3a','#6a4a1e'][i],fg:'#f2e6c8',size:.62,glow:.32});p.position.set(f*.04,-.62,0);p.rotation.y=f*PI/2;sw.add(p);}
    sw.position.set(u,4,v);g.add(sw);const h=Wild.hang(this,sw,1.4,'z');h.x=x+u;h.z=z+v;
   }
   this.put(g,x,z).userData.reach=34;
   this.roofs.push({x,z,hw:w/2,hd:d/2});this.top({x,z,yaw:0,hl:d/2+.12,hw:w/2+.12,h:h+.65});
   this.solid(x,z,w/2,d/2);this.homes.push([x,z,w,d,false]);
-  this.lamps.push(new T.Vector3(x,.66,z+sign*(d/2+1.4)));
   this.stash(x+7.2,z+sign*(d/2+1.6));
  };
  P.town=function(at){
@@ -9671,7 +9687,7 @@ var Places=null; // what mall.js borrows from here
    y.box(0,.25,d/2+3.7,3,.4,1.3,0x8b8e90);y.lump(-3.4,0,d/2+1.6,1.8,.7,1.6,1);y.lump(3.2,0,d/2+1.6,1.6,.6,1.6,2);
   });
   this.put(g,x,z,0,y0).userData.reach=36;this.solid(x,z,4.7,8.2);this.solid(x,z+9.5,1.8,1.7);
-  this.homes.push([x,z,9,18,false]);this.lamps.push(new T.Vector3(x,.66,z+12));
+  this.homes.push([x,z,9,18,false]);
   // Graves in loose rows; some lie open.
   for(let i=0;i<8;i++)for(let j=0;j<6;j++){
    const a=s.x+1+i*3.3+rnd(-.3,.3),b=s.z-14+j*5.2+rnd(-.3,.3);
@@ -11382,7 +11398,7 @@ const Radar=(()=>{
   if(typeof Toss!=='undefined')for(const d of Toss.caches)if(d.back<played&&!(d.home&&d.home!==county.openHouse)&&inside(d.x,d.z,1))put(d.x,d.z,()=>gem(d.x,d.z,'#a8d07a','#628a3c',1.4));
   if(typeof Blaze!=='undefined')for(const q of Blaze.cells)if((q.x*5|0)%2&&inside(q.x,q.z))put(q.x,q.z,()=>{const x=px(q.x,q.z),y=py(q.x,q.z),h=(5+3*Math.sin(clock*17+q.x*9))*1.4;quad('#ff8a2a',[x-3,y],[x,y-h],[x+3,y]);});
   const foes=typeof Swarm!=='undefined'&&Swarm.on?Swarm.blips:enemies;let m=0;
-  for(const e of foes)if(e.hp>0&&inside(e.x,e.z)&&m++<260)put(e.x,e.z,()=>{const x=px(e.x,e.z),y=py(e.x,e.z);c.strokeStyle='#ff4a3c';c.lineWidth=foes.length>120?2.6:4;c.beginPath();c.moveTo(x,y-2);c.lineTo(x,y-(foes.length>120?7:10));c.stroke();if(foes.length<=120){c.fillStyle='#ffb3a8';c.beginPath();c.arc(x,y-12.5,2.6,0,TAU);c.fill();}});
+  for(const e of foes)if(e.hp>0&&!e.sleep&&inside(e.x,e.z)&&m++<260)put(e.x,e.z,()=>{const x=px(e.x,e.z),y=py(e.x,e.z);c.strokeStyle='#ff4a3c';c.lineWidth=foes.length>120?2.6:4;c.beginPath();c.moveTo(x,y-2);c.lineTo(x,y-(foes.length>120?7:10));c.stroke();if(foes.length<=120){c.fillStyle='#ffb3a8';c.beginPath();c.arc(x,y-12.5,2.6,0,TAU);c.fill();}});
   put(me.x,me.z,()=>{
    const yaw_=look,l=4.4,o=(f,q)=>[px(me.x+sin(yaw_)*f+cos(yaw_)*q,me.z+cos(yaw_)*f-sin(yaw_)*q),py(me.x+sin(yaw_)*f+cos(yaw_)*q,me.z+cos(yaw_)*f-sin(yaw_)*q,3.4)];
    c.fillStyle='rgba(0,0,0,.4)';c.beginPath();c.ellipse(CX,CY,10,6,0,0,TAU);c.fill();
@@ -17412,7 +17428,7 @@ const Holo=(()=>{
   for(const f of fleet)if(f!==car)shape(f,poly(4,.13,.08,Math.PI/4),C.car,1.4,.75,800);
   if(!driving){shape(car,poly(4,.3,.1,Math.PI/4),C.car,2.4,1);pen.line(at_(car),at_(car),C.car,1.6,1,0,[0,.1,0],[0,1.2,0]);}
   const foes=typeof Swarm!=='undefined'&&Swarm.on?Swarm.blips:enemies;
-  let n=0;for(const e of foes)if(e.hp>0&&n++<900)pen.line(at_(e),at_(e),C.foe,3,1,0,[0,.05,0],[0,.42,0]);
+  let n=0;for(const e of foes)if(e.hp>0&&!e.sleep&&n++<900)pen.line(at_(e),at_(e),C.foe,3,1,0,[0,.05,0],[0,.42,0]);
   const h=Horde.marker();if(h)for(const r of [.8,1.15])shape(h,poly(28,r),C.foe,2.2,.95);
   // You: an arrow the way you face, visible once the map is moved.
   const yaw=driving?car.yaw:player.yaw,s=Math.sin(yaw),k=Math.cos(yaw),o=(f,q)=>[s*f+k*q,.12,k*f-s*q];
@@ -18072,7 +18088,7 @@ const Voices=(()=>{
   gap-=dt;look-=dt;
   const crowd=typeof Swarm!=='undefined'&&Swarm.on;
   if(!crowd)for(const e of enemies){
-   if(e.hp<=0)continue;
+   if(e.hp<=0||e.sleep)continue;
    // It has just noticed the player.
    if(e.alert!==e.told){if(e.alert&&e.told!==undefined&&gap<=0&&random()<.55){say(e,'hunt');e.moan=range(2,5);}e.told=e.alert;}
    e.moan=(e.moan??range(.5,9))-dt;
@@ -18082,7 +18098,7 @@ const Voices=(()=>{
   if(look>0)return;look=.35;
   const p=listen();near=side=count=0;
   if(crowd){const c=Swarm.around(p,34);near=c.sum;count=c.n;side=c.x-c.z;}
-  else for(const e of enemies)if(e.hp>0){const d=hypot(e.x-p.x,e.z-p.z);if(d<34){const w=1-d/34;near+=w;count++;side+=(e.x-p.x-e.z+p.z)*w;}}
+  else for(const e of enemies)if(e.hp>0&&!e.sleep){const d=hypot(e.x-p.x,e.z-p.z);if(d<34){const w=1-d/34;near+=w;count++;side+=(e.x-p.x-e.z+p.z)*w;}}
   sound.murmur?.(V.level*.62*clamp((near-2.2)/(crowd?60:15))**.7,clamp(side/(near||1)/30,-.6,.6));
   // In the mass a few stand out.
   if(crowd&&count>3&&random()<.35*V.level)say(Swarm.pickNear(p,15)||{x:p.x+range(-14,14),z:p.z+range(-14,14)},'hunt');
@@ -19087,7 +19103,7 @@ const Hurt=(()=>{
  const H=1/120,HEIGHT={head:1.62,chest:1.32,belly:1.02,armA:1.36,armB:1.36,legA:.5,legB:.5},side=z=>z.endsWith('A')?-1:1;
  const F=['tx','ty','tz','hx','hy','hz','a','b'],LIMIT=[.95,.95,.7,.95,.8,.7,1.5,1.5];
  function zone(e,u,w,off=0,low=0){
-  if(e.crawl||e.down||e.over||e.leap)return 'chest';
+  if(e.crawl||e.down||e.over||e.leap||e.sleep)return 'chest';
   if(abs(off)>.17){
    // The hit is beside his middle, on (w,-u): which shoulder is that?
    const x=-off*(w*cos(e.yaw)+u*sin(e.yaw));return x<0?'armA':'armB';
@@ -19095,7 +19111,7 @@ const Hurt=(()=>{
   const r=random()+low*.25;return r<.2?'head':r<.48?'chest':r<.72?'belly':random()<.5?'legA':'legB';
  }
  function hit(e,z,u,w,force=1){
-  if(e.crawl||e.down||e.over||e.leap||e.hp<=0)return;
+  if(e.crawl||e.down||e.over||e.leap||e.sleep||e.hp<=0)return;
   const h=e.hurt??={tx:0,ty:0,tz:0,hx:0,hy:0,hz:0,a:0,b:0,v:[0,0,0,0,0,0,0,0],knee:0,kv:0,leg:1,at:clock},V=h.v,j=()=>.75+.5*random();
   if(clock-h.at>.3)h.at=clock;
   // The blow in his own frame: f pushes him forwards, r to his +x side.
@@ -19571,6 +19587,304 @@ var Leaper=(()=>{
 </script>
 <script>
 'use strict';
+// Infected that nobody notices at first. Six scenes, each at a fixed place:
+//   slump   sits collapsed against a wall          feed   crouches over a body
+//   table   lies as if dead under a dining table   dark   comes out of the back room
+//   pound   beats on a shop window                 ice    stands frozen in the snow
+// A sleeper is a normal entry of `enemies` with e.sleep={kind,site,t,up}: play.js
+// hands it over to this file until it is awake, then it is a zombie like any other.
+// Lurk.init()           finds the places (while loading)
+// Lurk.scan(p)          puts sleepers in place, off screen or in closed homes
+// Lurk.tick(e,dt,d,ear) true while asleep or getting up (nothing else may move it)
+// Lurk.draw(e,d,due)    his pose        Lurk.height(e)  aim height above the floor
+// Lurk.place(s) fills one place now   Lurk.died(e)  Lurk.hidden(e)  Lurk.reset()
+const Lurk=(()=>{
+ const T=THREE,PI=Math.PI,rnd0=s=>{let h=s>>>0;return ()=>{h=h+0x6d2b79f5>>>0;let q=Math.imul(h^h>>>15,h|1);q^=q+Math.imul(q^q>>>7,q|61);return ((q^q>>>14)>>>0)/4294967296;};};
+ let sites=null,smears=null,gnaw=0;
+ const UP={slump:1.75,feed:1.25,pound:.35,ice:1.25,dark:.01,table:1};
+
+ // ---------- Places ----------
+ // From a free spot towards a wall: where a back can lean, or null.
+ function seat(x,z,dx,dz){
+  let at=null;
+  for(let i=0;i<60;i++){
+   const a=x+dx*i*.05,b=z+dz*i*.05;
+   if(county.valid(a,b,.33)){at=[a,b,i];continue;}
+   if(!at)return null;
+   for(let k=at[2];k<at[2]+14;k++)if(!county.valid(x+dx*k*.05,z+dz*k*.05,.01))return {x:at[0],z:at[1],gap:(k-at[2])*.05,yaw:Math.atan2(-dx,-dz)};
+   return null;
+  }
+  return null;
+ }
+ const clearAll=(x,z,r)=>{for(let i=0;i<8;i++)if(!county.valid(x+r*sin(i*.785),z+r*cos(i*.785),.12))return false;return county.valid(x,z,.33);};
+ function plan(){
+  sites=[];const R=rnd0(40417),r=(a,b)=>a+(b-a)*R(),pick=a=>a[a.length*R()|0];
+  const add=(kind,x,z,yaw,more={})=>{sites.push({kind,x,z,yaw,k:R(),...more});};
+  const start=county.houses[0]||{x:0,z:0},far=(x,z,d)=>hypot(x-start.x,z-start.z)>d;
+  // In the homes: at most one scene each, a good third stays empty.
+  county.houses.forEach((h,i)=>{
+   if(!i)return;
+   const home=h,roll=R(),side=R();
+   const list=[];for(let a=-4.4;a<=4.4;a+=.4)for(let b=-3.4;b<=3.4;b+=.4)if(county.valid(h.x+a,h.z+b,.34))list.push([h.x+a,h.z+b]);
+   const depth=p=>-(p[1]-h.z)*h.sign; // how far behind the front door
+   if(roll<.2){
+    // The two high walls face the camera.
+    const s=[];for(const [x,z] of list){const q=x<h.x-3.6?seat(x,z,-1,0):z<h.z-2.6?seat(x,z,0,-1):null;if(q&&q.gap<.5)s.push(q);}
+    if(s.length){const q=pick(s);add('slump',q.x,q.z,q.yaw,{gap:q.gap,home});}
+   }else if(roll<.38&&h.style<2){
+    // Dining table of interiors.js: he lies with his legs towards the camera.
+    const t=h.table||table(h);if(t){const out=[[0,1],[0,-1]].map(([a,b])=>({x:t.x,z:t.z+b*1.2,b})).find(o=>county.valid(o.x,o.z,.33));
+     if(out)add('table',t.x,t.z+out.b*.6,out.b>0?PI:0,{home,exit:[out.x,out.z]});}
+   }else if(roll<.5){
+    const s=list.filter(([x,z])=>clearAll(x,z,.75));if(s.length){const [x,z]=pick(s),a=pick([0,1,2,3])*PI/2+.6;add('feed',x-.3*sin(a),z-.3*cos(a),a,{home});}
+   }else if(roll<.76){
+    const s=list.filter(p=>depth(p)>1&&!county.clearPath({x:h.x,z:h.z+h.sign*3.2},{x:p[0],z:p[1]})),q=(s.length?s:list.filter(p=>depth(p)>1)).sort((a,b)=>depth(b)-depth(a));
+    if(q.length){const [x,z]=q[(q.length*.4*R())|0];add('dark',x,z,Math.atan2(h.x-x,h.z+h.sign*3-z),{home});}
+   }
+   // Outside, against the side wall or the gable that the camera sees.
+   if(side<.24){const w=R()<.5,q=w?seat(h.x+6.9,h.z+r(-2.6,2.6),-1,0):seat(h.x+r(-3.8,3.8),h.z+6.3,0,-1);if(q&&q.gap<.5&&!county.porchAt(q.x,q.z)&&roadDist(q.x,q.z)>4)add('slump',q.x,q.z,q.yaw,{gap:q.gap});}
+  });
+  // Barns, church, shops.
+  for(const [x,z,w,d] of county.homes)if((w!==10||d!==8)&&!county.roomAt(x,z)&&far(x,z,30)&&R()<.7){
+   const q=R()<.5?seat(x+w/2+2.3,z+r(-.3,.3)*d,-1,0):seat(x+r(-.3,.3)*w,z+d/2+2.3,0,-1);
+   if(q&&q.gap<.5&&land(q.x,q.z)&&!county.roomAt(q.x,q.z))add('slump',q.x,q.z,q.yaw,{gap:q.gap});
+  }
+  // Shop windows; gas stations and the snack shack hand in theirs (county.js).
+  const panes=(county.kiosks||[]).slice();
+  // A front that faces away from the camera: the side windows instead.
+  for(const l of county.townPlan||[])if(l.shop)for(const u of [-3,3])panes.push(l.sign>0?{x:l.x+u*.967,z:l.z+5.55,yaw:0}:{x:l.x+8.05,z:l.z+u,yaw:PI/2});
+  for(const p of panes){
+   if(R()<.25)continue;
+   for(const n of R()<.35?[-.42,.42]:[r(-.3,.3)]){
+    const x=p.x+n*cos(p.yaw)+.5*sin(p.yaw),z=p.z-n*sin(p.yaw)+.5*cos(p.yaw);
+    if(county.valid(x,z,.33))add('pound',x,z,p.yaw+PI,{pane:[x-.46*sin(p.yaw),z-.46*cos(p.yaw),p.yaw],gap:.44});
+   }
+  }
+  // Along the roads: frozen ones out in the snow, here and there one that feeds.
+  const open=(x,z,m)=>land(x,z)&&county.valid(x,z,m)&&!county.roomAt(x,z)&&!county.porchAt(x,z)&&far(x,z,26);
+  for(const road of Roads.list){
+   if(road.len<90)continue;
+   Roads.walk(road,()=>r(58,140),(x,z,yaw)=>{
+    const s=pick([-1,1])*r(8.5,20),a=x+cos(yaw)*s,b=z-sin(yaw)*s;
+    if(roadDist(a,b)<7||!open(a,b,.5))return;
+    const n=R()<.22?3:1,turn=r(0,TAU);
+    for(let i=0;i<n;i++){const u=a+(i?r(-2.6,2.6):0),w=b+(i?r(-2.6,2.6):0);if(open(u,w,.45)&&roadDist(u,w)>6.5)add('ice',u,w,turn+r(-.5,.5),{live:R()<.6,sink:R()<.3?r(.35,.75):r(0,.12)});}
+   },r(20,80));
+   Roads.walk(road,()=>r(210,420),(x,z,yaw)=>{
+    const s=pick([-1,1])*r(1.5,9),a=x+cos(yaw)*s,b=z-sin(yaw)*s;
+    if(!bridge(a,b)&&clearAll(a,b,.9)&&open(a,b,.5))add('feed',a,b,r(0,TAU));
+   },r(60,200));
+  }
+  // Halls (the mall): along walls that hide the view, and on the open floor.
+  for(const h of county.halls){
+   let a=0,b=0;
+   for(let i=0;i<500&&(a<7||b<4);i++){
+    const x=h.x+r(-h.hw+1,h.hw-1),z=h.z+r(-h.hd+1,h.hd-1);if(!county.valid(x,z,.34)||county.roomAt(x,z)!==h)continue;
+    if(b<4&&i%3===0&&clearAll(x,z,.9)){add('feed',x,z,r(0,TAU),{hall:h});b++;continue;}
+    if(a<7){const q=i%2?seat(x,z,-1,0):seat(x,z,0,-1);if(!q||q.gap>.5)continue;
+     const wx=q.x-sin(q.yaw)*(q.gap+.15),wz=q.z-cos(q.yaw)*(q.gap+.15);
+     if((county.bucket(wx,wz,false)?.solid||[]).some(o=>o.tall&&abs(wx-o.x)<=o.w&&abs(wz-o.z)<=o.d)){add('slump',q.x,q.z,q.yaw,{gap:q.gap,hall:h});a++;}}
+   }
+  }
+  paint();
+ }
+ const table=h=>{ // the block of interiors.js that belongs to the table (2.05 x 1.02)
+  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const o of county.bucket(h.x+i*5,h.z+j*4,false)?.solid||[])if(abs(o.w-1.025)<.01&&abs(o.d-.51)<.01&&abs(o.x-h.x)<4&&abs(o.z-h.z)<3)return o;
+  return null;
+ };
+ // Bloody hands on the panes they beat on.
+ function paint(){
+  const list=sites.filter(s=>s.pane);if(smears||!list.length||typeof document==='undefined'||!v.scene?.isScene)return;
+  const c=document.createElement('canvas');if(!c.getContext)return;c.width=c.height=256;const g=c.getContext('2d');if(!g?.createRadialGradient)return;
+  const R=rnd0(7);
+  for(let i=0;i<9;i++){
+   const x=55+R()*146,y=50+R()*110,a=(R()-.5)*1.1,k=.7+R()*.5;
+   g.save();g.translate(x,y);g.rotate(a);g.scale(k,k);g.fillStyle=`rgba(${70+R()*40|0},6,5,${.45+R()*.45})`;g.strokeStyle=g.fillStyle;g.lineCap='round';
+   g.beginPath();g.ellipse(0,0,10,12,0,0,7);g.fill();g.lineWidth=5.4;
+   for(let f=0;f<5;f++){const b=-1.25+f*.5,l=f===0?17:25-abs(f-2.4)*3;g.beginPath();g.moveTo(sin(b)*9,-cos(b)*9);g.lineTo(sin(b)*l,-cos(b)*l);g.stroke();}
+   // dragged downwards
+   for(let f=0;f<4;f++){g.globalAlpha=.16+.2*R();g.lineWidth=2+R()*4;g.beginPath();g.moveTo(-9+f*6,4);g.lineTo(-9+f*6+R()*5,24+R()*48);g.stroke();}
+   g.restore();
+  }
+  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
+  smears=new T.InstancedMesh(new T.PlaneGeometry(1.25,1.25),new T.MeshStandardMaterial({map,transparent:true,depthWrite:false,roughness:.35,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),list.length);
+  const o=new T.Object3D();list.forEach((s,i)=>{const [x,z,yaw]=s.pane;o.position.set(x,ground(x,z)+1.5,z);o.rotation.set(0,yaw,0);o.scale.set(i%2?-1:1,1,1);if(i%2)o.rotation.y=yaw;o.updateMatrix();smears.setMatrixAt(i,o.matrix);});
+  smears.material.side=T.DoubleSide;smears.frustumCulled=false;v.scene.add(smears);
+ }
+
+ // ---------- Coming and going ----------
+ function drop(s){if(s.body){v.scene.remove(s.body);Materials.release(s.body);s.body=null;}}
+ function scan(p){
+  if(!sites)plan();
+  const day=dayCount();let n=0;const near=[];
+  for(const s of sites){
+   const d=hypot(s.x-p.x,s.z-p.z);
+   if(s.e){
+    if(enemies.includes(s.e)){if(s.e.sleep)n++;continue;}
+    // Driven past him: he is still there next time. Woken or killed: not today.
+    if(!s.e.sleep)s.day=day;
+    s.e=null;
+   }
+   if(s.body&&d>70)drop(s);
+   if(d<(s.home?42:58)&&s.day!==day&&!s.body)near.push([d,s]);
+  }
+  near.sort((a,b)=>a[0]-b[0]);const most=v.low?6:12;
+  for(const [,s] of near){
+   if(n>=most)break;
+   if(s.home?county.openHouse===s.home||county.roomAt(p.x,p.z)===s.home:inSight(s.x,s.z))continue;
+   if(settle(s))n++;
+  }
+ }
+ function settle(s){
+  const [x,z]=s.exit||[s.x,s.z],e=!nearCar(x,z,null,.35)&&spawn(x,z,s.kind==='ice'||s.k<.8?'shambler':'runner',false,s.home||s.hall||null);if(!e)return false;
+  e.x=s.x;e.z=s.z;e.yaw=s.yaw;e.alert=false;s.e=e;
+  e.sleep={kind:s.kind,site:s,t:0,up:0,lit:0,hp:e.hp,side:s.k<.5?-1:1,wait:.6+1.9*s.k};
+  if(s.kind==='pound')e.bash={id:-1,t:s.k,T:1.15+.5*s.k,age:1,zone:0,side:e.sleep.side,glass:true,y:1.48,gap:s.gap,dx:0,dz:1};
+  if(s.kind==='ice'){e.hp=e.sleep.hp=min(e.hp,2);Materials.bury(e.m,.5);}
+  if(s.kind==='feed')corpse(s);
+  if(s.kind==='slump')s.lift??=drift(s);
+  return true;
+ }
+ // Snow blown up against the wall: he sits on it, not in it.
+ const ray=new T.Raycaster(),down=new T.Vector3(0,-1,0);
+ function drift(s){
+  if(s.home||s.hall||!v.camera)return 0;
+  const x=s.x-(s.gap-.2)*sin(s.yaw),z=s.z-(s.gap-.2)*cos(s.yaw),y=county.walkY(x,z);
+  ray.set(new T.Vector3(x,y+1.1,z),down);ray.far=1.1;ray.camera=v.camera;
+  const near=county.meshes.filter(m=>hypot(m.position.x-x,m.position.z-z)<14);near.forEach(m=>m.updateMatrixWorld(true));
+  const hit=ray.intersectObjects(near,true)[0];return hit?clamp(1.1-hit.distance-.1,0,.8):0;
+ }
+ // Somebody who did not make it, on his back across the feeding one's knees.
+ function corpse(s){
+  if(s.body)return;
+  const m=Actors.person(1+(s.k*4|0),typeof Zombie!=='undefined'&&Zombie.on?Zombie.pick('shambler',()=>s.k):undefined),r=m.userData.rig,yaw=s.yaw+PI/2;
+  const x=s.x+.62*sin(s.yaw)-.12*sin(yaw),z=s.z+.62*cos(s.yaw)-.12*cos(yaw);
+  v.scene.add(m);v.settle(m,x,z,yaw);
+  if(r){
+   r.hip.position.y=.13;r.torso.rotation.set(-1.52,0,.05);r.head.rotation.set(.05,.7,.2);
+   for(const a of r.arms){a.sleeve.rotation.set(.1,0,a.s*(a.s>0?1.25:.5));if(a.fore)a.fore.rotation.set(-.12,0,a.s*.35);}
+   for(const l of r.legs){l.thigh.rotation.set(-1.5,0,l.s*.17);l.shin.rotation.set(l.s>0?.06:.02,0,0);}
+  }
+  m.userData.at=[x,z];s.body=m;if(!s.home&&!s.hall)Materials.bury(m,.22);
+  if(typeof Gore!=='undefined'){Gore.stain?.(x,z,sin(yaw),cos(yaw),1.5,1.15,0,.2);Gore.stain?.(x+.3,z+.2,cos(yaw),sin(yaw),.8,.6,0,.2);}
+ }
+ function show(){ // bodies in closed homes and far away are not drawn
+  if(sites)for(const s of sites)if(s.body)s.body.visible=!hidden({sleep:{site:s}})&&dist(s,focus())<44;
+ }
+ function reset(){if(!sites)return;for(const s of sites){drop(s);s.e=null;s.day=undefined;}}
+ const hidden=e=>{const h=e.sleep.site.home;return !!h&&county.openHouse!==h;};
+
+ // ---------- Senses ----------
+ const pan=e=>clamp(((e.x-focus().x)-(e.z-focus().z))/34,-.8,.8);
+ function noise(name,e,vol,reach){const d=dist(e,focus());if(d<reach&&typeof sound!=='undefined')sound.play(name,pan(e),vol*(1-d/reach)**1.3);}
+ // Wakes him for good. The others around hear it.
+ function rouse(e){
+  const s=e.sleep;if(s.up)return;s.up=1e-4;e.alert=true;e.pose=0;
+  if(s.kind==='ice'){noise('glass',e,.5,26);if(typeof Shards!=='undefined')Shards.burst(e.x,county.walkY(e.x,e.z)+1.1,e.z,0,0,14,'glass');}
+  else if(typeof Voices!=='undefined')Voices.say(e,'hunt');
+ }
+ function free(e){const s=e.sleep;e.sleep=null;e.bash=null;e.alert=true;e.pose=0;e.go=0;e.acc=0;e.think=0;if(s.kind==='dark'||s.kind==='ice'||s.kind==='slump')e.lame=played+(s.kind==='ice'?6:2.6);Materials.bury(e.m,0);}
+ function tick(e,dt,d,ear){
+  const s=e.sleep,k=s.kind,p=focus();
+  if(e.crawl||e.leap||e.over){free(e);return false;}
+  s.t+=dt;e.walk=0;e.acc=0;
+  if(!s.up){
+   const hurt=e.hp<s.hp||e.burn>0,home=s.site.home||s.site.hall,same=!home||county.roomAt(p.x,p.z)===home;
+   const low=!driving&&player.crouch&&player.low>.5,loud=flash>0&&d<(hush()?6.5:27)||e.alert;
+   // The torch on his face for a moment wakes those who only doze.
+   const a=(e.x-player.x)*sin(player.yaw)+(e.z-player.z)*cos(player.yaw);
+   s.lit=!driving&&player.light&&d<6.5&&a>.9*d&&same?s.lit+dt:max(0,s.lit-dt);
+   let up=hurt;
+   if(same&&!up){
+    if(k==='dark')up=county.openHouse===home&&!driving&&(s.seen=(s.seen||0)+dt)>s.wait||loud;
+    else if(k==='table'){ // plays dead until somebody is close, or has just passed
+     if(d<2.5)s.near=true;up=d<(low?.9:1.45)||s.near&&d>2.7||loud&&d<7;
+    }else if(k==='ice'){if(s.site.live&&d<2.5&&!driving)s.near=(s.near||0)+dt;up=s.near>.45;}
+    else up=d<ear*(k==='slump'?.55:.85)||s.lit>(k==='feed'?.7:1.3)||loud||!low&&d<1.6;
+    if(up&&!hurt&&!loud&&d>1.6&&k!=='dark'&&k!=='ice'&&!county.clearPath(e,p)&&!driving)up=false;
+    if(!up&&k!=='ice'&&k!=='table'&&typeof Loot!=='undefined'&&Loot.sounds.length&&Loot.noise(e,d))up=true;
+   }
+   e.alert=false;
+   if(up)rouse(e);
+   else if(k==='pound'){
+    const b=e.bash;b.t+=dt;
+    if(b.t>=.455&&!b.hit){b.hit=true;noise('pound',e,.62,38);}
+    if(b.t>=b.T){b.t=0;b.hit=false;b.side*=-1;b.T=random()<.22?range(1.9,3):range(.95,1.5);}
+   }else if(k==='feed'&&d<15&&(gnaw-=dt)<0){gnaw=range(.9,2.4);noise('gnaw',e,.5,15);}
+   return true;
+  }
+  s.up+=dt;
+  // Turns to what woke him while getting up.
+  if(k!=='table'&&s.up>.4*UP[k])e.yaw+=wrap(Math.atan2(p.x-e.x,p.z-e.z)-e.yaw)*min(1,dt*3);
+  if(k==='table'){
+   // Drags himself out from under the table first.
+   const q=smooth(.2,1,s.up/UP.table),[x,z]=s.site.exit;e.x=mix(s.site.x,x,q);e.z=mix(s.site.z,z,q);
+   if(s.up>=UP.table){free(e);const T=2.3;e.down={t:LIE*T,k:LIE,side:s.side,T};e.tripAfter=played+9;return true;}
+  }else if(s.up>=UP[k]){free(e);return false;}
+  return true;
+ }
+ function died(e){
+  const s=e.sleep;if(s.kind==='ice'){noise('glass',e,.6,30);if(typeof Shards!=='undefined')Shards.burst(e.x,county.walkY(e.x,e.z)+1,e.z,0,0,22,'glass');}
+  e.bash=null;e.sleep=null;s.site.day=dayCount();
+ }
+ const LOW={slump:.5,table:.2,feed:.55};
+ const height=e=>{const s=e.sleep,h=LOW[s.kind]??1.1;return s.up?mix(h,1.1,s.kind==='table'?0:smooth(.3,.9,s.up/UP[s.kind])):h;};
+
+ // ---------- Poses ----------
+ const LIE=.155;
+ const at=(b,w,x,y,z)=>{const r=b.rotation;r.set(mix(r.x,x,w),mix(r.y,y,w),mix(r.z,z,w));};
+ // One leg from the hip (height h) to a boot `fz` ahead on the floor, knee up.
+ function leg(l,w,h,fz,out,foot=.075){
+  const a=-l.shin.position.y,b=.4,dy=foot-h,d=clamp(hypot(dy,fz),.16,a+b-.004),A=Math.acos(clamp((a*a+d*d-b*b)/(2*a*d),-1,1)),K=PI-Math.acos(clamp((a*a+b*b-d*d)/(2*a*b),-1,1));
+  at(l.thigh,w,Math.atan2(-fz,-dy)-A,0,l.s*out);at(l.shin,w,K,0,0);
+ }
+ function slump(e,r,s){
+  const k=s.up/UP.slump,go=smooth(.12,.8,k),w=1-smooth(.72,1,k),stir=s.up?smooth(0,.18,k)*(1-smooth(.2,.4,k)):0,breath=sin(s.t*1.1+s.side)*.012;
+  const h=.15+.72*go,bend=.75*sin(PI*smooth(.1,.95,k));
+  r.hip.position.y=mix(r.hip.position.y,h,w);r.hip.position.z=mix(r.hip.position.z,-(s.site.gap-.17)*(1-go),w);
+  at(r.hip,w,0,0,0);at(r.torso,w,-.13*(1-go)+bend+breath,.1*s.side*(1-go),.13*s.side*(1-go));
+  at(r.head,w,.62*(1-go)-.55*stir-.3*bend,.22*s.side,.3*s.side*(1-go));
+  for(const l of r.legs){const f=l.s===s.side;leg(l,w,h,mix(f?.8:.5,f?.02:.1,smooth(.05,.62,k)),.13+.1*(1-go));}
+  for(const a of r.arms){const f=a.s===s.side;at(a.sleeve,w,mix(f?-.12:-.42,-.5,go)-.35*bend,0,a.s*mix(.24,.12,go));if(a.fore)at(a.fore,w,mix(f?-.22:-.75,-.5,go),0,0);}
+ }
+ function feed(e,r,s){
+  const k=s.up/UP.feed,look=s.up?smooth(0,.16,k):0,go=smooth(.34,.94,k),w=1-smooth(.8,1,k),t=s.t*(1-look),q=s.t*3.4+s.side;
+  const eat=1-look,tear=eat*max(0,sin(s.t*.9+s.side*2))**6;
+  const thigh=mix(-.95,0,go),shin=mix(2.45,.02,go),a=-r.legs[0].shin.position.y,b=.4;
+  const h=max(a*cos(thigh)+.07,a*cos(thigh)+b*cos(thigh+shin)+.075);
+  r.hip.position.y=mix(r.hip.position.y,h,w);at(r.hip,w,0,0,0);
+  at(r.torso,w,(1.16+.07*sin(q)*eat-.3*tear)*(1-.55*look)*(1-go)+.15*go,.12*sin(q*.5)*eat,.05*sin(q*.7)*eat);
+  at(r.head,w,(.34+.16*sin(q*1.3))*eat-.5*tear-.35*look*(1-go),.3*sin(s.t*9)*tear+.15*sin(t)*eat,.1*s.side*look);
+  for(const l of r.legs){const f=l.s===s.side?.1:-.06;at(l.thigh,w,thigh+f*(1-go),0,l.s*.16);at(l.shin,w,shin-f*(1-go),0,0);}
+  for(const m of r.arms){const u=sin(q+m.s*1.4);at(m.sleeve,w,mix(-1.35-.22*u*eat+.5*tear,-.35,look*.5+go*.5),0,m.s*(.05+.05*u));if(m.fore)at(m.fore,w,mix(-.45+.3*u*eat-.6*tear,-.4,go),0,-m.s*.18*eat);}
+ }
+ function draw(e,d,due){
+  const s=e.sleep,k=s.kind,m=e.m,r=m.userData.rig,on=d<13||s.up?true:due;
+  if(k==='ice'){
+   // Caught in the middle of a step, arms out; only the thaw moves him.
+   const q=s.up?smooth(0,1,s.up/UP.ice):0,site=s.site;
+   if(!e.pose||s.up){
+    m.userData.animate(site.k*TAU,1,0,0,site.k*40);
+    if(r){for(const a of r.arms){const f=a.s===s.side;at(a.sleeve,1,f?-1.25-.5*site.k:-.55,0,a.s*(f?.12:.3));if(a.fore)at(a.fore,1,-.3-.5*site.k,0,0);}r.head.rotation.x-=.15;r.head.rotation.z+=.3*s.side;}
+    Materials.bury(m,.5*(1-q));e.pose=1;
+   }
+   m.position.y-=site.sink*(1-q);m.rotation.z=(1-q)*.05*s.side+(s.up?.03*sin(s.up*75)*(1-q):0);return;
+  }
+  if(!on&&e.pose)return;
+  m.userData.animate(e.phase,0,0,0,clock,null,d);e.pose=1;
+  if(!r)return;
+  if(k==='slump'){slump(e,r,s);s.rise=(s.site.lift||0)*(1-smooth(.3,.9,s.up/UP.slump))/m.scale.x;r.hip.position.y+=s.rise;}
+  else if(k==='feed')feed(e,r,s);
+  else if(k==='table'){InfectedActs.prone({down:{k:LIE,side:s.side}},r);if(s.up){const u=s.up*9;for(const a of r.arms)a.sleeve.rotation.x+=.35*sin(u+a.s);r.head.rotation.x-=.35;r.torso.rotation.y+=.12*sin(u);}}
+  else if(k==='pound')InfectedActs.pose(e);
+  else{r.head.rotation.x+=.5;r.torso.rotation.x+=.16;r.torso.rotation.z+=.05*sin(s.t*.9);for(const a of r.arms)a.sleeve.rotation.x*=.4;}
+ }
+ return {init:plan,place:settle,scan,tick,draw,died,height,hidden,show,reset,get sites(){if(!sites)plan();return sites;}};
+})();
+
+</script>
+<script>
+'use strict';
 const $=id=>document.getElementById(id);
 const dist=(a,b)=>hypot(a.x-b.x,a.z-b.z);
 const wrap=a=>Math.atan2(sin(a),cos(a));
@@ -19772,6 +20086,7 @@ function storySnapshot(){
 }
 function reset(load=false,imported=null){
  if(typeof Wild!=='undefined')Wild.reset();
+ if(typeof Lurk!=='undefined')Lurk.reset();
  WinterContact.clear();
  player={x:-2.7,z:2.55,yaw:-1.78,heading:-1.78,light:true,vx:0,vz:0,pace:0,hp:100,kills:0,found:0,hordes:0,shots:0,phase:0,run:0,cool:0,inv:0,dash:0,rest:0,calm:0,crouch:false,low:0,swing:null,weapon:'rifle',mag:WEAPONS.rifle.mag,spare:WEAPONS.shotgun.mag,reload:0,gifts:[],seen:[]};
  county.perch=null;fresh.clear();dawn=0;if(!load&&daycycle())Daycycle.days=0;
@@ -20906,6 +21221,7 @@ function spawn(x,z,kind,marching=false,hall=null){
  return e;
 }
 function kill(e){
+ if(e.sleep)Lurk.died(e);
  e.hp=0;e.killed=true;e.m.visible=true;player.kills++;killPop=.35;action=played;sound.play('hit',0,.45);e.walk=0;if(typeof Voices!=='undefined'&&random()<.4)Voices.say(e,'die');
 }
 // A ragdoll while the budget allows (physics.js simulates eight); past it the
@@ -20952,6 +21268,7 @@ const hush=()=>built('silencer')&&(player.weapon||'rifle')==='rifle';
 // What a shot along (u,w) meets first: a zombie (victim), an obstacle or nothing
 // within range. y is the height there. Used by fire() and the laser (aim.js).
 function threatY(e){
+ if(e.sleep)return county.walkY(e.x,e.z)+Lurk.height(e)*e.m.scale.x;
  if(e.down){
   const k=e.down.k;
   return county.walkY(e.x,e.z)+(1.1-.83*smooth(0,.15,k)*(1-smooth(.34,.91,k)))*e.m.scale.x;
@@ -20969,7 +21286,7 @@ function sight(u,w,range=0){
  // From the lookout the shot clears its own railing and the undergrowth.
  const aimY=victim?threatY(victim):eye;
  for(let d=player.tower?range:.22;d<range;d+=.14)if(county.stops(player.x+u*d,player.z+w*d,mix(eye,aimY,d/range))&&!(up&&d<9&&abs(Climb.surface(player.x+u*d,player.z+w*d)-county.up)<1.3||(up||victim?.over)&&Climb.clears(player.x+u*d,player.z+w*d,victim?mix(eye,threatY(victim),d/range):eye-.1*d))){range=d;victim=null;break;}
- return {range,victim,y:(victim?.over||victim?.down)?threatY(victim):county.walkY(player.x+u*range,player.z+w*range)+1};
+ return {range,victim,y:(victim?.over||victim?.down||victim?.sleep)?threatY(victim):county.walkY(player.x+u*range,player.z+w*range)+1};
 }
 // The axe: both hands swing it from alternating sides; the blade lands
 // after BITE seconds and hits everybody close in front (chop).
@@ -21229,11 +21546,11 @@ function vault(e,gx,gz){
 const InfectedActs=(()=>{
  let nextDent=-1,lastTime=-1;
  function hear(e,p){
-  if(e.hp<=0||e.crawl||e.down||e.over||e.bash)return;
+  if(e.hp<=0||e.crawl||e.down||e.over||e.bash||e.sleep)return;
   e.listen={x:p.x,z:p.z,t:0,side:e.id%2?1:-1};
  }
  function fall(e){
-  if(e.hp<=0||e.down||e.crawl||e.over)return;
+  if(e.hp<=0||e.down||e.crawl||e.over||e.sleep)return;
   e.down={t:0,k:0,side:e.id%2?1:-1,T:range(2.15,3.05)+(e.kind==='brute'?.48:0)};
   e.walk=0;e.bash=null;e.listen=null;e.acc=0;e.pose=0;
   e.tripAfter=played+range(7,12);e.wayT=0;e.jam=0;
@@ -21411,7 +21728,7 @@ const InfectedActs=(()=>{
    if(arm.fore)at(arm.fore,w,-.26-.84*pull,0,-arm.s*(.12+.31*snap));
   }
  }
- return {hear,fall,climb,tick,pose};
+ return {hear,fall,climb,tick,pose,prone:recovery};
 })();
 
 const VaultPose=(()=>{
@@ -21669,9 +21986,9 @@ function hostiles(dt){
  const p=focus();
  spawnTimer-=dt;
  if(spawnTimer<=0){
-  lurkers(p);discover(p);newDay();
+  lurkers(p);if(typeof Lurk!=='undefined')Lurk.scan(p);discover(p);newDay();
   let alive=0;
-  for(const e of enemies)if(e.hp>0&&!e.horde)alive++;
+  for(const e of enemies)if(e.hp>0&&!e.horde&&!e.sleep)alive++;
   // Refill quickly while far below the crowd size, then trickle.
   const short=crowd(p)-alive;
   spawnTimer=(driving?.6:1.2)*(short>10?.5:1);
@@ -21695,6 +22012,8 @@ function hostiles(dt){
   e.cool-=dt;e.stagger-=dt;e.think-=dt;
   if(e.leap){if(driving&&e.leap.k!=='pin'&&abs(car.speed)>3.2&&inside(car,e.x,e.z))runOver(e);continue;}
   const d=dist(e,p),K=Horde.TYPES[e.kind]||Horde.TYPES.shambler;
+  // Collapsed, feeding, frozen ...: lurk.js has him until he is on his feet.
+  if(e.sleep&&Lurk.tick(e,dt,d,heard)){if(driving&&abs(car.speed)>3.2&&abs(e.x-car.x)<7&&abs(e.z-car.z)<7&&inside(car,e.x,e.z))runOver(e);continue;}
   if(flash>0&&d<(hush()?6.5:29))wake(e);
   // A noise nearby (car alarm, screamer) draws it away from the player.
   // Noise draws it, but whoever sees the player hunts the player: checked with
@@ -22203,7 +22522,7 @@ const WinterContact=(()=>{
 })();
 
 function crowdLOD(f){
- frameNo++;
+ frameNo++;if(typeof Lurk!=='undefined')Lurk.show();
  const cam=v.camera;
  if(cam){cam.updateMatrixWorld();viewBox.setFromProjectionMatrix(viewMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));}
  for(const e of enemies){
@@ -22212,7 +22531,7 @@ function crowdLOD(f){
   const d=dist(e,f);
   if(cam){
    viewSphere.center.set(e.x,e.over?e.over.y:county.walkY(e.x,e.z)+.9,e.z); // not m.position: that is stale while hidden
-   const seen=viewSphere.center.y===viewSphere.center.y&&viewBox.intersectsSphere(viewSphere);
+   const seen=viewSphere.center.y===viewSphere.center.y&&viewBox.intersectsSphere(viewSphere)&&!(e.sleep&&Lurk.hidden(e));
    if(e.m.visible!==seen)e.m.visible=seen;
    if(!seen){e.pose=0;continue;}
   }
@@ -22221,6 +22540,7 @@ function crowdLOD(f){
   if(e.cast!==cast){e.cast=cast;e.m.traverse(o=>{if(o.isMesh)o.castShadow=cast;});}
   v.settle(e.m,e.x,e.z,e.yaw);
   const every=e.over||e.hp<=0||e.hurt||d<18?1:d<32?2:4;
+  if(e.sleep&&e.hp>0){Lurk.draw(e,d,(frameNo+e.id)%every===0);continue;}
   if(!e.pose||(frameNo+e.id)%every===0){e.go=mix(e.go??0,e.walk>.001?1:0,.22*every);e.m.userData.animate(e.phase,e.go,e.cool>1?1:0,0,clock,e,d);if(e.crawl)Limbs.pose(e);else InfectedActs.pose(e);if(e.hurt)Hurt.pose(e);e.pose=1;}
   e.m.rotation.x=e.hp<=0?min(1.48,e.dead*6):0;
   if(e.crawl){e.prone=min(1,e.prone+.05);const k=e.prone;e.m.rotation.x=1.44*k*k;e.m.position.y+=.17*k;e.m.position.x-=.85*k*sin(e.yaw);e.m.position.z-=.85*k*cos(e.yaw);}
@@ -22372,7 +22692,7 @@ async function boot(){
   v.gpu=window.CinemaGPU?await CinemaGPU.create(display):null;
   if(!v.gpu)display.remove();else document.body.classList.add("with-gpu");
   await step();
-  county=v.county;Atlas.init(county);if(typeof Parked!=='undefined')Parked.init(county);if(typeof Loot!=='undefined')Loot.init(county);if(typeof Toss!=='undefined')Toss.init(county);Gore.init(v);Aim.init(v);Holo.init(v);Wheel.init(v);bind();reset(true);if(typeof Settings!=='undefined')Settings.init();StoryFiles.init();
+  county=v.county;Atlas.init(county);if(typeof Lurk!=='undefined')Lurk.init();if(typeof Parked!=='undefined')Parked.init(county);if(typeof Loot!=='undefined')Loot.init(county);if(typeof Toss!=='undefined')Toss.init(county);Gore.init(v);Aim.init(v);Holo.init(v);Wheel.init(v);bind();reset(true);if(typeof Settings!=='undefined')Settings.init();StoryFiles.init();
   await step();await rehearse();await step();
   $('loader').hidden=true;last=performance.now();
   const start=/[?&]start=(\w+)/.exec(location.search)?.[1];

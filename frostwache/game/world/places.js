@@ -45,7 +45,8 @@ var Places=null; // what mall.js borrows from here
    g.fillStyle=fg;g.font='bold '+Math.round(128*size)+'px Arial';g.textAlign='center';g.textBaseline='middle';
    g.fillText(text,c.width/2,68,c.width*.92);
    const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
-   const m=new T.MeshBasicMaterial({map});m.color.setScalar(glow);
+   // Below .5 the sign has no light of its own.
+   const m=glow<.5?new T.MeshStandardMaterial({map,roughness:.8}):new T.MeshBasicMaterial({map});if(glow>=.5)m.color.setScalar(glow);
    signs.set(key,[new T.PlaneGeometry(w,h),m]);
   }
   return new T.Mesh(...signs.get(key));
