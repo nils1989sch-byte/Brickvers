@@ -1,8 +1,9 @@
 """python3 kit.py <work folder> bake [names...]   one small mesh with its own picture per item
 python3 kit.py <work folder> pack              game/world/room-data.js (two atlases)
+python3 kit.py <work folder> shaft             game/world/shaft-data.js (kit 2, chapter 3)
 Colour x ambient occlusion goes to RGB, roughness to alpha (0.25..1).
 Needs numpy scipy pillow xatlas trimesh fast-simplification."""
-import sys,os,io,json,base64
+import sys,os,io,json,base64,re
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -17,9 +18,9 @@ def pick(t,uv):
 def source(name,I,N):
     """Dense coloured points and the plain triangles of the original."""
     sc=trimesh.load(W/'models'/I['src']/'model.gltf',process=False,force='scene');P=[];F=[];pts=[];o=0
-    geo=[(g,sc.graph.get(n)[0]) for n in sc.graph.nodes_geometry for g in [sc.geometry[sc.graph.get(n)[1]]] if not I['part'] or I['part'] in n]
+    geo=[(g,sc.graph.get(n)[0]) for n in sc.graph.nodes_geometry for g in [sc.geometry[sc.graph.get(n)[1]]] if not I['part'] or re.search(I['part'],n)]
     # Panes of glass would hide the picture, the dial or the bottle's label.
-    clear=lambda g:getattr(g.visual.material,'alphaMode',None)=='BLEND' or 'glass' in str(getattr(g.visual.material,'name','')).lower()
+    clear=lambda g:not I['raw'] and (getattr(g.visual.material,'alphaMode',None)=='BLEND' or 'glass' in str(getattr(g.visual.material,'name','')).lower())
     if any(not clear(g) for g,_ in geo):geo=[q for q in geo if not clear(q[0])]
     area=[trimesh.transformations is not None and g.copy().apply_transform(m).area for g,m in geo];tot=sum(area)
     rng=np.random.default_rng(3)
@@ -29,13 +30,15 @@ def source(name,I,N):
         q=(p[f[t]]*b[...,None]).sum(1);mat=g.visual.material;uv=(np.asarray(g.visual.uv)[f[t]]*b[...,None]).sum(1);uv[:,1]=1-uv[:,1]
         fac=np.array(mat.baseColorFactor if mat.baseColorFactor is not None else [255]*4,float)[:3];fac=fac/255 if fac.max()>1 else fac
         c=pick(arr(mat.baseColorTexture),uv) if mat.baseColorTexture is not None else np.full((n,3),255.)
+        tex=mat.baseColorTexture;keep=np.asarray(tex.convert('RGBA'))[...,3:] if tex is not None and getattr(mat,'alphaMode',None) in('BLEND','MASK') else None
         c=c*fac;mr=arr(mat.metallicRoughnessTexture);rough=np.full(n,170.);metal=np.zeros(n)
         if mr is not None:v=pick(mr,uv);c=c*(.35+.65*v[:,:1]/255);rough=v[:,1];metal=v[:,2]
-        pts.append(np.column_stack([q,g.face_normals[t],c,rough,metal]))
+        ok=pick(keep,uv)[:,0]>110 if keep is not None else np.ones(n,bool) # hair: only the strands
+        pts.append(np.column_stack([q,g.face_normals[t],c,rough,metal])[ok])
     return np.vstack(P),np.vstack(F),np.vstack(pts)
 def bake(name):
     I=ITEMS[name];P,F,S=source(name,I,900000)
-    lo,hi=P.min(0),P.max(0);k=I['size']/(hi[1]-lo[1]) if I['size'] else 1;mid=np.array([(lo[0]+hi[0])/2,lo[1],(lo[2]+hi[2])/2]);P=(P-mid)*k;S[:,:3]=(S[:,:3]-mid)*k
+    lo,hi=P.min(0),P.max(0);k=I['size']/(hi[1]-lo[1]) if I['size'] else 1;mid=np.array([(lo[0]+hi[0])/2,lo[1],(lo[2]+hi[2])/2])*(not I['raw']);P=(P-mid)*k;S[:,:3]=(S[:,:3]-mid)*k
     _,i,inv=np.unique(np.round(P*20000).astype(np.int64),axis=0,return_index=True,return_inverse=True);P=P[i];F=inv.reshape(-1)[F];F=F[(F[:,0]!=F[:,1])&(F[:,1]!=F[:,2])&(F[:,0]!=F[:,2])]
     # Loose sheets and rivets resist the simplifier: weld ever coarser until it fits.
     P0,F0=P,F
@@ -76,18 +79,19 @@ def bake(name):
     img=np.zeros((size,size,4));img[yy,xx,:3]=C[:,:3];img[yy,xx,3]=C[:,3]*(1-.25*met[:,0]);ix=distance_transform_edt(~mask,return_distances=False,return_indices=True);img=img[ix[0],ix[1]];img[...,3]=img[...,3].clip(64,255)
     np.savez_compressed(OUT/(name+'.npz'),p=PV,n=NV,uv=UV,i=T,img=img.clip(0,255).astype(np.uint8))
     print(name,'tris',len(T),'verts',len(PV),'fill %.2f'%mask.mean(),'size',(PV.max(0)-PV.min(0)).round(2).tolist(),flush=True)
-def pack():
+def pack(kits=(0,1),target='room-data.js',var='ROOM_DATA'):
     b64=lambda a:base64.b64encode(a.tobytes()).decode();items={};pics=[]
-    for kit in (0,1):
+    for at,kit in enumerate(kits):
         S=2048;names=sorted([n for n in ITEMS if ITEMS[n]['kit']==kit],key=lambda n:-ITEMS[n]['px']);sheet=np.zeros((S,S,4),np.uint8);free=np.ones((S//32,S//32),bool);used=0
         for n in names:
             d=np.load(OUT/(n+'.npz'));px=ITEMS[n]['px'];m=-(-px//32);spot=next(((r,c) for r in range(S//32-m+1) for c in range(S//32-m+1) if free[r:r+m,c:c+m].all()),None)
             if spot is None:raise SystemExit(f'atlas {kit} full at {n}')
             r,c=spot;free[r:r+m,c:c+m]=False;used+=m*m;y,x=r*32,c*32;sheet[y:y+px,x:x+px]=d['img'];P=d['p'];s=30000/np.abs(P).max();uv=(d['uv']*px+[x,y])/S
-            items[n]=dict(k=kit,s=round(float(s),3),b=np.concatenate([P.min(0),P.max(0)]).round(3).tolist(),p=b64(np.round(P*s).astype('<i2')),n=b64(np.round(d['n']*127).astype('i1')),u=b64(np.round(uv*65535).clip(0,65535).astype('<u2')),i=b64(d['i'].astype('<u2')))
+            items[n]=dict(k=at,s=round(float(s),3),b=np.concatenate([P.min(0),P.max(0)]).round(3).tolist(),p=b64(np.round(P*s).astype('<i2')),n=b64(np.round(d['n']*127).astype('i1')),u=b64(np.round(uv*65535).clip(0,65535).astype('<u2')),i=b64(d['i'].astype('<u2')))
         print('atlas',kit,'filled %.0f%%'%(used/free.size*100));f=io.BytesIO();Image.fromarray(sheet,'RGBA').save(f,'WEBP',quality=80,alpha_quality=45,method=6,exact=True);pics.append('data:image/webp;base64,'+base64.b64encode(f.getvalue()).decode());print(len(f.getvalue())//1024,'KB');Image.fromarray(sheet[...,:3]).save(W/f'atlas{kit}.png')
-    o=Path(__file__).resolve().parents[2]/'game/world/room-data.js';o.write_text('// Generated by art/room/kit.py from CC0 models of Poly Haven. Do not edit.\nvar ROOM_DATA='+json.dumps(dict(items=items,pics=pics),separators=(',',':'))+';\n');print(o,o.stat().st_size//1024,'KB')
+    o=Path(__file__).resolve().parents[2]/'game/world'/target;o.write_text('// Generated by art/room/kit.py from CC0 models of Poly Haven. Do not edit.\nvar '+var+'='+json.dumps(dict(items=items,pics=pics),separators=(',',':'))+';\n');print(o,o.stat().st_size//1024,'KB')
 if sys.argv[2]=='pack':pack()
+elif sys.argv[2]=='shaft':pack((2,),'shaft-data.js','SHAFT_DATA')
 else:
     from multiprocessing import Pool
     names=sys.argv[3:] or [n for n in ITEMS if not (OUT/(n+'.npz')).exists()]

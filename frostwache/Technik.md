@@ -404,6 +404,14 @@ Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber 
 - **Oberflächen** (`art/ground.py`, `ground.webp`, terrain.js, materials.js): zehn CC0-Materialien von Poly Haven mit Farbe, Relief, Rauheit und Höhe: geschichtete Felswand, Bruchgestein, rissiger und grober Asphalt, Schnee, Schotter, fleckiger Beton, verwittertes Holz, Containerblech und Rost. Schnee liegt nach der Höhenkarte auf Kanten und in Fugen, am Straßenrand liegt Schotter. Zwei Ausschnitte der Felswand treffen sich an den Fugen, damit sich nichts wiederholt. Requisiten wissen über das Attribut `earth`, ob sie aus Stein, Beton oder Holz sind und wie die Maserung läuft. Auf dem Handy halbe Größe.
 - **Fund-IDs:** Alle bisherigen Fundorte behalten ihre ID.
 
+## Version 52: Kapitel 3 mit echten Modellen und Materialien
+
+- **Oberflächen:** zwölf fotografierte Materialien (abgeplatzter Putz, Ölsockel, Fliesen, Betonplatten, rissiger Boden, Riffelblech, Rost) mit Relief und Rauheit; Laufspuren, Rost, fehlende Fliesen und nasse Stellen rechnet der Shader dazu.
+- **Gegenstände:** rund 60 freie Modelle statt gebauter Kisten und Zylinder: Rohre mit Flanschen, Schaltschränke, Kompressoren, Fässer, Bettgestelle, Regale, Werkzeug, Kanäle, Rolltore, Kartons.
+- **Selbst modelliert**, weil es nichts Freies gab: Lüfter mit Gehäuse, Stahltür, Handrad, Hebelschalter, bezogene Betten.
+- **Familie:** Figuren aus MakeHuman, die Decke ist als Stoff über die Kinder gefallen. Keine Wunden zu sehen.
+- **Lampen** etwas kräftiger, Lücke am oberen Ende der Treppe geschlossen.
+
 ## Version 51: Kapitel 3, „Die Kreidepfeile“
 
 - **Strecke:** rund 210 m Wartungsgänge hinter dem Notausgang: Dampf aus geplatzten Rohren (Ventil im Schaltraum), überfluteter Pumpenraum, Schutzraum der Familie, Lüfterhalle, Treppe, letzter Raum. Fünf Speicherpunkte, zwei neue Zettel von Claire.

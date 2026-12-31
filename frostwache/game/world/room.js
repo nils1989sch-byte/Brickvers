@@ -18,6 +18,8 @@
 var Room=(()=>{
  'use strict';
  const T=THREE,D=typeof ROOM_DATA!=='undefined'?ROOM_DATA:null,browser=typeof Image!=='undefined'&&typeof document!=='undefined'&&typeof WebGL2RenderingContext!=='undefined';
+ // Things of chapter 3 come in a file of their own with a third picture.
+ if(D&&typeof SHAFT_DATA!=='undefined'){for(const [n,d] of Object.entries(SHAFT_DATA.items))D.items[n]={...d,k:d.k+D.pics.length};D.pics.push(...SHAFT_DATA.pics);}
  // Same order as art/room/surfaces.py: metres per tile, roughness factor,
  // metalness, normal strength, colour detail, sheen of the room in it.
  const LAYERS=[
@@ -136,7 +138,7 @@ var Room=(()=>{
  const bounds=name=>D?.items[name]?.b;
  function set(list,shadow=true){
   const out=[];if(!D)return out;
-  const by=[[],[]],M=new T.Matrix4(),R=new T.Matrix3(),Q=new T.Quaternion(),E=new T.Euler(),P=new T.Vector3(),S=new T.Vector3(),C=new T.Color();
+  const by=D.pics.map(()=>[]),M=new T.Matrix4(),R=new T.Matrix3(),Q=new T.Quaternion(),E=new T.Euler(),P=new T.Vector3(),S=new T.Vector3(),C=new T.Color();
   for(const q of list)if(has(q[0]))by[D.items[q[0]].k].push(q);
   by.forEach((all,k)=>{
    if(!all.length)return;

@@ -49,3 +49,26 @@ https://opengameart.org/content/old-deer-male
 tunnel.webp (walls and road of the tunnel) is made by art/tunnel.py from CC0
 materials of Poly Haven (https://polyhaven.com): long_white_tiles,
 wet_mossy_concrete_wall, worn_mossy_plasterwall and worn_asphalt.
+
+Chapter 3. shaft.webp (walls, floors, steel) is made by art/shaft.py from CC0
+materials of Poly Haven: worn_plaster_wall, painted_concrete,
+concrete_slab_wall, long_white_tiles, concrete_floor_damaged_01,
+worn_tile_floor, rusty_metal_04, rusty_metal_grid, metal_plate, rusty_metal_03,
+rubble and cracked_concrete_wall.
+world/shaft-data.js is made by art/room/kit.py from CC0 models of Poly Haven:
+Barrel_01, Barrel_02, Lantern_01, SchoolChair_01, WetFloorSign_01, barrel_03,
+barrel_stove, binder_notebook, can_rusted, cardboard_box_01,
+coast_land_rocks_02, crowbar_01, fire_alarm, industrial_pastic_container,
+industrial_wall_lamp, ladder_sectioned_01, metal_office_desk,
+metal_tool_chest, metal_trash_can, modular_airduct_rectangular_01,
+modular_industrial_pipes_01, mounted_fluorescent_lights, old_bed_frame,
+old_drill_press, old_gas_mask, old_military_compressor, old_military_crate,
+painted_wooden_table, pipe_wrench, plastic_jerrycan, portable_searchlight,
+portable_welding_cart, power_box_01, rollershutter_window_03, small_lpg_tank,
+tool_cart, utility_box_01, utility_box_02, wooden_candlestick,
+wooden_crate_02, wooden_lantern_01.
+The ventilator, steel door, hand wheel, switch and beds in it are our own models
+(art/props/shaft_parts.py) with CC0 surfaces of Poly Haven (rusty_metal_03,
+rusty_metal_04, metal_plate, wool_boucle, cotton_jersey). The three figures
+(art/props/family.py) were made with MakeHuman / MPFB and its system assets,
+https://static.makehumancommunity.org, whose output is CC0.
