@@ -24,7 +24,10 @@ const waterDist=(x,z)=>min(seaDist(x,z),bank(x,z));
 const iceHoles=[];
 // The tunnel of the story's second chapter lies west of the map.
 const TUBE={x0:-2082,x1:-1428,z0:404,z1:436};
-const land=(x,z)=>x<TUBE.x1&&x>TUBE.x0&&z>TUBE.z0&&z<TUBE.z1||!(x<-1240&&iceHoles.some(h=>hypot(h.x-x,h.z-z)<h.r))&&z>WORLD.z0&&z<WORLD.z1&&x>WORLD.x0&&(waterDist(x,z)>.65||bridge(x,z));
+// So do the passages of the third one (shaft.js), on level ground.
+const SHAFT={x0:-1627,x1:-1468,z0:453,z1:638,y:10};
+const below=(x,z)=>x<SHAFT.x1&&x>SHAFT.x0&&z>SHAFT.z0&&z<SHAFT.z1;
+const land=(x,z)=>below(x,z)||x<TUBE.x1&&x>TUBE.x0&&z>TUBE.z0&&z<TUBE.z1||!(x<-1240&&iceHoles.some(h=>hypot(h.x-x,h.z-z)<h.r))&&z>WORLD.z0&&z<WORLD.z1&&x>WORLD.x0&&(waterDist(x,z)>.65||bridge(x,z));
 // ---------- Mountains ----------
 // Hills on top of the old rolling land, baked once on a 4 m grid: single peaks
 // from a jittered lattice and a rim of mountains along the three land borders.
@@ -143,7 +146,7 @@ function naturalY(x,z){
  top=mix(clamp(side*.255,-2,2.7),top,smooth(6,17,side));
  return mix(clamp(coast*.122,-2,3.8),top,smooth(18,56,coast));
 }
-function ground(x,z){return bridge(x,z)?2.72:baseY(x,z)}
+function ground(x,z){return below(x,z)?SHAFT.y:bridge(x,z)?2.72:baseY(x,z)}
 // Walls of rock nobody climbs, one bit per square metre, taken from the same
 // height map the ground is drawn from. Walking is refused into a wall unless
 // the way leads down: then one slides off.
@@ -368,7 +371,7 @@ const spots=[];
 // integer part, depth/100 in the fraction. Homes are 5.05 x 4.06.
 const roomCode=r=>floor((r.hall?r.hw:5.05)*10)+(r.hall?r.hd:4.06)/100;
 function district(x,z){
- if(x<TUBE.x1&&z>TUBE.z0&&z<TUBE.z1)return 'Moose Ridge';
+ if(x<TUBE.x1&&z>TUBE.z0&&z<TUBE.z1||below(x,z))return 'Moose Ridge';
  if(seaDist(x,z)<35)return 'Cape Haven';
  if(bank(x,z)<25)return 'Elk River';
  if(abs(x)<99&&abs(z)<82)return 'Pinebrook';

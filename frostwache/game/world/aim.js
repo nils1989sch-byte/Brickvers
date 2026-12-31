@@ -60,8 +60,8 @@ const Aim=(()=>{
  }
  function update(){
   if(!v)return;
-  const foot=!driving&&['play','ready'].includes(mode)&&player.hp>0,on=foot&&!(typeof Leaper!=='undefined'&&Leaper.held)&&A.laser&&rolling()==null&&!player.hop&&!gun().melee&&!(typeof Toss!=='undefined'&&Toss.aiming);
-  ring.visible=foot&&A.ring&&A.power>0;beam.visible=dot.visible=on;
+  const foot=!driving&&['play','ready'].includes(mode)&&player.hp>0,on=foot&&!(inTale()&&Story.cut)&&!(typeof Leaper!=='undefined'&&Leaper.held)&&A.laser&&rolling()==null&&!player.hop&&!gun().melee&&!(typeof Toss!=='undefined'&&Toss.aiming);
+  ring.visible=foot&&!(inTale()&&Story.cut)&&A.ring&&A.power>0;beam.visible=dot.visible=on;
   if(ring.visible){
    const U=ring.material.uniforms,s=typeof Loot!=='undefined'&&Loot.search,k=player.reload>0?clamp(1-player.reload/reloadTime()):s?clamp(s.t/s.T):0;
    if(k>0){U.load.value=k;U.glow.value=1;full=clock;}else if(U.glow.value>0){U.load.value=1;U.glow.value=player.weapon==='axe'?0:max(0,1-(clock-full)/.4);}

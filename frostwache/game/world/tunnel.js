@@ -13,7 +13,7 @@ const Tube=(()=>{
  const A=-1446,Z=420,FLOOR=.06,HALF=6.7,WALL=7.6,LONG=620; // d runs from A to the west
  const EVENT=304,EXIT=566,ROOM={x:A-EXIT,z:Z-WALL-2.75,hw:2.3,hd:2.55};
  const X=d=>A-d,D=x=>A-x;
- const S={on:false,build,place,step,frame,eye,near,use,leave,route:[],length:LONG,EVENT,EXIT,ROOM,X,phase:'quiet',barrels:[],marks:{}};
+ const S={on:false,shell,scrawl,build,place,step,frame,eye,near,use,leave,route:[],length:LONG,EVENT,EXIT,ROOM,X,phase:'quiet',barrels:[],marks:{}};
  S.air={tube:[0,0,0,0],cell:[ROOM.x,ROOM.hw+.1,Z-WALL-.1,Z]};
  let hall=null,front=null,leaf=null,plug=null,t=0,look=null,shake=0,beacons=[],tubes=[],quiet=[],alarm=[],state=77,seal=0,veil=0;
  const rnd=(a=0,b=1)=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return a+(b-a)*state/4294967296;};

@@ -22,7 +22,14 @@ const Story=(()=>{
    'Ein Mann hat gesagt: Wenn das Licht ausgeht, dann lauft. Er hat nicht gesagt, wohin. Ben malt weiter seine Pfeile. Für Papa, sagt er.'],sign:'Claire'},
   {id:'n4',ch:2,d:566,x:-2010.9,z:407.5,y:.51,date:'5. Januar, früh',text:['Ich habe die Tür zugezogen. Draußen haben Leute gegen das Blech geschlagen. Leute, keine von denen. Ich konnte nicht.',
    'Lucy hat heute zum ersten Mal wieder gesprochen. Sie hat gesagt: Mama, sie haben aufgehört zu klopfen.',
-   'Es gibt hier einen Gang. Ben geht vor, er hat die Kreide.'],sign:'Claire'}];
+   'Es gibt hier einen Gang. Ben geht vor, er hat die Kreide.'],sign:'Claire'},
+  // u, v: place on the plan of shaft.js, up: height above the floor there.
+  {id:'n5',ch:3,u:70.35,v:-49.75,up:.74,date:'5. Januar, mittags',text:['Hier haben Leute gewohnt. Es gibt Decken und Dosen, und Lucy hat zwei Stunden geschlafen. Ben hat uns einen Schlitten aus Pappe gebaut, für drüben, sagt er.',
+   'Der große Lüfter dreht sich im Sturm, ganz ohne Strom. Wenn der Wind dreht, steht er für einen Moment still. Dann müssen wir hindurch.',
+   'Ich habe noch drei Patronen. Ich weiß nicht, warum ich das aufschreibe.'],sign:'Claire'},
+  {id:'n6',ch:3,u:93.35,v:-115.6,up:.012,date:'5. Januar, abends',text:['Die letzte Tür geht nicht auf. Kein Griff, kein Schloss, nur ein Lämpchen, das nicht brennt. Ich ziehe seit Stunden daran. Meine Hände wollen nicht mehr.',
+   'Sie sind am Lüfter. Zurück können wir nicht, und Ben hat keine Kreide mehr.',
+   'Die beiden schlafen jetzt. Sie sollen nicht aufwachen, wenn sie kommen. Ich bleibe bei ihnen. Verzeiht mir. Ich habe keinen anderen Weg mehr gesehen.'],sign:'Claire'}];
  // Few at the beginning, crowds in the middle, room to breathe before the tunnel.
  const Z='shambler',R='runner',many=(n,...more)=>[...Array(n).fill(Z),...more];
  const GROUPS1=[[58,many(1)],[104,many(2)],[150,many(2)],[206,many(3)],[246,many(4)],[286,many(4,R)],[322,many(6)],[358,many(5,R)],[394,many(7,R)],[430,many(8)],[466,many(6,R,R)],
@@ -30,12 +37,16 @@ const Story=(()=>{
  const STOPS1=[-1,0,152,330,505,672]; // checkpoints: the opening, then distances
  // Chapter 2 (tunnel.js): a few in the dark, then everybody at once.
  const GROUPS2=[[50,many(1)],[86,many(2)],[128,many(3)],[166,many(3,R)],[204,many(4)],[246,many(3,R,R)],[280,many(2)]],STOPS2=[0,104,214,298];
+ // Chapter 3 (shaft.js): most of them lie or sit there already, few walk about.
+ const GROUPS3=[[27,many(1)],[70,many(2)],[122,many(2)],[158,many(1,R)]],STOPS3=[0,66,112,148,186],STOPS_=[0,STOPS1,STOPS2,STOPS3],LAST=3;
+ const stage=()=>S.chapter===3?Shaft:Tube;
+ const GATES={door:'Zuziehen',way:'Weiter',valve:'Zudrehen',lever:'Strom einschalten',exit:'Tür öffnen'};
  let GROUPS=GROUPS1,STOPS=STOPS1;
  // Seconds into the radio message (radio.mp3).
  const RADIO=[[1.3,4.9,'An alle, die das hier noch hören. Hier spricht Relais Moose Ridge.'],[5.3,9.4,'Maine ist verloren. Ich wiederhole: Maine ist verloren.'],
   [10.2,12.7,'Aber der Westen … der Westen hält noch.'],[12.9,17.9,'Nehmt den Tunnel bei Moose Ridge. Es ist der letzte, der noch offen ist. Haltet nicht an.'],
   [18.2,20.4,'Und ganz egal, was ihr auf der Straße seht …'],[20.7,22.4,'… bremst nicht.']];
- const S={on:false,cut:null,cp:0,notes:[],route:[],KEY,NOTES,GROUPS,STOPS,start,place,step,frame,here,enter,key:press,poll,saved,save,rewind,read,close,carry,along,allowed,wall,texts,build,gate,eye,sealed,finish,card:(a,b='')=>title(a,b),rooms:[],chapter:1,done:false,skip};
+ const S={on:false,GATES,spot:()=>stage().spot(),wet:(x,z)=>S.on&&S.chapter===3?Shaft.wet(x,z):0,cut:null,cp:0,notes:[],route:[],KEY,NOTES,GROUPS,STOPS,start,place,step,frame,here,enter,key:press,poll,saved,save,rewind,read,close,carry,along,allowed,wall,texts,build,gate,eye,sealed,finish,card:(a,b='')=>title(a,b),rooms:[],chapter:1,done:false,skip};
  let groups=[],t=0,said=-1,src=null,wreck=null,staged=null,black=1,goal=0,card=0,far=0,built=null,open=null,from=null,fire=null,road=0,road1=null,entry={};
  const drums=S.drums=[]; // burning oil drums: marks on the way
  const el=id=>typeof document!=='undefined'&&document.getElementById?.(id)||null;
@@ -45,6 +56,7 @@ const Story=(()=>{
  // ---------- The way ----------
  function build(){
   if(S.chapter===2){Tube.build();S.route=Tube.route;S.rooms=Tube.rooms;S.length=Tube.length;GROUPS=S.GROUPS=GROUPS2;STOPS=S.STOPS=STOPS2;return S.route;}
+  if(S.chapter===3){Shaft.build();S.route=Shaft.route;S.rooms=Shaft.rooms;S.length=Shaft.length;GROUPS=S.GROUPS=GROUPS3;STOPS=S.STOPS=STOPS3;return S.route;}
   GROUPS=S.GROUPS=GROUPS1;STOPS=S.STOPS=STOPS1;S.rooms=[];if(built===county){S.length=road1[road1.length-1].d;return S.route=road1;}
   built=county;const P=S.route=road1=[],ms=Roads.byName('Main Street'),I=Roads.byName('Interstate 95'),ramp=Roads.list.find(r=>r.name==='Main Street Ramp B');
   const add=(r,a,b,w)=>{const n=Math.round(abs(b-a)/2);for(let i=0;i<=n;i++){const p=Roads.pointAt(r,mix(a,b,i/n));P.push({x:p.x,z:p.z,yaw:b<a?p.yaw+Math.PI:p.yaw,w,road:r,t:mix(a,b,i/n)});}};
@@ -178,8 +190,8 @@ const Story=(()=>{
  const FIELDS=['guns','ammo','last','hp','kills','weapon','mag','spare','frag','molotov','rows','mats','made','pack','looted','left','light'];
  function saved(){
   try{const d=JSON.parse(localStorage.getItem(KEY));
-   if(!d)return null;let ch=d.chapter===2?2:1;if(ch===1&&d.done){ch=2;d.cp=0;d.done=false;d.entry=d.player;} // finished before there was a second one
-   return Number.isInteger(d.cp)&&d.cp>=0&&d.cp<(ch===2?STOPS2:STOPS1).length?{chapter:ch,cp:d.cp,done:!!d.done,notes:Array.isArray(d.notes)?d.notes.filter(n=>NOTES.some(q=>q.id===n)):[],player:d.player&&typeof d.player==='object'?d.player:{},entry:d.entry&&typeof d.entry==='object'?d.entry:{}}:null;}catch{return null}
+   if(!d)return null;let ch=[2,3].includes(d.chapter)?d.chapter:1;if(ch<LAST&&d.done){ch++;d.cp=0;d.done=false;d.entry=d.player;} // finished before there was a next one
+   return Number.isInteger(d.cp)&&d.cp>=0&&d.cp<STOPS_[ch].length?{chapter:ch,cp:d.cp,done:!!d.done,notes:Array.isArray(d.notes)?d.notes.filter(n=>NOTES.some(q=>q.id===n)):[],player:d.player&&typeof d.player==='object'?d.player:{},entry:d.entry&&typeof d.entry==='object'?d.entry:{}}:null;}catch{return null}
  }
  let bag={};
  function save(){
@@ -191,11 +203,11 @@ const Story=(()=>{
  // It begins with an axe and a pistol, fifteen rounds and nothing in reserve.
  // Whoever starts at the tunnel has the shotgun from the army's post as well.
  function kit(){
-  return S.chapter===2?{guns:['pistol','axe','shotgun'],weapon:'pistol',last:'pistol',mag:15,spare:8,ammo:{pistol:30,shotgun:12},frag:1,molotov:1}
+  return S.chapter===3?{guns:['pistol','axe','shotgun'],weapon:'pistol',last:'pistol',mag:15,spare:8,ammo:{pistol:45,shotgun:16},frag:1,molotov:1}:S.chapter===2?{guns:['pistol','axe','shotgun'],weapon:'pistol',last:'pistol',mag:15,spare:8,ammo:{pistol:30,shotgun:12},frag:1,molotov:1}
    :{guns:['pistol','axe'],weapon:'pistol',last:'pistol',mag:15,spare:0,ammo:{pistol:0,shotgun:0},frag:0,molotov:0};
  }
  function carry(){
-  const k=kit();if(!(S.cp>1||S.chapter===2))return k;
+  const k=kit();if(!(S.cp>1||S.chapter>1))return k;
   const b=JSON.parse(JSON.stringify(bag));if(!Array.isArray(b.guns)||!b.ammo)for(const f of ['guns','ammo','last','weapon','mag','spare'])delete b[f]; // from before the rounds were counted
   const o=Object.assign(k,b,{hp:max(60,b.hp||100)});
   // Nobody comes back with empty hands.
@@ -203,24 +215,24 @@ const Story=(()=>{
   return o;
  }
  // The chapter from its beginning, with what he brought along.
- function rewind(){S.cp=0;S.done=false;S.notes=S.notes.filter(n=>NOTES.find(q=>q.id===n).ch<S.chapter);bag=S.chapter===2?JSON.parse(JSON.stringify(entry)):{};}
+ function rewind(){S.cp=0;S.done=false;S.notes=S.notes.filter(n=>NOTES.find(q=>q.id===n).ch<S.chapter);bag=S.chapter>1?JSON.parse(JSON.stringify(entry)):{};}
 
  // ---------- Start and checkpoints ----------
  function start(cp,ch){
-  const d=saved();S.on=true;if(typeof Tube!=='undefined')Tube.leave();
+  const d=saved();S.on=true;if(typeof Tube!=='undefined')Tube.leave();if(typeof Shaft!=='undefined')Shaft.leave();
   if(cp==null&&d&&!d.done){S.chapter=d.chapter;S.cp=d.cp;S.notes=d.notes;bag=d.player;entry=d.entry;}
-  else{S.chapter=ch===2?2:1;S.notes=[];entry={};rewind();S.cp=clamp(cp|0,0,(S.chapter===2?STOPS2:STOPS1).length-1);}
+  else{S.chapter=[2,3].includes(ch)?ch:1;S.notes=[];entry={};rewind();S.cp=clamp(cp|0,0,STOPS_[S.chapter].length-1);}
   document.body?.classList?.add('in-tale');
   build();reset();
  }
- // From the mouth of the tunnel straight on into it.
+ // From the mouth of the tunnel straight on into it, and from its cell into the passages.
  function advance(){
-  S.chapter=2;S.cp=0;S.done=false;S.cut=null;staged=null;entry=JSON.parse(JSON.stringify(bag));build();reset();
+  S.chapter++;S.cp=0;S.done=false;if(S.chapter===3)Tube.leave();S.cut=null;staged=null;entry=JSON.parse(JSON.stringify(bag));build();reset();
  }
  function place(){
   build();sheets();stop();
   spawnTimer=1e9;Horde.state.timer=1e9;S.cut=null;staged=null;card=0;t=0;said=-1;far=0;close();if(el('taleEnd'))el('taleEnd').hidden=true;
-  if(S.chapter===2)return enterTube();
+  if(S.chapter>1)return enterTube();
   groups=GROUPS.map(([d,kinds])=>({d,kinds,list:null}));
   // Three cars on the way still have a battery and an alarm.
   S.alarms=new Set();if(typeof Parked!=='undefined')for(const d of [178,372,574]){
@@ -246,10 +258,10 @@ const Story=(()=>{
   if(S.cp>1)say('Weiter vom letzten Speicherpunkt',2.4);
   mode='play';document.body?.classList?.toggle('in-cut',!!S.cut);
  }
- const goalPoint=()=>{if(S.chapter===2)return {x:Tube.X(Tube.EXIT),z:413.6};const n=S.route[S.route.length-1];return {x:n.x,z:n.z};};
+ const goalPoint=()=>{if(S.chapter===3)return Shaft.phase==='way'?{x:Shaft.X(Shaft.LEVER.u),z:Shaft.Z(-96)}:{x:Shaft.X(Shaft.EXIT.u),z:Shaft.Z(-116)};if(S.chapter===2)return {x:Tube.X(Tube.EXIT),z:413.6};const n=S.route[S.route.length-1];return {x:n.x,z:n.z};};
  // From nine in the evening to half past eleven, by the way walked, not by the clock.
  const FOG=8; // metres on the interstate until the mist comes up
- const hour=()=>S.chapter===2?23.6:21+2.5*clamp((far||0)/(S.length||800));
+ const hour=()=>S.chapter===3?4.4:S.chapter===2?23.6:21+2.5*clamp((far||0)/(S.length||800));
  // The jeep as it stays: on its side across the road, its engine alight.
  function wrecked(){
   const p=spot(12.5,1.6);Object.assign(car,{x:p.x,z:p.z,yaw:p.yaw-1.32});Flip.lay(car,1);flames();
@@ -274,14 +286,14 @@ const Story=(()=>{
    if(car.flip?.rest){if(!staged.done){staged.done=t;flames();}if(t-staged.done>.9)goal=1;if(t-staged.done>3.4)climbOut();}
    return true;
   }
-  if(S.cut==='roar'){Tube.step(dt,road);return true;}
-  if(S.cut==='end'){player.vx=player.vz=0;player.pace=0;player.run=0;if(t>1.7&&!staged&&S.chapter===1){staged={done:1};S.turn=true;}
-   if(t>2&&!staged){staged={done:1};title('Der Notausgang','Kapitel 3 folgt');el('taleEnd')&&(el('taleEnd').hidden=false,el('taleEnd').querySelector?.('button')?.focus?.());}return true;}
-  if(S.chapter===2){
-   road=S.route[0].d+clamp(Tube.X(0)-player.x,0,S.length);
+  if(['roar','find','open'].includes(S.cut)){stage().step(dt,road);return true;}
+  if(S.cut==='end'){player.vx=player.vz=0;player.pace=0;player.run=0;if(t>1.7&&!staged&&S.chapter<LAST){staged={done:1};S.turn=true;}
+   if(t>2&&!staged){staged={done:1};title('Die andere Seite','Kapitel 4 folgt');el('taleEnd')&&(el('taleEnd').hidden=false,el('taleEnd').querySelector?.('button')?.focus?.());}return true;}
+  if(S.chapter>1){
+   road=S.chapter===3?along(player.x,player.z).d:S.route[0].d+clamp(Tube.X(0)-player.x,0,S.length);
    if(road>far){far=road;const k=STOPS.findLastIndex(d=>far>=d);if(k>S.cp){S.cp=k;save();say('Gespeichert',1.3);}}
-   if(Tube.phase==='quiet')encounters();
-   Tube.step(dt,road);return !!S.cut;
+   if(['quiet','way'].includes(stage().phase))encounters();
+   stage().step(dt,road);return !!S.cut;
   }
   if(typeof Fx!=='undefined'){const f=focus();if(fire&&dist(f,fire)<45)Fx.fire?.(fire.x,ground(fire.x,fire.z)+.55,fire.z,dt,.75);
    for(const b of drums)if(dist(f,b)<40)Fx.fire?.(b.x,b.y+.86,b.z,dt,.5,.7);}
@@ -294,17 +306,17 @@ const Story=(()=>{
  }
  // The whole opening runs by itself: the message on the radio, the drive, the
  // figure on the road, right at the last words. One path from start to crash.
- // Chapter 2 at its checkpoint.
+ // Chapter 2 or 3 at its checkpoint.
  function enterTube(){
   groups=GROUPS.map(([d,kinds])=>({d,kinds,list:null}));
   if(typeof Climate!=='undefined')Climate.force('klar',Daycycle.days*24+hour(),1e4);Daycycle.set(hour());
   const jeep=fleet.find(s=>s.id==='jeep');mount(jeep);driving=false;
-  const d=max(3,STOPS[S.cp]);far=STOPS[S.cp];road=d;let q={x:Tube.X(d),z:420};
-  for(let k=0;k<300;k++){const x=Tube.X(d)+sin(k*2.4)*Math.sqrt(k)*.4,z=420+cos(k*2.4)*Math.sqrt(k)*.4;if(allowed(x,z,-1)&&county.valid(x,z,.45)){q={x,z};break;}}
-  Object.assign(player,q,{yaw:-Math.PI/2,heading:-Math.PI/2,vx:0,vz:0,inv:2,light:true});
+  const d=max(S.chapter===3?1.5:3,STOPS[S.cp]),p=at(d),yaw=S.chapter===3?p.yaw:-Math.PI/2;far=STOPS[S.cp];road=d;let q={x:p.x,z:p.z};
+  for(let k=0;k<300;k++){const x=p.x+sin(k*2.4)*Math.sqrt(k)*.4,z=p.z+cos(k*2.4)*Math.sqrt(k)*.4;if(allowed(x,z,S.chapter===3?.4:-1)&&county.valid(x,z,.45)){q={x,z};break;}}
+  Object.assign(player,q,{yaw,heading:yaw,vx:0,vz:0,inv:2,light:true});
   for(const g of groups)if(g.d<far+16)g.list=[];
-  Tube.place(d);black=1;goal=0;target=goalPoint();v.zoom=1.12;
-  if(!S.cp){title('Der Tunnel','Kapitel 2');say('Folge den gelben Pfeilen',4);}else say('Weiter vom letzten Speicherpunkt',2.4);
+  stage().place(d);black=1;goal=0;target=goalPoint();v.zoom=S.chapter===3?.92:1.12;
+  if(!S.cp){if(S.chapter===3){title('Die Kreidepfeile','Kapitel 3');say('Folge Bens Pfeilen',4);}else{title('Der Tunnel','Kapitel 2');say('Folge den gelben Pfeilen',4);}}else say('Weiter vom letzten Speicherpunkt',2.4);
   mode='play';document.body?.classList?.remove('in-cut');
  }
  const V0=13.2,FROM=-352,SWERVE=-15.5,LANE=-1.9;
@@ -385,15 +397,15 @@ const Story=(()=>{
   if(!S.on||S.cut||driving||player.hop||player.air||player.hp<=0)return null;
   return NOTES.find(n=>n.x!=null&&n.ch===S.chapter&&(n.id!=='n4'||Tube.phase==='safe')&&hypot(n.x-player.x,n.z-player.z)<1.75)||null;
  }
- function gate(){return S.on&&S.chapter===2&&!S.cut&&!driving&&player.hp>0?Tube.near():null;}
- function eye(){return S.chapter===2?Tube.eye():null;}
+ function gate(){return S.on&&S.chapter>1&&!S.cut&&!driving&&player.hp>0?stage().near():null;}
+ function eye(){return S.chapter>1?stage().eye():null;}
  function sealed(){save();say('Sie kommen nicht durch',3.2);}
  function enter(){
   if(!S.on)return false;
   if(S.cut)return skip(),true;
   if(driving)return true;
-  if(gate()==='door')return Tube.use();
-  const n=here();if(!n)return gate()?Tube.use():false;
+  const w=gate();if(w&&w!=='way')return stage().use();
+  const n=here();if(!n)return w?stage().use():false;
   read(n);return true;
  }
  function read(n,list=false){
@@ -416,7 +428,7 @@ const Story=(()=>{
 
  // ---------- Input ----------
  function skip(){
-  if(S.cut==='roar'){Tube.hurry();return;}
+  if(['roar','find'].includes(S.cut)){stage().hurry();return;}
   if(!['drive','swerve','roll'].includes(S.cut)||t<.6&&S.cut==='drive')return;
   // Straight to the wreck: he comes to in the snow.
   stop();for(const e of enemies)v.scene.remove(e.m);enemies.length=0;staged={};road=12;black=1;wrecked();climbOut();redraw(0,true);
@@ -445,6 +457,7 @@ const Story=(()=>{
  function frame(dt){
   if(!S.on)return;
   if(S.turn){S.turn=false;advance();return;}
+  if(S.chapter===3){Shaft.frame(dt);if(S.cut==='find')v.zoom=mix(v.zoom,t<6.6?.5:.9,1-Math.exp(-dt*(t<6.6?.75:1.4)));}
   if(S.chapter===2){Tube.frame(dt);if(S.cut==='roar'||Tube.phase==='run'&&v.zoom<1.34)v.zoom=mix(v.zoom,1.38,1-Math.exp(-dt*.9));if(['closing','safe'].includes(Tube.phase)&&v.zoom>.72)v.zoom=mix(v.zoom,.7,1-Math.exp(-dt*.8));}
   black+=clamp(goal-black,-dt/(goal?1:2.4),dt/.55);
   const e=el('taleBlack');if(e?.style)e.style.opacity=black.toFixed(3);
@@ -455,13 +468,13 @@ const Story=(()=>{
   show('taleCard',card>0&&card<5.4);
   const q=(S.cut==='drive'||S.cut==='swerve')&&said>=0?RADIO.find(([a,b])=>t-said>=a&&t-said<b):null;
   if(q)text('taleLine',q[2]);show('taleLine',!!q);
-  show('taleSkip',S.cut==='drive'&&t>2.5&&road<SWERVE-14||S.cut==='roar');
+  show('taleSkip',S.cut==='drive'&&t>2.5&&road<SWERVE-14||S.cut==='roar'||S.cut==='find');
  }
  // Wording of the pause and end screens (play.js dialog).
  function texts(){
   if(!S.on)return null;
   const own=NOTES.filter(n=>n.ch===S.chapter);
-  return {objective:mode==='dead'?'Weiter geht es am letzten Speicherpunkt.':S.chapter===2?(Tube.phase==='run'?'Lauf zum Notausgang!':'Finde einen Weg durch den Tunnel.'):'Schlag dich zum Moose-Ridge-Tunnel durch.',stats:'KAPITEL '+S.chapter+' · '+own.filter(n=>S.notes.includes(n.id)).length+'/'+own.length+' TAGEBUCHEINTRÄGE',again:mode==='dead'?'WEITER':'KAPITEL NEU STARTEN'};
+  return {objective:mode==='dead'?'Weiter geht es am letzten Speicherpunkt.':S.chapter===3?({fight:'Halte durch, bis der Lüfter steht.',free:'Geh die Treppe hinauf.'}[Shaft.phase]||'Folge den Kreidepfeilen.'):S.chapter===2?(Tube.phase==='run'?'Lauf zum Notausgang!':'Finde einen Weg durch den Tunnel.'):'Schlag dich zum Moose-Ridge-Tunnel durch.',stats:'KAPITEL '+S.chapter+' · '+own.filter(n=>S.notes.includes(n.id)).length+'/'+own.length+' TAGEBUCHEINTRÄGE',again:mode==='dead'?'WEITER':'KAPITEL NEU STARTEN'};
  }
  return S;
 })();

@@ -582,6 +582,7 @@
   }
  }
 
+ P.Paths=Paths;
  // ---------- Putting it together ----------
  P.mall=function(at){
   const plan={solids:[],lamps:[],loot:[],glow:[]};

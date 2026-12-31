@@ -637,7 +637,7 @@ function nearerThanSeat(o){
 caseLabel=function(){
  if(inTale()&&(Story.cut||driving))return '';
  if(inTale()&&Story.here())return 'Lesen';
- if(inTale()&&Story.gate())return {door:'Zuziehen',way:'Weiter'}[Story.gate()];
+ if(inTale()&&Story.gate())return Story.GATES[Story.gate()];
  if(driving)return 'Aussteigen';
  if(player.hop)return '';
  if(Climb.ladder())return Climb.ladder().label;
@@ -1161,7 +1161,7 @@ function walk(dt){
  if(dash)tumbled(k,dt);
  if(onFloor&&!onFloor.tube)sprint=0; // no stamina: sprint as long as you like
  // Deep powder slows the next step (measured ahead, so trodden furrows are quick again).
- const ahead=Math.atan2(m.x,m.z),deep=onFloor||up||!power?0:v.snow.depthAt?.(player.x+sin(ahead)*.5,player.z+cos(ahead)*.5)||0;
+ const ahead=Math.atan2(m.x,m.z),pool=onFloor&&inTale()?Story.wet(player.x,player.z):0,deep=pool?pool*.75:onFloor||up||!power?0:v.snow.depthAt?.(player.x+sin(ahead)*.5,player.z+cos(ahead)*.5)||0;
  player.deep=mix(player.deep||0,deep,1-Math.exp(-dt*6));
  const rate=(dash&&player.bail?player.bail.v*(1-.38*k):dash?mix(onFloor?5.6:7.6,onFloor?3.4:4.3,smooth(.4,1,k)):player.crouch&&!air?2.1:onFloor&&!onFloor.tube?3.5:up&&!air?mix(3.5,5.6,sprint):mix(4.15,6.5,sprint))*(1-(dash?.25:.55)*smooth(.05,.6,player.deep));
  const ds0=hypot(player.vx,player.vz);let blend=dash?1:air?1-Math.exp(-dt*(power>0?2.6:.4)):1-Math.exp(-dt*(power>0?16:23));
@@ -1207,7 +1207,8 @@ function walk(dt){
    const facing=cos(angle-player.yaw)<0?angle+Math.PI:angle;
    const fx=player.x+offset*cos(facing)+lead*sin(angle),fz=player.z-offset*sin(facing)+lead*cos(angle);
    const hard=up||county.roomAt(fx,fz)||county.porchAt(fx,fz);
-   sound.play(hard?'floor':'step',offset,.25+.54*clamp(pace/4));
+   if(pool>.08)Shaft.splash(fx,fz,pace);
+   else sound.play(hard?'floor':'step',offset,.25+.54*clamp(pace/4));
    if(!hard){
     v.snow.stamp(fx,fz,facing);
     if(pace>1.3&&!bridge(fx,fz)&&seaDist(fx,fz)>12)v.spray(fx,fz,-dx/dt*.16,-dz/dt*.16,Math.ceil(pace));
@@ -2158,7 +2159,7 @@ function hostiles(dt){
  if((gridTimer-=dt)<=0){gridTimer=1/30;Horde.build(enemies);}
  // Fog and storm muffle steps and hide the torch.
  const veil=climate()?1-.4*max(Climate.now.fog,Climate.now.gale):1;
- const heard=veil*(driving?21:player.crouch&&player.low>.5?2.2:player.pace>4.4?15:player.pace>2.2?9:4.7);
+ const heard=veil*(!driving&&inTale()&&Story.wet(p.x,p.z)>.08&&!player.crouch?1.25:1)*(driving?21:player.crouch&&player.low>.5?2.2:player.pace>4.4?15:player.pace>2.2?9:4.7);
  for(const e of enemies){
   if(e.hp<=0){
    e.dead+=dt;
@@ -2284,7 +2285,7 @@ function tick(dt){
  hostiles(dt);
  Ragdoll.car(car.x,car.z,car.yaw,car.vx||0,car.vz||0,spec(car));Ragdoll.step(dt);Shards.step(dt);if(typeof Loot!=='undefined')Loot.step(dt);if(typeof Ammo!=='undefined')Ammo.step(dt);if(typeof Limbs!=='undefined')Limbs.step(dt);if(typeof Leaper!=='undefined')Leaper.step(dt);
  coast(dt);if(typeof Parked!=='undefined')Parked.step(dt);if(typeof Toss!=='undefined')Toss.step(dt);tumble(dt);if(typeof Lake!=='undefined')Lake.step(dt);
- if(target&&dist(focus(),target)<5){target=null;say('Ziel erreicht');}
+ if(target&&dist(focus(),target)<5){target=null;if(!inTale())say('Ziel erreicht');}
  if(stashTimer>4){stashTimer=0;save();}
 }
 function atlas(){
@@ -2471,7 +2472,7 @@ function hint(){
  const over=(s,S,text)=>({text,x:mix(player.x,s.x,.6),y:ground(s.x,s.z)+S.h+.35,z:mix(player.z,s.z,.6)});
  if(driving&&abs(car.speed)>2.6&&isPhone())return {text:'Abspringen',x:car.x,y:ground(car.x,car.z)+spec(car).h+.9,z:car.z};
  if(driving)return abs(car.speed)>1?null:{text:label,x:car.x,y:ground(car.x,car.z)+spec(car).h+.5,z:car.z};
- if(label==='Zuziehen'||label==='Weiter'&&inTale())return {text:label,...Tube.spot()};
+ if(inTale()&&Story.gate()&&label===Story.GATES[Story.gate()])return {text:label,...Story.spot()};
  if(label==='Lesen'){const n=Story.here();return {text:label,x:n.x,y:(n.y0??ground(n.x,n.z))+n.y+.55,z:n.z};}
  const l=Climb.ladder();if(l)return at(/hinauf/.test(label)?'Hinauf':'Runter',player.x,player.z,2.5);
  const door=county.up==null&&county.doorAt(player.x,player.z);
@@ -2510,7 +2511,7 @@ function hud(force=false){
   }
  }
  txt('region',((county.perch?'AUF DEM TURM':county.roomAt(p.x,p.z)?.name||(county.roomAt(p.x,p.z)?'IM HAUS':innerWidth<600?'':'MAINE · USA'))+' · TAG '+(dayCount()+1)+' · '+clockText()+(climate()&&!v.buried?' · '+Climate.label:'')).replace(/^ · /,''));
- if(climate()){sound.setWind?.(typeof Tube!=='undefined'&&Tube.on?0:Climate.now.gale);if(Climate.state!==sky){sky=Climate.state;if(notice<=0)say(Climate.note(),2.8);}}
+ if(climate()){sound.setWind?.(typeof Tube!=='undefined'&&(Tube.on||typeof Shaft!=='undefined'&&Shaft.on)?0:Climate.now.gale);if(Climate.state!==sky){sky=Climate.state;if(notice<=0)say(Climate.note(),2.8);}}
  if($('glass'))$('glass').style.boxShadow=hit>0?'inset 0 0 90px rgba(255,32,12,'+hit*1.6+')':'none';
  if(driving){
   txt('velocity',Math.round(abs(car.speed)*3.6));
@@ -2881,7 +2882,7 @@ async function boot(){
   await step();await rehearse();await step();
   $('loader').hidden=true;last=performance.now();
   const start=/[?&]start=(\w+)/.exec(location.search)?.[1];
-  if(start==='story'){const cp=/[?&]cp=(\d)/.exec(location.search)?.[1];taleFrom=cp==null?null:+cp;tale2=/[?&]ch=2/.test(location.search)?2:1;choose('story');}
+  if(start==='story'){const cp=/[?&]cp=(\d)/.exec(location.search)?.[1];taleFrom=cp==null?null:+cp;tale2=+(/[?&]ch=([23])/.exec(location.search)?.[1]||1);choose('story');}
   else if(start==='horde'){hordeSize=clamp(+(/[?&]n=(\d+)/.exec(location.search)?.[1])||1500,50,1600);choose('horde');}
   else if(start!=='spiel'&&$('menu')){mode='menu';$('hud').hidden=true;if(typeof Studio!=='undefined'){mode='loading';await Studio.play();last=performance.now();}showMenu();}
   requestAnimationFrame(frame);

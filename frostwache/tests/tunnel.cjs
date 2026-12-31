@@ -47,7 +47,7 @@ assert.equal(caseLabel(),'Zuziehen');enter();assert(run(2,()=>Tube.phase==='safe
 P.inv=0;P.hp=60;run(6);assert(P.hp>=60,'safe behind steel');assert(Swarm.on);
 {let n=0;Swarm.each((x,y,z,st)=>{if(st<2&&hypot(x-Tube.X(Tube.EXIT),z-413)<6)n++;});console.log('at the door',n);assert(n>25,'they press against the door '+n);}
 const N4=Story.NOTES[3];Object.assign(P,{x:N4.x,z:N4.z+.9});assert.equal(caseLabel(),'Lesen');enter();assert(Story.notes.includes('n4'));Story.close();mode='play';
-Object.assign(P,{x:Tube.ROOM.x-.75,z:Tube.ROOM.z-Tube.ROOM.hd+.7});assert.equal(caseLabel(),'Weiter');enter();assert.equal(Story.cut,'end');assert(Story.saved().done&&Story.saved().chapter===2);
+Object.assign(P,{x:Tube.ROOM.x-.75,z:Tube.ROOM.z-Tube.ROOM.hd+.7});assert.equal(caseLabel(),'Weiter');enter();assert.equal(Story.cut,'end');assert(!Story.saved().done&&Story.saved().chapter===3&&Story.saved().cp===0);
 // 6. Death in the chase: the last checkpoint, the crowd gone; standing still kills.
 Story.start(3,2);assert(!Swarm.on&&Tube.phase==='quiet'&&H.power==='tired');player.x=Tube.X(Tube.EVENT+1);assert(run(12,()=>Tube.phase==='run'));
 player.inv=0;run(30,()=>player.hp<=0);assert(player.hp<=0&&mode==='dead','standing still is no way out');
@@ -59,5 +59,5 @@ Story.start(5,1);assert(Story.chapter===1&&!county.roomAt(player.x,player.z));{c
 assert(run(6,()=>Story.chapter===2),'walks on into the tunnel');assert(!Story.cut&&Story.cp===0&&county.roomAt(player.x,player.z)===H&&Story.saved().chapter===2);
 console.log('Tunnel: hall, event, chase, door and saves passed.');
 }\`,context);`;
-const code=head.replace("'flip','tunnel'","'flip','swarm','tunnel'")+body;
+const code=head.replace("'flip','tunnel','shaft'","'flip','swarm','tunnel','shaft'")+body;
 const M=require('module'),m=new M(__dirname+'/tunnel-run.cjs',module);m.filename=__dirname+'/tunnel-run.cjs';m.paths=module.paths;m._compile(code,m.filename);

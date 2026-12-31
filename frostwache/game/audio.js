@@ -4,10 +4,11 @@
 const TAKES = {
   shoot: [0, 0.62, 0.05], pistol: [0, 0.6, 0.05], caw: [3, 0.8, 0.09], flutter: [0, 0.75, 0.12], shotgun: [0, 0.85, 0.04], reload: [0, 0.62, 0.02], blast: [0, 1.15, 0.06],
   step: [5, 0.5, 0.09], floor: [5, 0.42, 0.07], hit: [3, 0.62, 0.12], chop: [2, 0.75, 0.08], grunt: [3, 0.55, 0.05],
-  glass: [0, 0.6, 0.08], crash: [0, 1.05, 0.02], skid: [0, 0.75, 0.03], slam: [0, 1.15, 0.02], breaker: [0, 0.9, 0.07]
+  glass: [0, 0.6, 0.08], crash: [0, 1.05, 0.02], skid: [0, 0.75, 0.03], slam: [0, 1.15, 0.02], breaker: [0, 0.9, 0.07],
+  lever: [0, 0.95, 0.02], gate: [0, 0.85, 0.03], halt: [0, 0.8, 0], valve: [0, 0.7, 0.04], wade: [4, 0.75, 0.1]
 };
 // Seamless length of each recorded loop in seconds.
-const LOOPS = {winter: 8.5, engine: 5, pound: 7.2, tunnel: 8.4, chase: 47.4};
+const LOOPS = {winter: 8.5, engine: 5, pound: 7.2, tunnel: 8.4, chase: 47.4, steam: 6, drips: 20, fan: 8};
 
 class GameAudio {
   constructor() {
@@ -272,7 +273,7 @@ class GameAudio {
   play(name, pan = 0, volume = 1) {
     if (this.muted || this.paused || !this.ctx || volume <= 0) return;
     const now = this.ctx.currentTime;
-    const interval = {growl: 0.41, step: 0.095, floor: 0.095, door: 0.43, hit: 0.036, empty: 0.14, hurt: 0.14, grunt: 0.9}[name] || 0.022;
+    const interval = {growl: 0.41, step: 0.095, floor: 0.095, wade: 0.14, door: 0.43, hit: 0.036, empty: 0.14, hurt: 0.14, grunt: 0.9}[name] || 0.022;
     if (now - (this.last.get(name) ?? -1) < interval) return;
     this.last.set(name, now);
     // The recorded voices replace the made-up growl once they are loaded.

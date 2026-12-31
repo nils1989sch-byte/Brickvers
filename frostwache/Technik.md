@@ -404,6 +404,16 @@ Nebenbei behoben: Das dunkle Lampenglas der Straßenlaternen schwebte tagsüber 
 - **Oberflächen** (`art/ground.py`, `ground.webp`, terrain.js, materials.js): zehn CC0-Materialien von Poly Haven mit Farbe, Relief, Rauheit und Höhe: geschichtete Felswand, Bruchgestein, rissiger und grober Asphalt, Schnee, Schotter, fleckiger Beton, verwittertes Holz, Containerblech und Rost. Schnee liegt nach der Höhenkarte auf Kanten und in Fugen, am Straßenrand liegt Schotter. Zwei Ausschnitte der Felswand treffen sich an den Fugen, damit sich nichts wiederholt. Requisiten wissen über das Attribut `earth`, ob sie aus Stein, Beton oder Holz sind und wie die Maserung läuft. Auf dem Handy halbe Größe.
 - **Fund-IDs:** Alle bisherigen Fundorte behalten ihre ID.
 
+## Version 51: Kapitel 3, „Die Kreidepfeile“
+
+- **Strecke:** rund 210 m Wartungsgänge hinter dem Notausgang: Dampf aus geplatzten Rohren (Ventil im Schaltraum), überfluteter Pumpenraum, Schutzraum der Familie, Lüfterhalle, Treppe, letzter Raum. Fünf Speicherpunkte, zwei neue Zettel von Claire.
+- **Wasser:** bremst die Schritte, plätschert, schlägt Ringe und ist für Schlafende weiter zu hören, außer man schleicht.
+- **Lüfterhalle:** Der Hebel gibt Strom. Licht und Sirene gehen an, die Rolltore auf, 40 Sekunden lang kommen sie von zwei Seiten, bis der Lüfter steht. Solange er dreht, tötet er Infizierte und verletzt den Spieler.
+- **Ende:** Claire, Ben und Lucy liegen vor der letzten Tür, ihr fehlte nur der Strom, den der Spieler gerade eingeschaltet hat.
+- **Grundriss:** Wände, Kollision, schwarzer Fels und Schattenkörper werden aus einer Liste von Rechtecken erzeugt.
+- **Geräusche:** acht freie Aufnahmen (CC0) von freesound.org, siehe game/assets/sounds/LICENSE.txt.
+- **Prüfung:** shaft.cjs läuft den ganzen Weg ab, sucht Lücken in den Wänden und spielt Kampf, Ende und Speicherstände durch; story_browser.py bedient das Kapitel mit Tasten.
+
 ## Version 50: Blut nach allen Seiten, freie Schüsse im Tunnel
 
 - **Blut:** Ein Fächer von Blicken rund um den Getroffenen (`around`) sucht Autos, Wände und Zäune auf jeder Höhe und setzt dort Spritzer; dazu pulsierende Fontänen (`jet`), rote Fußabdrücke nach dem Gang durch Lachen, 4.200 statt 1.100 Flecken, die 7 bis 15 Minuten bleiben. Nur geänderte Stellen der Puffer gehen an die Grafikkarte.

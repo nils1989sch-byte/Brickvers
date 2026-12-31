@@ -1,6 +1,6 @@
 """Story mode with real clicks and keys: menu, radio message, skipping, pause,
-a note, the end of the chapter. Two independent halves: `start` and `end`,
-without an argument both. Needs a server for game/ on port 3000."""
+a note, the change of chapters, the end. Three independent parts: `start`, `end`
+(chapter 1 to 3) and `last` (chapter 3), without an argument all. Needs a server for game/ on port 3000."""
 import os
 import sys
 from playwright.sync_api import sync_playwright
@@ -12,7 +12,7 @@ with sync_playwright() as p:
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     wait = lambda js, t=120000: page.wait_for_function(js, timeout=t)
-    if part != 'end':
+    if part in ('', 'start'):
         page.goto('http://127.0.0.1:3000/')
         wait("typeof mode!=='undefined'&&typeof Story!=='undefined'&&mode==='menu'")
         page.click('#playTale')
@@ -43,7 +43,7 @@ with sync_playwright() as p:
         assert page.is_visible('#note')
         page.keyboard.press('Escape')
         assert not page.is_visible('#note') and page.evaluate("mode==='pause'")
-    if part != 'start':
+    if part in ('', 'end'):
         page.goto('http://127.0.0.1:3000/assets/OFL.txt')
         page.evaluate("localStorage.setItem('frostwache.story.1',JSON.stringify({version:1,cp:3,notes:['n1'],player:{hp:80,kills:4}}))")
         page.goto('http://127.0.0.1:3000/')
@@ -67,6 +67,38 @@ with sync_playwright() as p:
         wait("Tube.phase==='safe'&&Tube.near()===null")
         page.evaluate("Object.assign(player,{x:Tube.ROOM.x-.75,z:Tube.ROOM.z-Tube.ROOM.hd+.7})")
         wait("Tube.near()==='way'")
+        page.keyboard.press('e')
+        # The door of the cell leads straight on into the passages.
+        wait("Story.chapter===3&&!Story.cut&&Shaft.on&&!Tube.on&&county.openHouse===Shaft.hall&&mode==='play'")
+        assert page.evaluate("Story.saved().chapter===3&&v.buried&&$('taleEnd').hidden&&Shaft.steam")
+    if part in ('', 'last'):
+        page.goto('http://127.0.0.1:3000/?start=story&ch=3')
+        wait("typeof mode!=='undefined'&&typeof Story!=='undefined'&&Story.on&&mode==='play'&&Shaft.on")
+        put = lambda u, w: page.evaluate("([u,w])=>Object.assign(player,{x:Shaft.X(u),z:Shaft.Z(w),inv:99,hp:100})", [u, w])
+        put(16.5, -26.2)
+        wait("Shaft.near()==='valve'")
+        page.keyboard.press('e')
+        wait("!Shaft.steam")
+        put(78.6, -96.7)
+        wait("Shaft.near()==='lever'")
+        page.keyboard.press('e')
+        wait("Shaft.phase==='fight'&&Shaft.hall.power==='on'&&enemies.some(e=>e.hp>0&&e.alert)")
+        page.evaluate("Shaft.left=.2")
+        wait("Shaft.phase==='free'")
+        page.evaluate("for(const e of [...enemies])if(e.hp>0)kill(e)")
+        put(98, -110)
+        wait("Story.cut==='find'")
+        page.wait_for_timeout(1500)
+        page.keyboard.press('e')
+        wait("!Story.cut&&Shaft.found")
+        put(93.2, -116.6)
+        wait("Story.here()?.id==='n6'")
+        page.keyboard.press('e')
+        wait("mode==='read'")
+        page.keyboard.press('e')
+        wait("mode==='play'")
+        put(95, -118)
+        wait("Shaft.near()==='exit'")
         page.keyboard.press('e')
         wait("Story.cut==='end'")
         wait("!$('taleEnd').hidden")

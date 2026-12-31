@@ -1,0 +1,11 @@
+Sounds of chapter 3, all CC0 1.0 (public domain), from freesound.org,
+cut with art/sounds/chapter3.py. https://creativecommons.org/publicdomain/zero/1.0/
+
+steam       453462  kyles
+drips       162116  editor_adp
+fan         272265  IanStarGem
+wade1-4     861369  ChristopherJngs
+valve       486282  craigsmith
+lever       131599  EchoCinematics
+gate        637583  kyles
+halt        886836  Qvantor
