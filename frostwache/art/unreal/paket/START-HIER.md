@@ -1,13 +1,13 @@
 # So startest du (für dich)
 
 1. **Unreal Engine 5.8** über den Epic Games Launcher installieren.
-2. **Claude Code** auf dem PC installieren und anmelden, falls noch nicht da.
-3. In Unreal ein neues Projekt anlegen: *Games → Blank*, C++, ohne Starter Content.
+2. **Visual Studio 2022** (17.14 oder neuer) mit „Desktopentwicklung mit C++“ und „Spieleentwicklung mit C++“ installieren, **Claude Code** auf dem PC installieren und anmelden, falls noch nicht da.
+3. In Unreal ein neues Projekt anlegen: *Games → Top Down*, C++, ohne Starter Content.
    Name: `StillHereHorde`. Lege es auf eine SSD mit mindestens 100 GB frei.
-   Für C++ fragt Unreal nach *Visual Studio* mit „Spieleentwicklung mit C++“. Das bitte mitinstallieren.
+
 4. **Alle ZIP-Teile in den Projektordner entpacken**, also dorthin, wo `StillHereHorde.uproject` liegt.
    Danach liegen dort `CLAUDE.md`, `Uebergabe/` und `Rohdaten/`.
-5. In Unreal: *Edit → Plugins*, „Unreal MCP“ einschalten, Unreal neu starten.
+5. In Unreal: *Edit → Plugins*, „Unreal MCP“ und „All Toolsets“ einschalten, Unreal neu starten.
    Dann in den Einstellungen nach „Model Context Protocol“ suchen, Claude Code auswählen und
    „Generate Client Config“ drücken. Das legt im Projekt eine Datei `.mcp.json` an.
 6. Unreal offen lassen, im Projektordner ein Terminal öffnen und `claude` starten.
